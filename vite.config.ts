@@ -17,17 +17,20 @@ const lifeSources = {
   Tests: ["tests/canvas/tcanvas.nim", "tests/storm/tstorm.nim", "benchmarks/life.cjs"],
 };
 const sources = Object.values(lifeSources).flat();
-const sourcePath = (file: string) => `sources/${file}.txt`;
+const sourcePath = (file: string) => `sources/${file}`;
 
 function links(label: string, files: string[]) {
-  const anchors = files.map((file) => `<a href="/${file}">${basename(file, ".txt")}</a>`);
+  const anchors = files.map((file) => `<a href="/${file}">${basename(file)}</a>`);
   return `<div>${label} · ${anchors.join(" ")}</div>`;
 }
 
-// Match xmit's extensionless HTML routes in development and preview.
+// Match xmit's source headers and extensionless HTML routes in development and preview.
 function routes(server: { middlewares: Connect.Server }) {
   server.middlewares.use((req, res, next) => {
-    if (req.url?.endsWith(".stor")) res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    const path = req.url?.split("?")[0] ?? "";
+    if (path.startsWith("/sources/") || path.endsWith(".stor")) {
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    }
     req.url = req.url?.replace(/^\/(life|toy)\/?(?=\?|$)/, "/$1.html");
     next();
   });
@@ -47,6 +50,7 @@ export default defineConfig({
   build: { rollupOptions: { input: ["index.html", "life.html", "toy.html", "demo.html"], output } },
   worker: { rollupOptions: { output } },
   plugins: [
+    { name: "html-routes", configureServer: routes, configurePreviewServer: routes },
     {
       name: "life-sources",
       configureServer({ middlewares }) {
@@ -58,9 +62,9 @@ export default defineConfig({
         ]);
         middlewares.use((req, res, next) => {
           req.url = modules.get(req.url ?? "") ?? req.url;
-          const file = sources.find((file) => req.url === `/${sourcePath(file)}`);
+          const path = req.url?.split("?")[0];
+          const file = sources.find((file) => path === `/${sourcePath(file)}`);
           if (!file) return next();
-          res.setHeader("Content-Type", "text/plain; charset=utf-8");
           res.end(readFileSync(file));
         });
       },
@@ -91,7 +95,6 @@ export default defineConfig({
         );
       },
     },
-    { name: "html-routes", configureServer: routes, configurePreviewServer: routes },
     million.vite({ auto: true }),
     react(),
   ],

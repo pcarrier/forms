@@ -4,7 +4,11 @@ name = "x-frame-options"
 [[headers]]
 name = "content-type"
 value = "text/plain; charset=utf-8"
-on = '\.stor$'
+on = '^/sources/|\.stor$'
+
+[[redirects]]
+from = '^/sources/(.+)\.txt$'
+to = '/sources/$1'
 
 # Older open pages linked to hashed bundle names.
 [[redirects]]
