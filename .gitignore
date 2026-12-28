@@ -4,6 +4,8 @@
 /testresults/
 /tests/best/tbest
 /tests/json/tjson
+/tests/sap/tsap
 /tests/stor/tstor
+/tests/storm/tstorm
 /wasm/
 nimcache/

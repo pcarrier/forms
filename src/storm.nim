@@ -1,4 +1,7 @@
-import std/[algorithm, bitops, deques, math, parseutils, sequtils, strformat, tables], best, form, json, sap, stor
+import std/[bitops, deques, math, parseutils, strformat, tables], best, form, json, sap, stor
+
+# A small prime spreads aligned reference addresses across slots.
+const LookupSlots = 61
 
 type
   Invalid* = object of CatchableError
@@ -30,6 +33,8 @@ type
     case kind*: ChannelKind:
     of Refs: forms*: RefDeq
     of Executable: executable*: ExecutableChannel
+  # Local to one advance. ENTER, LEAVE and BECOME invalidate all bindings.
+  LookupCache = ref array[LookupSlots, tuple[symbol, value: Ref]]
   VM* = object
     status*: Status
     fault*: string
@@ -53,15 +58,14 @@ proc initVM*(): VM =
 
 proc `$`*(vm: VM): string = &"{vm.data} ← {vm.stream} @ {vm.contexts}"
 
-proc lookup(vm: ptr VM, r: Ref): Ref
-proc eval(vm: ptr VM, r: Ref)
+proc eval(vm: ptr VM, r: sink Ref, cache: var LookupCache, stopAt: BiggestUInt = 0)
 proc advance*(vm: ptr VM)
 proc faulty*(vm: ptr VM, fault: string)
 
 proc lookup(vm: ptr VM, ctx: Ref, r: Ref): Ref =
   case ctx.kind:
   of Map:
-    try: return ctx.map[r] except: return nil
+    return ctx.map.getOrDefault(r)
   # of Tag:
   #   if ctx.tag == CODE_TAG and ctx.tagged.kind == Vec:
   #     var nvm = initVM()
@@ -84,6 +88,17 @@ proc lookup(vm: ptr VM, r: Ref): Ref =
     result = vm.lookup(ctx, r)
     if not result.isNil: break
 
+proc lookup(vm: ptr VM, r: Ref, cache: var LookupCache): Ref =
+  # A symbol with no other owner cannot be executed again after this lookup.
+  when declared(isUniqueRef):
+    if isUniqueRef(r): return vm.lookup(r)
+  let index = cast[uint](r) mod LookupSlots
+  if cache.isNil: new(cache)
+  if system.`==`(cache[index].symbol, r): return cache[index].value
+  result = vm.lookup(r)
+  cache[index].symbol = r
+  cache[index].value = result
+
 proc size(vm: ptr VM) =
   if vm.data.len < 1: raise newException(Invalid, "deque underflow: size requires 1 form")
   let v = vm.data.popLast
@@ -98,6 +113,12 @@ proc size(vm: ptr VM) =
   of U16, I16, F16: vm.data.addLast(2'u8.reform)
   of U8, I8: vm.data.addLast(1'u8.reform)
   else: raise newException(Invalid, &"no size for {v.kind}")
+
+# Only reuse a popped container if no other stack entry, program or caller owns it.
+proc editable(r: sink Ref): Ref =
+  when declared(isUniqueRef):
+    if isUniqueRef(r): return r
+  r[].refer
 
 proc add(vm: ptr VM) =
   if vm.data.len < 2: raise newException(Invalid, "deque underflow: addition requires 2 forms")
@@ -119,13 +140,13 @@ proc add(vm: ptr VM) =
   of Str: vm.data.addLast((a.str & b.str).reform)
   of Bin: vm.data.addLast((a.bin & b.bin).reform)
   of Vec:
-    var ab = a.vec
-    for x in b.vec.items: ab.addLast(x)
-    vm.data.addLast(ab.reform)
+    let res = a.editable
+    for x in b.vec.items: res.vec.addLast(x)
+    vm.data.addLast(res)
   of Map:
-    var res = a.map
-    for k, v in b.map: res[k] = v
-    vm.data.addLast(res.reform)
+    let res = a.editable
+    for k, v in b.map: res.map[k] = v
+    vm.data.addLast(res)
   else: raise newException(Invalid, &"cannot add {a.kind}")
 
 proc sub(vm: ptr VM) =
@@ -731,16 +752,23 @@ proc toVec(vm: ptr VM) =
     vm.data.addLast(res.form.refer)
   else: raise newException(Invalid, &"cannot convert {v.kind} to Vec")
 
-proc eval(vm: ptr VM, c: uint8) =
+proc prependCode(vm: ptr VM, code: RefDeq) =
+  for i in countdown(code.len - 1, 0):
+    vm.stream.addFirst(code[i])
+
+proc eval(vm: ptr VM, c: uint8, cache: var LookupCache) =
   vm.primitive = c
   case PCode(c):
   of HALT: vm.status = HALT
   of NOOP: discard
   of EVAL:
     if vm.data.len < 1: raise newException(Invalid, "deque underflow: eval requires 1 form")
-    var evaled = vm.data.popLast
-    if evaled.kind == Vec: evaled = tag(evaled, CODE_TAG).refer
-    vm.eval(evaled)
+    let evaled = vm.data.popLast
+    if evaled.kind == Vec:
+      inc vm.step # Evaluating the vector counts as a step, just like a tagged vector.
+      vm.prependCode(evaled.vec)
+    else:
+      vm.eval(evaled, cache)
   of KIND: vm.data.addLast(uint8(vm.data.popLast.kind).reform)
   of SIZE: vm.size
   of UNTAG:
@@ -763,9 +791,11 @@ proc eval(vm: ptr VM, c: uint8) =
     faulty(vm, msg.str)
   of ENTER:
     if vm.data.len < 1: raise newException(Invalid, "deque underflow: enter requires 1 form")
+    cache = nil
     vm.contexts.addFirst(vm.data.popLast)
   of LEAVE:
     if vm.contexts.len < 1: raise newException(Invalid, "deque underflow: leave requires 1 form")
+    cache = nil
     vm.contexts.popFirst
   of CLEAR_STREAM:
     vm.stream.clear
@@ -780,6 +810,7 @@ proc eval(vm: ptr VM, c: uint8) =
     vm.data.clear
     for r in cont.vec[0].vec:
       vm.data.addLast(r)
+    cache = nil
     vm.contexts.clear
     for r in cont.vec[1].vec:
       vm.contexts.addLast(r)
@@ -804,34 +835,34 @@ proc eval(vm: ptr VM, c: uint8) =
     let x = vm.data.popLast
     let xs = vm.data.popLast
     if xs.kind != Vec: raise newException(Invalid, &"kind mismatch: lpush expected Vec, found {xs.kind}")
-    var res = xs[]
+    let res = xs.editable
     res.vec.addFirst(x)
-    vm.data.addLast(res.refer)
+    vm.data.addLast(res)
   of LPOP:
     if vm.data.len < 1: raise newException(Invalid, "deque underflow: lpop requires 1 form")
     let xs = vm.data.popLast
     if xs.kind != Vec: raise newException(Invalid, &"kind mismatch: lpop expected Vec, found {xs.kind}")
     if xs.vec.len < 1: raise newException(Invalid, "cannot lpop from an empty Vec")
-    var vec = xs.vec
-    let elem = vec.popFirst()
-    vm.data.addLast(vec.reform)
+    let res = xs.editable
+    let elem = res.vec.popFirst()
+    vm.data.addLast(res)
     vm.data.addLast(elem)
   of RPUSH:
     if vm.data.len < 2: raise newException(Invalid, "deque underflow: rpush requires 2 forms")
     let x = vm.data.popLast
     let xs = vm.data.popLast
     if xs.kind != Vec: raise newException(Invalid, &"kind mismatch: rpush expected Vec, found {xs.kind}")
-    var res = xs[]
+    let res = xs.editable
     res.vec.addLast(x)
-    vm.data.addLast(res.refer)
+    vm.data.addLast(res)
   of RPOP:
     if vm.data.len < 1: raise newException(Invalid, "deque underflow: rpop requires 1 form")
     let xs = vm.data.popLast
     if xs.kind != Vec: raise newException(Invalid, &"kind mismatch: rpop expected Vec, found {xs.kind}")
     if xs.vec.len < 1: raise newException(Invalid, "cannot rpop from an empty Vec")
-    var vec = xs.vec
-    let elem = vec.popLast()
-    vm.data.addLast(vec.reform)
+    let res = xs.editable
+    let elem = res.vec.popLast()
+    vm.data.addLast(res)
     vm.data.addLast(elem)
   of SET:
     if vm.data.len < 3: raise newException(Invalid, "deque underflow: set requires 3 forms")
@@ -840,15 +871,15 @@ proc eval(vm: ptr VM, c: uint8) =
     let c = vm.data.popLast
     case c.kind:
     of Map:
-      var res = c[]
+      let res = c.editable
       res.map[k] = v
-      vm.data.addLast(res.refer)
+      vm.data.addLast(res)
     of Vec:
       let offset = try: k[].toInt except: raise newException(Invalid, &"invalid set Vec index {k}")
       if offset < 0 or offset >= c.vec.len: raise newException(Invalid, &"set index out of bounds {offset} (len {c.vec.len})")
-      var res = c[]
+      let res = c.editable
       res.vec[offset] = v
-      vm.data.addLast(res.refer)
+      vm.data.addLast(res)
     else:
       raise newException(Invalid, &"kind mismatch: cannot set {c.kind}")
   of GET:
@@ -905,10 +936,7 @@ proc eval(vm: ptr VM, c: uint8) =
     vm.data.addLast(vm.data[^(n + 1)])
   of SWAP:
     if vm.data.len < 2: raise newException(Invalid, "deque underflow: swap requires 2 forms")
-    let a = vm.data.popLast
-    let b = vm.data.popLast
-    vm.data.addLast(a)
-    vm.data.addLast(b)
+    swap(vm.data[^1], vm.data[^2])
   of TO_STOR:
     if vm.data.len < 1: raise newException(Invalid, "deque underflow: conversion requires 1 form")
     let v = vm.data.popLast
@@ -969,22 +997,25 @@ proc eval(vm: ptr VM, c: uint8) =
     R68:
     raise newException(Invalid, &"illegal primitive %{c}")
 
-proc eval(vm: ptr VM, r: Ref) =
-  vm.step += 1
-  case r.kind:
-  of Sym:
-    let res = vm.lookup(r)
+proc eval(vm: ptr VM, r: sink Ref, cache: var LookupCache, stopAt: BiggestUInt = 0) =
+  while r.kind == Sym:
+    inc vm.step
+    let res = vm.lookup(r, cache)
     if res.isNil: raise newException(Invalid, &"undefined symbol {r}")
-    else:
+    # At a step boundary the resolved form must remain visible on the stream.
+    if vm.step >= stopAt:
       vm.stream.addFirst(res)
+      return
+    r = res
+  inc vm.step
+  case r.kind:
   of Tag:
     if r.tag == CODE_TAG:
       case r.tagged.kind
       of U8:
-        vm.eval(r.tagged.u8)
+        vm.eval(r.tagged.u8, cache)
       of Vec:
-        let vec = r.tagged.vec
-        for e in vec.items.toSeq.reversed: vm.stream.addFirst(e)
+        vm.prependCode(r.tagged.vec)
       else:
         vm.data.addLast(r)
     else:
@@ -998,20 +1029,20 @@ proc faulty*(vm: ptr VM, fault: string) =
 
 proc advance*(vm: ptr VM, steps: int) =
   let stop_at = vm[].step + steps.BiggestUInt
+  var cache: LookupCache
   try:
     while vm.step < stop_at and vm.stream.len > 0 and vm.status != FAULT:
       vm.status = RUNNING
-      let i = vm.stream.popFirst
-      vm.eval(i)
+      vm.eval(vm.stream.popFirst, cache, stop_at)
     if vm.stream.len == 0 and vm.status != FAULT: vm.status = HALT
   except: faulty(vm, getCurrentExceptionMsg())
 
 proc advance*(vm: ptr VM) =
+  var cache: LookupCache
   try:
     while vm.stream.len > 0 and vm.status != FAULT:
       vm.status = RUNNING
-      let i = vm.stream.popFirst
-      vm.eval(i)
+      vm.eval(vm.stream.popFirst, cache, high(BiggestUInt))
     if vm.status != FAULT: vm.status = HALT
   except: faulty(vm, getCurrentExceptionMsg())
 
@@ -1019,4 +1050,5 @@ proc stream_in*(vm: ptr VM, msgs: openArray[Form]) =
   for msg in msgs: vm.stream.addLast(msg.refer)
 
 proc tuck_in*(vm: ptr VM, msgs: openArray[Form]) =
-  for msg in msgs.reversed: vm.stream.addFirst(msg.refer)
+  for i in countdown(msgs.len - 1, 0):
+    vm.stream.addFirst(msgs[i].refer)

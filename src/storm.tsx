@@ -1,4 +1,15 @@
+import { memo } from "react";
 import { Sap, Type, SapView } from "./sap";
+
+const Contexts = memo(SapView);
+
+export function canAdvance(state: Sap) {
+  if (state[0] !== Type.Vec) return false;
+  const status = state[1];
+  const stream = state[7];
+  // Receiving input fills the stream before the next advance changes HALT to RUNNING.
+  return status[1] !== "FAULT" && stream[0] === Type.Vec && stream.length > 1;
+}
 
 function storm({ state }: { state: Sap }) {
   if (state[0] === Type.Undef) {
@@ -41,7 +52,7 @@ function storm({ state }: { state: Sap }) {
           </tr>
           <tr>
             <td>
-              <SapView value={state[5] as Sap} />
+              <Contexts value={state[5] as Sap} />
             </td>
             <td>
               <SapView value={state[6] as Sap} />
