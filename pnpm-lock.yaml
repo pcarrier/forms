@@ -213,6 +213,9 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(vite@8.4.6)
+      wabt:
+        specifier: 1.0.39
+        version: 1.0.39
 
 packages:
 
@@ -904,6 +907,10 @@ packages:
       jsdom:
         optional: true
 
+  wabt@1.0.39:
+    resolution: {integrity: sha512-ba+dRL/75VQQY7RkU/CgriGbkoWAfS8TDyUlJfJhJ8KhtXgMl5dhNvoPNUcQ9IWRhW8u41glMSuZeTvsYq2rRg==}
+    hasBin: true
+
   why-is-node-running@3.2.1:
     resolution: {integrity: sha512-Tb2FUhB4vUsGQlfSquQLYkApkuPAFQXGFzxWKHHumVz2dK+X1RUm/HnID4+TfIGYJ1kTcwOaCk/buYCEJr6YjQ==}
     engines: {node: '>=20.11'}
@@ -1393,5 +1400,7 @@ snapshots:
       why-is-node-running: 3.2.1
     transitivePeerDependencies:
       - msw
+
+  wabt@1.0.39: {}
 
   why-is-node-running@3.2.1: {}

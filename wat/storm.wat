@@ -1,0 +1,432 @@
+;; STORM state lives in one Wasm instance per worker. Status values match
+;; src/storm.nim: running 0, fault 1, halt 2, yielded 3.
+(global $data (mut i32) (i32.const 0))
+(global $stream (mut i32) (i32.const 0))
+(global $contexts (mut i32) (i32.const 0))
+(global $step (mut i64) (i64.const 0))
+(global $primitive (mut i32) (i32.const 0))
+(global $status (mut i32) (i32.const 0))
+(global $faultMsg (mut i32) (i32.const 0))
+(global $allowJS (mut i32) (i32.const 0))
+(global $hasCanvas (mut i32) (i32.const 0))
+
+(func $fault (param $s i32)
+  global.get $status i32.const 1 i32.ne if
+    local.get $s global.set $faultMsg
+    i32.const 1 global.set $status
+  end)
+(func $push (param $x i32)
+  global.get $status i32.const 1 i32.ne if
+    global.get $data local.get $x call $venqueue
+  end)
+(func $pop (result i32)
+  global.get $data call $len i32.eqz if
+    (@fail "deque underflow") call $undef return
+  end
+  global.get $data call $vpop)
+(func $peek (param $n i32) (result i32)
+  local.get $n global.get $data call $len i32.ge_u if
+    (@fail "stack index out of bounds") call $undef return
+  end
+  global.get $data global.get $data call $len i32.const 1 i32.sub local.get $n i32.sub call $vget)
+(func $need (param $n i32) (result i32)
+  local.get $n global.get $data call $len i32.gt_u if
+    (@fail "deque underflow") i32.const 0 return
+  end
+  i32.const 1)
+(func $is (param $v i32) (param $kind i32) (result i32)
+  local.get $v call $kind local.get $kind i32.ne if
+    (@fail "kind mismatch") i32.const 0 return
+  end
+  i32.const 1)
+(func $opcode (param $op i32) (result i32)
+  i64.const 6 i32.const 19 local.get $op i64.extend_i32_u call $num call $tag)
+(func $prepend (param $code i32)
+  (local $i i32) (local $head i32) (local $cap i32) (local $stream i32)
+  local.get $code call $len local.tee $i i32.eqz if return end
+  global.get $stream local.set $stream
+  ;; Most quotations and their destination slots are contiguous. Their
+  ;; elements are already shared, so copy the references in one operation.
+  block $slow
+    local.get $code i32.load offset=20 br_if $slow
+    local.get $stream call $cap local.tee $cap local.get $stream call $len i32.sub
+    local.get $i i32.lt_u br_if $slow
+    local.get $stream i32.load offset=20 local.get $i i32.sub
+    local.get $cap i32.const 1 i32.sub i32.and local.tee $head
+    local.get $i i32.add local.get $cap i32.gt_u br_if $slow
+    local.get $stream local.get $head i32.store offset=20
+    local.get $stream local.get $stream call $len local.get $i i32.add call $setLen
+    local.get $stream i32.const 0 call $vaddr local.get $code call $ptr
+    local.get $i i32.const 2 i32.shl memory.copy
+    return
+  end
+  loop $more
+    local.get $stream local.get $code
+    local.get $i i32.const 1 i32.sub local.tee $i call $vget call $vunshift
+    local.get $i br_if $more
+  end)
+
+;; Keep the last resolution on each symbol. Two spare header fields hold
+;; the context epoch and result. GC discards these non-owning references.
+(global $epoch (mut i32) (i32.const 1))
+(func $invalidate
+  global.get $epoch i32.const 1 i32.add global.set $epoch)
+(func $lookup (param $symbol i32) (result i32)
+  (local $i i32) (local $ctx i32) (local $x i32)
+  block $end loop $more
+    local.get $i global.get $contexts call $len i32.ge_u br_if $end
+    global.get $contexts local.get $i call $vget local.tee $ctx call $kind i32.const 12 i32.eq if
+      local.get $ctx local.get $symbol call $mget local.tee $x if
+        local.get $symbol global.get $epoch i32.store offset=12
+        local.get $symbol local.get $x i32.store offset=20
+        local.get $x return
+      end
+    end
+    local.get $i i32.const 1 i32.add local.set $i br $more
+  end end
+  (@text "undefined symbol ") local.tee $x local.get $symbol call $append
+  local.get $x call $fault i32.const 0)
+(func $become (param $cont i32)
+  (local $a i32) (local $b i32) (local $c i32)
+  local.get $cont i32.const 11 call $is i32.eqz if return end
+  local.get $cont call $len i32.const 3 i32.lt_u if (@fail "cont needs at least 3 elements") return end
+  local.get $cont i32.const 0 call $vget local.tee $a i32.const 11 call $is
+  local.get $cont i32.const 1 call $vget local.tee $b i32.const 11 call $is i32.and
+  local.get $cont i32.const 2 call $vget local.tee $c i32.const 11 call $is i32.and
+  if
+    local.get $a call $vclone global.set $data
+    local.get $b call $vclone global.set $contexts
+    local.get $c call $vclone global.set $stream
+    call $invalidate
+  end)
+(func $size (param $v i32) (result i32)
+  (local $k i32)
+  local.get $v call $kind local.tee $k i32.const 8 i32.sub i32.const 4 i32.le_u
+  if i32.const 33 local.get $v call $len i64.extend_i32_u call $num return end
+  local.get $k i32.const 16 i32.lt_u if (@fail "no size for this kind") call $undef return end
+  i32.const 19 i64.const 8 local.get $k i32.const 3 i32.and i64.extend_i32_u i64.shr_u call $num)
+
+;; Key/value iteration expands into ordinary quotation executions. Symbols
+;; and tagged forms need a preceding literal so they arrive as data.
+(func $quote (param $value i32) (param $literal i32)
+  (local $k i32)
+  global.get $stream local.get $value call $vunshift
+  local.get $value call $kind local.tee $k i32.eqz local.get $k i32.const 8 i32.eq i32.or
+  if global.get $stream local.get $literal call $vunshift end)
+(func $eachKV (param $entries i32) (param $body i32)
+  (local $i i32) (local $action i32) (local $literal i32)
+  i32.const 19 call $opcode local.set $literal
+  i64.const 6 local.get $body call $tag local.set $action
+  local.get $entries call $len local.set $i
+  block $end loop $again
+    local.get $i i32.eqz br_if $end
+    local.get $i i32.const 1 i32.sub local.set $i
+    global.get $stream local.get $action call $vunshift
+    local.get $entries local.get $i call $mval local.get $literal call $quote
+    local.get $entries local.get $i call $mkey local.get $literal call $quote
+    br $again
+  end end)
+(func $frequencies (param $v i32)
+  (local $m i32) (local $i i32) (local $key i32) (local $count i32)
+  call $map local.set $m
+  block $end loop $again
+    local.get $i local.get $v call $len i32.ge_u br_if $end
+    local.get $m local.get $v local.get $i call $vget local.tee $key call $mget local.tee $count
+    if
+      local.get $count local.get $count call $bits i64.const 1 i64.add i64.store offset=8
+    else
+      local.get $m local.get $key i32.const 16 i64.const 1 call $num call $mset
+    end
+    local.get $i i32.const 1 i32.add local.set $i br $again
+  end end
+  local.get $m call $push)
+
+(func $sequenceOp (param $op i32)
+  (local $v i32) (local $x i32)
+  local.get $op i32.const 1 i32.and i32.eqz if
+    i32.const 2 call $need i32.eqz if return end
+    call $pop local.set $x
+  end
+  call $pop local.tee $v i32.const 11 call $is i32.eqz if return end
+  local.get $x i32.eqz local.get $v call $len i32.eqz i32.and
+  if (@fail "cannot pop from an empty Vec") return end
+  local.get $v call $edit local.tee $v call $push
+  local.get $op i32.const 22 i32.eq if local.get $v local.get $x call $vunshift return end
+  local.get $op i32.const 24 i32.eq if local.get $v local.get $x call $vpush return end
+  local.get $op i32.const 23 i32.eq
+  if local.get $v call $vshift call $push else local.get $v call $vpop call $push end)
+(func $set (param $c i32) (param $key i32) (param $value i32)
+  (local $i i32)
+  local.get $c call $kind i32.const 12 i32.eq if
+    local.get $c call $edit local.tee $c local.get $key local.get $value call $mset
+  else
+    local.get $c i32.const 11 call $is i32.eqz if return end
+    local.get $key call $integer local.tee $i local.get $c call $len i32.ge_u
+    if (@fail "set index out of bounds") return end
+    local.get $c call $edit local.tee $c local.get $i call $vaddr
+    local.get $value call $share i32.store
+  end
+  local.get $c call $push)
+(func $access (param $c i32) (param $key i32) (param $op i32)
+  (local $kind i32) (local $i i32) (local $x i32)
+  local.get $c call $kind local.tee $kind i32.const 12 i32.eq if
+    local.get $c local.get $key call $mget local.set $x
+    local.get $op i32.const 32 i32.eq if
+      local.get $x i32.const 0 i32.ne call $bool call $push return
+    end
+    local.get $x i32.eqz if
+      (@text "get key not found ") local.get $key call $print call $concat call $fault return
+    end
+    local.get $x call $push return
+  end
+  local.get $kind i32.const 9 i32.sub i32.const 2 i32.gt_u
+  if (@fail "expected a map, vector, string or binary") return end
+  local.get $key call $integer local.tee $i local.get $c call $len i32.lt_u local.set $x
+  local.get $op i32.const 32 i32.eq if local.get $x call $bool call $push return end
+  local.get $x i32.eqz if (@fail "get index out of bounds") return end
+  local.get $kind i32.const 11 i32.eq if
+    local.get $c local.get $i call $vget call $push
+  else
+    i32.const 19 local.get $c call $ptr local.get $i i32.add i64.load8_u call $num call $push
+  end)
+
+;; Fixed kernel operations use exactly the numbers in stork.stor.
+(func $dispatch (param $op i32)
+  (local $a i32) (local $b i32) (local $c i32) (local $n i32)
+  ;; Swap and pick dominate stack traffic. Swap the two stored references directly.
+  local.get $op i32.const 51 i32.eq if
+    i32.const 2 call $need i32.eqz if return end
+    global.get $data call $len i32.const 1 i32.sub local.set $n
+    global.get $data local.get $n call $vaddr local.tee $a i32.load local.set $c
+    global.get $data local.get $n i32.const 1 i32.sub call $vaddr local.set $b
+    local.get $a local.get $b i32.load i32.store
+    local.get $b local.get $c i32.store return
+  end
+  local.get $op i32.const 49 i32.eq if
+    call $pop call $integer call $peek call $share call $push return
+  end
+  local.get $op i32.const 48 i32.eq if call $pop drop return end
+  local.get $op i32.const 31 i32.sub i32.const 1 i32.le_u if
+    i32.const 2 call $need if call $pop local.set $b call $pop local.get $b local.get $op call $access end return
+  end
+  local.get $op i32.const 64 i32.sub i32.const 32 i32.le_u if
+    local.get $op i32.const 68 i32.eq if (@fail "illegal primitive %68") return end
+    local.get $op call $numeric return
+  end
+  local.get $op i32.const 128 i32.ge_u if
+    global.get $hasCanvas local.get $op i32.const 133 i32.le_u i32.and
+    if local.get $op call $canvas return end
+  end
+  local.get $op i32.eqz if i32.const 2 global.set $status return end
+  local.get $op i32.const 1 i32.eq if return end
+  ;; %2 is handled directly by $eval.
+  local.get $op i32.const 3 i32.eq if
+    i32.const 19 call $pop call $kind i64.extend_i32_u call $num call $push return
+  end
+  local.get $op i32.const 4 i32.eq if call $pop call $size call $push return end
+  local.get $op i32.const 5 i32.eq if
+    call $pop local.tee $a i32.const 0 call $is if local.get $a call $child call $push end return
+  end
+  local.get $op i32.const 6 i32.eq if
+    i32.const 2 call $need i32.eqz if return end
+    call $pop local.tee $a i32.const 16 call $is if local.get $a call $bits call $pop call $tag call $push end return
+  end
+  local.get $op i32.const 7 i32.eq if
+    call $pop local.tee $a i32.const 9 call $is if local.get $a call $fault end return
+  end
+  local.get $op i32.const 8 i32.eq if
+    i32.const 1 call $need if global.get $contexts call $pop call $vunshift call $invalidate end return
+  end
+  local.get $op i32.const 9 i32.eq if
+    global.get $contexts call $vshift i32.eqz if (@fail "deque underflow: leave requires 1 form") end
+    call $invalidate return
+  end
+  local.get $op i32.const 10 i32.eq if global.get $stream i32.const 0 call $setLen return end
+  local.get $op i32.const 11 i32.eq if global.get $data i32.const 0 call $setLen return end
+  local.get $op i32.const 12 i32.eq if call $pop call $become return end
+  local.get $op i32.const 13 i32.eq if
+    i32.const 0 call $peek call $kind i32.const 9 i32.ne if (@fail "js requires source text") return end
+    global.get $allowJS i32.eqz if (@fail "js requires a JavaScript evaluator") return end
+    call $pop local.tee $a call $ptr local.get $a call $len call $postScript return
+  end
+  local.get $op i32.const 16 i32.sub i32.const 1 i32.le_u if
+    (@fail "we don't know how to recv or send yet") return
+  end
+  local.get $op i32.const 19 i32.eq if
+    global.get $stream call $vshift local.tee $a i32.eqz
+    if (@fail "literal requires a following form") else local.get $a call $push end return
+  end
+  local.get $op i32.const 20 i32.eq if
+    global.get $stream call $pop call $integer call $vget local.tee $a i32.eqz
+    if (@fail "read index out of bounds") else local.get $a call $push end return
+  end
+  local.get $op i32.const 21 i32.eq if
+    global.get $stream call $len i32.eqz if (@fail "deque underflow: discard requires 1 form") return end
+    call $pop call $integer local.tee $n global.get $stream call $len i32.gt_u
+    if (@fail "discard index out of bounds") return end
+    block $end loop $more
+      local.get $n i32.eqz br_if $end
+      global.get $stream call $vshift drop
+      local.get $n i32.const 1 i32.sub local.set $n br $more
+    end end return
+  end
+  local.get $op i32.const 22 i32.sub i32.const 3 i32.le_u if local.get $op call $sequenceOp return end
+  local.get $op i32.const 26 i32.eq if
+    i32.const 2 call $need i32.eqz if return end
+    i32.const 1 call $peek call $kind i32.const 12 i32.ne
+    i32.const 0 call $peek call $kind i32.const 11 i32.ne i32.or
+    if (@fail "each-kv requires a map and a quotation") return end
+    call $pop local.set $b call $pop local.get $b call $eachKV return
+  end
+  local.get $op i32.const 27 i32.eq if
+    i32.const 0 call $peek call $kind i32.const 11 i32.ne
+    if (@fail "frequencies requires a vector") return end
+    call $pop call $frequencies return
+  end
+  local.get $op i32.const 28 i32.eq if
+    i32.const 2 call $need i32.eqz if return end
+    i32.const 1 call $peek call $kind i32.const 12 i32.ne
+    if (@fail "dissoc requires a map and a key") return end
+    call $pop local.set $b
+    call $map local.tee $c call $pop local.get $b call $mextend local.get $c call $push return
+  end
+  local.get $op i32.const 30 i32.eq if
+    i32.const 3 call $need if
+      call $pop local.set $c call $pop local.set $b call $pop local.get $b local.get $c call $set
+    end return
+  end
+  local.get $op i32.const 33 i32.eq if global.get $data call $vclone call $push return end
+  local.get $op i32.const 34 i32.eq if global.get $stream call $vclone call $push return end
+  local.get $op i32.const 35 i32.eq if global.get $contexts call $vclone call $push return end
+  local.get $op i32.const 52 i32.eq if call $pop call $print call $push return end
+  local.get $op i32.const 53 i32.eq if
+    call $pop local.tee $a i32.const 9 call $is if
+      local.get $a call $ptr local.get $a call $len call $parse local.set $b
+      global.get $status i32.const 1 i32.ne if global.get $data local.get $b call $vextend end
+    end return
+  end
+  local.get $op i32.const 57 i32.eq if
+    call $pop local.tee $a i32.const 9 call $is if
+      local.get $a call $ptr local.get $a call $len call $json call $push
+    end return
+  end
+  local.get $op i32.const 58 i32.eq if call $pop call $sap call $push return end
+  (@text "illegal primitive %") (@text "unbound primitive %") local.get $op i32.const 96 i32.le_u select
+  i32.const 19 local.get $op i64.extend_i32_u call $num call $numberText
+  call $concat call $fault)
+
+(func $tick
+  global.get $step i64.const 1 i64.add global.set $step)
+(func $eval (param $v i32) (param $stop i64)
+  (local $tagged i32) (local $k i32)
+  loop $again
+    call $tick
+    local.get $v call $kind local.tee $k i32.const 8 i32.eq if
+      ;; Cache hits avoid a call and a loop through the contexts.
+      local.get $v i32.load offset=12 global.get $epoch i32.eq
+      if local.get $v i32.load offset=20 local.set $v
+      else local.get $v call $lookup local.tee $v i32.eqz if return end end
+      ;; Leave the result of a lookup visible when single-stepping.
+      global.get $step local.get $stop i64.ge_u if
+        global.get $stream local.get $v call $vunshift return
+      end
+      ;; Only aliases need another lookup. Count the resolved step here
+      ;; and fall through directly to evaluation of the cached Form.
+      local.get $v call $kind local.tee $k i32.const 8 i32.eq br_if $again
+      call $tick
+    end
+    local.get $k i32.eqz if
+      local.get $v call $tagNumber i64.const 6 i64.eq if
+        local.get $v call $child local.tee $tagged call $kind local.set $k
+        local.get $k i32.const 11 i32.eq if local.get $tagged call $prepend return end
+        local.get $k i32.const 19 i32.eq if
+          local.get $tagged call $bits i32.wrap_i64 global.set $primitive
+          global.get $primitive i32.const 2 i32.eq if
+            ;; Explicit eval of an untagged vector counts its expansion too.
+            i32.const 1 call $need i32.eqz if return end
+            call $pop local.tee $v call $kind i32.const 11 i32.eq
+            if call $tick local.get $v call $prepend return end
+            i64.const 0 local.set $stop br $again
+          end
+          global.get $primitive call $dispatch return
+        end
+      end
+    end
+    local.get $v call $push
+  end)
+
+(func $advance (export "advance") (param $slot i32) (param $steps i32)
+  (local $stop i64)
+  local.get $slot if return end
+  global.get $step local.get $steps i64.extend_i32_u i64.add local.set $stop
+  local.get $steps i32.const 0 i32.lt_s if i64.const -1 local.set $stop end
+  block $end loop $more
+    global.get $status i32.const 1 i32.eq if return end
+    global.get $stream call $len i32.eqz br_if $end
+    global.get $step local.get $stop i64.ge_u if return end
+    call $checkHeap
+    i32.const 0 global.set $status
+    global.get $stream call $takeFirst local.get $stop call $eval
+    global.get $status i32.const 3 i32.eq if return end
+    br $more
+  end end
+  i32.const 2 global.set $status)
+
+;; Host ABI. Inputs are UTF-8 byte ranges and outputs are string Forms.
+;; This single-slot instance owns all state, including optional bindings.
+(func (export "init")
+  i32.const 65536 global.set $heap
+  i32.const 4259840 global.set $limit
+  i32.const 0 global.set $status
+  i32.const 0 global.set $faultMsg
+  i32.const 0 global.set $primitive
+  i64.const 0 global.set $step
+  i32.const 0 global.set $allowJS
+  i32.const 0 global.set $hasCanvas
+  call $vec global.set $data
+  call $vec global.set $stream
+  call $vec global.set $contexts
+  call $invalidate call $resetIO)
+(func (export "deFault") (param $slot i32)
+  local.get $slot i32.eqz if i32.const 0 global.set $status i32.const 0 global.set $faultMsg end)
+(func (export "enableJavaScript") (param $enabled i32)
+  local.get $enabled global.set $allowJS)
+(func (export "recv") (param $slot i32) (param $mode i32) (param $p i32) (param $n i32)
+  (local $forms i32) (local $previous i32)
+  local.get $slot if return end
+  local.get $mode i32.const 1 i32.gt_u if (@fail "Unknown message type.") return end
+  ;; A program may queue more input while paused on an earlier fault.
+  global.get $status local.set $previous
+  i32.const 0 global.set $status
+  local.get $p local.get $n call $parse local.set $forms
+  global.get $status i32.const 1 i32.eq if return end
+  global.get $storElided if (@fail "We do not transmit elided sources to virtual machines.") return end
+  local.get $previous global.set $status
+  local.get $mode if local.get $forms call $prepend
+  else global.get $stream local.get $forms call $vextend end)
+(func (export "displayVM") (param $slot i32) (result i32)
+  local.get $slot if i32.const 0 return end
+  call $checkHeap call $snapshot)
+(func (export "enableCanvas")
+  (local $ctx i32)
+  global.get $hasCanvas if return end
+  call $setupCanvas
+  call $map local.set $ctx
+  local.get $ctx (@text "canvas-size") call $sym i32.const 128 call $opcode call $mset
+  local.get $ctx (@text "canvas-clear") call $sym i32.const 129 call $opcode call $mset
+  local.get $ctx (@text "canvas-rect") call $sym i32.const 130 call $opcode call $mset
+  local.get $ctx (@text "canvas-label") call $sym i32.const 131 call $opcode call $mset
+  local.get $ctx (@text "canvas-event") call $sym i32.const 132 call $opcode call $mset
+  local.get $ctx (@text "frame") call $sym i32.const 133 call $opcode call $mset
+  global.get $contexts local.get $ctx call $vunshift
+  i32.const 1 global.set $hasCanvas call $invalidate)
+(func (export "canvasInput") (param $p i32) (param $n i32)
+  (local $input i32)
+  global.get $hasCanvas i32.eqz if (@fail "canvas not enabled") return end
+  local.get $p local.get $n call $json local.set $input
+  global.get $status i32.const 1 i32.ne if local.get $input call $event end)
+(func (export "nextFrame") (result i32)
+  global.get $hasCanvas i32.eqz if (@fail "canvas not enabled") i32.const 0 return end
+  i32.const 0 i32.const 500000 call $advance
+  global.get $status i32.eqz if i32.const 0 return end
+  call $packet)

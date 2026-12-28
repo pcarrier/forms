@@ -4,17 +4,22 @@
 
 ## Running Form in the browser
 
-Use Nim 2.4.4 or newer, Emscripten, Node.js 24 and pnpm 12.
-Build the WebAssembly module with `nimble build`, then run `pnpm install`
-and `pnpm dev`. The homepage links to two independent pages.
+Use Node.js 24 and pnpm 12. Run `pnpm install`, then `pnpm dev`.
+The default VM is written in WebAssembly Text (WAT). The build assembles
+it with wabt. Run `pnpm build` for the static site in `dist/` and
+`pnpm preview` to serve it locally. Restart the dev server after editing WAT.
+
+The homepage links to two independent pages.
 
 - `/toy` opens the interactive VM with examples, stepping and stack inspection.
 - `/life` runs [Conway’s Game of Life](public/life.stor) in a worker.
   The default board is 128 × 128 cells at 4 px
-  per cell. Width and height each range from 9 to 128. Resizing keeps the
+  per cell. Width and height each range from 9 to 1024. Resizing keeps the
   overlapping area. Scale changes the cell size from 1 to 24 px without
   changing the board. Speed defaults to ∞ (unbounded). The slider also
-  supports 1–20 generations per second.
+  supports 1–20 generations per second. Large boards scroll and draw just
+  the visible area when a full bitmap would exceed 4096 px on either side
+  or 16 million pixels in total.
 
   Life generates its starting board by scattering templates with a seeded
   generator in Form. Reloading repeats the first arrangement. Reset generates
@@ -38,12 +43,12 @@ files in `public/fonts/` before starting Vite. These files stay out of Git.
 <script type="module" src="/src/stor.ts"></script>
 ```
 
-The [STORM kernel](src/storm.nim) implements `js` as primitive `%13`.
+The [STORM kernel](wat/storm.wat) implements `js` as primitive `%13`.
 [stork.stor](src/stork.stor) gives it its name. It consumes one string and
 passes it to the VM’s JavaScript evaluator for side effects. A VM without
 an evaluator faults. On `/toy`, check **allow page JavaScript** to enable it.
 
-The embedded worker enables JavaScript and the optional [canvas words](src/canvas.nim)
+The embedded worker enables JavaScript and the optional [canvas words](wat/canvas.wat)
 separately. The first `js` instruction in [life.stor](public/life.stor) installs
 the canvas and input handlers once through the [STOR runner](src/stor.ts).
 The worker queues scripts, frames and snapshots in order and continues
@@ -52,7 +57,7 @@ JavaScript for trusted input, since scripts run with the page’s privileges.
 
 | Word | Stack effect | Behavior |
 | --- | --- | --- |
-| `canvas-size` | `width height →` | Set integer dimensions in pixels, up to 3072 per side. |
+| `canvas-size` | `width height →` | Set integer dimensions in pixels, up to 24576 per side. |
 | `canvas-clear` | `color →` | Fill the canvas with a `"#rrggbb"` color. |
 | `canvas-rect` | `x y width height color →` | Fill a rectangle. |
 | `canvas-label` | `name text →` | Update a matching `data-stor-label` element. |
@@ -77,12 +82,42 @@ The kernel provides these general operations for [stork](src/stork.stor).
 | `frequencies` | `vector → map` | Count occurrences of each distinct form as unsigned 64-bit integers. |
 | `dissoc` | `map key → map` | Return the map without the key. Missing keys leave the map unchanged. |
 
-### Benchmarking Life
+### The two VMs
+
+The [assembler](wat/build.mjs) combines the WAT files into `wasm/storm.wat`,
+packs the string literals and writes `wasm/storm.wasm`. Each worker owns a
+VM with a [moving heap](wat/heap.wat), [Form values](wat/form.wat), the
+[STOR and JSON readers](wat/stor.wat), [numeric primitives](wat/numeric.wat)
+and [SAP snapshots](wat/snapshot.wat). The [JavaScript host](wat/runtime.js)
+transfers UTF-8 data, forwards script requests, and provides floating-point
+parsing, formatting and exponentiation.
+
+The [Nim VM](src/storm.nim) uses Nim 2.4.4 or newer and Emscripten.
+Use `pnpm dev:nim` to develop with it or `pnpm build:nim` and
+`pnpm preview:nim` for a separate build in `dist-nim/`. Both VMs run
+the same Form programs and use the same worker protocol.
+
+Run `pnpm test run` for the site and `pnpm test:wat` for the WAT VM.
+With the Nim tools installed, `nimble test` runs the native tests.
+After `pnpm build:nim`, `pnpm test:compare` compares stepping, example
+results, script requests and complete Life frames across both builds.
+Some error messages differ. The WAT parser limits nesting to 256 levels,
+and floating-point powers can differ in the last digit.
+
+### Benchmarking the VMs
+
+After building both versions, run `node benchmarks/vm.mjs` to compare
+the factorial, PRNG and Fibonacci examples. This times execution after
+parsing and checks the resulting VM snapshots.
 
 Serve a production build on localhost and run [benchmarks/life.cjs](benchmarks/life.cjs)
 with Chromium and Playwright Core. Setup commands are at the top of the file.
-The benchmark measures the median of five fresh page loads at 128 × 128,
-4 px and ∞. Each run times 50 generation intervals from generation 2 to 52,
+Pass one preview URL to measure five fresh page loads, or multiple URLs
+for ten runs per build in alternating order. For example, start
+`pnpm preview:nim --port 4174` and `pnpm preview --port 4173` in separate
+terminals and run `node benchmarks/life.cjs http://localhost:4174 http://localhost:4173`.
+The benchmark reports the median at 128 × 128, 4 px and ∞.
+Each run times 50 generation intervals from generation 2 to 52,
 checks each population and verifies all three color counts at generation 52.
 The result measures simulation frames delivered to the page, independent of
 the monitor’s refresh rate.

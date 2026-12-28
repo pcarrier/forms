@@ -1,5 +1,6 @@
 /.idea/
 /dist/
+/dist-nim/
 /node_modules/
 /testresults/
 /tests/best/tbest

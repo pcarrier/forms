@@ -3,6 +3,8 @@
 #c "Install the canvas and input handlers once. Each frame carries only data."
 "(() => {
   const canvas = document.querySelector('canvas');
+  const surface = canvas.parentElement;
+  const board = surface.parentElement;
   const ctx = canvas.getContext('2d');
   const send = (args, replace = false) =>
     document.dispatchEvent(new CustomEvent('stor-input', {detail: {args, replace}}));
@@ -17,27 +19,56 @@
       control.onclick = () => send([name]);
     }
   }
-  canvas.onclick = event => {
-    const box = canvas.getBoundingClientRect();
-    const x = Math.floor((event.clientX - box.left) * canvas.width / box.width);
-    const y = Math.floor((event.clientY - box.top) * canvas.height / box.height);
-    if (x >= 0 && x < canvas.width && y >= 0 && y < canvas.height) send(['click', x, y]);
-  };
+  let latest;
+  let windowed = false;
+  surface.addEventListener('click', event => {
+    if (!latest) return;
+    const box = surface.getBoundingClientRect();
+    const x = Math.floor((event.clientX - box.left) * latest.width / box.width);
+    const y = Math.floor((event.clientY - box.top) * latest.height / box.height);
+    if (x >= 0 && x < latest.width && y >= 0 && y < latest.height) send(['click', x, y]);
+  }, true);
+
+  // Keep the full scroll range even when the board is too big for a bitmap.
+  function draw() {
+    let {width, height, rects} = latest;
+    let left = 0, top = 0;
+    if (windowed) {
+      // One extra pixel covers fractional scroll positions at browser zoom.
+      width = Math.min(width, board.clientWidth + 1);
+      height = Math.min(height, board.clientHeight + 1);
+      left = Math.max(0, Math.min(Math.floor(board.scrollLeft), latest.width - width));
+      top = Math.max(0, Math.min(Math.floor(board.scrollTop), latest.height - height));
+      canvas.style.left = left + 'px';
+      canvas.style.top = top + 'px';
+    }
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    let fill;
+    for (const [x, y, w, h, color] of rects) {
+      if (windowed && (x + w <= left || y + h <= top || x >= left + width || y >= top + height)) continue;
+      if (fill !== color) ctx.fillStyle = fill = color;
+      ctx.fillRect(x - left, y - top, w, h);
+    }
+  }
+  const redraw = () => { if (windowed) draw(); };
+  board.addEventListener('scroll', redraw);
+  new ResizeObserver(redraw).observe(board);
 
   const labels = new Map();
   for (const el of document.querySelectorAll('[data-stor-label]')) {
     labels.set(el.dataset.storLabel, el);
   }
   document.addEventListener('stor-frame', ({detail: frame}) => {
-    if (canvas.width !== frame.width || canvas.height !== frame.height) {
-      canvas.width = frame.width;
-      canvas.height = frame.height;
+    const {width, height} = frame;
+    if (!latest || latest.width !== width || latest.height !== height) {
+      windowed = width > 4096 || height > 4096 || width * height > 16000000;
+      surface.classList.toggle('windowed', windowed);
+      surface.style.width = windowed ? width + 'px' : '';
+      surface.style.height = windowed ? height + 'px' : '';
     }
-    let fill;
-    for (const [x, y, w, h, color] of frame.rects) {
-      if (fill !== color) ctx.fillStyle = fill = color;
-      ctx.fillRect(x, y, w, h);
-    }
+    latest = frame;
+    draw();
     for (const [name, text] of frame.labels) {
       const el = labels.get(name);
       if (el && el.textContent !== text) el.textContent = text;
@@ -47,18 +78,18 @@
 
 {
   defaults {
-    cols #u16 128 rows #u16 128 scale #u16 4 fps #u16 21
+    cols #u32 128 rows #u32 128 scale #u32 4 fps #u32 21
     brush #u seed #u64 42
   }
   #c "The last slider position requests another generation immediately."
-  unbounded ( fps #u16 20 > )
-  interval ( unbounded [ #u16 0 ] [ #u16 1000 fps / ] if )
+  unbounded ( fps #u32 20 > )
+  interval ( unbounded [ #u32 0 ] [ #u32 1000 fps / ] if )
 
   #c "Vertical offsets are constant until a resize."
   dimensions (
     dup enter
     'count >sym cols rows * set
-    'up >sym cols rows #u16 1 - * set
+    'up >sym cols rows #u32 1 - * set
     leave
   )
 
@@ -66,7 +97,7 @@
   size-canvas (
     dup enter
     cols scale * rows scale * canvas-size
-    'side >sym scale scale #u16 3 >= >u16 - set
+    'side >sym scale scale #u32 3 >= >u32 - set
     leave
   )
 
@@ -98,8 +129,8 @@
   }
 
   #c "Use flat indices as keys. Wrap rows and columns independently."
-  west  ( cols /% cols + #u16 1 - cols % swap cols * + )
-  east  ( cols /% #u16 1 + cols % swap cols * + )
+  west  ( cols /% cols + #u32 1 - cols % swap cols * + )
+  east  ( cols /% #u32 1 + cols % swap cols * + )
   north ( up + count % )
   south ( cols + count % )
   alive ( board swap has )
@@ -126,14 +157,14 @@
   #c "Draw the grid one line at a time, leaving tiny cells solid."
   grid (
     "#111111" canvas-clear
-    scale #u16 3 >= [
-      scale #u16 1 -
+    scale #u32 3 >= [
+      scale #u32 1 -
       [ dup cols scale * < ] [
-        dup #u16 0 #u16 1 rows scale * "#222222" canvas-rect scale +
+        dup #u32 0 #u32 1 rows scale * "#222222" canvas-rect scale +
       ] while drop
-      scale #u16 1 -
+      scale #u32 1 -
       [ dup rows scale * < ] [
-        #u16 0 over cols scale * #u16 1 "#222222" canvas-rect scale +
+        #u32 0 over cols scale * #u32 1 "#222222" canvas-rect scale +
       ] while drop
     ] when
   )
@@ -173,39 +204,50 @@
 
   #c "A click queued during a resize can still refer to the larger board."
   index (
-    dup #u8 2 get >u16 scale / rows % cols *
-    swap #u8 1 get >u16 scale / cols % +
+    dup #u8 2 get >u32 scale / rows % cols *
+    swap #u8 1 get >u32 scale / cols % +
   )
-  #c "Place the top left of the brush at the clicked cell and wrap each axis."
+  #c "Scan each template once. Each X maps its row-major index to the row width."
   marked ( rot get swap get #u8 88 = )
-  brush-width ( brush #u8 0 get size >u16 )
+  brush-width ( brush #u8 0 get size >u32 )
+  prepare (
+    { } 'brush >sym rot set enter
+    { } #u32 0
+    [ dup brush-width brush size >u32 * < ] [
+      dup brush-width /% brush marked [
+        swap over brush-width set swap
+      ] when
+      #u32 1 +
+    ] while drop leave
+  )
+  prepare-brushes ( { } templates [ dup undef? ! [ prepare ] when set ] each-kv )
+
+  #c "Place the top left of the brush at the clicked cell and wrap each axis."
   target (
-    brush-width /%
+    /%
     anchor cols % + cols % swap
     anchor cols / + rows % cols * +
   )
   stamp (
     { } 'anchor >sym rot set enter
-    #u16 0
-    [ dup brush-width brush size >u16 * < ] [
-      dup brush-width /% brush marked [
-        swap over target insert swap
-      ] when
-      #u16 1 +
-    ] while drop leave
+    brush [ target insert ] each-kv leave
   )
 
   #c "Scatter templates using a Park-Miller generator. Reset continues from the last seed."
   random ( #u64 48271 * #u64 2147483647 % )
   patterns [ 'glider 'blinker 'toad 'beacon 'lwss 'r-pentomino ]
+  #c "Keep the board below seed and remaining so inserting a cell never copies the growing map."
   scatter (
-    random dup patterns size >u64 % patterns swap get templates swap get
-    { } 'brush >sym rot set enter
-    random dup count >u64 % >u16 rot swap stamp swap leave
+    #u32 1 - swap
+    random dup patterns size >u64 % patterns swap get brushes swap get
+    swap random
+    { } 'seed >sym rot set 'brush >sym rot set 'remaining >sym rot set enter
+    seed count >u64 % >u32 stamp
+    seed remaining leave
   )
   start (
-    { } seed count #u16 256 / #u16 1 +
-    [ dup #u16 0 > ] [ #u16 1 - rot rot scatter rot ] while drop
+    { } seed count #u32 256 / #u32 1 +
+    [ dup #u32 0 > ] [ scatter ] while drop
     initial 'seed >sym rot set 'board >sym rot set 'running >sym #t set
   )
 
@@ -215,11 +257,11 @@
     'step  ( drop advance 'running >sym #f set )
     'reset ( drop drop start )
     'clear ( drop drop initial 'running >sym #f set 'board >sym { } set )
-    'speed ( nip #u8 1 get >u16 current 'fps >sym rot set )
-    'width  ( nip #u8 1 get >u16 rows resize )
-    'height ( nip #u8 1 get >u16 cols swap resize )
-    'scale ( nip #u8 1 get >u16 current 'scale >sym rot set size-canvas )
-    'template ( nip #u8 1 get templates swap get current 'brush >sym rot set )
+    'speed ( nip #u8 1 get >u32 current 'fps >sym rot set )
+    'width  ( nip #u8 1 get >u32 rows resize )
+    'height ( nip #u8 1 get >u32 cols swap resize )
+    'scale ( nip #u8 1 get >u32 current 'scale >sym rot set size-canvas )
+    'template ( nip #u8 1 get brushes swap get current 'brush >sym rot set )
     'click ( nip index board swap brush undef? [ dup alive [ dissoc ] [ insert ] if ] [ stamp ] if with-board )
   }
   #c "The current game state is a temporary scope. A negative delay waits for input."
@@ -234,4 +276,4 @@
     leave tick
   )
 } enter
-defaults dimensions size-canvas enter start leave tick
+defaults 'brushes >sym prepare-brushes set dimensions size-canvas enter start leave tick

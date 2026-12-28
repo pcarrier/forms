@@ -1,4 +1,4 @@
-// Serve the production build on port 5173 or pass a preview URL as the first argument.
+// Pass one preview URL to measure or several to compare in alternating order.
 // Install Playwright outside the project to keep the runtime dependencies unchanged.
 // runner=$(mktemp -d)
 // npm install --prefix "$runner" playwright-core
@@ -6,7 +6,8 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright-core");
 
-const url = new URL("/life", process.argv[2] || "http://127.0.0.1:5173").href;
+const urls = process.argv.slice(2).map(base => new URL("/life", base).href);
+if (!urls.length) urls.push("http://127.0.0.1:5173/life");
 // Expected populations from generation 2 through 52 for the seed-42 board.
 const population = [
   406, 420, 418, 420, 464, 457, 496, 407, 427, 409, 455, 472, 536, 512, 571, 576, 644,
@@ -14,7 +15,7 @@ const population = [
   624, 635, 657, 693, 642, 652, 644, 679, 654, 727, 638, 652, 702, 694, 762, 674, 733,
 ];
 
-async function measure(browser) {
+async function measure(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1360, height: 855 } });
   await page.addInitScript(() => {
     window.lifeFrames = [];
@@ -64,12 +65,23 @@ async function main() {
     args: ["--disable-dev-shm-usage", "--disable-gpu"],
   });
   try {
-    console.log(`Chromium ${browser.version()} · ${url} · 128 × 128 · 4 px · ∞`);
-    const rates = [];
-    for (let i = 0; i < 5; i++) rates.push(await measure(browser));
-    console.log("generations/s", rates.map((rate) => rate.toFixed(2)).join(" "));
-    rates.sort((a, b) => a - b);
-    console.log("median", rates[2].toFixed(2), "generations/s");
+    console.log(`Chromium ${browser.version()} · 128 × 128 · 4 px · ∞`);
+    const builds = urls.map(url => ({ url, rates: [] }));
+    const runs = builds.length === 1 ? 5 : 10;
+    for (let i = 0; i < runs; i++) {
+      for (const { url, rates } of i % 2 ? [...builds].reverse() : builds) {
+        rates.push(await measure(browser, url));
+      }
+    }
+    let baseline;
+    for (const { url, rates } of builds) {
+      console.log(url, rates.map(rate => rate.toFixed(2)).join(" "));
+      rates.sort((a, b) => a - b);
+      const median = (rates[Math.floor((runs - 1) / 2)] + rates[Math.floor(runs / 2)]) / 2;
+      console.log("median", median.toFixed(2), "generations/s");
+      if (baseline) console.log((median / baseline).toFixed(2) + "× first build");
+      baseline ??= median;
+    }
   } finally {
     await browser.close();
   }

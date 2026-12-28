@@ -20,11 +20,11 @@
     <p data-stor-error role="alert" hidden></p>
     <p>
       <label>
-        width <input type="range" min="9" max="128" value="128" data-stor-event="width" />
+        width <input type="range" min="9" max="1024" value="128" data-stor-event="width" />
         <output data-stor-label="width">128</output>
       </label>
       <label>
-        height <input type="range" min="9" max="128" value="128" data-stor-event="height" />
+        height <input type="range" min="9" max="1024" value="128" data-stor-event="height" />
         <output data-stor-label="height">128</output>
       </label>
       <label>
@@ -38,7 +38,9 @@
       </label>
     </p>
     <div class="board">
-      <canvas width="512" height="512" aria-label="Game of Life board"></canvas>
+      <div class="surface">
+        <canvas width="512" height="512" aria-label="Game of Life board"></canvas>
+      </div>
     </div>
     <p>
       generation <output data-stor-label="generation">0</output>
