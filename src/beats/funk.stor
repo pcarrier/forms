@@ -1,0 +1,140 @@
+#u32 106 bpm E dorian #u32 57 swing
+
+"1141114744117415" progression
+
+{ section ( bar four / four % ) } enter
+[ "In the pocket" "Horn answers"
+  "Stop time · bass solo" "Shout chorus" ]
+section get say
+
+[ "X..x..X...x..X.." "X....x.X..X...x." ] cycle
+"X..x..X.X..x...." four fill
+section two = [ drop "X.....X........." ] when
+"X..X..X...X....." sixteen fill kick
+
+section two = [
+  "......X........." "......X..x.xX.xx" four fill
+] [
+  [ "....X..x.x..X..." "...xX.....x.X..x" ] cycle
+  "....X..x..x.XX.x" four fill
+] if
+"...X..X...X....." sixteen fill snare
+
+[ "X.xxX.x.Xx.xX.x." "X.x.Xx.xX.xxX.xx" ] cycle
+section two = [ drop "..x...X........." ] when
+section three = [ drop "X.xx" four-times ] when
+"X..X..X...X....." sixteen fill hat
+
+[ ".......x..X....." "..x.....x.....X."
+  ".....x...X....x." "...x..X.......Xx" ] cycle
+section two = [ drop rest ] when
+"..........X....." sixteen fill air
+
+section two = [
+  [ "4..4..6.1.24..6." "4..1..4.56.5.421"
+    "1..8..5.7.8..5.3" "1..13.4.5.66.7.8" ] cycle
+] [
+  [ "1..1..8...5..7.5" "1....5.8..7.5.3."
+    "1..5..1..3.5.7.." "1..1..8.7..5.3.2" ] cycle
+  harmony
+] if
+"5..5..7...2....." sixteen fill bass
+
+[ "..1..1...1.1...1" ".1....1..1.1..1." ] cycle
+section two = [ drop "1.....1........." ] when
+section three = [ drop ".1.1..1..1.1..1." ] when
+"1..1..1...1....." sixteen fill harmony chord
+
+[ [ "......5.7..8...." ".....75..3......"
+    "...4..6...5.4..." "............3.4." ]
+  [ "5..5..7.8..7.5.." "..3.4..5.....3.."
+    "4..4..6.8..6.5.." "..4.3..2.....3.4" ]
+  [ "................" ]
+  [ "7..7..5.4..3.2.." "4..4..6.8..6.4.."
+    "5..5..7.8..7.5.3" "2..2..4...5....." ]
+] section get cycle pluck
+
+#c "Kick · damped skin and the knock of the beater"
+'kick-sound layers
+  sine #u32 61 pitch #f64 2.45 bend #u32 34 sweep
+       #f64 0.275 gain one attack #u32 18 hold
+       #u32 252 ms mix
+  triangle #u32 124 pitch #f64 1.4 bend
+           #f64 0.072 gain #u32 106 ms mix
+  noise #u32 1480 bandpass #f64 0.11 gain
+        #u32 35 ms mix
+set 'patch 'kick set
+
+#c "Snare · loose wires just behind the beat"
+'snare-sound layers
+  sine #u32 196 pitch #f64 1.3 bend #u32 27 sweep
+       #f64 0.125 gain #u32 160 ms
+       #f64 0.05 behind mix
+  triangle #u32 347 pitch #f64 0.054 gain
+           #u32 87 ms #f64 0.045 behind mix
+  noise #u32 2750 bandpass #u32 1690 toward
+        #f64 0.195 gain #u32 175 ms #u32 92 accent
+        #f64 0.07 behind #f64 0.16 room mix
+  noise #u32 5500 highpass #f64 0.076 gain
+        #u32 84 ms #f64 0.09 behind mix
+set 'patch 'snare set
+
+#c "Hat · pedal opens on the accents"
+'hat-sound layers
+  noise #u32 6400 highpass #f64 0.084 gain
+        #u32 72 ms #u32 110 accent #f64 0.32 pan mix
+  square #u32 4791 pitch #u32 8700 highpass
+         #f64 0.021 gain #u32 55 ms #u32 85 accent
+         #f64 0.18 pan mix
+set 'patch 'hat set
+
+#c "Air · a pair of hand drums off to the left"
+'air-sound layers
+  sine #u32 248 pitch #f64 1.26 bend #u32 28 sweep
+       #f64 0.093 gain #u32 170 ms #u32 145 accent
+       #f64 -0.46 pan #f64 0.23 room mix
+  sine #u32 391 pitch #f64 0.042 gain #u32 93 ms
+       #f64 -0.24 pan mix
+  noise #u32 1250 bandpass #f64 0.092 gain
+        #u32 45 ms #f64 -0.35 pan mix
+set 'patch 'air set
+
+#c "Bass · thumb, popping string and fret click"
+'bass-sound layers
+  triangle #f64 1.038 bend #u32 23 sweep
+           #f64 0.192 gain #f64 0.59 sustain
+           #u32 223 ms mix
+  sine two pitch #f64 0.064 gain #u32 198 ms mix
+  saw #u32 2470 lowpass #u32 240 toward
+      #u32 76 glide #f64 2.2 resonance
+      #f64 0.065 gain #u32 153 ms mix
+  noise #u32 2150 bandpass #f64 0.059 gain
+        #u32 27 ms mix
+set 'patch 'bass set
+
+#c "Chords · clipped ninths through a wah pedal"
+'chord-sound layers
+  saw two above #u32 640 bandpass #u32 2650 toward
+      #u32 79 glide #f64 2.3 resonance #f64 0.079 gain
+      #u32 44 hold #u32 160 ms #f64 -0.34 pan mix
+  square six above #u32 1850 lowpass #u32 620 toward
+         #f64 0.034 gain #u32 32 hold #u32 137 ms
+         #f64 -0.2 pan mix
+  saw eight above #u32 2210 lowpass #u32 880 toward
+      #f64 0.035 gain #u32 35 hold #u32 124 ms
+      #f64 -0.44 pan #f64 0.16 room mix
+set 'patch 'chord set
+
+#c "Lead · two brass players scoop into unison"
+'pluck-sound layers
+  saw #f64 0.5 pitch #f64 0.928 bend #u32 41 sweep
+      #u32 820 lowpass #u32 2570 toward #u32 69 glide
+      #f64 0.086 gain #u32 14 attack #u32 95 hold
+      #u32 264 ms #f64 0.14 pan #f64 0.18 room mix
+  square #f64 0.503 pitch #f64 0.963 bend
+         #u32 1430 lowpass #f64 0.048 gain
+         #u32 21 attack #u32 79 hold #u32 289 ms
+         #f64 0.39 pan #f64 0.2 room mix
+  triangle #f64 0.042 gain #u32 18 attack
+           #u32 74 hold #u32 198 ms mix
+set 'patch 'pluck set

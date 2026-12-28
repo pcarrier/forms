@@ -101,18 +101,24 @@ Escape returns to the live result. Add Shift to run the whole program.
 Successful edits take effect on the next bar. A failed edit leaves the
 last good loop playing. **Copy link** stores edits in the URL fragment.
 
-Choose **blank** and enter `techno` in the empty block for a complete piece.
-These four blocks build the same arrangement.
+Choose a piece to edit its tempo, scale, progression and sections. The
+next seven blocks play the individual parts. Each pattern has its own
+playhead. The seven instrument blocks below them show the layers that make
+each sound, with their envelopes plotted beside the code.
+
+Choose **blank** for a silent score with seven starter instruments.
+Replace the second block with these lines for a swinging groove.
 
 ```text
-#u32 134 bpm A minor
-
+#u32 57 swing
 "1164" progression
-
-warehouse
-
-five rotating-arp
+four-on-the-floor four backbeat five shimmer
+three roots seven rotating-arp
 ```
+
+Swing sets the first sixteenth's share of each pair as a percentage.
+Use `#u32 50 swing` for straight time and `#u32 67 swing` for a triplet feel.
+The bar length stays constant.
 
 Try `D dorian`, `E phrygian` or `A "2122122" scale` for custom semitone steps.
 The progression gives one root per bar. Each bar has 16 steps. A period is
@@ -130,10 +136,17 @@ Each piece uses seven voices and its own set of patches.
 - [Glass](src/beats/glass.stor) carries a 13-step inharmonic bell pattern
   across an eight-bar swell of pads and filtered noise. They meet again
   after 104 bars.
+- [Jungle](src/beats/jungle.stor) chops a 168 bpm break into double cuts,
+  drops into half time and brings back the whistle over detuned Reese bass.
+- [Bossa](src/beats/bossa.stor) pairs a two-bar clave with rolled nylon-string
+  sevenths. A flute answers the opening phrase over a walking bass bridge.
+- [Funk](src/beats/funk.stor) sets a swinging horn line against clipped wah
+  chords, then clears space for a stop-time bass solo and a shout chorus.
+- [Chiptune](src/beats/chiptune.stor) plays four notes in one sixteenth. The
+  six stages include a quiet interlude and a boss fight that turns the
+  coin sound into a descending blast.
 
-Try `'kit two set` in a new block to play the current arrangement with
-the glass instruments. Kits zero and one are techno and dub. In the sound
-blocks, `two above` adds a diatonic third, `three behind` delays a layer by
+In the sound blocks, `two above` adds a diatonic third, `three behind` delays a layer by
 three steps and `echoes` mixes two progressively softer stereo repeats.
 Add `four loop` in a block to repeat the first four bars.
 
@@ -141,8 +154,8 @@ Each bar runs in STORM from the editable [stork](src/stork.stor) and
 [notebook evaluator](src/beats/notebook.stor) onward. The evaluator gives
 each block the current score and the zero-based `bar` number. It records
 previews and shows the top value of a calculation. The
-[musical vocabulary](src/beats/library.stor) defines scales, rhythms, and
-arrangements. [perform](src/beats/perform.stor) maps degrees to frequencies
+[musical vocabulary](src/beats/library.stor) defines scales, rhythms and
+harmony. [perform](src/beats/perform.stor) maps degrees to frequencies
 and compiles hits with the [sound definitions](src/beats/sound.stor).
 Every layer specifies an oscillator or noise source, pitch sweep, filter
 and envelope, with optional pan, delay and room reverb. STORM also computes
@@ -151,7 +164,7 @@ and the active pattern for each voice. The browser checks these commands
 and schedules them with [Web Audio](src/synth.ts). The notebook worker has no JavaScript,
 canvas or fetch bindings.
 
-Expand the program blocks to edit their definitions. The **Sources** section
+Expand **Shared definitions** blocks to change the words used by the music. The **Sources** section
 provides read-only blocks and direct links for the original Form, browser and VM sources.
 The notebook runs the linked Form files directly.
 

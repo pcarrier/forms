@@ -38,7 +38,8 @@ export default defineConfig(({ mode }) => {
   };
   const beatsSources = {
     Library: ["src/beats/notebook.stor", "src/beats/library.stor", "src/beats/sound.stor", "src/beats/perform.stor", "src/beats/plots.stor"],
-    Examples: ["src/beats/techno.stor", "src/beats/dub.stor", "src/beats/glass.stor"],
+    Examples: ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "blank"]
+      .map(name => `src/beats/${name}.stor`),
     Page: ["beats.html", "src/beats.css", "src/style.css", "src/fonts.css"],
     Editor: ["src/beats.ts", "src/beats/notebook.ts", "src/beats/editor.ts", "src/beats/session.ts"],
     Audio: ["src/beats/score.ts", "src/beats/player.ts", "src/synth.ts"],

@@ -1,0 +1,134 @@
+#u32 94 bpm F major
+
+"1251362545362515" progression
+
+{ section ( bar four / four % ) } enter
+[ "Question" "Answer" "Bridge" "Turnaround" ]
+section get say
+
+#c "Kick · a light pickup before beats one and three."
+section two =
+  [ "x.......X......." ]
+  [ "X.....x." twice "X.....x.X......." four fill ]
+if kick
+
+#c "Snare · cross-stick in a two-bar bossa clave."
+[ "X.....x.....X..." "....X.....x....." ] cycle
+"....X.....x..x.." eight fill snare
+
+#c "Hat · add sixteenths in the bridge."
+section two =
+  [ "x.xX" four-times ]
+  [ "x.X." four-times "x.X.x.X.x.X.xxX." four fill ]
+if hat
+
+#c "Air · brush into the gaps in the clave."
+[ "..........x....." "..x...........X."
+  "..x.......x....." "..............X." ] cycle air
+
+#c "Bass · alternate roots and fifths, then walk."
+section two =
+  [ [ "1...3...5...6..." "1.......5...2..."
+      "1...3...5...7..." "1.......5.....3." ] cycle ]
+  [ [ "1.......5......." "1.....1.5......."
+      "1.......5.....7." "1.....5.8......." ] cycle ]
+if harmony bass
+
+#c "Chord · a syncopated right hand."
+[ [ "1.....1.....1..." "..1.....1..1...." two fill ]
+  [ "1..1......1....." "....1.....1...1." two fill ]
+  [ "...1..1.....1..." "..1...1.....1..." two fill ]
+  [ "1.....1...1....." "..1.....1.....1." two fill ]
+] section get eval harmony chord
+
+#c "Pluck · bring the hook back in a higher register."
+[ "..3...5..6..5..." "4.....3.2...1..."
+  "...2..4...3..2.." "1.........2.3..."
+  "..3...5..7..5..." "6.....5.3...1..."
+  "...2..4...6..5.." "4.....2........."
+  "6..5..4.....3..." "2...4.....5....."
+  "7..6..5.....3..." "1.....3...5.6..."
+  "..4...6..8..6..." "5.....4.2...4..."
+  "3..5..8........." "....7...5.....2." ] cycle pluck
+
+#c "Kick · felt beater on a low drum"
+'kick-sound layers
+  sine #u32 71 pitch #f64 1.53 bend #u32 56 sweep
+    #f64 0.213 gain seven attack #u32 19 hold
+    #u32 365 ms mix
+  triangle #u32 145 pitch #f64 0.052 gain
+    #u32 128 ms #f64 0.08 room mix
+  noise #u32 690 bandpass #f64 0.081 gain
+    #u32 58 ms mix
+set 'patch 'kick set
+
+#c "Snare · a wooden stick tapping the rim"
+'snare-sound layers
+  triangle #u32 493 pitch #f64 1.13 bend nine sweep
+    one attack #f64 0.1 gain #u32 93 ms
+    #u32 45 accent #f64 -0.26 pan mix
+  sine #u32 876 pitch #f64 0.062 gain
+    #u32 84 ms #f64 -0.19 pan #f64 0.23 room mix
+  noise #u32 2150 bandpass #f64 0.135 gain
+    #u32 39 ms #f64 -0.28 pan mix
+set 'patch 'snare set
+
+#c "Hat · grains spilling against the shaker shell"
+'hat-sound layers
+  noise #u32 5850 highpass #f64 0.064 gain
+    #u32 16 attack #u32 119 ms #u32 61 accent
+    #f64 0.33 pan mix
+  noise #u32 3760 bandpass #f64 0.063 gain
+    #f64 0.084 behind #u32 97 ms #f64 0.22 pan mix
+set 'patch 'hat set
+
+#c "Air · brushes circling the drum head"
+'air-sound layers
+  noise #u32 1420 bandpass #u32 5100 toward
+    #u32 219 glide #f64 0.088 gain #u32 129 attack
+    #u32 488 ms #u32 207 accent #f64 -0.41 pan
+    #f64 0.24 room mix
+  noise #u32 6900 highpass #u32 44 attack
+    #f64 0.037 gain #u32 364 ms #f64 0.13 pan mix
+set 'patch 'air set
+
+#c "Bass · fingerboard click above a round note"
+'bass-sound layers
+  sine #f64 1.035 bend #u32 58 sweep
+    #f64 0.18 gain eleven attack #f64 1.35 sustain
+    #u32 960 ms mix
+  triangle two pitch #u32 710 lowpass
+    #u32 170 toward #u32 265 glide #f64 0.067 gain
+    #u32 72 hold #u32 680 ms mix
+  noise #u32 910 bandpass #f64 0.049 gain
+    #u32 53 ms mix
+set 'patch 'bass set
+
+#c "Chord · roll four nylon strings a few ms apart"
+'chord-sound layers
+  triangle #f64 0.061 gain #u32 62 hold
+    #u32 780 ms #f64 -0.16 pan mix
+  triangle two above #f64 0.034 behind
+    #f64 0.052 gain #u32 59 hold #u32 760 ms
+    #f64 -0.12 pan #f64 0.17 room mix
+  triangle four above #f64 0.056 behind
+    #f64 0.046 gain #u32 46 hold #u32 630 ms
+    #f64 0.14 pan mix
+  sine six above #f64 0.082 behind
+    #f64 0.042 gain #u32 33 hold #u32 734 ms
+    #f64 0.21 pan #f64 0.22 room mix
+  noise #u32 1680 bandpass #f64 0.039 gain
+    #u32 44 ms mix
+set 'patch 'chord set
+
+#c "Pluck · breathy flute with a soft pitch scoop"
+'pluck-sound layers
+  sine #f64 0.975 bend #u32 83 sweep
+    #f64 0.091 gain #u32 38 attack #f64 1.19 sustain
+    #u32 655 ms #f64 0.3 room #f64 0.12 pan mix
+  triangle #f64 2.003 pitch #u32 1640 lowpass
+    #f64 0.021 gain #u32 51 attack #f64 0.77 sustain
+    #u32 390 ms #f64 0.19 room mix
+  noise #u32 2870 bandpass #f64 0.032 gain
+    #u32 21 attack #u32 223 ms #f64 0.09 pan mix
+set 'patch 'pluck set

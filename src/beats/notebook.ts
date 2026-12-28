@@ -1,23 +1,26 @@
 import type { Score, Result, Plot } from "./score";
 import { editor } from "./editor";
 
-const notebook = document.getElementById("score")!;
+const score = document.getElementById("score")!;
+const definitions = document.getElementById("definitions")!;
 export const rows: { input: HTMLTextAreaElement; result: HTMLOutputElement; box: HTMLElement }[] = [];
 let step = -1;
 
-export function addPhrase(text: string, run: () => void) {
+export function addPhrase(text: string, run: () => void, definition: boolean) {
+  const notebook = definition ? definitions : score;
+  const name = (definition ? "Definition " : "Block ") + (notebook.childElementCount + 1);
   const box = document.createElement("div");
   box.className = "phrase";
   const button = document.createElement("button");
   button.className = "eval";
   button.textContent = "▶";
   button.title = "Run block (Ctrl + Enter)";
-  button.setAttribute("aria-label", "Run block " + (rows.length + 1));
+  button.setAttribute("aria-label", "Run " + name);
   button.onclick = run;
   const container = document.createElement("div");
   container.className = "editor";
   const input = document.createElement("textarea");
-  input.setAttribute("aria-label", "Block " + (rows.length + 1));
+  input.setAttribute("aria-label", name);
   input.setAttribute("autocorrect", "off");
   input.autocapitalize = "off";
   input.spellcheck = false;
@@ -34,7 +37,7 @@ export function addPhrase(text: string, run: () => void) {
   input.addEventListener("input", size);
   // Folding a phrase changes neither its scope nor its execution order.
   const label = () => input.value.match(/^#c "([^"\n]+)"/)?.[1];
-  if (label() && text.split("\n").length > 2) {
+  if (definition && label()) {
     const fold = document.createElement("button");
     fold.className = "fold";
     fold.textContent = label()!;
@@ -64,13 +67,14 @@ window.addEventListener("resize", resize);
 document.fonts.ready.then(resize);
 
 export function clearNotebook() {
-  notebook.replaceChildren();
+  score.replaceChildren();
+  definitions.replaceChildren();
   rows.length = 0;
 }
 
 export function highlight(position: number) {
   step = position;
-  for (const strip of notebook.querySelectorAll(".strip:not(.preview)")) {
+  for (const strip of document.querySelectorAll(".strip:not(.preview)")) {
     strip.querySelector(".current")?.classList.remove("current");
     if (step >= 0) strip.children[step]?.classList.add("current");
   }

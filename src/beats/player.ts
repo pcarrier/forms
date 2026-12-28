@@ -55,7 +55,7 @@ export class Player {
         window.setTimeout(() => {
           if (this.bus === bus) highlight(position);
         }, (at - ctx.currentTime) * 1000);
-        at += score.seconds;
+        at += score.seconds[position];
       }
     };
     schedule();

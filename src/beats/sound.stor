@@ -113,7 +113,7 @@
     ] while drop leave )
 } enter
 
-#c "Three kits. Each voice picks its techno, dub or glass patch on every bar."
+#c "Filter sweeps, stereo movement and echoes."
 {
   #c "Automate the cutoff over two eight-bar phrases."
   acid ( [ #u32 750 #u32 950 #u32 1400 #u32 2200
@@ -129,126 +129,6 @@
            #u32 920 lowpass mix )
   bloom ( #f64 0.42 room #u32 110 attack #u32 360 hold #u32 2150 ms )
 } enter
-
-#c "Kick · warehouse thump, deep dub drum or a soft mallet."
-'kick-patches [
-  [ layers
-    sine #u32 52 pitch #f64 3.8 bend #u32 45 sweep
-         #f64 0.32 gain one attack #u32 25 hold #u32 340 ms mix
-    triangle #u32 105 pitch #f64 1.8 bend #u32 22 sweep #f64 0.062 gain #u32 95 ms mix
-    noise #u32 1950 bandpass #f64 0.085 gain #u32 28 ms mix ]
-  [ layers
-    sine #u32 59 pitch #f64 2.2 bend #u32 65 sweep #f64 0.29 gain #u32 440 ms mix
-    triangle #u32 120 pitch #f64 0.068 gain #u32 160 ms #f64 0.12 room mix
-    noise #u32 820 bandpass #f64 0.105 gain #u32 56 ms mix ]
-  [ layers
-    sine #u32 65 pitch #f64 1.65 bend #u32 88 sweep
-         #f64 0.18 gain #u32 11 attack #u32 470 ms mix
-    triangle #u32 262 pitch #f64 0.05 gain #u32 96 ms #f64 0.35 room mix ]
-] set 'patch 'kick set
-
-#c "Snare · staggered clap, rimshot with two echoes or a brush."
-'snare-patches [
-  [ layers
-    sine #u32 178 pitch #f64 1.35 bend #f64 0.115 gain #u32 175 ms mix
-    noise #u32 1460 bandpass #f64 0.15 gain #u32 56 ms #f64 -0.22 pan mix
-    noise #u32 1990 bandpass #f64 0.09 gain #u32 85 ms #f64 0.1 behind #f64 0.24 pan mix
-    noise #u32 3200 bandpass #f64 0.14 gain #u32 320 ms #f64 0.21 behind #f64 0.3 room mix ]
-  [ layers
-    triangle #u32 394 pitch #f64 0.128 gain #u32 170 ms #f64 0.24 room echoes
-    sine #u32 805 pitch #f64 0.072 gain #u32 110 ms mix
-    noise #u32 2100 bandpass #f64 0.18 gain #u32 310 ms #f64 0.4 room mix ]
-  [ layers
-    noise #u32 1900 bandpass #u32 6400 toward #u32 240 glide
-          #f64 0.108 gain #u32 28 attack #u32 530 ms #f64 0.55 room wander mix ]
-] set 'patch 'snare set
-
-#c "Hat · metallic ticks, loose shakers or a high glass tine."
-'hat-patches [
-  [ layers
-    noise #u32 7200 highpass #f64 0.105 gain #u32 105 ms #u32 115 accent #f64 0.22 pan mix
-    square #u32 4187 pitch #u32 6200 highpass #f64 0.018 gain #u32 64 ms #f64 -0.25 pan mix ]
-  [ layers
-    noise #u32 5300 highpass #f64 0.09 gain #u32 145 ms #u32 110 accent #f64 0.075 behind
-          #f64 -0.38 pan #f64 0.22 room mix ]
-  [ layers
-    sine #u32 3136 pitch #f64 0.019 gain #u32 320 ms #f64 0.55 room wander mix
-    noise #u32 7600 highpass #f64 0.048 gain #u32 145 ms #f64 0.36 room mix ]
-] set 'patch 'hat set
-
-#c "Bass · a moving resonant saw, rounded sub or bowed fifth."
-'bass-patches [
-  [ layers
-    sine #f64 0.145 gain six attack #f64 0.56 sustain #u32 154 ms mix
-    saw acid lowpass #u32 128 toward #u32 112 glide #f64 5.2 resonance
-        #f64 0.081 gain #f64 0.26 sustain #u32 245 ms mix
-    square #f64 2.003 pitch #u32 460 lowpass #f64 0.024 gain #u32 148 ms mix ]
-  [ layers
-    sine #f64 0.204 gain eight attack #f64 1.24 sustain #u32 425 ms mix
-    triangle #f64 2.005 pitch #f64 0.071 gain #u32 12 attack #u32 440 ms mix
-    saw #u32 670 lowpass #u32 100 toward #u32 180 glide #f64 0.037 gain #u32 375 ms mix ]
-  [ layers
-    triangle #f64 0.12 gain #u32 65 attack #u32 340 hold #u32 1720 ms mix
-    sine four above #f64 0.036 gain bloom #f64 -0.26 pan mix
-    saw #f64 2.002 pitch #u32 180 lowpass #u32 680 toward #u32 910 glide
-        #f64 0.033 gain bloom #f64 0.28 pan mix ]
-] set 'patch 'bass set
-
-#c "Lead · acid pulse, tape-like repeats or an inharmonic bell."
-'pluck-patches [
-  [ layers
-    saw #f64 0.5 pitch acid lowpass #u32 450 toward #u32 88 glide
-        #f64 3.7 resonance #f64 0.067 gain #u32 302 ms #f64 0.23 room wander mix
-    triangle #f64 1.004 pitch #f64 0.05 gain #u32 235 ms #f64 0.17 room echoes ]
-  [ layers
-    square #f64 0.5 pitch #u32 1580 lowpass #u32 520 toward
-           #f64 0.052 gain #u32 450 ms #f64 0.26 room echoes
-    sine #f64 1.001 pitch #f64 0.055 gain #u32 580 ms #f64 0.38 room echoes ]
-  [ layers
-    sine #f64 0.079 gain #u32 1650 ms wander #f64 0.42 room mix
-    sine #f64 1.003 pitch #f64 0.032 gain #u32 1360 ms #f64 0.44 pan mix
-    sine #f64 2.006 pitch #f64 0.037 gain #u32 780 ms #f64 -0.42 pan mix
-    sine #f64 2.756 pitch #f64 0.021 gain #u32 440 ms #f64 0.35 room mix
-    sine #f64 4.07 pitch #f64 0.015 gain #u32 160 ms mix
-    noise #u32 3800 bandpass #f64 0.052 gain #u32 28 ms mix ]
-] set 'patch 'pluck set
-
-#c "Chords · filtered stabs, organ sevenths or a slowly opening pad."
-{
-  stab ( saw acid lowpass #u32 520 toward #f64 2.3 resonance
-         #f64 0.034 gain #u32 368 ms #f64 0.3 room )
-  organ ( triangle #u32 2300 lowpass #u32 880 toward #f64 0.057 gain
-          #u32 45 hold #u32 300 ms #f64 0.28 room )
-  halo ( saw #u32 380 lowpass #u32 1850 toward #u32 1240 glide
-         #f64 0.028 gain bloom #u32 460 attack #u32 2840 ms )
-} enter
-'chord-patches [
-  [ layers stab #f64 -0.32 pan mix stab two above mix stab four above #f64 0.36 pan mix
-    triangle seven above #f64 0.031 gain #u32 330 ms #f64 0.26 room echoes ]
-  [ layers organ #f64 -0.26 pan mix organ two above mix organ four above #f64 0.27 pan mix
-    organ six above #f64 0.034 gain echoes ]
-  [ layers halo #f64 -0.54 pan mix halo two above #f64 0.54 pan mix
-    halo four above #f64 1.003 pitch mix
-    sine nine above #f64 0.028 gain bloom #f64 0.68 pan mix ]
-] set 'patch 'chord set
-
-#c "Air · sweeping cymbal, bouncing spring or a breath of filtered noise."
-'air-patches [
-  [ layers
-    noise #u32 630 highpass #u32 12800 toward #u32 1040 glide
-          #f64 0.102 gain #u32 12 attack #u32 1250 ms #f64 0.4 room wander mix
-    noise #u32 4100 bandpass #u32 850 toward #u32 760 glide #f64 4 resonance
-          #f64 0.056 gain #u32 138 attack #u32 1450 ms #f64 0.48 room mix ]
-  [ layers
-    sine #u32 505 pitch #f64 2.1 bend #u32 75 sweep #f64 0.043 gain
-         #u32 310 ms #f64 0.66 room echoes
-    noise #u32 2100 bandpass #f64 7 resonance #f64 0.11 gain #u32 138 ms echoes ]
-  [ layers
-    noise #u32 510 bandpass #u32 5500 toward #u32 1900 glide #f64 2 resonance
-          #f64 0.079 gain #u32 720 attack #u32 2730 ms #f64 0.66 room wander mix
-    noise #u32 5500 bandpass #u32 780 toward #u32 1490 glide
-          #f64 0.037 gain #u32 490 attack #u32 2130 ms #f64 0.48 room #f64 -0.54 pan mix ]
-] set 'patch 'air set
 
 #c "Master effects · soft clipping and the decay of the stereo room."
 {

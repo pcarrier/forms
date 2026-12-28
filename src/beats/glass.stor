@@ -2,7 +2,101 @@
 
 "11664455" progression
 
-glass-pulse
+{ section ( bar two / four % ) } enter
+[ "Drift" "Rise" "Bloom" "Fade" ] section get say
 
-#c "A 13-step bell phrase floats over an eight-bar swell."
-"1..5.3..7..8." bells
+#c "Kick · a soft pulse every other bar."
+"x......." twice rest two fill kick
+
+#c "Snare · brush across the last beat."
+"............x..." rest two fill snare
+
+#c "Hat · rise from three pulses to seven."
+"Xxx" [ [ three ] [ five ] [ seven ] [ five ] ]
+section get eval euclid one shift hat
+
+#c "Air · accent every other breath."
+"x..............." "........X......." two fill air
+
+#c "Bass · swell from one note to three."
+"1" [ [ one ] [ two ] [ three ] [ one ] ]
+section get eval euclid harmony bass
+
+#c "Chord · move the pad between beats two and one."
+[ "....1..........." "1..............." ]
+cycle harmony chord
+
+#c "Pluck · carry 13 steps across the bar line."
+"1..5.3..7..8." continuous harmony pluck
+
+#c "Kick · soft mallet"
+'kick-sound layers
+  sine #u32 65 pitch #f64 1.65 bend #u32 88 sweep
+    #f64 0.18 gain #u32 11 attack #u32 470 ms mix
+  triangle #u32 262 pitch #f64 0.05 gain #u32 96 ms
+    #f64 0.35 room mix
+set 'patch 'kick set
+
+#c "Snare · a wash of brushes"
+'snare-sound layers
+  noise #u32 1900 bandpass #u32 6400 toward
+    #u32 240 glide #f64 0.108 gain #u32 28 attack
+    #u32 530 ms #f64 0.55 room wander mix
+set 'patch 'snare set
+
+#c "Hat · high glass tine"
+'hat-sound layers
+  sine #u32 3136 pitch #f64 0.019 gain #u32 320 ms
+    #f64 0.55 room wander mix
+  noise #u32 7600 highpass #f64 0.048 gain #u32 145 ms
+    #f64 0.36 room mix
+set 'patch 'hat set
+
+#c "Air · a breath of filtered noise"
+'air-sound layers
+  noise #u32 510 bandpass #u32 5500 toward
+    #u32 1900 glide #f64 2 resonance #f64 0.079 gain
+    #u32 720 attack #u32 2730 ms #f64 0.66 room
+    wander mix
+  noise #u32 5500 bandpass #u32 780 toward
+    #u32 1490 glide #f64 0.037 gain #u32 490 attack
+    #u32 2130 ms #f64 0.48 room #f64 -0.54 pan mix
+set 'patch 'air set
+
+#c "Bass · bowed fifth"
+'bass-sound layers
+  triangle #f64 0.12 gain #u32 65 attack #u32 340 hold
+    #u32 1720 ms mix
+  sine four above #f64 0.036 gain bloom
+    #f64 -0.26 pan mix
+  saw #f64 2.002 pitch #u32 180 lowpass
+    #u32 680 toward #u32 910 glide #f64 0.033 gain
+    bloom #f64 0.28 pan mix
+set 'patch 'bass set
+
+#c "Chord · slowly opening pad"
+{ halo ( saw #u32 380 lowpass #u32 1850 toward
+         #u32 1240 glide #f64 0.028 gain bloom
+         #u32 460 attack #u32 2840 ms ) } enter
+'chord-sound layers
+  halo #f64 -0.54 pan mix
+  halo two above #f64 0.54 pan mix
+  halo four above #f64 1.003 pitch mix
+  sine nine above #f64 0.028 gain bloom
+    #f64 0.68 pan mix
+set 'patch 'chord set
+
+#c "Pluck · inharmonic bell"
+'pluck-sound layers
+  sine #f64 0.079 gain #u32 1650 ms wander
+    #f64 0.42 room mix
+  sine #f64 1.003 pitch #f64 0.032 gain #u32 1360 ms
+    #f64 0.44 pan mix
+  sine #f64 2.006 pitch #f64 0.037 gain #u32 780 ms
+    #f64 -0.42 pan mix
+  sine #f64 2.756 pitch #f64 0.021 gain #u32 440 ms
+    #f64 0.35 room mix
+  sine #f64 4.07 pitch #f64 0.015 gain #u32 160 ms mix
+  noise #u32 3800 bandpass #f64 0.052 gain
+    #u32 28 ms mix
+set 'patch 'pluck set

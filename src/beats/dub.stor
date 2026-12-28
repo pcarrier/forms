@@ -2,7 +2,113 @@
 
 "14171145" progression
 
-#c "Four bars each of offbeats, echo, bass break and return."
-dub-groove
+{ section ( bar four / four % ) } enter
+[ "Offbeats" "Echo" "Bass break" "Return" ]
+section get say
 
-answer
+#c "Kick · leave only beat three in the echo."
+section one =
+  [ "........X......." ]
+  [ "X.....x...X....." "X.....x...X...x." four fill ]
+if kick
+
+#c "Snare · half time with a pickup."
+section two =
+  [ rest ]
+  [ "........X......." "........X....x.x" eight fill ]
+if snare
+
+#c "Hat · three against four in the bass break."
+[ [ "..X...x." twice ]
+  [ rest ]
+  [ "x" three euclid ]
+  [ "..X...x." twice ]
+] section get eval hat
+
+#c "Air · bring the spring back on the beat."
+section three =
+  [ "X..x....X......." ]
+  [ [ "...x.........X.." ".......x........" ] cycle ]
+if air
+
+#c "Bass · two bars of roots and answers."
+[ "1.....5...8..5.." "1..3....5.....1." ]
+cycle harmony bass
+
+#c "Chord · leave room between the offbeats."
+[ [ [ "..1...1.......1." "..1.......1....." ] cycle ]
+  [ "......1........." ]
+  [ rest ]
+  [ "..1." four-times "..1...1........." four fill ]
+] section get eval harmony chord
+
+#c "Pluck · let the echoes finish each phrase."
+[ ".....5..3......." ".............8.."
+  "....3..5........" "................"
+  "..8.....5......." ".......3........"
+  "..........5..3.." "................" ]
+cycle harmony pluck
+
+#c "Kick · deep dub drum"
+'kick-sound layers
+  sine #u32 59 pitch #f64 2.2 bend #u32 65 sweep
+    #f64 0.29 gain #u32 440 ms mix
+  triangle #u32 120 pitch #f64 0.068 gain #u32 160 ms
+    #f64 0.12 room mix
+  noise #u32 820 bandpass #f64 0.105 gain
+    #u32 56 ms mix
+set 'patch 'kick set
+
+#c "Snare · rimshot with two echoes"
+'snare-sound layers
+  triangle #u32 394 pitch #f64 0.128 gain #u32 170 ms
+    #f64 0.24 room echoes
+  sine #u32 805 pitch #f64 0.072 gain #u32 110 ms mix
+  noise #u32 2100 bandpass #f64 0.18 gain #u32 310 ms
+    #f64 0.4 room mix
+set 'patch 'snare set
+
+#c "Hat · loose shakers"
+'hat-sound layers
+  noise #u32 5300 highpass #f64 0.09 gain #u32 145 ms
+    #u32 110 accent #f64 0.075 behind #f64 -0.38 pan
+    #f64 0.22 room mix
+set 'patch 'hat set
+
+#c "Air · bouncing spring"
+'air-sound layers
+  sine #u32 505 pitch #f64 2.1 bend #u32 75 sweep
+    #f64 0.043 gain #u32 310 ms #f64 0.66 room echoes
+  noise #u32 2100 bandpass #f64 7 resonance
+    #f64 0.11 gain #u32 138 ms echoes
+set 'patch 'air set
+
+#c "Bass · rounded sub"
+'bass-sound layers
+  sine #f64 0.204 gain eight attack #f64 1.24 sustain
+    #u32 425 ms mix
+  triangle #f64 2.005 pitch #f64 0.071 gain
+    #u32 12 attack #u32 440 ms mix
+  saw #u32 670 lowpass #u32 100 toward #u32 180 glide
+    #f64 0.037 gain #u32 375 ms mix
+set 'patch 'bass set
+
+#c "Chord · organ sevenths"
+{ organ ( triangle #u32 2300 lowpass #u32 880 toward
+          #f64 0.057 gain #u32 45 hold
+          #u32 300 ms #f64 0.28 room ) } enter
+'chord-sound layers
+  organ #f64 -0.26 pan mix
+  organ two above mix
+  organ four above #f64 0.27 pan mix
+  organ six above #f64 0.034 gain echoes
+set 'patch 'chord set
+
+#c "Pluck · tape echoes"
+'pluck-sound layers
+  square #f64 0.5 pitch #u32 1580 lowpass
+    #u32 520 toward #f64 0.052 gain #u32 450 ms
+    #f64 0.26 room echoes
+  sine #f64 1.001 pitch #f64 0.055 gain #u32 580 ms
+    #f64 0.38 room echoes
+set 'patch 'pluck set

@@ -51,7 +51,15 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
   text-decoration: underline;
   text-underline-offset: .35em;
 }
-#presets { display: flex; gap: 1em; }
+#presets { display: flex; flex-wrap: wrap; gap: .5em 1em; }
+.beats .transport {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #222;
+  padding-block: .6em;
+}
+.beats h2.heading { margin-top: 1.5em; }
 #reset { margin-left: auto; }
 .beats section p { color: #bdbdbd; text-align: left; line-height: 1.5; margin: 0 0 .7em; }
 .beats .caption { margin-block: .5em; color: #bdbdbd; }
@@ -63,6 +71,7 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 #status.error, .result.error { color: #ff978a; }
 
 .phrase {
+  scroll-margin-top: 6em;
   background: #151515;
   display: grid;
   grid-template-columns: 2.4em minmax(0, 1fr) 23em;
@@ -153,9 +162,13 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
   .phrase .result { grid-column: 2; padding: .25em 0 0; }
   .phrase .result:empty { padding: 0; }
   .beats .transport { justify-content: center; }
-  .beats .heading, #presets { gap: .75em; }
+  .beats .heading { gap: .5em .9em; }
+  #presets { width: 100%; gap: .4em; justify-content: space-between; }
   .beats .heading h2 { flex-basis: 100%; text-align: left; }
   .editor textarea, .editor pre { padding-inline: .5em; }
+}
+@media (max-width: 370px) {
+  #presets { display: grid; grid-template-columns: repeat(4, 1fr); }
 }
 .beats .fold {
   text-align: left;
