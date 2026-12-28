@@ -7,14 +7,14 @@ import million from "million/compiler";
 function routes(server: { middlewares: Connect.Server }) {
   server.middlewares.use((req, res, next) => {
     if (req.url?.endsWith(".stor")) res.setHeader("Content-Type", "text/plain; charset=utf-8");
-    req.url = req.url?.replace(/^\/life\/?(?=\?|$)/, "/life.html");
+    req.url = req.url?.replace(/^\/(life|toy)\/?(?=\?|$)/, "/$1.html");
     next();
   });
 }
 
 export default defineConfig({
   assetsInclude: ["**/*.stor"],
-  build: { rollupOptions: { input: ["index.html", "life.html", "demo.html"] } },
+  build: { rollupOptions: { input: ["index.html", "life.html", "toy.html", "demo.html"] } },
   plugins: [
     {
       name: "local-webfonts",

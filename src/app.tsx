@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
 import STORM, { canAdvance } from "./storm";
-import header from "./header";
 import examples from "./examples";
 import { Sap, Type } from "./sap";
 
@@ -38,7 +37,6 @@ function App({ worker }: { worker: Worker }) {
 
   return (
     <>
-      {header}
       <form
         ref={formEl}
         onSubmit={(e) => {
@@ -69,7 +67,6 @@ function App({ worker }: { worker: Worker }) {
             </a>{" "}
           </span>
         ))}
-        <a href="/life">life</a>
         <pre
           contentEditable="true"
           id="instructions"

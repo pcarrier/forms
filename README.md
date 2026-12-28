@@ -5,10 +5,14 @@
 ## Running Form in the browser
 
 Build the WebAssembly module with `nimble build`, then run `pnpm install` and
-`pnpm dev`. Open `/life` to run [Conway’s Game of Life](public/life.stor)
-and see the exact program the worker executes. Width and height can each range from 9 to
-72 cells. Resizing preserves the overlapping area. Select a template and click to place its top-left
-corner. Patterns wrap across both edges. The rightmost speed is unbounded.
+`pnpm dev`. The homepage links to two independent pages.
+
+- `/toy` opens the interactive VM with examples, stepping and stack inspection.
+- `/life` runs [Conway’s Game of Life](public/life.stor) and displays the exact
+  program the worker executes. Width and height can each range from 9 to 72
+  cells. Resizing preserves the overlapping area. Select a template and click
+  to place its top-left corner. Patterns wrap across both edges. The rightmost
+  speed is unbounded.
 
 The site uses the existing PragmataPro 0.830 fonts by default. To use
 PragmataPro 0.904 locally, put the licensed `PragmataPro{R,B,I,Z}_liga_0904.woff2`
