@@ -8,28 +8,26 @@ const play = get("play");
 const status = get<HTMLOutputElement>("status");
 const player = new Player();
 const music = (name: string) => source("/sources/src/beats/" + name + ".stor");
-const [stork, notebook, library, perform, sound, plots, techno, dub, glass] = await Promise.all([
-  source("/stork.stor"), music("notebook"), music("library"), music("perform"),
-  music("sound"), music("plots"), music("techno"), music("dub"), music("glass"),
+const links = [...document.querySelectorAll<HTMLButtonElement>("#presets button")];
+const [stork, notebook, library, sound, perform, plots, ...examples] = await Promise.all([
+  source("/stork.stor"), music("notebook"), music("library"), music("sound"),
+  music("perform"), music("plots"), ...links.map(button => music(button.textContent!)),
 ]).catch(error => {
   message(error.message, "error");
   throw error;
 });
-const presets = new Map(Object.entries({ techno, dub, glass, blank: "#u32 120 bpm A minor\n\n" }));
-let drafts = new Map<string, string[]>();
-const links = document.querySelectorAll<HTMLButtonElement>("#presets button");
 
+const blocks = (text: string) => text.trim().split(/\n\n+/);
+const presets = new Map(links.map((button, i) => [button.textContent!, blocks(examples[i])]));
+// Definitions run first so every editable pattern and instrument can use them.
+const definitions = [
+  '#c "Stork · primitives and control flow"\n' + stork.trim(),
+  notebook.trim(), ...blocks(library), ...blocks(sound), perform.trim(), ...blocks(plots),
+];
+const original = (name: string) => [...definitions, ...presets.get(name)!];
+let drafts = new Map<string, string[]>();
 let preset = "techno";
 let bar = 0;
-const original = (name: string) => [
-  '#c "Stork · primitives and control flow"\n' + stork.trim(),
-  notebook.trim(),
-  ...library.trim().split(/\n\n+/),
-  ...presets.get(name)!.split(/\n\n+/).map(line => line.trim()),
-  perform.trim(),
-  ...sound.trim().split(/\n\n+/),
-  ...plots.trim().split(/\n\n+/),
-];
 let active: string[] = [];
 let activePreset = "";
 let current: Frame | undefined;
@@ -72,7 +70,7 @@ function show(frame: Frame) {
 function fail(error: Fault) {
   fault = error.index;
   displayError(fault, error.message);
-  message("Check block " + (fault + 1), "error");
+  message("Check " + rows[fault].input.getAttribute("aria-label"), "error");
 }
 
 // Edits are transactions. Keep the last successful score playing until the
@@ -194,7 +192,7 @@ async function runPhrase(index: number) {
 
 function append(text: string) {
   const index = rows.length;
-  const input = addPhrase(text, () => runPhrase(index));
+  const input = addPhrase(text, () => runPhrase(index), index < definitions.length);
   input.oninput = () => {
     clearInspection();
     dirty();
@@ -238,11 +236,13 @@ document.addEventListener("keydown", event => {
   }
 });
 
+// Keep shared edits to the music independent of changes in the library.
+const blockKey = (i: number) => i < definitions.length ? "d" + i : "p" + (i - definitions.length);
 const share = get("share");
 share.onclick = async () => {
   const params = new URLSearchParams({ preset });
   const base = original(preset);
-  lines().forEach((line, i) => { if (line !== base[i]) params.set(String(i), line); });
+  lines().forEach((line, i) => { if (line !== base[i]) params.set(blockKey(i), line); });
   const url = new URL(location.href);
   url.hash = params.toString();
   try {
@@ -278,8 +278,19 @@ function openProgram() {
   drafts = saved?.drafts ?? new Map();
   if (key && !saved) {
     const shared = original(name);
+    // Earlier links had four setup blocks, tempo, progression, groove and lead.
+    // Keep edits to retired blocks visible after the music for further editing.
     for (let i = 0; i < 64; i++) {
-      if (params.has(String(i))) shared[i] = params.get(String(i))!;
+      const edit = params.get(String(i));
+      if (edit === null) continue;
+      if (i < 4) shared[i] = edit;
+      else if (i < 6) shared[definitions.length + i - 4] = edit;
+      else if (i === 7 && name !== "blank") shared[definitions.length + 9] = edit;
+      else if (shared.length < 64) shared.push(edit);
+    }
+    for (let i = 0; i < 64; i++) {
+      const value = params.get(blockKey(i));
+      if (value !== null) shared[i] = value;
     }
     drafts.set(name, Array.from(shared, line => line ?? ""));
   }

@@ -1,0 +1,155 @@
+#u32 168 bpm G minor #u32 53 swing
+
+"11671146" progression
+
+{ section ( bar eight / four % ) } enter
+[ "Breaks" "Double cuts" "Half time" "Rewind" ]
+section get say
+
+#c "Kick · split the downbeat on the second pass."
+[ [ [ "X.x.......X....." "X......x.X....x." ]
+    cycle ]
+  [ [ ".xX...x...X....." "X..x.....X.X...." ]
+    cycle ]
+  [ "X.............x." rest four fill ]
+  [ [ "X.x....X..x....." "X.....X..x...x.." ]
+    cycle ]
+] section get eval
+"X..x..X........." eight fill
+"X..............." #u32 32 fill kick
+
+#c "Snare · ghost strokes between the backbeats."
+section two =
+  [ "........X....x.." "........X.xxXxxx" eight fill ]
+  [ [ "....X..x.x..X..." "....X.x....xX..x"
+      "....X..x...X..x." "....X.x..X...xX." ] cycle
+    "....X..xX.xxX.Xx" eight fill ]
+if snare
+
+#c "Hat · open the gaps in half time."
+[ [ "x.X.xxX." twice ]
+  [ "x.Xx.xX.xxX.x.Xx" ]
+  [ "..X...x." twice ]
+  [ "x.Xx" four-times ]
+] section get eval
+"x.X.x.X........." eight fill hat
+
+#c "Air · reverse the swish into each fourth bar."
+[ [ "X..............." ] [ rest ]
+  [ "............x..." ] [ rest ] ]
+cycle eval air
+
+#c "Bass · answer the sub with octave jumps."
+[ [ [ "1......1..8..5.." "1.....5..1......"
+      "1..1......5....." "1......5....1..." ] cycle ]
+  [ "1..8..1...5..1.." "1.....8..5.1...." two fill ]
+  [ "1..............."
+    "1.......5......." two fill ]
+  [ "1.....1..8...5.." "1..1...5..8..1.." two fill ]
+] section get eval "1.....1........." eight fill
+harmony bass
+
+#c "Chord · let a wide seventh hang over the edits."
+[ [ "1..............." rest two fill ]
+  [ "...1.......1...." "......1........." two fill ]
+  [ "1.........1....." ]
+  [ "......1........." "1..............." two fill ]
+] section get eval harmony chord
+
+#c "Pluck · cut the call short, stretch it, rewind."
+[ [ "..8..7.5......3." ".....2..1......."
+    "..8..7.5......3." "....4..2.....4.."
+    "..8..7.5...3.5.." ".....2..1...2.3."
+    "..4..5....6....." "5..3............" ]
+  [ "..8..7.5..8..7.5" ".....2..1......."
+    "..8..7.5......3." "....4..2..4..2.."
+    "..8..7.5......3." "2.2..1..1...2.3."
+    "..4..5....6....." "5..3..1.....3.5." ]
+  [ "5.........3....." "2..............."
+    "1.....3........." "4..........5...."
+    "8.........5....." "3.........2....."
+    "1.....3...5....." "6...........7..." ]
+  [ "...3......5.7..8" "1..2............"
+    "..8..7.5......3." "..4..2...2..4..."
+    "..8..7.5..3....." ".....2..1...2.3."
+    "..4..5....6....." "5..3..1.....3.5." ]
+] section get cycle pluck
+
+#c "Kick · tight skin and a clipped beater"
+'kick-sound layers
+  sine #u32 61 pitch #f64 3.2 bend #u32 31 sweep
+    one attack #u32 22 hold #f64 0.3 gain
+    #u32 225 ms mix
+  triangle #u32 132 pitch #f64 1.8 bend twelve sweep
+    #f64 0.075 gain #u32 96 ms mix
+  noise #u32 2400 bandpass #f64 0.11 gain
+    #u32 33 ms mix
+set 'patch 'kick set
+
+#c "Snare · crack, wire and a late slap"
+'snare-sound layers
+  triangle #u32 205 pitch #f64 1.5 bend
+    #u32 25 sweep #f64 0.13 gain two attack
+    #u32 104 ms #u32 92 accent mix
+  noise #u32 1680 bandpass #u32 4600 toward
+    #u32 64 glide #f64 0.19 gain nine hold
+    #u32 88 ms #u32 130 accent mix
+  noise #u32 3800 highpass #f64 0.16 behind
+    #f64 0.14 gain #u32 80 ms #u32 150 accent
+    #f64 0.16 room #f64 -0.2 pan mix
+set 'patch 'snare set
+
+#c "Hat · loose steel with a short open accent"
+'hat-sound layers
+  noise #u32 6800 highpass #f64 0.095 gain
+    #f64 0.055 behind #u32 79 ms #u32 104 accent
+    #f64 0.3 pan mix
+  square #u32 5671 pitch #u32 5900 bandpass
+    #f64 0.011 gain #u32 44 ms #f64 -0.24 pan mix
+set 'patch 'hat set
+
+#c "Air · a cymbal that swells into the bar line"
+'air-sound layers
+  noise #u32 970 bandpass #u32 8500 toward
+    #u32 355 glide #f64 0.095 gain #u32 348 attack
+    #u32 620 ms #f64 0.44 room wander mix
+  noise #u32 7300 highpass #f64 0.067 gain
+    #u32 550 ms #u32 840 accent #f64 0.34 room mix
+set 'patch 'air set
+
+#c "Bass · detuned Reese pair over a steady sub"
+'bass-sound layers
+  sine #f64 0.15 gain eight attack
+    #f64 1.65 sustain #u32 320 ms mix
+  saw #f64 1.976 pitch
+    [ #u32 1020 #u32 1570 #u32 440 #u32 2100 ]
+    section get lowpass
+    #u32 145 toward #u32 215 glide #f64 0.052 gain
+    #f64 1.25 sustain #u32 370 ms #f64 -0.32 pan mix
+  saw #f64 2.024 pitch #u32 180 lowpass
+    #u32 760 toward #u32 245 glide #f64 0.052 gain
+    #f64 1.25 sustain #u32 370 ms #f64 0.32 pan mix
+set 'patch 'bass set
+
+#c "Chord · a seventh opening from the edges in"
+'chord-sound layers
+  saw #u32 390 lowpass #u32 1600 toward
+    #u32 620 glide #f64 0.042 gain bloom
+    #f64 -0.58 pan mix
+  triangle two above #f64 0.05 gain bloom
+    #f64 0.4 pan mix
+  saw four above #u32 1400 lowpass #u32 310 toward
+    #u32 730 glide #f64 0.031 gain bloom
+    #f64 0.62 pan mix
+  sine six above #f64 0.034 gain bloom mix
+set 'patch 'chord set
+
+#c "Pluck · a scooped whistle with dotted echoes"
+'pluck-sound layers
+  sine #f64 0.81 bend #u32 32 sweep
+    #f64 0.081 gain ten attack #u32 44 hold
+    #u32 440 ms #f64 0.32 room echoes
+  square #f64 0.5 pitch #u32 2000 lowpass
+    #u32 430 toward #u32 92 glide #f64 0.037 gain
+    #u32 250 ms wander mix
+set 'patch 'pluck set

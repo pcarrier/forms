@@ -1,0 +1,150 @@
+#u32 160 bpm C harmonic-minor
+
+"164516454645651512156451" progression
+
+{ stage ( bar four / six % ) } enter
+[ "Start" "Moving platforms" "Secret room"
+  "Lava rising" "Boss fight" "High score" ]
+stage get say
+
+[ "X.......X.x....." "X.....X.X....x.." ] cycle
+stage two = [ drop rest ] when
+stage three = [ drop "X..." four-times ] when
+stage four = [ drop "X.x.X..X" twice ] when
+"X.....X.X..X...." eight fill kick
+
+stage two = [ rest ] [
+  "....X..." twice "....X.....x.X.xx" four fill
+  stage four = [
+    drop "....X..x....X.xx"
+         "....X...X.x.Xxxx" four fill
+  ] when
+] if snare
+
+[ "x.X." "x.Xx" ] cycle four-times
+stage two = [ drop "..x....." twice ] when
+stage three = [
+  drop "x" bar four % ten + euclid
+] when
+stage four = [ drop "Xxxx" four-times ] when
+"x.X.x.X.x......." #u32 24 fill hat
+
+stage two = [
+  [ "....x.........X." "..x.......X....." ] cycle
+] [
+  [ "..............x." "......X........."
+    "..........x....." ".......X.......X" ] cycle
+] if
+stage four = [ drop "X..x....X.x....." ] when air
+
+[ "1.1.5.1.8.1.5.1." "1..15.3.1..15.3." ] cycle
+stage two = [ drop "1.......5......." ] when
+stage three = [ drop "1.235.35" twice ] when
+stage four = [ drop "1151" four-times ] when
+"1.5.1.5.1..1...." #u32 24 fill harmony bass
+
+stage two = [
+  [ "1......1....1..." "1.....1....1...." ] cycle
+] [
+  [ "..1...1." ".1...1.1" ] cycle twice
+  stage three = [ drop ".1" four-times twice ] when
+  stage four = [ drop "1..1..1." twice ] when
+] if
+"1...1...1......." #u32 24 fill harmony chord
+
+[ [ "1.3.5..3..1.7.8." "6..5.3..1..3.5.."
+    "4.6.8..6..4.3.2." "5..7.8.7..5.2.7." ]
+  [ "8.5.3.5.1.3.578." "6.3.1.3.6..5.3.."
+    "4.6.8.6.4.3.2.1." "2.5.7.8.757.5..." ]
+  [ "4.....6.....8..." "..6.....3......."
+    "1...4.....6...5." "..2...5...7....." ]
+  [ "1.3.6.1.3.6.1.36" "2.5.7.2.5.7.2.57"
+    "3.5.8.3.5.8.3.58" "5.7.8.7.5.2.5757" ]
+  [ "8..87.5.3..35.7." "6..64.2.6.4.2.4."
+    "8..87.5.3..31.3." "2.257.755.522.77" ]
+  [ "6.8.6..5..3.1.3." "4.6.8..6..4.3.2."
+    "5..7.8.7..5.2.7." "1.3.5.7.8......." ]
+] stage get cycle pluck
+
+#c "Kick · triangle dive with a two-tick attack"
+'kick-sound layers
+  triangle #u32 65 pitch #f64 3.9 bend #u32 37 sweep
+           #f64 0.235 gain one attack #u32 49 hold
+           #u32 134 ms mix
+  square #u32 132 pitch #f64 2 bend #u32 17 sweep
+         #f64 0.055 gain one attack #u32 25 ms mix
+  noise #u32 3400 lowpass #f64 0.082 gain
+        #u32 16 ms mix
+set 'patch 'kick set
+
+#c "Snare · noise gate in two descending steps"
+'snare-sound layers
+  noise #u32 5200 bandpass #f64 0.176 gain
+        #u32 27 hold #u32 38 ms mix
+  noise #u32 2100 bandpass #f64 0.124 gain
+        #f64 0.34 behind #u32 33 hold #u32 58 ms mix
+  square #u32 212 pitch #f64 1.6 bend #u32 31 sweep
+         #f64 0.074 gain one attack #u32 57 ms mix
+set 'patch 'snare set
+
+#c "Hat · noise tick with a gated second burst"
+'hat-sound layers
+  noise #u32 7900 highpass #f64 0.077 gain
+        eight hold #u32 24 ms #u32 18 accent mix
+  noise #u32 5600 highpass #f64 0.034 gain
+        #f64 0.31 behind #u32 19 ms #f64 0.22 pan mix
+set 'patch 'hat set
+
+#c "Air · collect a coin or dodge the boss"
+'air-sound layers
+  stage four = [
+    square #u32 98 pitch #f64 9 bend #u32 123 sweep
+           #f64 0.046 gain #u32 98 hold #u32 173 ms
+           #f64 -0.24 pan mix
+    noise #u32 4110 lowpass #u32 250 toward
+          #u32 93 glide #f64 0.092 gain
+          #u32 156 ms mix
+  ] [
+    square #u32 1047 pitch #f64 0.032 gain
+           #u32 30 hold #u32 48 ms #f64 -0.37 pan mix
+    square #u32 1568 pitch #f64 0.026 gain
+           #f64 0.5 behind #u32 43 hold #u32 98 ms
+           #f64 0.27 pan mix
+  ] if
+set 'patch 'air set
+
+#c "Bass · triangle gate opens in the secret room"
+'bass-sound layers
+  triangle #f64 0.19 gain one attack
+           stage two = [ four ] [ #f64 0.73 ] if
+           sustain #u32 26 ms mix
+  square two pitch #u32 680 lowpass #f64 0.027 gain
+         #u32 16 hold #u32 49 ms mix
+set 'patch 'bass set
+
+#c "Chords · four notes share one sixteenth"
+'chord-sound layers
+  square #f64 0.049 gain one attack
+         #u32 16 hold #u32 22 ms #f64 -0.26 pan mix
+  square two above #f64 0.044 gain one attack
+         #u32 16 hold #u32 22 ms #f64 0.25 behind
+         #f64 -0.12 pan mix
+  square four above #f64 0.041 gain one attack
+         #u32 16 hold #u32 22 ms #f64 0.5 behind
+         #f64 0.12 pan mix
+  square seven above #f64 0.033 gain one attack
+         #u32 16 hold #u32 22 ms #f64 0.75 behind
+         #f64 0.26 pan mix
+set 'patch 'chord set
+
+#c "Lead · pulse melody and a quieter answering line"
+'pluck-sound layers
+  square #f64 0.082 gain two attack
+         stage two = [ #f64 2.4 ] [ #f64 0.76 ] if
+         sustain #u32 31 ms #f64 -0.09 pan mix
+  triangle #f64 0.5 pitch #f64 0.061 gain
+           #u32 46 hold #u32 123 ms mix
+  square #f64 0.5 pitch #f64 0.023 gain
+         three behind #u32 48 hold #u32 93 ms
+         #f64 0.44 pan mix
+set 'patch 'pluck set

@@ -11,7 +11,7 @@ export function program([stork, notebook, ...blocks]: string[], bar: number, ins
 }
 
 export type Plot = { label: string; lines: string[] };
-export type Score = { bpm: number; seconds: number; steps: Patch[][]; shapes: Map<string, Plot>; next: number; master: Master };
+export type Score = { bpm: number; seconds: number[]; steps: Patch[][]; shapes: Map<string, Plot>; next: number; master: Master };
 export type Result = { text: string; patterns: [string, string, boolean][]; patch?: string };
 export type Frame = { score: Score; results: Result[] };
 
@@ -68,14 +68,16 @@ export function readFrame(stack: Sap, count: number, inspecting = false): Frame 
     const shapes = new Map<string, Plot>();
     if (inspecting) {
       const master = { transfer: [], seconds: 0, reflections: [] };
-      return { results, score: { bpm: 0, seconds: 0, steps: [], shapes, next: 0, master } };
+      return { results, score: { bpm: 0, seconds: [], steps: [], shapes, next: 0, master } };
     }
     const [tempo, duration, events, previews, cursor, effects] = vector(plan);
     const [transfer, length, reflections] = vector(effects);
     const master = { transfer: curve(transfer), seconds: Number(length[1]), reflections: curve(reflections) };
     if (!(master.seconds >= 0.01 && master.seconds <= 4)) throw Error("Use a room length of 0.01 to 4 seconds.");
-    const bpm = Number(tempo[1]), seconds = Number(duration[1]), next = Number(cursor[1]);
-    if (cursor[0] !== Type.U32 || !Number.isFinite(bpm) || !(seconds >= 0.06 && seconds <= 1)) {
+    const bpm = Number(tempo[1]), next = Number(cursor[1]);
+    const seconds = vector(duration).map(step => Number(step[1]));
+    if (cursor[0] !== Type.U32 || !Number.isFinite(bpm) ||
+        seconds.length !== 16 || !seconds.every(s => s >= 0.03 && s <= 1)) {
       throw Error("Invalid playback timing.");
     }
     for (const [name, shape] of pairs(previews)) {

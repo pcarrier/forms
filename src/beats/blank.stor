@@ -1,0 +1,44 @@
+#u32 120 bpm A minor
+
+#c "Try four-on-the-floor or seven rotating-arp."
+
+#c "Kick"
+'kick-sound layers
+  sine #u32 55 pitch #f64 3 bend #u32 52 sweep
+       #f64 0.32 gain #u32 340 ms mix
+set 'patch 'kick set
+
+#c "Snare"
+'snare-sound layers
+  triangle #u32 190 pitch #f64 0.11 gain #u32 160 ms mix
+  noise #u32 1800 bandpass #f64 0.18 gain #u32 320 ms mix
+set 'patch 'snare set
+
+#c "Hat"
+'hat-sound layers
+  noise #u32 6800 highpass #f64 0.1 gain
+        #u32 110 ms #u32 120 accent mix
+set 'patch 'hat set
+
+#c "Air"
+'air-sound layers
+  noise #u32 2400 highpass #f64 0.08 gain
+        #u32 1150 ms #f64 0.4 room mix
+set 'patch 'air set
+
+#c "Bass"
+'bass-sound layers
+  triangle #f64 0.21 gain #f64 0.6 sustain #u32 280 ms mix
+set 'patch 'bass set
+
+#c "Chord"
+'chord-sound layers
+  triangle #f64 0.06 gain #u32 410 ms mix
+  triangle two above #f64 0.05 gain #u32 410 ms mix
+  triangle four above #f64 0.05 gain #u32 410 ms mix
+set 'patch 'chord set
+
+#c "Pluck"
+'pluck-sound layers
+  sine #f64 0.11 gain #u32 380 ms wander mix
+set 'patch 'pluck set

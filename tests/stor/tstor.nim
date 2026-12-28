@@ -10,6 +10,16 @@ suite "parser":
     let stream = parse("foo\\ bar")
     let (parsed, _) = parse(stream)
     check(parsed == @[Form(kind: Sym, sym: "foo bar")])
+  test "comments can end a block, collection or program":
+    for (source, expected) in [
+      ("[ #c 'hint ]", "[ ]"),
+      ("( a #c [ b c ] )", "( a )"),
+      ("{ k #c 'hint v #c 'tail }", "{ k v }"),
+      ("x #c 'tail", "x"),
+    ]:
+      check(source.parse.parse == expected.parse.parse)
+    expect ParseError:
+      discard "[ #c 'missing".parse.parse
   test "handles a non-trivial form":
     let stream = parse("{ [ foo #f16 +inf ] #b \"hello\" } #u8 0 send")
     let (parsed, _) = parse(stream)

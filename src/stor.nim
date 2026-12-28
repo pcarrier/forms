@@ -2,12 +2,21 @@ import std/[base64, deques, parseutils, intsets, tables], best, form
 
 func parse(src: openArray[Token]; i: var int,  elided: var bool): Form
 
+# A comment consumes one form. Check the delimiter again afterwards, so
+# a block containing only a comment is a valid empty quotation.
+func hasNext(src: openArray[Token]; i: var int, elided: var bool, sep: string): bool =
+  while i < src.len:
+    let tok = src[i]
+    if tok.kind != Symbol or tok.quoting != None: return true
+    if tok.value == sep: return false
+    if tok.value != "#c": return true
+    inc i
+    discard parse(src, i, elided)
+  return false
+
 func parseVec(src: openArray[Token]; i: var int, elided: var bool, sep: string): Form =
-  if i == len(src):
-    raise newException(ParseError, "unterminated vector")
   result = Form(kind: Vec)
-  while i < len(src) and
-      (src[i].kind != Symbol or src[i].quoting != None or src[i].value != sep):
+  while hasNext(src, i, elided, sep):
     let elem = new Ref
     elem[] = parse(src, i, elided)
     result.vec.addLast(elem)
@@ -16,21 +25,17 @@ func parseVec(src: openArray[Token]; i: var int, elided: var bool, sep: string):
   inc i
 
 func parseMap(src: openArray[Token]; i: var int, elided: var bool): Form =
-  if i == len(src):
-    raise newException(ParseError, "unterminated map")
   result = Form(kind: Map)
-  while i < len(src) and (src[i].kind != Symbol or src[i].quoting != None or src[i].value != "}"):
+  while hasNext(src, i, elided, "}"):
     let key = new Ref
     key[] = parse(src, i, elided)
-    if src[i - 1].kind == Symbol and src[i - 1].quoting == None and src[i - 1].value == "}":
-      break
-    if i == len(src):
+    if not hasNext(src, i, elided, "}"):
       raise newException(ParseError, "unterminated map")
     let val = new Ref
     val[] = parse(src, i, elided)
     result.map[key] = val
-    if i == len(src):
-      raise newException(ParseError, "unterminated map")
+  if i == len(src):
+    raise newException(ParseError, "unterminated map")
   inc i
 
 func parse(src: openArray[Token]; i: var int, elided: var bool): Form =
@@ -181,7 +186,7 @@ func parse*(src: openArray[Token]): (seq[Form], bool) =
   var sequence: seq[Form] = @[]
   var elided = false
   var i = 0
-  while i < src.len: sequence.add(parse(src, i, elided))
+  while hasNext(src, i, elided, ""): sequence.add(parse(src, i, elided))
   return (sequence, elided)
 
 func addEscaped(s: string, dst: var string, escapeNonAscii: bool) =
