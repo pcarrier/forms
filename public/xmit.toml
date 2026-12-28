@@ -5,3 +5,8 @@ name = "x-frame-options"
 name = "content-type"
 value = "text/plain; charset=utf-8"
 on = '^/sources/|\.stor$'
+
+[[headers]]
+name = "content-type"
+value = "application/cbor+form"
+on = '\.cbor$'

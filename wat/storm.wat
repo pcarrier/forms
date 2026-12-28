@@ -9,6 +9,8 @@
 (global $faultMsg (mut i32) (i32.const 0))
 (global $allowJS (mut i32) (i32.const 0))
 (global $hasCanvas (mut i32) (i32.const 0))
+(global $hasFetch (mut i32) (i32.const 0))
+(global $request (mut i32) (i32.const 0))
 
 (func $fault (param $s i32)
   global.get $status i32.const 1 i32.ne if
@@ -250,6 +252,11 @@
   local.get $op i32.const 128 i32.ge_u if
     global.get $hasCanvas local.get $op i32.const 133 i32.le_u i32.and
     if local.get $op call $canvas return end
+    global.get $hasFetch local.get $op i32.const 128 i32.eq i32.and if
+      global.get $data call $len i32.eqz if (@fail "fetch requires a request") return end
+      call $pop call $sap global.set $request
+      i32.const 3 global.set $status return
+    end
   end
   local.get $op i32.eqz if i32.const 2 global.set $status return end
   local.get $op i32.const 1 i32.eq if return end
@@ -389,7 +396,7 @@
     local.get $v call $push
   end)
 
-(func $advance (export "advance") (param $slot i32) (param $steps i32)
+(func $advance (param $slot i32) (param $steps i32)
   (local $stop i64)
   local.get $slot if return end
   global.get $step local.get $steps i64.extend_i32_u i64.add local.set $stop
@@ -417,6 +424,7 @@
   i64.const 0 global.set $step
   i32.const 0 global.set $allowJS
   i32.const 0 global.set $hasCanvas
+  i32.const 0 global.set $hasFetch
   call $vec global.set $data
   call $vec global.set $stream
   call $vec global.set $contexts
@@ -425,6 +433,19 @@
   local.get $slot i32.eqz if i32.const 0 global.set $status i32.const 0 global.set $faultMsg end)
 (func (export "enableJavaScript") (param $enabled i32)
   local.get $enabled global.set $allowJS)
+;; A worker runs either the playground or an embedded canvas program.
+;; As in Nim's addBindings, the first host word in each VM gets code 128.
+(func (export "enableFetch")
+  (local $ctx i32)
+  global.get $hasFetch global.get $hasCanvas i32.or if return end
+  call $map local.tee $ctx (@text "fetch") call $sym i32.const 128 call $opcode call $mset
+  global.get $contexts local.get $ctx call $vunshift
+  i32.const 1 global.set $hasFetch call $invalidate)
+(func (export "advance") (param $slot i32) (param $steps i32) (result i32)
+  ;; A request is copied by the host immediately on yield, before the next GC.
+  i32.const 0 global.set $request
+  local.get $slot local.get $steps call $advance
+  global.get $request)
 (func (export "recv") (param $slot i32) (param $mode i32) (param $p i32) (param $n i32)
   (local $forms i32) (local $previous i32)
   local.get $slot if return end
@@ -443,7 +464,7 @@
   call $checkHeap call $snapshot)
 (func (export "enableCanvas")
   (local $ctx i32)
-  global.get $hasCanvas if return end
+  global.get $hasCanvas global.get $hasFetch i32.or if return end
   call $setupCanvas
   call $map local.set $ctx
   local.get $ctx (@text "canvas-size") call $sym i32.const 128 call $opcode call $mset

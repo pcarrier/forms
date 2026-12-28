@@ -159,6 +159,7 @@ th, td {
 
 .str {
   border: 1px dotted #fff;
+  white-space: pre;
 }
 
 .bin {

@@ -29,7 +29,7 @@ export async function runtime(name = "wat") {
   const module = name === "nim" ? await nim(scripts) : await WAT(binary, js => scripts.push(js));
   const wrap = (id, ret, ...args) => module.cwrap(id, ret, args);
   const recv = wrap("recv", null, "number", "number", "string");
-  const advance = wrap("advance", null, "number", "number");
+  const advance = wrap("advance", "string", "number", "number");
   const display = wrap("displayVM", "string", "number");
   const next = wrap("nextFrame", "string");
   const input = wrap("canvasInput", null, "string");
@@ -42,6 +42,7 @@ export async function runtime(name = "wat") {
     snapshot: () => JSON.parse(display(0)),
     deFault: () => wrap("deFault", null, "number")(0),
     enableJS: wrap("enableJavaScript", null, "number"),
+    enableFetch: wrap("enableFetch", null),
     canvas: wrap("enableCanvas", null),
     event: event => input(JSON.stringify(event)),
     frame() {

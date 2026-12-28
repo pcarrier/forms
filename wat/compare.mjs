@@ -1,6 +1,7 @@
 // Compare complete worker responses, including stack order, step counts and
 // current primitive. Requires both builds. No browser or network needed.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import examples from "../src/examples.ts";
 import { runtime, life } from "./harness.mjs";
@@ -50,6 +51,29 @@ test("example programs and serialized data match Nim", async () => {
     assert.equal(wat.display(), nim.display(), text);
     assert.equal(nim.snapshot()[1][1], "HALT", text);
   }
+});
+
+test("the playground yields the same requests and resumes the same program in both VMs", async () => {
+  const [nim, wat] = await pair();
+  for (const vm of [nim, wat]) {
+    vm.enableFetch();
+    vm.recv(examples.rule30);
+  }
+  for (const body of [
+    '#B "' + readFileSync("public/rule30.cbor", "base64") + '"',
+    JSON.stringify(readFileSync("public/automaton.stor", "utf8")),
+  ]) {
+    const request = nim.advance();
+    assert.ok(request);
+    assert.equal(wat.advance(), request);
+    assert.equal(wat.display(), nim.display());
+    for (const vm of [nim, wat]) vm.recv("{ 'body " + body + " }", 1);
+  }
+  for (const vm of [nim, wat]) {
+    assert.ok(!vm.advance());
+    assert.equal(vm.snapshot()[1][1], "HALT");
+  }
+  assert.equal(wat.display(), nim.display());
 });
 
 test("Life scripts, default evolution and interactive frames match Nim byte for byte", async () => {

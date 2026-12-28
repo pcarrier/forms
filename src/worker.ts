@@ -1,20 +1,23 @@
 // Vite selects wat/runtime.js by default and the Emscripten loader in Nim mode.
 import Module from "./formicid.js";
+import { fetchForm } from "./fetch";
 import stork from "./stork.stor?raw";
 
 type Commands = [number, ...[number, number | string][]];
 
-const ready = Module().then((module) => {
+let ready = Module().then((module) => {
   const enableJavaScript = module.cwrap("enableJavaScript", null, ["number"]),
+    enableFetch = module.cwrap("enableFetch", null, []),
     send = module.cwrap("recv", null, ["number", "number", "string"]),
-    advance = module.cwrap("advance", null, ["number", "number"]),
+    advance = module.cwrap("advance", "string", ["number", "number"]),
     snapshot = module.cwrap("displayVM", "string", ["number"]),
     deFault = module.cwrap("deFault", null, ["number"]);
 
   send(0, 0, stork);
   advance(0, -1);
 
-  function playground([slot, ...rest]: Commands) {
+  async function playground([slot, ...rest]: Commands) {
+    enableFetch();
     for (const [fmt, payload] of rest) {
       switch (fmt) {
         case -4:
@@ -30,9 +33,18 @@ const ready = Module().then((module) => {
         }
         case -1: {
           const start = performance.now();
-          advance(slot, payload);
+          const request = advance(slot, payload);
           const elapsed = performance.now() - start;
           if (elapsed > 10) console.log(`spent ${elapsed}ms`);
+          if (request) {
+            // Resume with a literal ahead of the suspended program, even
+            // when the user is stepping through one instruction at a time.
+            try {
+              send(slot, 1, await fetchForm(request));
+            } catch (error) {
+              send(slot, 1, JSON.stringify(`fetch failed: ${error}`) + " %7");
+            }
+          }
           break;
         }
         default:
@@ -62,9 +74,15 @@ const ready = Module().then((module) => {
   }
 
   return (data: Commands | { sources: string[] }) => {
-    if (Array.isArray(data)) playground(data);
+    if (Array.isArray(data)) return playground(data);
     else embedded(data.sources);
   };
 });
 
-onmessage = async ({ data }) => (await ready)(data);
+// A step or a new submission must not overtake an in-flight response.
+onmessage = ({ data }) => {
+  ready = ready.then(async (run) => {
+    await run(data);
+    return run;
+  });
+};
