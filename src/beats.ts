@@ -16,7 +16,7 @@ const [stork, notebook, library, perform, sound, plots, techno, dub, glass] = aw
   throw error;
 });
 const presets = new Map(Object.entries({ techno, dub, glass, blank: "#u32 120 bpm A minor\n\n" }));
-const drafts = new Map<string, string[]>();
+let drafts = new Map<string, string[]>();
 const links = document.querySelectorAll<HTMLButtonElement>("#presets button");
 
 let preset = "techno";
@@ -125,11 +125,15 @@ function nextBar() {
   return current!.score;
 }
 
-function stop() {
+function silence() {
   player.stop();
   highlight(-1);
   queued = undefined;
   bar = 0;
+}
+
+function stop() {
+  silence();
   controls();
   void replay();
 }
@@ -250,12 +254,36 @@ share.onclick = async () => {
   }
 };
 
-const params = new URLSearchParams(location.hash.slice(1));
-const initial = params.get("preset") ?? preset;
-if (presets.has(initial)) preset = initial;
-const shared = original(preset);
-for (let i = 0; i < 64; i++) {
-  if (params.has(String(i))) shared[i] = params.get(String(i))!;
+// Fragment navigation leaves the document alive. Keep an independent set
+// of drafts per shared program so Back can restore unsubmitted code too.
+const sessions = new Map<string, { preset: string; drafts: typeof drafts }>();
+let link: string | undefined;
+
+function openProgram() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const name = params.get("preset") ?? "";
+  const key = presets.has(name) ? location.hash : "";
+  if (key === link) return;
+  if (link !== undefined) {
+    drafts.set(preset, lines());
+    sessions.set(link, { preset, drafts });
+    silence();
+    current = undefined;
+    activePreset = "";
+    fault = undefined;
+  }
+
+  link = key;
+  const saved = sessions.get(key);
+  drafts = saved?.drafts ?? new Map();
+  if (key && !saved) {
+    const shared = original(name);
+    for (let i = 0; i < 64; i++) {
+      if (params.has(String(i))) shared[i] = params.get(String(i))!;
+    }
+    drafts.set(name, Array.from(shared, line => line ?? ""));
+  }
+  select(saved?.preset ?? (key ? name : "techno"));
 }
-drafts.set(preset, Array.from(shared, line => line ?? ""));
-select(preset);
+window.addEventListener("hashchange", openProgram);
+openProgram();
