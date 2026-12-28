@@ -149,6 +149,14 @@ th, td {
   border: 1px dotted #f0f;
 }
 
+.sources {
+  line-height: 1.5;
+}
+
+.sources a {
+  white-space: nowrap;
+}
+
 .board {
   max-height: max(512px, 60vh);
   overflow: auto;

@@ -31,8 +31,9 @@
       canvas.width = frame.width;
       canvas.height = frame.height;
     }
+    let fill;
     for (const [x, y, w, h, color] of frame.rects) {
-      ctx.fillStyle = color;
+      if (fill !== color) ctx.fillStyle = fill = color;
       ctx.fillRect(x, y, w, h);
     }
     for (const [name, text] of frame.labels) {

@@ -98,7 +98,8 @@ suite "life.stor":
     let first = tick()
     check ("scale", "4 px") in first.labels
     check (first.width, first.height) == (128 * 4, 128 * 4)
-    check first.delay == 125
+    check first.delay == 0
+    check ("fps", "∞") in first.labels
     check ("generation", "0") in first.labels
     var previous = first.liveCells(4)
     check previous.len > 0
@@ -134,6 +135,47 @@ suite "life.stor":
     check vertical.cells(4, ["#5599ff"]) == @[(1, 0), (22, 0)]
     check tick("""["step"]""").liveCells(4) == @[(0, 0), (1, 0), (22, 0)]
 
+  test "births, survivors and deaths match a full scan after toggling cells":
+    const cols = 11
+    const rows = 9
+    type Board = array[cols, array[rows, bool]]
+    discard tick()
+    discard tick("""["clear"]""")
+    discard tick("""["width",""" & $cols & "]")
+    discard tick("""["height",""" & $rows & "]")
+    discard tick("""["scale",1]""")
+    var board: Board
+    var frame: Frame
+    # Crowd the corner across both seams, isolate one cell and toggle another off.
+    for (x, y) in [(10, 8), (0, 8), (1, 8), (10, 0), (0, 0), (1, 0),
+                   (10, 1), (0, 1), (1, 1), (6, 4), (2, 0), (2, 0)]:
+      board[x][y] = not board[x][y]
+      frame = tick("""["click",""" & $x & "," & $y & "]")
+    for generation in 0..4:
+      if generation > 0: frame = tick("""["step"]""")
+      var future: Board
+      var births, survivors, deaths: seq[(int, int)]
+      for x in 0..<cols:
+        for y in 0..<rows:
+          var neighbors = 0
+          for dx in -1..1:
+            for dy in -1..1:
+              if dx == 0 and dy == 0: continue
+              if board[(x + dx + cols) mod cols][(y + dy + rows) mod rows]:
+                inc neighbors
+          future[x][y] = neighbors == 3 or (board[x][y] and neighbors == 2)
+          if board[x][y]:
+            if future[x][y]: survivors.add((x, y))
+            else: deaths.add((x, y))
+          elif future[x][y]:
+            births.add((x, y))
+      check ("generation", $generation) in frame.labels
+      check ("population", $(survivors.len + deaths.len)) in frame.labels
+      check frame.cells(1, ["#ffffff"]) == survivors
+      check frame.cells(1, ["#ffff00"]) == deaths
+      check frame.cells(1, ["#5599ff"]) == births
+      board = future
+
   test "scale preserves a wrapped block and maps clicks at both extremes":
     discard tick()
     discard tick("""["clear"]""")
@@ -167,8 +209,12 @@ suite "life.stor":
     check (tall.width, tall.height) == (9 * 7, 128 * 7)
     check ("population", "5") in tall.labels
     check tick("""["width",128]""").liveCells(7) == placed.liveCells(7)
-    check tick("""["speed",21]""").delay == -1
-    let fast = tick("""["pause"]""")
+    let paused = tick("""["speed",8]""")
+    check paused.delay == -1
+    check ("fps", "8/s") in paused.labels
+    check paused.liveCells(7) == placed.liveCells(7)
+    check tick("""["pause"]""").delay == 125
+    let fast = tick("""["speed",21]""")
     check fast.delay == 0
     check ("fps", "∞") in fast.labels
     check tick("""["speed",1]""").delay == 1000

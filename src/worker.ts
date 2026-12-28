@@ -49,7 +49,8 @@ const ready = Module().then((module) => {
     for (const source of sources) send(0, 0, source);
     function run() {
       const packet = next();
-      if (packet) self.postMessage(JSON.parse(packet));
+      // Send one string so the browser need not clone every rectangle.
+      if (packet) self.postMessage(packet);
       else setTimeout(run, 0); // Let the worker yield between instruction budgets.
     }
     onmessage = ({ data }) => {

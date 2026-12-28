@@ -9,12 +9,7 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <nav aria-label="Form source files">
-      <a href="/">formic.id</a> /
-      <a href="/stork.stor">stork.stor</a> →
-      <a href="/canvas.stor">canvas.stor</a> →
-      <a href="/life.stor">life.stor</a>
-    </nav>
+    <a href="/">formic.id</a>
     <h1>Conway’s Game of Life</h1>
     <p>
       Click to toggle a cell or place a template.<br />
@@ -37,9 +32,9 @@
         <output data-stor-label="scale">4 px</output>
       </label>
       <label>
-        speed <input type="range" min="1" max="21" value="8" data-stor-event="speed"
+        speed <input type="range" min="1" max="21" value="21" data-stor-event="speed"
           title="Slide all the way right for unbounded speed" />
-        <output data-stor-label="fps">8/s</output>
+        <output data-stor-label="fps">∞</output>
       </label>
     </p>
     <div class="board">
@@ -70,7 +65,15 @@
         <button data-stor-event="clear">clear</button>
       </span>
     </p>
-    <pre data-stor-source></pre>
+    <section class="sources" aria-labelledby="sources">
+      <h2 id="sources">Sources</h2>
+      <div>
+        Form · <a href="/stork.stor">stork.stor</a> →
+        <a href="/canvas.stor">canvas.stor</a> →
+        <a href="/life.stor">life.stor</a>
+      </div>
+      <!-- life sources -->
+    </section>
     <script src="/canvas.stor" type="application/x-stor"></script>
     <script src="/life.stor" type="application/x-stor"></script>
     <script type="module" src="/src/stor.ts"></script>

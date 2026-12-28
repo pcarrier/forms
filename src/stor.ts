@@ -4,7 +4,7 @@ import { runPageScript, type ScriptRequest } from "./javascript";
 type Input = [string, ...(string | number)[]];
 type Control = { args: Input; replace: boolean };
 type Frame = { delay: number; width: number; labels: [string, string][] };
-type Packet = [string, string, Frame] | ScriptRequest;
+type Packet = [string, string, Frame];
 
 // Only run programs explicitly embedded by the page. These sources have the
 // same privileges as a normal script, including access to the page's DOM.
@@ -17,8 +17,6 @@ async function start() {
     if (!response.ok) throw Error(`${script.src} (${response.status})`);
     return response.text();
   }));
-  const code = document.querySelector("[data-stor-source]");
-  if (code) code.textContent = sources[sources.length - 1];
 
   const worker = new Worker();
   const inputs: Input[] = [];
@@ -50,9 +48,9 @@ async function start() {
   }
 
   worker.onerror = (event) => stop(event.message);
-  worker.onmessage = ({ data }: MessageEvent<Packet>) => {
-    if ("js" in data) return runPageScript(data);
-    const [status, error, frame] = data;
+  worker.onmessage = ({ data }: MessageEvent<string | ScriptRequest>) => {
+    if (typeof data !== "string") return runPageScript(data);
+    const [status, error, frame]: Packet = JSON.parse(data);
     if (status === "FAULT") return stop(error);
     if (frame.width || frame.labels.length) {
       document.dispatchEvent(new CustomEvent("stor-frame", { detail: frame }));

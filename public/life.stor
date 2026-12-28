@@ -1,13 +1,20 @@
 #c "Conway's Game of Life on a wrapping board."
 {
   defaults {
-    cols #u16 128 rows #u16 128 scale #u16 4 fps #u16 8
+    cols #u16 128 rows #u16 128 scale #u16 4 fps #u16 21
     brush #u seed #u64 42
   }
   #c "The last slider position requests another generation immediately."
   unbounded ( fps #u16 20 > )
   interval ( unbounded [ #u16 0 ] [ #u16 1000 fps / ] if )
-  count ( cols rows * )
+
+  #c "Vertical offsets are constant until a resize."
+  dimensions (
+    dup enter
+    'count >sym cols rows * set
+    'up >sym cols rows #u16 1 - * set
+    leave
+  )
 
   #c "Scale is pixels per cell. Leave a one-pixel gap when there is room."
   size-canvas (
@@ -44,38 +51,30 @@
     'r-pentomino [ ".XX" "XX." ".X." ]
   }
 
-  #c "Fold a map into a result. The visitor takes the result and one [key value] pair."
-  fold (
-    { } 'visit >sym rot set enter
-    >vec [ dup size >u32 #u32 0 > ] [
-      lpop rot swap visit eval swap
-    ] while drop leave
-  )
-
   #c "Use flat indices as keys. Wrap rows and columns independently."
   west  ( cols /% cols + #u16 1 - cols % swap cols * + )
   east  ( cols /% #u16 1 + cols % swap cols * + )
-  north ( count + cols - count % )
+  north ( up + count % )
   south ( cols + count % )
-  alive ( board swap #f get-or )
+  alive ( board swap has )
 
-  #c "Only neighbors of live cells can survive or be born. Tally them in a map."
-  bump ( over over #u8 0 get-or #u8 1 + set )
-  three ( swap over west bump over east bump swap bump )
-  neighbors (
-    swap over north three over south three
-    over west bump swap east bump
-  )
-  #c "Three neighbors give birth. Two keep a living cell alive."
+  #c "Store the 3 by 3 square with each live cell. Survivors reuse it."
+  column ( swap over north rpush over south rpush swap rpush )
+  square ( [ ] over west column over east column swap column )
+  insert ( dup square set )
+
+  #c "Index by the current state and the number of live cells in the square."
+  #c "A live center counts itself, so totals 3 and 4 mean 2 and 3 neighbors."
+  rules [
+    [ drop drop drop born drop drop drop drop drop drop ]
+    [ die  die  die  stay stay die  die  die  die  die  ]
+  ]
+  born ( "#5599ff" over paint insert )
+  stay ( "#ffffff" over paint board over get set )
+  die  ( "#ffff00" swap paint )
   evolve (
-    { } board [
-      dup #u8 1 get [ #u8 0 get neighbors ] [ drop ] if
-    ] fold
-    { } swap [
-      dup #u8 0 get swap #u8 1 get
-      dup #u8 3 = swap #u8 2 = over2 alive & |
-      [ #t set ] [ drop ] if
-    ] fold
+    [ ] board [ nip + ] each-kv frequencies
+    { } swap [ rules over2 alive get swap get eval ] each-kv
   )
 
   #c "Draw the grid one line at a time, leaving tiny cells solid."
@@ -98,27 +97,14 @@
     #u8 4 pick canvas-rect drop
   )
   draw (
-    evolve dup { } 'future >sym rot set enter
-    grid
-    #c "Count current cells. Survivors are white and deaths are yellow."
-    #u16 0 board [
-      dup #u8 1 get [
-        #u8 0 get dup future swap has [ "#ffffff" ] [ "#ffff00" ] if
-        swap paint #u16 1 +
-      ] [ drop ] if
-    ] fold
-    #c "Preview births in blue without adding them to the population."
-    future [
-      #u8 0 get dup alive [ drop ] [ "#5599ff" swap paint ] if
-    ] fold
-    "population" swap >str canvas-label
+    grid evolve
+    "population" board size >str canvas-label
     "generation" generation >str canvas-label
     "pause" running [ "pause" ] [ "play" ] if canvas-label
     "width" cols >str canvas-label
     "height" rows >str canvas-label
     "scale" scale >str " px" + canvas-label
     "fps" unbounded [ "∞" ] [ fps >str "/s" + ] if canvas-label
-    leave
   )
 
   current ( <contexts #u8 0 get )
@@ -128,17 +114,14 @@
 
   #c "Keep the overlapping area and translate indices to the new row length."
   resize (
-    { } 'height >sym rot set 'width >sym rot set
-    current swap enter
-    'cols >sym width set 'rows >sym height set 'board >sym
-    { } board [
-      dup #u8 1 get [
-        #u8 0 get cols /%
-        dup width < over2 height < & [
-          swap width * + #t set
-        ] [ drop drop ] if
-      ] [ drop ] if
-    ] fold set leave
+    { } 'rows >sym rot set 'cols >sym rot set dimensions
+    current over + swap 'old-cols >sym cols set enter
+    'board >sym { } board [
+      drop old-cols /%
+      dup cols < over2 rows < & [
+        swap cols * + insert
+      ] [ drop drop ] if
+    ] each-kv set leave
     size-canvas
   )
 
@@ -160,7 +143,7 @@
     #u16 0
     [ dup brush-width brush size >u16 * < ] [
       dup brush-width /% brush marked [
-        swap over target #t set swap
+        swap over target insert swap
       ] when
       #u16 1 +
     ] while drop leave
@@ -191,7 +174,7 @@
     'height ( nip #u8 1 get >u16 cols swap resize )
     'scale ( nip #u8 1 get >u16 current 'scale >sym rot set size-canvas )
     'template ( nip #u8 1 get templates swap get current 'brush >sym rot set )
-    'click ( nip index board swap brush undef? [ dup alive ! set ] [ stamp ] if with-board )
+    'click ( nip index board swap brush undef? [ dup alive [ dissoc ] [ insert ] if ] [ stamp ] if with-board )
   }
   #c "The current game state is a temporary scope. A negative delay waits for input."
   tick (
@@ -205,4 +188,4 @@
     leave tick
   )
 } enter
-defaults size-canvas enter start leave tick
+defaults dimensions size-canvas enter start leave tick

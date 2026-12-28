@@ -8,11 +8,12 @@ Build the WebAssembly module with `nimble build`, then run `pnpm install` and
 `pnpm dev`. The homepage links to two independent pages.
 
 - `/toy` opens the interactive VM with examples, stepping and stack inspection.
-- `/life` runs [Conway’s Game of Life](public/life.stor) and displays the exact
-  program the worker executes. The default board is 128 × 128 cells at 4 px
+- `/life` runs [Conway’s Game of Life](public/life.stor) in a worker.
+  The default board is 128 × 128 cells at 4 px
   per cell. Width and height each range from 9 to 128. Resizing keeps the
   overlapping area. Scale changes the cell size from 1 to 24 px without
-  changing the board. The rightmost speed (∞) is unbounded.
+  changing the board. Speed defaults to ∞ (unbounded). The slider also
+  supports 1–20 generations per second.
 
   Life generates its starting board by scattering templates with a seeded
   generator in Form. Reloading repeats the first arrangement. Reset generates
@@ -20,6 +21,10 @@ Build the WebAssembly module with `nimble build`, then run `pnpm install` and
   Both placement and evolution wrap horizontally and vertically. White cells
   survive and yellow cells die. Blue cells will be born on the next step
   and do not count toward the current population.
+
+  The **Sources** section below the board links to the Form programs, HTML, browser modules,
+  VM, build settings and tests. The production build also links the exact
+  JavaScript, CSS and WebAssembly bundles it serves.
 
 The site uses the existing PragmataPro 0.830 fonts by default. To use
 PragmataPro 0.904 locally, put the licensed `PragmataPro{R,B,I,Z}_liga_0904.woff2`
@@ -29,7 +34,6 @@ files in `public/fonts/` before starting Vite. These files stay out of Git.
 
 ```html
 <canvas></canvas>
-<pre data-stor-source></pre>
 <script src="/canvas.stor" type="application/x-stor"></script>
 <script src="/life.stor" type="application/x-stor"></script>
 <script type="module" src="/src/stor.ts"></script>
@@ -55,6 +59,33 @@ JavaScript for trusted input, since scripts run with the page’s privileges.
 | `canvas-event` | `→ event` | Read a click or a `data-stor-event` control as a vector, or `#u` if empty. |
 | `frame` | `milliseconds →` | Present the batch. Zero resumes immediately and −1 waits for input. |
 | `js` | `source →` | Send source text to the VM’s JavaScript evaluator. |
+
+### How Life advances
+
+Each live cell stores the nine positions in its wrapping 3 × 3 square.
+Life counts how often each position occurs. This includes the center cell,
+so a live cell survives at totals of 3 or 4, and an empty cell is born at 3.
+Survivors reuse their squares. The same pass draws the three colors and
+builds the next board. The rules and rendering decisions are in [life.stor](public/life.stor).
+
+The kernel provides these general operations for [stork](src/stork.stor).
+
+| Word | Stack effect | Behavior |
+| --- | --- | --- |
+| `literal` | `→ form` | Read the next form from the instruction stream as data. |
+| `each-kv` | `map quotation → …` | Push each key and value in insertion order, then run the quotation for that pair. |
+| `frequencies` | `vector → map` | Count occurrences of each distinct form as unsigned 64-bit integers. |
+| `dissoc` | `map key → map` | Return the map without the key. Missing keys leave the map unchanged. |
+
+### Benchmarking Life
+
+Serve a production build on localhost and run [benchmarks/life.cjs](benchmarks/life.cjs)
+with Chromium and Playwright Core. Setup commands are at the top of the file.
+The benchmark measures the median of five fresh page loads at 128 × 128,
+4 px and ∞. Each run times 50 generation intervals from generation 2 to 52,
+checks each population and verifies all three color counts at generation 52.
+The result measures simulation frames delivered to the page, independent of
+the monitor’s refresh rate.
 
 ## Barely Even Structured Text (BEST)
 
