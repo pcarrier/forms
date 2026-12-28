@@ -1,10 +1,23 @@
 import { readFileSync } from "node:fs";
 import { build } from "vite";
-import { expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 
-test("Life links to the original sources and the JavaScript it runs", async () => {
+let files;
+beforeAll(async () => {
   const { output } = await build({ build: { write: false }, logLevel: "silent" });
-  const files = new Map(output.map((file) => [file.fileName, file]));
+  files = new Map(output.map((file) => [file.fileName, file]));
+});
+
+test("the homepage reports the emitted WebAssembly module size", () => {
+  const modules = [...files.keys()].filter((path) => path.endsWith(".wasm"));
+  expect(modules).toEqual([expect.stringMatching(/^assets\/storm-.*\.wasm$/)]);
+  const bytes = files.get(modules[0]).source.byteLength;
+  const home = files.get("index.html").source;
+  expect(home).toContain(`${bytes.toLocaleString("en-US")} bytes uncompressed`);
+  expect(home).toContain(`${(bytes / 1000).toFixed(1)}&nbsp;kB`);
+});
+
+test("Life links to the original sources and the JavaScript it runs", () => {
   const html = files.get("life.html").source;
   const section = html.match(/<section class="sources"[^>]*>(.*?)<\/section>/s)[1];
   const links = [...section.matchAll(/href="\/([^"]+)"/g)].map((match) => match[1]);
@@ -15,8 +28,6 @@ test("Life links to the original sources and the JavaScript it runs", async () =
     "life.js", "worker.js",
   ]));
   expect(links.some((path) => path.endsWith(".nim"))).toBe(false);
-  expect([...files.keys()].filter((path) => path.endsWith(".wasm")))
-    .toEqual([expect.stringMatching(/^assets\/storm-.*\.wasm$/)]);
   expect([...html.matchAll(/<script src="([^"]+)" type="application\/x-stor"/g)]
     .map((match) => match[1])).toEqual(["/life.stor"]);
   expect(html).toContain('src="/life.js"');

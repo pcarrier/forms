@@ -5,6 +5,43 @@
   const canvas = document.querySelector('canvas');
   const surface = canvas.parentElement;
   const board = surface.parentElement;
+  const viewer = board.parentElement;
+  const lightbox = document.querySelector('dialog');
+  const expand = document.querySelector('[data-fullscreen]');
+  const exit = document.querySelector('[data-exit-fullscreen]');
+  expand.onclick = async () => {
+    if (document.fullscreenEnabled) {
+      try {
+        await viewer.requestFullscreen();
+        return;
+      } catch {
+        // Embedded browsers can deny fullscreen even when the API exists.
+      }
+    }
+    const {scrollLeft, scrollTop} = board;
+    lightbox.append(viewer);
+    lightbox.showModal();
+    board.scrollTo(scrollLeft, scrollTop);
+  };
+  function closeLightbox() {
+    // Hidden dialogs report zero scroll offsets. Move the board out first.
+    const {scrollLeft, scrollTop} = board;
+    lightbox.before(viewer);
+    lightbox.close();
+    board.scrollTo(scrollLeft, scrollTop);
+    expand.focus({preventScroll: true});
+  }
+  lightbox.oncancel = event => {
+    event.preventDefault();
+    closeLightbox();
+  };
+  viewer.onfullscreenchange = () => {
+    (document.fullscreenElement === viewer ? exit : expand).focus({preventScroll: true});
+  };
+  exit.onclick = () => lightbox.open ? closeLightbox() : document.exitFullscreen();
+  viewer.onkeydown = event => {
+    if (event.key === 'Escape' && document.fullscreenElement === viewer) exit.click();
+  };
   const ctx = canvas.getContext('2d');
   const send = (args, replace = false) =>
     document.dispatchEvent(new CustomEvent('stor-input', {detail: {args, replace}}));

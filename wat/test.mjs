@@ -27,6 +27,24 @@ test("become replaces all three stacks, including the remaining stream", async (
     [[9, "first"], [9, "second"]]);
 });
 
+test("a rotated vector becomes a contiguous data stack and survives GC", async () => {
+  const vm = await runtime();
+  // Build a continuation with the data vector wrapped around its first slot.
+  vm.recv("[ ] [ #u8 3 ] #u8 17 %22 %24 [ ] %24 [ %51 %51 %70 #u8 1 %49 %64 ] %24 %12");
+  vm.advance(9);
+  vm.vm.collect();
+  vm.advance();
+  assert.deepEqual(vm.snapshot()[6], [11, [19, "5"], [19, "7"]]);
+});
+
+test("frequencies handles duplicates at capacity and grows beyond the reservation", async () => {
+  const keys = Array.from({ length: 8192 }, (_, i) => "#u32 " + i);
+  const [counts] = await evaluate("[ " + keys.join(" ") + " #u32 0 #u32 8192 #u32 8192 ] frequencies");
+  assert.equal(counts.length, 1 + 8193 * 2);
+  assert.deepEqual(counts.slice(0, 3), [12, [17, "0"], [16, "2"]]);
+  assert.deepEqual(counts.slice(-4), [[17, "8191"], [16, "1"], [17, "8192"], [16, "2"]]);
+});
+
 test("editing a collection preserves aliases and insertion order", async () => {
   assert.deepEqual(await evaluate("[ #t ] dup #f lpush #n rpush lpop drop"), [
     [11, [3, true]], [11, [3, true], [2]],

@@ -15,20 +15,39 @@
     local.get $s global.set $faultMsg
     i32.const 1 global.set $status
   end)
+;; Unlike a general deque, the data stack starts at slot zero. Even
+;; become creates a contiguous copy, and neither end ever rotates.
+(func $slot (param $index i32) (result i32)
+  global.get $data call $ptr local.get $index i32.const 2 i32.shl i32.add)
 (func $push (param $x i32)
+  (local $n i32)
   global.get $status i32.const 1 i32.ne if
-    global.get $data local.get $x call $venqueue
+    global.get $data call $len local.tee $n global.get $data call $cap i32.eq
+    if global.get $data call $vgrow end
+    local.get $n call $slot local.get $x i32.store
+    global.get $data local.get $n i32.const 1 i32.add call $setLen
+  end)
+;; Pick and arithmetic always leave room for their result by popping at
+;; least one operand. A fault consumes the operands and pushes nothing.
+(func $pushResult (param $x i32)
+  (local $n i32)
+  global.get $status i32.eqz if
+    global.get $data call $len local.tee $n call $slot local.get $x i32.store
+    global.get $data local.get $n i32.const 1 i32.add call $setLen
   end)
 (func $pop (result i32)
-  global.get $data call $len i32.eqz if
+  (local $n i32)
+  global.get $data call $len local.tee $n i32.eqz if
     (@fail "deque underflow") call $undef return
   end
-  global.get $data call $vpop)
+  global.get $data local.get $n i32.const 1 i32.sub local.tee $n call $setLen
+  local.get $n call $slot i32.load)
 (func $peek (param $n i32) (result i32)
-  local.get $n global.get $data call $len i32.ge_u if
+  (local $size i32)
+  local.get $n global.get $data call $len local.tee $size i32.ge_u if
     (@fail "stack index out of bounds") call $undef return
   end
-  global.get $data global.get $data call $len i32.const 1 i32.sub local.get $n i32.sub call $vget)
+  local.get $size i32.const 1 i32.sub local.get $n i32.sub call $slot i32.load)
 (func $need (param $n i32) (result i32)
   local.get $n global.get $data call $len i32.gt_u if
     (@fail "deque underflow") i32.const 0 return
@@ -57,7 +76,12 @@
     local.get $stream local.get $head i32.store offset=20
     local.get $stream local.get $stream call $len local.get $i i32.add call $setLen
     local.get $stream i32.const 0 call $vaddr local.get $code call $ptr
-    local.get $i i32.const 2 i32.shl memory.copy
+    ;; Two-form words such as dup and over fit in one load and store.
+    local.get $i i32.const 2 i32.eq if (param i32 i32)
+      i64.load align=4 i64.store align=4
+    else
+      local.get $i i32.const 2 i32.shl memory.copy
+    end
     return
   end
   loop $more
@@ -127,15 +151,21 @@
     br $again
   end end)
 (func $frequencies (param $v i32)
-  (local $m i32) (local $i i32) (local $key i32) (local $count i32)
+  (local $m i32) (local $i i32) (local $n i32) (local $slot i32) (local $count i32)
   call $map local.set $m
+  ;; Reserve once for the possible distinct keys, capping the initial
+  ;; allocation at two Wasm pages when many elements could be duplicates.
+  local.get $v call $len local.tee $n i32.const 4 i32.gt_u if
+    local.get $m local.get $n i32.const 8192 local.get $n i32.const 8192 i32.lt_u select
+    call $mgrow
+  end
   block $end loop $again
-    local.get $i local.get $v call $len i32.ge_u br_if $end
-    local.get $m local.get $v local.get $i call $vget local.tee $key call $mget local.tee $count
+    local.get $i local.get $n i32.ge_u br_if $end
+    local.get $m local.get $v local.get $i call $vget call $mslot local.tee $slot i32.load local.tee $count
     if
       local.get $count local.get $count call $bits i64.const 1 i64.add i64.store offset=8
     else
-      local.get $m local.get $key i32.const 16 i64.const 1 call $num call $mset
+      local.get $slot i32.const 16 i64.const 1 call $num i32.store
     end
     local.get $i i32.const 1 i32.add local.set $i br $again
   end end
@@ -192,27 +222,31 @@
 
 ;; Fixed kernel operations use exactly the numbers in stork.stor.
 (func $dispatch (param $op i32)
-  (local $a i32) (local $b i32) (local $c i32) (local $n i32)
+  (local $a i32) (local $b i32)
   ;; Swap and pick dominate stack traffic. Swap the two stored references directly.
   local.get $op i32.const 51 i32.eq if
     i32.const 2 call $need i32.eqz if return end
-    global.get $data call $len i32.const 1 i32.sub local.set $n
-    global.get $data local.get $n call $vaddr local.tee $a i32.load local.set $c
-    global.get $data local.get $n i32.const 1 i32.sub call $vaddr local.set $b
-    local.get $a local.get $b i32.load i32.store
-    local.get $b local.get $c i32.store return
+    global.get $data call $len i32.const 2 i32.sub call $slot local.tee $a
+    local.get $a i64.load align=4 i64.const 32 i64.rotl i64.store align=4 return
   end
   local.get $op i32.const 49 i32.eq if
-    call $pop call $integer call $peek call $share call $push return
+    call $pop call $integer call $peek call $share call $pushResult return
   end
-  local.get $op i32.const 48 i32.eq if call $pop drop return end
+  local.get $op i32.const 48 i32.eq if
+    i32.const 1 call $need if global.get $data global.get $data call $len i32.const 1 i32.sub call $setLen end
+    return
+  end
   local.get $op i32.const 31 i32.sub i32.const 1 i32.le_u if
     i32.const 2 call $need if call $pop local.set $b call $pop local.get $b local.get $op call $access end return
   end
   local.get $op i32.const 64 i32.sub i32.const 32 i32.le_u if
-    local.get $op i32.const 68 i32.eq if (@fail "illegal primitive %68") return end
     local.get $op call $numeric return
   end
+  local.get $op call $dispatchOther)
+
+;; Keep the less frequent operations out of the hot dispatch function.
+(func $dispatchOther (param $op i32)
+  (local $a i32) (local $b i32) (local $c i32) (local $n i32)
   local.get $op i32.const 128 i32.ge_u if
     global.get $hasCanvas local.get $op i32.const 133 i32.le_u i32.and
     if local.get $op call $canvas return end

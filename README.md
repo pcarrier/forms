@@ -17,9 +17,12 @@ The homepage links to two independent pages.
   per cell. Width and height each range from 9 to 1024. Resizing keeps the
   overlapping area. Scale changes the cell size from 1 to 24 px without
   changing the board. Speed defaults to ∞ (unbounded). The slider also
-  supports 1–20 generations per second. Large boards scroll and draw just
-  the visible area when a full bitmap would exceed 4096 px on either side
-  or 16 million pixels in total.
+  supports 1–20 generations per second. The board keeps its scale and scrolls
+  only when it exceeds the viewport. Choose **fullscreen** to see the board
+  on its own. Browsers that cannot enter fullscreen use a lightbox.
+  Press Escape or choose **exit fullscreen** to return.
+  Boards exceeding 4096 px on either side or 16 million pixels in total
+  draw only the visible area.
 
   Life generates its starting board by scattering templates with a seeded
   generator in Form. Reloading repeats the first arrangement. Reset generates
@@ -85,7 +88,10 @@ The kernel provides these general operations for [stork](src/stork.stor).
 ### The two VMs
 
 The [assembler](wat/build.mjs) combines the WAT files into `wasm/storm.wat`,
-packs the string literals and writes `wasm/storm.wasm`. Each worker owns a
+packs the string literals and writes `wasm/storm.wasm`. The development
+server builds with debug names. Production builds omit them. The homepage
+shows the uncompressed size of the selected Wasm module in decimal kB.
+Each worker owns a
 VM with a [moving heap](wat/heap.wat), [Form values](wat/form.wat), the
 [STOR and JSON readers](wat/stor.wat), [numeric primitives](wat/numeric.wat)
 and [SAP snapshots](wat/snapshot.wat). The [JavaScript host](wat/runtime.js)
@@ -109,6 +115,21 @@ and floating-point powers can differ in the last digit.
 After building both versions, run `node benchmarks/vm.mjs` to compare
 the factorial, PRNG and Fibonacci examples. This times execution after
 parsing and checks the resulting VM snapshots.
+
+To compare Form interpreted by the WAT VM with direct CRuby methods, put
+CRuby 3.1 or later on your path and run the following commands.
+
+```sh
+node wat/build.mjs
+node benchmarks/cruby.mjs
+RUBYOPT=--yjit node benchmarks/cruby.mjs
+```
+
+The last command requires a Ruby build with YJIT. The benchmark alternates
+the two runtimes, discards three warmups and reports ten-sample medians.
+It excludes startup, parsing, definitions and communication between the
+processes. It checks every integer result and compares the complete Life
+JSON frames for generations 3–52 byte for byte. Browser rendering is excluded.
 
 Serve a production build on localhost and run [benchmarks/life.cjs](benchmarks/life.cjs)
 with Chromium and Playwright Core. Setup commands are at the top of the file.

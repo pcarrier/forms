@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Connect } from "vite";
@@ -62,7 +62,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       { name: "html-routes", configureServer: routes, configurePreviewServer: routes },
       {
-        name: "life-sources",
+        name: "vm-sources",
         configureServer({ middlewares }) {
           middlewares.use((req, res, next) => {
             const path = req.url?.slice(1).split("?")[0] ?? "";
@@ -79,6 +79,12 @@ export default defineConfig(({ mode }) => {
           }
         },
         transformIndexHtml(html, { path }) {
+          if (path === "/index.html") {
+            const bytes = statSync(wat ? "wasm/storm.wasm" : "wasm/formicid.wasm").size;
+            const size = (bytes / 1000).toFixed(1);
+            return html.replace("<!-- wasm size -->",
+              `<span title="${bytes.toLocaleString("en-US")} bytes uncompressed">${size}&nbsp;kB</span>`);
+          }
           if (path !== "/life.html") return;
           const rows = Object.entries(lifeSources).map(([label, files]) =>
             links(label, files.map(sourcePath))

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="life">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -36,12 +36,17 @@
           title="Slide all the way right for unbounded speed" />
         <output data-stor-label="fps">∞</output>
       </label>
+      <button data-fullscreen>fullscreen</button>
     </p>
-    <div class="board">
-      <div class="surface">
-        <canvas width="512" height="512" aria-label="Game of Life board"></canvas>
+    <div class="viewer">
+      <div class="board" tabindex="0">
+        <div class="surface">
+          <canvas width="512" height="512" aria-label="Game of Life board"></canvas>
+        </div>
       </div>
+      <button data-exit-fullscreen>exit fullscreen</button>
     </div>
+    <dialog aria-label="Conway’s Game of Life"></dialog>
     <p>
       generation <output data-stor-label="generation">0</output>
       · population <output data-stor-label="population">0</output>

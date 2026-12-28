@@ -39,7 +39,7 @@ try {
   const module = tools.parseWat("wasm/storm.wat", wat);
   module.resolveNames();
   module.validate();
-  const { buffer } = module.toBinary({ write_debug_names: true });
+  const { buffer } = module.toBinary({ write_debug_names: process.argv.includes("--debug") });
   writeFileSync(new URL("storm.wasm", dir), buffer);
   console.log("STORM WAT assembled (" + buffer.byteLength + " bytes)");
 } catch (error) {
