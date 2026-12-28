@@ -1,4 +1,4 @@
-import std/[strformat, tables], ../[best, build, snapshot, stor, storm]
+import std/[strformat, tables], jsony, ../[best, build, canvas, json, snapshot, stor, storm]
 
 type
   InputError* = object of CatchableError
@@ -55,3 +55,26 @@ proc deFault(slot: int) {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".}
   vm.status = RUNNING
 
 echo &"formic.id build {buildDescr}"
+
+# Only the embedded STOR runner opts its own VM into the drawing vocabulary.
+var surface: Canvas
+var packet: string
+
+proc enableCanvas() {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".} =
+  if surface.isNil:
+    surface = VMs[0].installCanvas()
+
+proc canvasInput(event: cstring) {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".} =
+  try:
+    surface.input(($event).jsonForm.refer)
+  except CatchableError:
+    faulty(VMs[0].addr, getCurrentExceptionMsg())
+
+proc nextFrame(): cstring {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".} =
+  let vm = VMs[0].addr
+  vm.advance(500_000)
+  if vm.status == RUNNING: return nil
+  let error = if vm.status == FAULT: vm.fault else: ""
+  packet = (vm.status, error, surface.takeFrame()).toJson()
+  packet.escapeControls()
+  packet.cstring

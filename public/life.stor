@@ -1,0 +1,188 @@
+#c "Conway's Game of Life. Edit the Xs to change the starting cells."
+{
+  defaults { cols #u16 36 rows #u16 18 fps #u16 8 brush #u }
+  #c "The last slider position requests another generation immediately."
+  unbounded ( fps #u16 20 > )
+  interval ( unbounded [ #u16 0 ] [ #u16 1000 fps / ] if )
+  pitch #u16 18
+  count ( cols rows * )
+  size-canvas ( cols pitch * rows pitch * canvas-size )
+  seed [
+    "...................................."
+    "..X.................X..............."
+    "...X.................X.............."
+    ".XXX........XX.....XXX.........XXX.."
+    "............XX................XXX..."
+    "..............XX...................."
+    "..............XX...................."
+    "...................................."
+    "...................................."
+    "................XXX..............XXX"
+    "...........X.................X......"
+    "............X.................X....."
+    "....XXX...XXX........XX.....XXX....."
+    "...XXX...............XX............."
+    ".......................XX..........."
+    ".......................XX..........."
+    "...................................."
+    "...................................."
+  ]
+
+  #c "The cell brush toggles. All other brushes add just the Xs."
+  templates {
+    'cell #u
+    'glider [ ".X." "..X" "XXX" ]
+    'blinker [ "XXX" ]
+    'block [ "XX" "XX" ]
+    'toad [ ".XXX" "XXX." ]
+    'beacon [ "XX.." "XX.." "..XX" "..XX" ]
+    'lwss [ ".X..X" "X...." "X...X" "XXXX." ]
+    'pulsar [
+      "..XXX...XXX.."
+      "............."
+      "X....X.X....X"
+      "X....X.X....X"
+      "X....X.X....X"
+      "..XXX...XXX.."
+      "............."
+      "..XXX...XXX.."
+      "X....X.X....X"
+      "X....X.X....X"
+      "X....X.X....X"
+      "............."
+      "..XXX...XXX.."
+    ]
+    'r-pentomino [ ".XX" "XX." ".X." ]
+  }
+
+  #c "Each board is a flat vector of booleans. Wrap both axes."
+  west  ( cols /% cols + #u16 1 - cols % swap cols * + )
+  east  ( cols /% #u16 1 + cols % swap cols * + )
+  north ( count + cols - count % )
+  south ( cols + count % )
+  alive ( board swap get )
+  cell  ( alive >u8 )
+  three ( dup west cell over east cell + swap cell + )
+  neighbors (
+    dup north three over south three +
+    over west cell + swap east cell +
+  )
+
+  #c "Three neighbors give birth. Two keep a living cell alive."
+  evolve ( dup neighbors swap alive over #u8 2 = & swap #u8 3 = | )
+
+  #c "A live cell is yellow on its final turn, white if it survives."
+  pixel ( pitch * #u16 1 + )
+  dot   ( pitch * #u16 8 + )
+  live-cell (
+    cols /% pixel swap pixel #u16 16 #u16 16
+    #u8 4 pick [ "#ffffff" ] [ "#ffff00" ] if canvas-rect
+  )
+  dead-cell ( cols /% dot swap dot #u16 2 #u16 2 "#444444" canvas-rect )
+
+  #c "Paint the current board while building the next one separately."
+  draw (
+    "#111111" canvas-clear
+    #c "Keep the population and a growing board on the stack. Its length is the next cell index."
+    #u16 0 [ ]
+    [ dup size >u16 count < ] [
+      dup size >u16 dup evolve swap
+      dup alive [
+        live-cell rpush swap #u16 1 + swap
+      ] [
+        dead-cell rpush
+      ] if
+    ] while
+    swap "population" swap >str canvas-label
+    "generation" generation >str canvas-label
+    "pause" running [ "pause" ] [ "play" ] if canvas-label
+    "width" cols >str canvas-label
+    "height" rows >str canvas-label
+    "fps" unbounded [ "unbounded" ] [ fps >str "/s" + ] if canvas-label
+  )
+
+  current ( <contexts #u8 0 get )
+  initial ( current 'generation >sym #u32 0 set )
+  #c "Read a row and column from a pattern. X has byte value 88."
+  marked ( rot get swap get #u8 88 = )
+  seed-cell (
+    dup #u16 36 < over2 #u16 18 < & [
+      seed marked
+    ] [ drop drop #f ] if
+  )
+  start (
+    initial 'running >sym #t set 'board >sym [ ]
+    [ dup size >u16 count < ] [
+      dup size >u16 cols /% seed-cell rpush
+    ] while set
+  )
+  with-board ( current 'board >sym rot set )
+  advance ( with-board 'generation >sym generation #u32 1 + set )
+
+  #c "Copy the overlapping area from the old board into the new dimensions."
+  old-cell (
+    dup cols < over2 rows < & [
+      swap cols * + alive
+    ] [ drop drop #f ] if
+  )
+  resize (
+    { } 'height >sym rot set 'width >sym rot set
+    current swap enter
+    'cols >sym width set 'rows >sym height set 'board >sym
+    [ ] [ dup size >u16 width height * < ] [
+      dup size >u16 width /% old-cell rpush
+    ] while set leave
+    dup enter size-canvas leave
+  )
+
+  #c "A click queued during a resize can still refer to the larger board."
+  index (
+    dup #u8 2 get >u16 pitch / rows % cols *
+    swap #u8 1 get >u16 pitch / cols % +
+  )
+  #c "Place the top left of the brush at the clicked cell and wrap each axis."
+  brush-width ( brush #u8 0 get size >u16 )
+  target (
+    brush-width /%
+    anchor cols % + cols % swap
+    anchor cols / + rows % cols * +
+  )
+  stamp (
+    { } 'anchor >sym rot set enter
+    board #u16 0
+    [ dup brush-width brush size >u16 * < ] [
+      dup brush-width /% brush marked [
+        swap over target #t set swap
+      ] when
+      #u16 1 +
+    ] while drop leave
+  )
+
+  #c "Each handler receives the proposed next board and an event."
+  events {
+    'pause ( drop drop current 'running >sym running ! set )
+    'step  ( drop advance 'running >sym #f set )
+    'reset ( drop drop start )
+    'clear ( drop drop initial 'running >sym #f set 'board >sym [ ]
+             [ dup size >u16 count < ] [ #f rpush ] while set )
+    'speed ( nip #u8 1 get >u16 current 'fps >sym rot set )
+    'width  ( nip #u8 1 get >u16 rows resize )
+    'height ( nip #u8 1 get >u16 cols swap resize )
+    'template ( nip #u8 1 get templates swap get current 'brush >sym rot set )
+    'click ( nip index brush undef? [
+               board swap dup alive ! set
+             ] [ stamp ] if with-board )
+  }
+  #c "The current game state is a temporary scope. A negative delay waits for input."
+  tick (
+    enter draw
+    running [ interval ] [ #i32 -1 ] if frame
+    canvas-event dup undef? [
+      drop running [ advance ] [ drop current ] if
+    ] [
+      dup #u8 0 get events swap get eval
+    ] if
+    leave tick
+  )
+} enter
+defaults enter size-canvas start leave tick

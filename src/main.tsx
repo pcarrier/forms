@@ -17,6 +17,8 @@ worker.onmessage = (e: MessageEvent<string>) => {
   window.$ui(state);
 };
 
+worker.postMessage([0, [-2]]);
+
 const root = createRoot(document.getElementById("app")!);
 
 // Install $ui before the worker can deliver its first snapshot.

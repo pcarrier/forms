@@ -69,6 +69,7 @@ function App({ worker }: { worker: Worker }) {
             </a>{" "}
           </span>
         ))}
+        <a href="/life">life</a>
         <pre
           contentEditable="true"
           id="instructions"

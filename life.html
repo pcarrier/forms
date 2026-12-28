@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="/src/fonts.css" />
+    <title>Conway’s Game of Life · formic.id</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <nav aria-label="Form source files">
+      <a href="/">formic.id</a> /
+      <a href="/stork.stor">stork.stor</a> →
+      <a href="/canvas.stor">canvas.stor</a> →
+      <a href="/life.stor">life.stor</a>
+    </nav>
+    <h1>Conway’s Game of Life</h1>
+    <p>Click to toggle a cell or place a template. Yellow cells die on the next step.</p>
+    <p data-stor-error role="alert" hidden></p>
+    <p>
+      <label>
+        width <input type="range" min="9" max="72" value="36" data-stor-event="width" />
+        <output data-stor-label="width">36</output>
+      </label>
+      <label>
+        height <input type="range" min="9" max="72" value="18" data-stor-event="height" />
+        <output data-stor-label="height">18</output>
+      </label>
+      <label>
+        speed <input type="range" min="1" max="21" value="8" data-stor-event="speed"
+          title="Slide all the way right for unbounded speed" />
+        <output data-stor-label="fps">8/s</output>
+      </label>
+    </p>
+    <canvas width="648" height="324" aria-label="Game of Life board"></canvas>
+    <p>
+      generation <output data-stor-label="generation">0</output>
+      · population <output data-stor-label="population">0</output>
+    </p>
+    <p>
+      <label>insert
+        <select data-stor-event="template">
+          <option value="cell">single cell</option>
+          <option value="glider">glider</option>
+          <option value="blinker">blinker</option>
+          <option value="block">block</option>
+          <option value="toad">toad</option>
+          <option value="beacon">beacon</option>
+          <option value="lwss">lightweight spaceship</option>
+          <option value="pulsar">pulsar</option>
+          <option value="r-pentomino">R-pentomino</option>
+        </select>
+      </label>
+      <span class="transport">
+        <button data-stor-event="pause" data-stor-label="pause">pause</button>
+        <button data-stor-event="step">step</button>
+        <button data-stor-event="reset">reset</button>
+        <button data-stor-event="clear">clear</button>
+      </span>
+    </p>
+    <pre data-stor-source></pre>
+    <script src="/canvas.stor" type="application/x-stor"></script>
+    <script src="/life.stor" type="application/x-stor"></script>
+    <script type="module" src="/src/stor.ts"></script>
+  </body>
+</html>

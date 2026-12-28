@@ -12,7 +12,7 @@ proc sameContexts(a, b: RefDeq): bool =
     if not system.`==`(a[i], b[i]): return false
   true
 
-proc escapeControls(s: var string) =
+proc escapeControls*(s: var string) =
   # jsony 1.1.5 leaves some control bytes (including NUL) unescaped.
   # Escape these on the JSON transport without changing the >sap primitive.
   let first = s.find({'\0'..'\31'})

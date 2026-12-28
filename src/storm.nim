@@ -2,11 +2,13 @@ import std/[bitops, deques, math, parseutils, strformat, tables], best, form, js
 
 # A small prime spreads aligned reference addresses across slots.
 const LookupSlots = 61
+const FirstBinding = 128
 
 type
   Invalid* = object of CatchableError
   Status* = enum
-    RUNNING, FAULT, HALT
+    RUNNING, FAULT, HALT, YIELDED
+  Binding* = proc (data: var RefDeq): Status
   PCode = enum
     HALT = 0, NOOP = 1, EVAL = 2, KIND = 3, SIZE = 4, UNTAG = 5, TAG = 6,
     FAULT = 7, ENTER = 8, LEAVE = 9, CLEAR_STREAM = 10, CLEAR_DATA = 11, BECOME = 12,
@@ -44,6 +46,7 @@ type
     contexts*: RefDeq
     stream*: RefDeq
     channels*: TableRef[int, Channel]
+    bindings: seq[Binding]
 
 proc initVM*(): VM =
   result = VM(
@@ -57,6 +60,17 @@ proc initVM*(): VM =
   )
 
 proc `$`*(vm: VM): string = &"{vm.data} ← {vm.stream} @ {vm.contexts}"
+
+proc addBindings*(vm: var VM, words: openArray[(string, Binding)]) =
+  ## Host primitives are local to the VM. Only their names enter the language.
+  if vm.bindings.len + words.len > 256 - FirstBinding:
+    raise newException(Invalid, "too many host bindings")
+  var context = initOrderedTable[Ref, Ref]()
+  for (name, action) in words:
+    let code = uint8(FirstBinding + vm.bindings.len)
+    context[name.formSym.refer] = tag(code.reform, CODE_TAG).refer
+    vm.bindings.add(action)
+  vm.contexts.addFirst(context.reform)
 
 proc eval(vm: ptr VM, r: sink Ref, cache: var LookupCache, stopAt: BiggestUInt = 0)
 proc advance*(vm: ptr VM)
@@ -758,6 +772,12 @@ proc prependCode(vm: ptr VM, code: RefDeq) =
 
 proc eval(vm: ptr VM, c: uint8, cache: var LookupCache) =
   vm.primitive = c
+  if c > high(PCode).uint8:
+    let index = c.int - FirstBinding
+    if index < 0 or index >= vm.bindings.len:
+      raise newException(Invalid, &"unbound primitive %{c}")
+    vm.status = vm.bindings[index](vm.data)
+    return
   case PCode(c):
   of HALT: vm.status = HALT
   of NOOP: discard
@@ -1034,6 +1054,7 @@ proc advance*(vm: ptr VM, steps: int) =
     while vm.step < stop_at and vm.stream.len > 0 and vm.status != FAULT:
       vm.status = RUNNING
       vm.eval(vm.stream.popFirst, cache, stop_at)
+      if vm.status == YIELDED: return
     if vm.stream.len == 0 and vm.status != FAULT: vm.status = HALT
   except: faulty(vm, getCurrentExceptionMsg())
 
@@ -1043,6 +1064,7 @@ proc advance*(vm: ptr VM) =
     while vm.stream.len > 0 and vm.status != FAULT:
       vm.status = RUNNING
       vm.eval(vm.stream.popFirst, cache, high(BiggestUInt))
+      if vm.status == YIELDED: return
     if vm.status != FAULT: vm.status = HALT
   except: faulty(vm, getCurrentExceptionMsg())
 

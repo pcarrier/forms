@@ -2,6 +2,43 @@
 
 [notes](notes.md)
 
+## Running Form in the browser
+
+Build the WebAssembly module with `nimble build`, then run `pnpm install` and
+`pnpm dev`. Open `/life` to run [Conway’s Game of Life](public/life.stor)
+and see the exact program the worker executes. Width and height can each range from 9 to
+72 cells. Resizing preserves the overlapping area. Select a template and click to place its top-left
+corner. Patterns wrap across both edges. The rightmost speed is unbounded.
+
+The site uses the existing PragmataPro 0.830 fonts by default. To use
+PragmataPro 0.904 locally, put the licensed `PragmataPro{R,B,I,Z}_liga_0904.woff2`
+files in `public/fonts/` before starting Vite. These files stay out of Git.
+
+[The page](life.html) loads trusted STOR files in document order.
+
+```html
+<canvas></canvas>
+<pre data-stor-source></pre>
+<script src="/canvas.stor" type="application/x-stor"></script>
+<script src="/life.stor" type="application/x-stor"></script>
+<script type="module" src="/src/stor.ts"></script>
+```
+
+The embedded worker opts into [canvas bindings](src/canvas.nim). The
+[adapter](public/canvas.stor) uses `js` to inject its browser code once.
+Only embed trusted sources, since they can run JavaScript with the page’s
+privileges. The ordinary playground has no such bindings.
+
+| Word | Stack effect | Behavior |
+| --- | --- | --- |
+| `canvas-size` | `width height →` | Set integer dimensions in pixels, up to 2048 per side. |
+| `canvas-clear` | `color →` | Fill the canvas with a `"#rrggbb"` color. |
+| `canvas-rect` | `x y width height color →` | Fill a rectangle. |
+| `canvas-label` | `name text →` | Update a matching `data-stor-label` element. |
+| `canvas-event` | `→ event` | Read a click or a `data-stor-event` control as a vector, or `#u` if empty. |
+| `frame` | `milliseconds →` | Present the batch. Zero resumes immediately and −1 waits for input. |
+| `js` | `source →` | Run a script in the page before resuming the program. |
+
 ## Barely Even Structured Text (BEST)
 
 Spaces are separators outside of double quotes and escape sequences.
