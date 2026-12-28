@@ -9,10 +9,15 @@ Build the WebAssembly module with `nimble build`, then run `pnpm install` and
 
 - `/toy` opens the interactive VM with examples, stepping and stack inspection.
 - `/life` runs [Conway’s Game of Life](public/life.stor) and displays the exact
-  program the worker executes. Width and height can each range from 9 to 72
-  cells. Resizing preserves the overlapping area. Select a template and click
-  to place its top-left corner. Patterns wrap across both edges. The rightmost
-  speed is unbounded.
+  program the worker executes. The default board is 128 × 128 cells at 4 px
+  per cell. Width and height each range from 9 to 128. Resizing keeps the
+  overlapping area. Scale changes the cell size from 1 to 24 px without
+  changing the board. The rightmost speed (∞) is unbounded.
+
+  Life generates its starting board by scattering templates with a seeded
+  generator in Form. Reloading repeats the first arrangement. Reset generates
+  another one. Select a template and click to place its top-left corner.
+  Both placement and evolution wrap horizontally and vertically.
 
 The site uses the existing PragmataPro 0.830 fonts by default. To use
 PragmataPro 0.904 locally, put the licensed `PragmataPro{R,B,I,Z}_liga_0904.woff2`
@@ -41,7 +46,7 @@ JavaScript for trusted input, since scripts run with the page’s privileges.
 
 | Word | Stack effect | Behavior |
 | --- | --- | --- |
-| `canvas-size` | `width height →` | Set integer dimensions in pixels, up to 2048 per side. |
+| `canvas-size` | `width height →` | Set integer dimensions in pixels, up to 3072 per side. |
 | `canvas-clear` | `color →` | Fill the canvas with a `"#rrggbb"` color. |
 | `canvas-rect` | `x y width height color →` | Fill a rectangle. |
 | `canvas-label` | `name text →` | Update a matching `data-stor-label` element. |

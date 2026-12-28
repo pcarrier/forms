@@ -2,6 +2,8 @@
 ## not a snapshot of the program's data, contexts or continuation.
 import std/[deques, strutils], form, storm
 
+const MaxDimension = 3072
+
 type
   Frame* = object
     width*, height*, delay*: int
@@ -44,8 +46,8 @@ proc installCanvas*(vm: var VM): Canvas =
 
   proc size(data: var RefDeq): Status =
     if data.len < 2: raise newException(Invalid, "canvas-size requires width and height")
-    let width = data[^2].integer(1, 2048)
-    let height = data[^1].integer(1, 2048)
+    let width = data[^2].integer(1, MaxDimension)
+    let height = data[^1].integer(1, MaxDimension)
     discard data.popLast
     discard data.popLast
     batch.width = width
@@ -66,8 +68,8 @@ proc installCanvas*(vm: var VM): Canvas =
     if batch.width == 0: raise newException(Invalid, "call canvas-size before drawing")
     if data.len < 5: raise newException(Invalid, "canvas-rect requires x, y, width, height and color")
     if batch.rects.len >= 65536: raise newException(Invalid, "too many rectangles in one frame")
-    batch.rects.add((data[^5].integer(-2048, 2048), data[^4].integer(-2048, 2048),
-                     data[^3].integer(0, 2048), data[^2].integer(0, 2048), data[^1].color))
+    batch.rects.add((data[^5].integer(-MaxDimension, MaxDimension), data[^4].integer(-MaxDimension, MaxDimension),
+                     data[^3].integer(0, MaxDimension), data[^2].integer(0, MaxDimension), data[^1].color))
     for i in 1..5: discard data.popLast
     RUNNING
 

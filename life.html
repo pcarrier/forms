@@ -20,12 +20,16 @@
     <p data-stor-error role="alert" hidden></p>
     <p>
       <label>
-        width <input type="range" min="9" max="72" value="36" data-stor-event="width" />
-        <output data-stor-label="width">36</output>
+        width <input type="range" min="9" max="128" value="128" data-stor-event="width" />
+        <output data-stor-label="width">128</output>
       </label>
       <label>
-        height <input type="range" min="9" max="72" value="18" data-stor-event="height" />
-        <output data-stor-label="height">18</output>
+        height <input type="range" min="9" max="128" value="128" data-stor-event="height" />
+        <output data-stor-label="height">128</output>
+      </label>
+      <label>
+        scale <input type="range" min="1" max="24" value="4" data-stor-event="scale" />
+        <output data-stor-label="scale">4 px</output>
       </label>
       <label>
         speed <input type="range" min="1" max="21" value="8" data-stor-event="speed"
@@ -33,7 +37,9 @@
         <output data-stor-label="fps">8/s</output>
       </label>
     </p>
-    <canvas width="648" height="324" aria-label="Game of Life board"></canvas>
+    <div class="board">
+      <canvas width="512" height="512" aria-label="Game of Life board"></canvas>
+    </div>
     <p>
       generation <output data-stor-label="generation">0</output>
       · population <output data-stor-label="population">0</output>

@@ -30,7 +30,6 @@
     if (canvas.width !== frame.width || canvas.height !== frame.height) {
       canvas.width = frame.width;
       canvas.height = frame.height;
-      canvas.style.setProperty('--canvas-aspect', frame.width / frame.height);
     }
     for (const [x, y, w, h, color] of frame.rects) {
       ctx.fillStyle = color;

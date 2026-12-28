@@ -149,15 +149,20 @@ th, td {
   border: 1px dotted #f0f;
 }
 
-canvas {
-  width: min(648px, 100%, 50vh * var(--canvas-aspect, 2));
-  height: auto;
+.board {
+  max-height: max(512px, 60vh);
+  overflow: auto;
+}
+
+.board canvas {
+  display: block;
+  margin: auto;
   image-rendering: pixelated;
   cursor: crosshair;
 }
 
 input[type=range] {
-  width: 8em;
+  width: min(7em, 18vw);
   vertical-align: middle;
   accent-color: #ff0;
 }

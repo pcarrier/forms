@@ -1,4 +1,4 @@
-import std/[deques, unittest], best, canvas, form, json, stor, storm
+import std/[algorithm, deques, unittest], best, canvas, form, json, stor, storm
 
 proc load(vm: var VM, source: string) =
   vm.addr.stream_in(source.parse.parse[0])
@@ -66,6 +66,14 @@ suite "optional canvas bindings":
       check vm.status == FAULT
       check screen.takeFrame().rects.len == 0
 
+proc liveCells(frame: Frame, pitch: int): seq[(int, int)] =
+  for rect in frame.rects:
+    if rect.color in ["#ffffff", "#ffff00"]:
+      let side = if pitch >= 3: pitch - 1 else: pitch
+      check (rect.w, rect.h) == (side, side)
+      result.add((rect.x div pitch, rect.y div pitch))
+  result.sort()
+
 suite "life.stor":
   setup:
     var vm = initVM()
@@ -83,41 +91,79 @@ suite "life.stor":
       check vm.status == YIELDED
       screen.takeFrame()
 
-  test "a blinker crosses both edges and reset restores the seed":
-    let seed = tick()
-    check seed.delay == 125
-    check ("generation", "0") in seed.labels
+  test "each reset starts a new pattern at generation zero":
+    let first = tick()
+    check ("scale", "4 px") in first.labels
+    check (first.width, first.height) == (128 * 4, 128 * 4)
+    check first.delay == 125
+    check ("generation", "0") in first.labels
+    var previous = first.liveCells(4)
+    check previous.len > 0
     check tick("""["pause"]""").delay == -1
     check ("population", "0") in tick("""["clear"]""").labels
+    check ("generation", "1") in tick("""["step"]""").labels
+    for i in 1..2:
+      let fresh = tick("""["reset"]""")
+      check (fresh.width, fresh.height) == (first.width, first.height)
+      check fresh.delay == first.delay
+      check ("pause", "pause") in fresh.labels
+      check ("generation", "0") in fresh.labels
+      let cells = fresh.liveCells(4)
+      check cells.len > 0
+      check cells != previous
+      check ("population", $cells.len) in fresh.labels
+      previous = cells
+
+  test "a blinker crosses both edges on a rectangular board":
+    discard tick()
+    discard tick("""["clear"]""")
+    discard tick("""["width",23]""")
+    let board = tick("""["height",9]""")
     # Draw a horizontal blinker centered on the top-left cell.
-    for x in [seed.width - 9, 9, 27]:
-      discard tick("""["click",""" & $x & ",9]")
+    for x in [board.width - 2, 2, 6]:
+      discard tick("""["click",""" & $x & ",2]")
     let vertical = tick("""["step"]""")
     check vertical.delay == -1
     check ("generation", "1") in vertical.labels
     check ("population", "3") in vertical.labels
-    var live: seq[(int, int)]
-    for rect in vertical.rects:
-      if rect.w == 16: live.add((rect.x, rect.y))
-    check live == @[(1, 1), (1, 19), (1, seed.height - 17)]
-    check tick("""["reset"]""") == seed
+    check vertical.liveCells(4) == @[(0, 0), (0, 1), (0, 8)]
+    check tick("""["step"]""").liveCells(4) == @[(0, 0), (1, 0), (22, 0)]
+
+  test "scale preserves a wrapped block and maps clicks at both extremes":
+    discard tick()
+    discard tick("""["clear"]""")
+    let small = tick("""["scale",1]""")
+    check (small.width, small.height) == (128, 128)
+    discard tick("""["template","block"]""")
+    let corners = @[(0, 0), (0, 127), (127, 0), (127, 127)]
+    check tick("""["click",127,127]""").liveCells(1) == corners
+    check tick("""["step"]""").liveCells(1) == corners
+    let large = tick("""["scale",24]""")
+    check (large.width, large.height) == (128 * 24, 128 * 24)
+    check ("scale", "24 px") in large.labels
+    check ("generation", "1") in large.labels
+    check large.delay == -1
+    check large.liveCells(24) == corners
+    discard tick("""["template","cell"]""")
+    check tick("""["click",3071,3071]""").liveCells(24) == corners[0..2]
 
   test "templates, resizing and speed changes preserve a paused board":
     discard tick()
     discard tick("""["clear"]""")
+    discard tick("""["scale",7]""")
     discard tick("""["template","glider"]""")
     let placed = tick("""["click",9,9]""")
     check ("population", "5") in placed.labels
-    let wide = tick("""["width",71]""")
-    check (wide.width, wide.height) == (71 * 18, 18 * 18)
-    let square = tick("""["height",71]""")
-    check (square.width, square.height) == (71 * 18, 71 * 18)
-    let tall = tick("""["width",36]""")
-    check (tall.width, tall.height) == (36 * 18, 71 * 18)
+    let wide = tick("""["height",9]""")
+    check (wide.width, wide.height) == (128 * 7, 9 * 7)
+    let square = tick("""["width",9]""")
+    check (square.width, square.height) == (9 * 7, 9 * 7)
+    let tall = tick("""["height",128]""")
+    check (tall.width, tall.height) == (9 * 7, 128 * 7)
     check ("population", "5") in tall.labels
-    check tick("""["height",18]""") == placed
+    check tick("""["width",128]""").liveCells(7) == placed.liveCells(7)
     check tick("""["speed",21]""").delay == -1
     let fast = tick("""["pause"]""")
     check fast.delay == 0
-    check ("fps", "unbounded") in fast.labels
+    check ("fps", "∞") in fast.labels
     check tick("""["speed",1]""").delay == 1000
