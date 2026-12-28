@@ -249,3 +249,24 @@
     noise #u32 5500 bandpass #u32 780 toward #u32 1490 glide
           #f64 0.037 gain #u32 490 attack #u32 2130 ms #f64 0.48 room #f64 -0.54 pan mix ]
 ] set 'patch 'air set
+
+#c "Master effects · soft clipping and the decay of the stereo room."
+{
+  #c "Leave the middle of the waveform unchanged. Round peaks above 0.75."
+  soften ( dup #f64 0.75 > [
+             #f64 0.75 - #f64 8 * #f64 2.718281828459045 swap ^
+             dup #f64 1 - swap #f64 1 + / #f64 0.25 * #f64 0.75 +
+           ] when )
+  transfer ( #f64 2 * #f64 1 -
+             dup #f64 0 < [ #f64 -1 * soften #f64 -1 * ] [ soften ] if )
+  #c "A short gap before the first reflections, then a cubic fade."
+  reflections ( dup #f64 0.0075 <
+                [ drop #f64 0 ] [ #f64 1 swap - #f64 3 ^ ] if )
+  curve-points (
+    { } swap 'curve-word >sym swap set enter
+    [ ] [ dup size #i32 128 <= ] [
+      dup size >f64 #f64 128 / curve-word eval rpush
+    ] while leave )
+  master ( [ ] [ transfer ] curve-points rpush
+               #f64 2 rpush [ reflections ] curve-points rpush )
+} enter

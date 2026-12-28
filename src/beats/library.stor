@@ -70,6 +70,9 @@
   chord ( check-notes 'chord swap track )
   bass  ( check-notes 'bass  swap track )
   pluck ( check-notes 'pluck swap track )
+  #c "Limit the transport to N bars. Without a loop it keeps advancing."
+  loop ( dup zero = [ "Use a positive loop length." fault ] when 'loop swap set )
+  next-bar ( dup 'loop has [ 'loop get bar one + swap % ] [ drop bar one + ] if )
   #c "Repeat a phrase, cycle through a list or fill every Nth bar."
   twice ( dup + )
   four-times ( twice twice )

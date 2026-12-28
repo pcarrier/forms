@@ -22,6 +22,7 @@ type Layer = {
   glide: number;
 };
 export type Patch = Layer[];
+export type Master = { transfer: number[]; seconds: number; reflections: number[] };
 
 // STORM has already compiled the sound. Check each Web Audio command before
 // scheduling anything, including programs loaded from a shared URL.
@@ -48,25 +49,20 @@ export function readPatch(data: Sap): Patch {
   });
 }
 
-export function createSynth(context: BaseAudioContext, destination: AudioNode) {
-  // Several edited voices may peak together. Leave quiet signals untouched
-  // and gently round the last quarter of the range before the master gain.
+export function createSynth(context: BaseAudioContext, destination: AudioNode, master: Master) {
   const mix = context.createWaveShaper();
-  mix.curve = Float32Array.from({ length: 257 }, (_, i) => {
-    const x = i / 128 - 1;
-    if (Math.abs(x) <= 0.75) return x;
-    return Math.sign(x) * (0.75 + 0.25 * Math.tanh(4 * (Math.abs(x) - 0.75)));
-  });
+  mix.curve = Float32Array.from(master.transfer);
   mix.connect(destination);
 
-  // Share one stereo reverb across the whole performance. Independent
-  // decaying noise in the two channels spreads the reflections.
+  // Expand the STORM response to the device sample rate with independent
+  // noise in the two channels. All instruments share the convolver.
   const room = context.createConvolver();
-  const impulse = context.createBuffer(2, context.sampleRate * 2, context.sampleRate);
+  const impulse = context.createBuffer(2, context.sampleRate * master.seconds, context.sampleRate);
+  const curve = master.reflections;
   for (let channel = 0; channel < 2; channel++) {
     const data = impulse.getChannelData(channel);
-    for (let i = Math.floor(context.sampleRate * 0.015); i < data.length; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3;
+    for (let i = 0; i < data.length; i++) {
+      data[i] = (Math.random() * 2 - 1) * curve[Math.floor(i * curve.length / data.length)];
     }
   }
   room.buffer = impulse;

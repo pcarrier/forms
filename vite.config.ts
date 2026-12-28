@@ -37,7 +37,7 @@ export default defineConfig(({ mode }) => {
     VM: [...vm, wat ? "wat/canvas.wat" : "src/canvas.nim"],
   };
   const beatsSources = {
-    Library: ["src/beats/notebook.stor", "src/beats/library.stor", "src/beats/sound.stor", "src/beats/perform.stor"],
+    Library: ["src/beats/notebook.stor", "src/beats/library.stor", "src/beats/sound.stor", "src/beats/perform.stor", "src/beats/plots.stor"],
     Examples: ["src/beats/techno.stor", "src/beats/dub.stor", "src/beats/glass.stor"],
     Page: ["beats.html", "src/beats.css", "src/style.css", "src/fonts.css"],
     Editor: ["src/beats.ts", "src/beats/notebook.ts", "src/beats/editor.ts", "src/beats/session.ts"],

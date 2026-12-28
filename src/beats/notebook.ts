@@ -1,5 +1,4 @@
-import type { Patch } from "../synth";
-import type { Score, Result } from "./score";
+import type { Score, Result, Plot } from "./score";
 import { editor } from "./editor";
 
 const notebook = document.getElementById("score")!;
@@ -77,63 +76,51 @@ export function highlight(position: number) {
   }
 }
 
-function patternStrip(pattern: string, voice?: string, preview = false) {
+function patternStrip(voice: string, pattern: string, live: boolean) {
   const strip = document.createElement("span");
-  strip.className = "strip " + (voice ?? "pattern");
-  strip.dataset.voice = voice ?? "";
-  strip.classList.toggle("preview", preview);
+  strip.className = "strip " + voice;
+  strip.dataset.voice = voice;
+  strip.classList.toggle("preview", !live);
   strip.setAttribute("role", "img");
-  strip.setAttribute("aria-label", (voice ?? "pattern") + " " + pattern);
-  strip.title = (voice ?? "pattern") + " · " + pattern + (preview ? " · preview" : "");
+  strip.setAttribute("aria-label", voice + " " + pattern);
+  strip.title = voice + " · " + pattern + (live ? "" : " · preview");
   for (const [i, value] of [...pattern].entries()) {
     const tick = document.createElement("i");
     if (value !== ".") {
       tick.className = value === "x" ? "on soft" : "on";
       tick.textContent = value;
     }
-    if (!preview && i === step) tick.classList.add("current");
+    if (live && i === step) tick.classList.add("current");
     strip.append(tick);
   }
   return strip;
 }
 
-// Draw the same attack, hold and exponential decay scheduled by Web Audio.
-function drawPatch(voice: string, patch: Patch) {
+function drawPatch(voice: string, plot: Plot) {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 240 30");
   svg.setAttribute("class", "shape " + voice);
   svg.setAttribute("role", "img");
-  const end = Math.max(...patch.map(c => c.duration + c.delay));
   const title = document.createElementNS(ns, "title");
-  title.textContent = voice + " · " + patch.map(l => l.wave).join(" + ") + " · " + Math.round(end * 1000) + " ms";
+  title.textContent = voice + " · " + plot.label;
   svg.append(title);
-  for (const { level, attack, hold, duration, delay } of patch) {
-    const points = [delay / end * 240 + ",29"];
-    const sustain = attack + hold;
-    const point = (t: number, gain: number) => points.push(((t + delay) / end * 240) + "," + (29 - gain * 56));
-    point(attack, level);
-    point(sustain, level);
-    for (let i = 1; i <= 48; i++) {
-      point(sustain + (duration - sustain) * i / 48, level * Math.min(1, 0.0001 / level) ** (i / 48));
-    }
+  for (const points of plot.lines) {
     const line = document.createElementNS(ns, "polyline");
-    line.setAttribute("points", points.join(" "));
+    line.setAttribute("points", points);
     svg.append(line);
   }
   return svg;
 }
 
-export function display(index: number, data: Result, score: Score, previews?: Set<string>) {
+export function display(index: number, data: Result, score: Score) {
   const el = rows[index].result;
   el.replaceChildren();
   el.classList.remove("error");
-  const pattern = data.text?.match(/^['"]([.xX1-8]{16})"?$/)?.[1];
-  if (pattern) el.append(patternStrip(pattern, undefined, true));
-  else if (data.text) el.append(data.text);
-  for (const [voice, pattern] of data.patterns) el.append(patternStrip(pattern, voice, !previews || previews.has(voice)));
+  if (data.text) el.append(data.text);
+  for (const pattern of data.patterns) el.append(patternStrip(...pattern));
   const shape = score.shapes.get(data.patch ?? "");
-  if (data.patch && shape?.length) el.append(drawPatch(data.patch, shape));
+  if (data.patch && shape?.lines.length) el.append(drawPatch(data.patch, shape));
 }
 
 export function displayError(index: number, message: string) {

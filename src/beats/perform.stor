@@ -12,16 +12,14 @@
                 rot chars swap get step-seconds strike set
               ] if
             ] each-kv )
-  #c "Append a step, voice and layers for each hit."
+  #c "Take each step from the front, add this voice and return it to the back."
   play-pattern ( { } 'sounds >sym strikes set enter
                  swap voice sounds preview-key get set swap
-                 zero swap [ over sixteen < ] [
-                   pattern over2 get dup #u8 46 = [ drop ] [
-                     [ ] #u8 3 pick rpush voice rpush
-                     swap sounds swap get rpush rpush
-                   ] if
-                   swap one + swap
-                 ] while nip leave )
+                 zero [ dup sixteen < ] [
+                   swap lpop over2 pattern swap get
+                   dup #u8 46 = [ drop ] [ sounds swap get rpush ] if
+                   rpush swap one +
+                 ] while drop leave )
   #c "Use a custom patch when supplied. Otherwise build the selected kit."
   voice-patch (
     score voice "-sound" + #u get-or dup undef? [
@@ -41,7 +39,8 @@
   perform ( { } swap 'score >sym swap set enter
             { } 'step-seconds >sym #f64 15 score 'bpm #u32 120 get-or >f64 / set
                 'degrees >sym score 'scale [ #u32 9 #u32 11 #u32 12 #u32 14 #u32 16 #u32 17 #u32 19 #u32 21 ] get-or set enter
-            { } [ ]
+            #c "Start with an empty preview map and sixteen empty steps."
+            { } [ [ ] ] four-times four-times
             { 'kick #f64 1 'snare #f64 1 'hat #f64 1
               'bass #f64 55 'pluck #f64 440 'chord #f64 220 'air #f64 1 } [ schedule ] each-kv
             score rot 'shapes swap set swap 'events swap set

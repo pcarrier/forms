@@ -8,9 +8,9 @@ const play = get("play");
 const status = get<HTMLOutputElement>("status");
 const player = new Player();
 const music = (name: string) => source("/sources/src/beats/" + name + ".stor");
-const [stork, notebook, library, perform, sound, techno, dub, glass] = await Promise.all([
+const [stork, notebook, library, perform, sound, plots, techno, dub, glass] = await Promise.all([
   source("/stork.stor"), music("notebook"), music("library"), music("perform"),
-  music("sound"), music("techno"), music("dub"), music("glass"),
+  music("sound"), music("plots"), music("techno"), music("dub"), music("glass"),
 ]).catch(error => {
   message(error.message, "error");
   throw error;
@@ -28,6 +28,7 @@ const original = (name: string) => [
   ...presets.get(name)!.split(/\n\n+/).map(line => line.trim()),
   perform.trim(),
   ...sound.trim().split(/\n\n+/),
+  ...plots.trim().split(/\n\n+/),
 ];
 let active: string[] = [];
 let activePreset = "";
@@ -57,12 +58,9 @@ function dirty() {
 }
 
 function paint(frame: Frame) {
-  const overridden = new Set<string>();
-  for (let i = frame.results.length - 1; i >= 0; i--) {
-    const result = frame.results[i];
-    if (i !== inspection?.index && i !== fault) display(i, result, frame.score, overridden);
-    for (const [voice] of result.patterns) overridden.add(voice);
-  }
+  frame.results.forEach((result, index) => {
+    if (index !== inspection?.index && index !== fault) display(index, result, frame.score);
+  });
 }
 
 function show(frame: Frame) {
@@ -82,11 +80,11 @@ function fail(error: Fault) {
 async function submit(program: string[]) {
   const id = ++revision;
   inspection = undefined;
-  const target = player.playing ? bar + 1 : bar;
+  const target = player.playing ? current!.score.next : bar;
   try {
     const frame = await render(program, target);
     if (id !== revision) return;
-    if (target !== (player.playing ? bar + 1 : bar)) return void submit(program);
+    if (target !== (player.playing ? current!.score.next : bar)) return void submit(program);
     active = program;
     activePreset = preset;
     fault = undefined;
@@ -105,17 +103,17 @@ async function submit(program: string[]) {
 
 async function prepare() {
   const source = active;
-  const target = bar + 1;
+  const target = current!.score.next;
   try {
     const frame = await render(source, target);
-    if (player.playing && active === source && target === bar + 1) queued = frame;
+    if (player.playing && active === source && target === current?.score.next) queued = frame;
   } catch (error) {
     if (player.playing && active === source && activePreset === preset) fail(error as Fault);
   }
 }
 
 function nextBar() {
-  bar++;
+  bar = current!.score.next;
   if (queued) {
     show(queued);
     queued = undefined;
@@ -150,7 +148,7 @@ play.onclick = () => {
 };
 window.addEventListener("pagehide", () => { if (player.playing) stop(); });
 get("prev").onclick = () => { bar = Math.max(0, bar - 1); void replay(); };
-get("next").onclick = () => { bar++; void replay(); };
+get("next").onclick = () => { bar = current?.score.next ?? 0; void replay(); };
 get("volume").oninput = () => player.setVolume(get<HTMLInputElement>("volume").valueAsNumber / 100);
 
 const lines = () => rows.map(row => row.input.value);

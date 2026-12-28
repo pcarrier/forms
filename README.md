@@ -94,7 +94,8 @@ each three-cell neighborhood to select one bit of the rule.
 
 ### Live coding with Form Beats
 
-Press **play**, edit a block, then press Ctrl or Command + Enter to run it.
+Playback starts on demand at 100% volume. Press **play**, edit a block,
+then press Ctrl or Command + Enter to run it.
 Select an expression first to inspect its value without changing the loop.
 Escape returns to the live result. Add Shift to run the whole program.
 Successful edits take effect on the next bar. A failed edit leaves the
@@ -134,6 +135,7 @@ Try `'kit two set` in a new block to play the current arrangement with
 the glass instruments. Kits zero and one are techno and dub. In the sound
 blocks, `two above` adds a diatonic third, `three behind` delays a layer by
 three steps and `echoes` mixes two progressively softer stereo repeats.
+Add `four loop` in a block to repeat the first four bars.
 
 Each bar runs in STORM from the editable [stork](src/stork.stor) and
 [notebook evaluator](src/beats/notebook.stor) onward. The evaluator gives
@@ -143,8 +145,10 @@ previews and shows the top value of a calculation. The
 arrangements. [perform](src/beats/perform.stor) maps degrees to frequencies
 and compiles hits with the [sound definitions](src/beats/sound.stor).
 Every layer specifies an oscillator or noise source, pitch sweep, filter
-and envelope, with optional pan, delay and room reverb. The browser checks the resulting commands and schedules
-them with [Web Audio](src/synth.ts). The notebook worker has no JavaScript,
+and envelope, with optional pan, delay and room reverb. STORM also computes
+the master transfer curve, stereo impulse envelope, [inline plots](src/beats/plots.stor)
+and the active pattern for each voice. The browser checks these commands
+and schedules them with [Web Audio](src/synth.ts). The notebook worker has no JavaScript,
 canvas or fetch bindings.
 
 Expand the program blocks to edit their definitions. The **Sources** section

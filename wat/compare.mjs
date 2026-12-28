@@ -106,7 +106,7 @@ test("Beats produces identical block previews and Web Audio commands", async () 
   const [nim, wat] = await pair();
   const read = name => readFileSync("src/beats/" + name + ".stor", "utf8").trim();
   for (const name of ["techno", "dub", "glass"]) {
-    const blocks = ["library", name, "perform", "sound"].flatMap(n => read(n).split(/\n\n+/));
+    const blocks = ["library", name, "perform", "sound", "plots"].flatMap(n => read(n).split(/\n\n+/));
     const code = blocks.map(code => JSON.stringify("[ " + code + " ]")).join("\n");
     for (const bar of [0, 1, 7, 23]) {
       for (const vm of [nim, wat]) {

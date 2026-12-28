@@ -1,5 +1,5 @@
 import { Type, type Sap } from "../sap";
-import { readPatch, type Patch } from "../synth";
+import { readPatch, type Master, type Patch } from "../synth";
 
 // The worker receives a complete STORM program, including the editable
 // bootstrap and notebook evaluator. Blocks are data until the evaluator
@@ -10,8 +10,9 @@ export function program([stork, notebook, ...blocks]: string[], bar: number, ins
     " blocks [ " + sources + " ] } %8\n" + notebook;
 }
 
-export type Score = { bpm: number; seconds: number; steps: Patch[][]; shapes: Map<string, Patch> };
-export type Result = { text: string; patterns: [string, string][]; patch?: string };
+export type Plot = { label: string; lines: string[] };
+export type Score = { bpm: number; seconds: number; steps: Patch[][]; shapes: Map<string, Plot>; next: number; master: Master };
+export type Result = { text: string; patterns: [string, string, boolean][]; patch?: string };
 export type Frame = { score: Score; results: Result[] };
 
 export class Fault extends Error {
@@ -37,6 +38,14 @@ function string(data: Sap) {
   return data[1];
 }
 
+function curve(data: Sap) {
+  const values = vector(data).map(item => Number(item[1]));
+  if (values.length < 2 || values.length > 2048 || !values.every(v => Math.abs(v) <= 1)) {
+    throw Error("Use a curve with samples between −1 and 1.");
+  }
+  return values;
+}
+
 // Only bounded, inert drawing and audio data can cross the browser boundary.
 export function readFrame(stack: Sap, count: number, inspecting = false): Frame {
   let index = 1;
@@ -46,29 +55,40 @@ export function readFrame(stack: Sap, count: number, inspecting = false): Frame 
     for (const output of vector(outputs)) {
       index = results.length;
       const [caption, strips, patch] = vector(output);
-      const patterns: [string, string][] = [];
-      for (const [voice, pattern] of pairs(strips)) {
+      const patterns: [string, string, boolean][] = [];
+      for (const [voice, strip] of pairs(strips)) {
+        const [pattern, live] = vector(strip);
         const notes = string(pattern);
         if ([...notes].length !== 16) throw Error("Expected 16 steps.");
-        patterns.push([voice, notes]);
+        patterns.push([voice, notes, live?.[1] === true]);
       }
       results.push({ text: string(caption), patterns, patch: string(patch) });
     }
     if (results.length !== count) throw Error("Incomplete notebook result.");
-    const steps: Patch[][] = Array.from({ length: 16 }, () => []);
-    const shapes = new Map<string, Patch>();
-    if (inspecting) return { results, score: { bpm: 0, seconds: 0, steps, shapes } };
-    const [tempo, duration, events, previews] = vector(plan);
-    const bpm = Number(tempo[1]), seconds = Number(duration[1]);
-    if (!(Number.isFinite(bpm) && bpm > 0 && seconds >= 0.06 && seconds <= 1)) throw Error("Invalid step duration.");
-    for (const [name, shape] of pairs(previews)) shapes.set(name, readPatch(shape));
-    for (const event of vector(events)) {
-      const [position, , layers] = vector(event);
-      const step = steps[Number(position[1])];
-      if (!step || step.length >= 16) throw Error("Invalid step or too many sounds.");
-      step.push(readPatch(layers));
+    const shapes = new Map<string, Plot>();
+    if (inspecting) {
+      const master = { transfer: [], seconds: 0, reflections: [] };
+      return { results, score: { bpm: 0, seconds: 0, steps: [], shapes, next: 0, master } };
     }
-    return { results, score: { bpm, seconds, steps, shapes } };
+    const [tempo, duration, events, previews, cursor, effects] = vector(plan);
+    const [transfer, length, reflections] = vector(effects);
+    const master = { transfer: curve(transfer), seconds: Number(length[1]), reflections: curve(reflections) };
+    if (!(master.seconds >= 0.01 && master.seconds <= 4)) throw Error("Use a room length of 0.01 to 4 seconds.");
+    const bpm = Number(tempo[1]), seconds = Number(duration[1]), next = Number(cursor[1]);
+    if (cursor[0] !== Type.U32 || !Number.isFinite(bpm) || !(seconds >= 0.06 && seconds <= 1)) {
+      throw Error("Invalid playback timing.");
+    }
+    for (const [name, shape] of pairs(previews)) {
+      const [label, lines] = vector(shape);
+      shapes.set(name, { label: string(label), lines: vector(lines).map(string) });
+    }
+    const steps = vector(events).map(step => {
+      const patches = vector(step);
+      if (patches.length > 16) throw Error("Too many sounds.");
+      return patches.map(readPatch);
+    });
+    if (steps.length !== 16) throw Error("Expected a complete bar.");
+    return { results, score: { bpm, seconds, steps, shapes, next, master } };
   } catch (error) {
     throw new Fault(Math.min(index, count - 1), (error as Error).message);
   }

@@ -6,7 +6,7 @@ export class Player {
   private master?: GainNode;
   private bus?: GainNode;
   private timer = 0;
-  private volume = 0.7;
+  private volume = 1;
 
   private audio() {
     const ctx = this.ctx ??= new AudioContext();
@@ -32,7 +32,8 @@ export class Player {
     const { ctx, master } = this.audio();
     const bus = this.bus = ctx.createGain();
     bus.connect(master);
-    const sound = createSynth(ctx, bus);
+    let profile = JSON.stringify(score.master);
+    let sound = createSynth(ctx, bus, score.master);
     let at = ctx.currentTime + 0.025;
     let step = 0;
     // The audio clock sets the beat. Timers only feed the next few notes
@@ -40,8 +41,13 @@ export class Player {
     const schedule = () => {
       if (at < ctx.currentTime) at = ctx.currentTime;
       while (at < ctx.currentTime + 0.09) {
-        if (step === 16) {
+        if (step === score.steps.length) {
           score = nextBar();
+          const next = JSON.stringify(score.master);
+          if (profile !== next) {
+            profile = next;
+            sound = createSynth(ctx, bus, score.master);
+          }
           step = 0;
         }
         for (const patch of score.steps[step]) sound(patch, at);
