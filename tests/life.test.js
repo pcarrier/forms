@@ -10,9 +10,13 @@ test("Life links to the original sources and the JavaScript it runs", async () =
   const links = [...section.matchAll(/href="\/([^"]+)"/g)].map((match) => match[1]);
 
   expect(links).toEqual(expect.arrayContaining([
-    "stork.stor", "canvas.stor", "life.stor", "sources/life.html",
-    "life.js", "javascript.js", "worker.js",
+    "stork.stor", "life.stor", "sources/life.html",
+    "life.js", "worker.js",
   ]));
+  expect([...html.matchAll(/<script src="([^"]+)" type="application\/x-stor"/g)]
+    .map((match) => match[1])).toEqual(["/life.stor"]);
+  expect(html).toContain('src="/life.js"');
+  expect(files.get("life.js").imports).toEqual([]);
   expect(links.some((path) => path.endsWith(".wasm"))).toBe(false);
   for (const path of links) {
     if (path.endsWith(".stor")) {

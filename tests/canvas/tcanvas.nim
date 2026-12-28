@@ -19,25 +19,6 @@ suite "optional canvas bindings":
       vm.addr.advance()
       check vm.status == FAULT
 
-  test "js evaluates the canvas adapter once before the first frame":
-    var vm = initVM()
-    let screen = vm.installCanvas()
-    var calls: seq[string]
-    vm.evalJS = proc(source: string) = calls.add(source)
-    const stork = staticRead("../../src/stork.stor")
-    const adapter = staticRead("../../public/canvas.stor")
-    vm.load(stork)
-    vm.load(adapter)
-    vm.load("#u8 10 frame #u8 20 frame")
-    vm.addr.advance()
-    check vm.status == YIELDED
-    check screen.takeFrame().delay == 10
-    check calls == @[adapter.parse.parse[0][0].str]
-    vm.addr.advance()
-    check vm.status == YIELDED
-    check screen.takeFrame().delay == 20
-    check calls.len == 1
-
   test "frame yields and resumes with events in order":
     var vm = initVM()
     let screen = vm.installCanvas()
@@ -89,6 +70,8 @@ suite "life.stor":
   setup:
     var vm = initVM()
     let screen = vm.installCanvas()
+    var scripts: seq[string]
+    vm.evalJS = proc(source: string) = scripts.add(source)
     const stork = staticRead("../../src/stork.stor")
     const life = staticRead("../../public/life.stor")
     vm.load(stork)
@@ -101,6 +84,15 @@ suite "life.stor":
         if vm.status != RUNNING: break
       check vm.status == YIELDED
       screen.takeFrame()
+
+  test "installs the canvas adapter once before the first frame":
+    check ("generation", "0") in tick().labels
+    require scripts.len == 1
+    check "stor-frame" in scripts[0]
+    check "stor-input" in scripts[0]
+    discard tick()
+    discard tick("""["reset"]""")
+    check scripts.len == 1
 
   test "each reset starts a new pattern at generation zero":
     let first = tick()

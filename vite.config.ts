@@ -6,7 +6,6 @@ import react from "@vitejs/plugin-react";
 // The same browser modules are served by Vite in development and bundled for production.
 const browserModules = new Map([
   ["life.js", "src/stor.ts"],
-  ["javascript.js", "src/javascript.ts"],
   ["worker.js", "src/worker.ts"],
 ]);
 const lifeSources = {
@@ -37,8 +36,9 @@ function routes(server: { middlewares: Connect.Server }) {
 // Source links stay valid across builds, including in an already-open page.
 const output = {
   entryFileNames: ({ name }: { name: string }) =>
-    name === "life" || name === "worker" ? "[name].js" : "assets/[name]-[hash].js",
-  chunkFileNames: "[name].js",
+    name === "worker" ? "worker.js" : "assets/[name]-[hash].js",
+  chunkFileNames: ({ name }: { name: string }) =>
+    name === "stor" ? "life.js" : "assets/[name]-[hash].js",
 };
 
 export default defineConfig({

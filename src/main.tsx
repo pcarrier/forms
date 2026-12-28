@@ -2,27 +2,24 @@ import "./style.css";
 import { StrictMode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import Worker from "./worker.ts?worker";
 import App from "./app.tsx";
-import { runPageScript, type ScriptRequest } from "./javascript";
+import { createWorker } from "./stor";
 import type { Sap } from "./sap";
 
-const worker = (window.$worker = new Worker());
-
 let contexts: Sap;
-worker.onmessage = ({ data }: MessageEvent<string | ScriptRequest>) => {
-  if (typeof data !== "string") {
-    // Drop queued requests if the user disabled evaluation in the meantime.
-    if (document.querySelector<HTMLInputElement>("#allowJS")?.checked) runPageScript(data);
-    return;
-  }
+function onSnapshot(data: string) {
   const state = JSON.parse(data);
   // Keep the same array identity while the VM's contexts are unchanged.
   if (state[5] === null) state[5] = contexts;
   else contexts = state[5];
   window.$ui(state);
-};
+}
 
+const worker = createWorker(
+  onSnapshot,
+  () => document.querySelector<HTMLInputElement>("#allowJS")?.checked === true
+);
+window.$worker = worker;
 worker.postMessage([0, [-2]]);
 
 const root = createRoot(document.getElementById("app")!);

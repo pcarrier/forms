@@ -30,11 +30,10 @@ The site uses the existing PragmataPro 0.830 fonts by default. To use
 PragmataPro 0.904 locally, put the licensed `PragmataPro{R,B,I,Z}_liga_0904.woff2`
 files in `public/fonts/` before starting Vite. These files stay out of Git.
 
-[The page](life.html) loads trusted STOR files in document order.
+[The page](life.html) loads [life.stor](public/life.stor) as a single program.
 
 ```html
 <canvas></canvas>
-<script src="/canvas.stor" type="application/x-stor"></script>
 <script src="/life.stor" type="application/x-stor"></script>
 <script type="module" src="/src/stor.ts"></script>
 ```
@@ -45,8 +44,9 @@ passes it to the VM’s JavaScript evaluator for side effects. A VM without
 an evaluator faults. On `/toy`, check **allow page JavaScript** to enable it.
 
 The embedded worker enables JavaScript and the optional [canvas words](src/canvas.nim)
-separately. The [adapter](public/canvas.stor) uses `js` to install its browser code
-once. The worker queues scripts, frames and snapshots in order and continues
+separately. The first `js` instruction in [life.stor](public/life.stor) installs
+the canvas and input handlers once through the [STOR runner](src/stor.ts).
+The worker queues scripts, frames and snapshots in order and continues
 without waiting for a script result. Only embed trusted programs or enable
 JavaScript for trusted input, since scripts run with the page’s privileges.
 

@@ -1,5 +1,19 @@
 import Worker from "./worker.ts?worker";
-import { runPageScript, type ScriptRequest } from "./javascript";
+
+// Keep script requests in order with the VM's snapshots or canvas frames.
+export function createWorker(receive: (packet: string) => void, allowJS: () => boolean) {
+  const worker = new Worker();
+  worker.onmessage = ({ data }: MessageEvent<string | { js: string }>) => {
+    if (typeof data === "string") return receive(data);
+    // The user can disable evaluation while a request is queued.
+    if (!allowJS()) return;
+    const script = document.createElement("script");
+    script.textContent = data.js;
+    document.head.append(script);
+    script.remove();
+  };
+  return worker;
+}
 
 type Input = [string, ...(string | number)[]];
 type Control = { args: Input; replace: boolean };
@@ -12,13 +26,14 @@ async function start() {
   const scripts = document.querySelectorAll<HTMLScriptElement>(
     'script[type="application/x-stor"][src]'
   );
+  if (!scripts.length) return;
   const sources = await Promise.all(Array.from(scripts, async (script) => {
     const response = await fetch(script.src, { mode: "same-origin" });
     if (!response.ok) throw Error(`${script.src} (${response.status})`);
     return response.text();
   }));
 
-  const worker = new Worker();
+  const worker = createWorker(onFrame, () => true);
   const inputs: Input[] = [];
   let busy = true;
   let timer = 0;
@@ -47,9 +62,7 @@ async function start() {
     if (error) fail(error);
   }
 
-  worker.onerror = (event) => stop(event.message);
-  worker.onmessage = ({ data }: MessageEvent<string | ScriptRequest>) => {
-    if (typeof data !== "string") return runPageScript(data);
+  function onFrame(data: string) {
     const [status, error, frame]: Packet = JSON.parse(data);
     if (status === "FAULT") return stop(error);
     if (frame.width || frame.labels.length) {
@@ -65,7 +78,9 @@ async function start() {
       deadline = Math.max(now, deadline + frame.delay);
       timer = window.setTimeout(resume, deadline - now);
     }
-  };
+  }
+
+  worker.onerror = (event) => stop(event.message);
   document.addEventListener("stor-input", onInput);
   worker.postMessage({ sources });
 }
