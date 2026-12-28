@@ -144,6 +144,17 @@ export function displayError(index: number, message: string) {
   row.box.querySelector<HTMLButtonElement>('.fold[aria-expanded="false"]')?.click();
 }
 
+const files = new Map<string, Promise<string>>();
+export function source(path: string) {
+  if (!files.has(path)) {
+    files.set(path, fetch(path).then(response => {
+      if (!response.ok) throw Error("Could not load " + path);
+      return response.text();
+    }));
+  }
+  return files.get(path)!;
+}
+
 // Browser and VM sources are read-only. Fetch them on demand so the
 // notebook never downloads a second copy of the runtime to start playing.
 for (const link of document.querySelectorAll<HTMLAnchorElement>(".sources a")) {
@@ -160,9 +171,7 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>(".sources a")) {
     if (!block.open || code.textContent) return;
     code.textContent = "loading…";
     try {
-      const response = await fetch(link.href);
-      if (!response.ok) throw Error(response.statusText);
-      code.textContent = await response.text();
+      code.textContent = await source(link.pathname);
     } catch {
       code.textContent = "Could not load this source. Open the file with ↗.";
     }

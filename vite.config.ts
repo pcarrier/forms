@@ -4,13 +4,6 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Connect } from "vite";
 import react from "@vitejs/plugin-react";
 
-// The same browser modules are served by Vite in development and bundled for production.
-const browserModules = new Map([
-  ["beats.js", "src/beats.ts"],
-  ["sap.js", "src/sap.ts"],
-  ["life.js", "src/stor.ts"],
-  ["worker.js", "src/worker.ts"],
-]);
 const sourcePath = (file: string) => `sources/${file}`;
 
 function links(label: string, files: string[]) {
@@ -32,23 +25,15 @@ function routes(server: { middlewares: Connect.Server }) {
   });
 }
 
-// Source links stay valid across builds, including in an already-open page.
-const output = {
-  entryFileNames: ({ name }: { name: string }) =>
-    name === "worker" || name === "beats" ? "[name].js" : "assets/[name]-[hash].js",
-  chunkFileNames: ({ name }: { name: string }) =>
-    name === "stor" ? "life.js" : name === "sap" ? "sap.js" : "assets/[name]-[hash].js",
-};
-
 export default defineConfig(({ mode }) => {
   const wat = mode !== "nim";
-  const browser = ["src/stor.ts", "src/worker.ts", ...(wat ? ["wat/runtime.js"] : [])];
+  const browser = ["src/worker.ts", ...(wat ? ["wat/runtime.js"] : [])];
   const vm = wat
     ? ["wat/storm.wat", "wat/form.wat", "wat/heap.wat", "wat/numeric.wat", "wat/stor.wat", "wat/snapshot.wat"]
     : ["src/wasm/formicid.nim", "src/storm.nim", "src/form.nim"];
   const lifeSources = {
     Page: ["life.html", "src/style.css"],
-    Browser: browser,
+    Browser: ["src/stor.ts", ...browser],
     VM: [...vm, wat ? "wat/canvas.wat" : "src/canvas.nim"],
   };
   const beatsSources = {
@@ -70,9 +55,8 @@ export default defineConfig(({ mode }) => {
     assetsInclude: ["**/*.stor"],
     build: {
       outDir: wat ? "dist" : "dist-nim",
-      rolldownOptions: { input: ["index.html", "life.html", "toy.html", "beats.html", "demo.html"], output },
+      rolldownOptions: { input: ["index.html", "life.html", "toy.html", "beats.html", "demo.html"] },
     },
-    worker: { rolldownOptions: { output } },
     plugins: [
       { name: "html-routes", configureServer: routes, configurePreviewServer: routes },
       {
@@ -80,8 +64,6 @@ export default defineConfig(({ mode }) => {
         configureServer({ middlewares }) {
           middlewares.use((req, res, next) => {
             const path = req.url?.slice(1).split("?")[0] ?? "";
-            const module = browserModules.get(path);
-            if (module) req.url = `/${module}`;
             const file = sources.get(path);
             if (!file) return next();
             res.end(readFileSync(file));
@@ -104,7 +86,6 @@ export default defineConfig(({ mode }) => {
           const rows = Object.entries(beats ? beatsSources : lifeSources).map(([label, files]) =>
             links(label, files.map(sourcePath))
           );
-          rows.push(links("JavaScript", beats ? [...browserModules.keys()] : ["life.js", "worker.js"]));
           return html.replace(beats ? "<!-- beats sources -->" : "<!-- life sources -->", rows.join("\n      "));
         },
       },

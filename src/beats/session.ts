@@ -1,4 +1,4 @@
-import { VM } from "../stor";
+import VM from "../worker.ts?worker";
 import type { Sap } from "../sap";
 import { Fault, program, readFrame, type Frame } from "./score";
 

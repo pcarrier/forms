@@ -29,38 +29,43 @@ function checkSources(html) {
     } else if (path.endsWith(".stor")) {
       expect(readFileSync(`public/${path}`, "utf8")).not.toBe("");
     } else {
-      expect(files.has(path), path).toBe(true);
+      throw Error("Unexpected generated source " + path);
     }
   }
   return links;
 }
 
-test("Life links to the original sources and the JavaScript it runs", () => {
+test("Life links only to original sources", () => {
   const html = files.get("life.html").source;
   const links = checkSources(html);
   expect(links).toEqual(expect.arrayContaining([
     "stork.stor", "life.stor", "sources/life.html",
     "sources/wat/storm.wat", "sources/wat/canvas.wat", "sources/wat/runtime.js",
-    "life.js", "worker.js",
   ]));
   expect(links.some((path) => path.includes("beats"))).toBe(false);
   expect([...html.matchAll(/<script src="([^"]+)" type="application\/x-stor"/g)]
     .map((match) => match[1])).toEqual(["/life.stor"]);
-  expect(html).toContain('src="/life.js"');
-  expect(files.get("life.js").imports).toEqual([]);
 });
 
 test("Beats links to its library, examples, browser code and VM", () => {
   const html = files.get("beats.html").source;
   const links = checkSources(html);
   const music = readdirSync("src/beats").filter((file) => /\.(stor|ts)$/.test(file));
-  expect(html).toContain('src="/beats.js"');
   expect(links).toEqual(expect.arrayContaining([
     "stork.stor", ...music.map((file) => `sources/src/beats/${file}`),
     "sources/beats.html", "sources/src/beats.css", "sources/src/style.css", "sources/src/fonts.css",
-    "sources/src/beats.ts", "sources/src/synth.ts", "sources/src/sap.ts", "sources/src/stor.ts", "sources/src/worker.ts",
+    "sources/src/beats.ts", "sources/src/synth.ts", "sources/src/sap.ts", "sources/src/worker.ts",
     "sources/wat/runtime.js", "sources/wat/storm.wat", "sources/wat/snapshot.wat",
-    "beats.js", "worker.js", ...files.get("beats.js").imports,
   ]));
   expect(links.some((path) => path.includes("canvas") || path === "life.stor")).toBe(false);
+});
+
+
+test("the browser loads the linked Form files without embedding copies in JavaScript", () => {
+  const code = [...files.values()].filter(file => file.fileName.endsWith(".js"))
+    .map(file => file.code ?? Buffer.from(file.source).toString()).join("\n");
+  expect(code).not.toContain("halt %0  noop %1");
+  expect(code).not.toContain("four-on-the-floor (");
+  expect(code).not.toContain("layer-defaults {");
+  expect(code).toContain("/stork.stor");
 });

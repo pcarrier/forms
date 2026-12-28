@@ -1,20 +1,20 @@
-import library from "./beats/library.stor?raw";
-import sound from "./beats/sound.stor?raw";
-import stork from "./stork.stor?raw";
-import notebook from "./beats/notebook.stor?raw";
-import perform from "./beats/perform.stor?raw";
-import techno from "./beats/techno.stor?raw";
-import dub from "./beats/dub.stor?raw";
-import glass from "./beats/glass.stor?raw";
 import { Player } from "./beats/player";
 import { render } from "./beats/session";
 import { Fault, type Frame } from "./beats/score";
-import { addPhrase, clearNotebook, display, highlight, rows, displayError } from "./beats/notebook";
+import { addPhrase, clearNotebook, display, highlight, rows, displayError, source } from "./beats/notebook";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const play = get("play");
 const status = get<HTMLOutputElement>("status");
 const player = new Player();
+const music = (name: string) => source("/sources/src/beats/" + name + ".stor");
+const [stork, notebook, library, perform, sound, techno, dub, glass] = await Promise.all([
+  source("/stork.stor"), music("notebook"), music("library"), music("perform"),
+  music("sound"), music("techno"), music("dub"), music("glass"),
+]).catch(error => {
+  message(error.message, "error");
+  throw error;
+});
 const presets = new Map(Object.entries({ techno, dub, glass, blank: "#u32 120 bpm A minor\n\n" }));
 const drafts = new Map<string, string[]>();
 const links = document.querySelectorAll<HTMLButtonElement>("#presets button");

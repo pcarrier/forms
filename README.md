@@ -37,7 +37,7 @@ The homepage links to three independent pages.
   and do not count toward the current population.
 
   The **Sources** section below the board links to the Form programs, page
-  markup and styles, browser code, JavaScript bundles and VM implementation.
+  markup and styles, browser code and VM implementation.
 - `/beats` is a live coding notebook with a prefilled, editable
   [Form library](src/beats/library.stor). Press **play** to hear the score.
   Each block shows its output beside the code, with a moving playhead for
@@ -148,8 +148,8 @@ them with [Web Audio](src/synth.ts). The notebook worker has no JavaScript,
 canvas or fetch bindings.
 
 Expand the program blocks to edit their definitions. The **Sources** section
-provides read-only blocks and direct links for the original source files,
-the VM and the JavaScript bundles.
+provides read-only blocks and direct links for the original Form, browser and VM sources.
+The notebook runs the linked Form files directly.
 
 ### How Life advances
 
