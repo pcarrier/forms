@@ -1,23 +1,29 @@
 import "./style.css";
 import { StrictMode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import Worker from "./worker.ts?worker";
 import App from "./app.tsx";
+import type { Sap } from "./sap";
 
 const worker = (window.$worker = new Worker());
 
-worker.onmessage = (e) => {
-  try {
-    eval(e.data);
-  } catch (err) {
-    console.error(err, e.data);
-  }
+let contexts: Sap;
+worker.onmessage = (e: MessageEvent<string>) => {
+  const state = JSON.parse(e.data);
+  // Keep the same array identity while the VM's contexts are unchanged.
+  if (state[5] === null) state[5] = contexts;
+  else contexts = state[5];
+  window.$ui(state);
 };
 
 const root = createRoot(document.getElementById("app")!);
 
-root.render(
-  <StrictMode>
-    <App worker={worker} />
-  </StrictMode>
-);
+// Install $ui before the worker can deliver its first snapshot.
+flushSync(() => {
+  root.render(
+    <StrictMode>
+      <App worker={worker} />
+    </StrictMode>
+  );
+});

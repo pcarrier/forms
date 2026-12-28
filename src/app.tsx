@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 
-import STORM from "./storm";
+import STORM, { canAdvance } from "./storm";
 import header from "./header";
 import examples from "./examples";
 import { Sap, Type } from "./sap";
 
 function App({ worker }: { worker: Worker }) {
-  const [rafRef, setRafRef] = useState<number>(0);
-
   const [tuck, setTuck] = useState(true);
   const [runImmediately, setRunImmediately] = useState(true);
-  const refresh = useRef(false);
-  const ipf = useRef(50000);
+  const [running, setRunning] = useState(false);
+  const [ipf, setIpf] = useState(50000);
+  const batchPending = useRef(false);
   const [steps, setSteps] = useState(1);
   const [logs, setLogs] = useState<string[]>([]);
   const [storm, setStorm] = useState<Sap>([Type.Undef]);
@@ -20,19 +19,22 @@ function App({ worker }: { worker: Worker }) {
   const formEl = useRef<HTMLFormElement>(null);
   const logsEl = useRef<HTMLDivElement>(null);
 
-  window.$ui = setStorm;
-
-  const animate = () => {
-    if (refresh.current) {
-      worker.postMessage([0, [-1, ipf.current], [-2]]);
-    }
-    setRafRef(requestAnimationFrame(animate));
+  window.$ui = (state) => {
+    batchPending.current = false;
+    setStorm(state);
   };
 
+  // Schedule one batch per snapshot so a slow worker can't accumulate frames.
   useEffect(() => {
-    animate();
-    return () => cancelAnimationFrame(rafRef);
-  }, [refresh]);
+    if (!running || batchPending.current || !canAdvance(storm)) return;
+    // Wasm takes a signed 32-bit count. A negative count runs without a limit.
+    if (!Number.isInteger(ipf) || ipf < 1 || ipf > 0x7fffffff) return;
+    const frame = requestAnimationFrame(() => {
+      batchPending.current = true;
+      worker.postMessage([0, [-1, ipf], [-2]]);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [running, ipf, storm, worker]);
 
   return (
     <>
@@ -44,7 +46,7 @@ function App({ worker }: { worker: Worker }) {
           const streamIn = streamEl.current!.innerText;
           setLogs([...logs, streamIn]);
           logsEl.current!.scrollTop = logsEl.current!.scrollHeight;
-          refresh.current = runImmediately;
+          setRunning(runImmediately);
           worker.postMessage([0, [tuck, streamIn], [-2]]);
         }}
       >
@@ -99,7 +101,7 @@ function App({ worker }: { worker: Worker }) {
       <p>
         <button
           onClick={() => {
-            refresh.current = false;
+            setRunning(false);
             worker.postMessage([0, [-1, steps], [-2]]);
           }}
         >
@@ -118,15 +120,14 @@ function App({ worker }: { worker: Worker }) {
         instructions
       </p>
       <p>
-        <button onClick={() => (refresh.current = true)}>run</button> at{" "}
+        <button onClick={() => setRunning(true)}>run</button> at{" "}
         <input
           id="ipf"
           type="number"
           min="0"
-          defaultValue={ipf.current}
-          onChange={(e) =>
-            (ipf.current = Number((e.target as HTMLInputElement).value))
-          }
+          max={0x7fffffff}
+          defaultValue={ipf}
+          onChange={(e) => setIpf(Number(e.target.value))}
         />{" "}
         forms/frame
       </p>

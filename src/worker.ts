@@ -6,8 +6,13 @@ import stork from "./stork.stor?raw";
 
   const send = module.cwrap("recv", null, ["number", "number", "string"]),
     advance = module.cwrap("advance", null, ["number", "number"]),
-    displayVM = module.cwrap("displayVM", null, ["number"]),
+    snapshot = module.cwrap("displayVM", "string", ["number"]),
     deFault = module.cwrap("deFault", null, ["number"]);
+
+  function displayVM(slot: number) {
+    const text = snapshot(slot);
+    if (text) self.postMessage(text);
+  }
 
   try {
     onmessage = (evt) => {
