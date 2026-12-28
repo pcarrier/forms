@@ -10,7 +10,7 @@ export function editor(input: HTMLTextAreaElement) {
   }
   function paint() {
     const content = document.createDocumentFragment();
-    const tokens = /(#c\s+"(?:\\.|[^"\\])*"?)|("(?:\\.|[^"\\])*"?|'\S+)|(#\w+(?:\s+\d+(?:\.\d+)?)?)|(\b(?:bar|bpm|kick|snare|hat|bass|pluck|hit|euclid|steps|twice|four|major|minor|dorian|phrygian|progression|warehouse|dub-groove|glass-pulse|rotating-arp|answer|bells|layers|mix|noise|sine|triangle|pitch|gain|fill|shift|cycle|note|mute|hush)\b)/g;
+    const tokens = /(#c\s+"(?:\\.|[^"\\])*"?)|("(?:\\.|[^"\\])*"?|'\S+)|(#\w+(?:\s+\d+(?:\.\d+)?)?)|(\b(?:bar|bpm|kick|snare|hat|bass|pluck|chord|air|saw|square|echoes|pan|room|behind|above|toward|lowpass|highpass|bandpass|hit|euclid|steps|twice|four|major|minor|dorian|phrygian|progression|warehouse|dub-groove|glass-pulse|rotating-arp|answer|bells|layers|mix|noise|sine|triangle|pitch|gain|fill|shift|cycle|note|mute|hush)\b)/g;
     let start = 0;
     for (const token of input.value.matchAll(tokens)) {
       content.append(input.value.slice(start, token.index));

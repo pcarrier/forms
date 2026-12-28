@@ -33,12 +33,13 @@ test("techno evolves across 48 bars and brings the drum fills back on time", asy
   for (const [i, bar] of bars.entries()) {
     expect(bar.score.bpm).toBe(134);
     expect(bar.score.seconds).toBeCloseTo(15 / 134);
-    expect(bar.kick).toBe("X...".repeat(4));
+    if (i < 16 || (i >= 32 && i < 47)) expect(bar.kick).toBe("X...".repeat(4));
+    if (i >= 16 && i < 32) expect(bar.kick + bar.bass).toBe(".".repeat(32));
     expect(bar.pluck.replaceAll(".", "")).toHaveLength(5);
-    expect(bar.hat !== bars[0].hat).toBe(i % 4 === 3);
-    expect(bar.snare !== bars[0].snare).toBe(i % 8 === 7);
+    if (i < 8) expect(bar.hat !== bars[0].hat).toBe(i % 4 === 3);
+    if (i < 8) expect(bar.snare !== bars[0].snare).toBe(i % 8 === 7);
     for (const [step, hits] of bar.score.steps.entries()) {
-      const voices = [bar.kick, bar.snare, bar.hat, bar.bass, bar.pluck];
+      const voices = [bar.kick, bar.snare, bar.hat, bar.bass, bar.pluck, bar.chord, bar.air];
       expect(hits.length).toBe(voices.filter(pattern => pattern[step] !== ".").length);
     }
   }
@@ -73,13 +74,13 @@ test("the editable STORM evaluator captures values, definitions and inline outpu
   expect(bar.results.at(-1).text).toBe("#u32 4");
   expect(bar.results[prelude.length].text).toBe("134 bpm · A B C D E F G A");
   expect(bar.results[prelude.length + 1].text).toBe("A A [F] D");
-  expect(bar.results.filter(r => r.patch)).toHaveLength(5);
+  expect(bar.results.filter(r => r.patch)).toHaveLength(7);
   expect(run("techno", 2, ["bar"], true).score.steps.flat()).toEqual([]);
 });
 
 test("Form scales tune both melodic voices, including custom step intervals", async () => {
   const run = await render();
-  const pitches = code => run(code + ' "1...8..." twice pluck').score.steps;
+  const pitches = code => run("'kit two set " + code + ' "1...8..." twice pluck').score.steps;
   const minor = pitches("A minor");
   expect(pitches('A "2122122" scale')).toEqual(minor);
   expect(pitches("Fs major")).toEqual(pitches("Gb major"));
@@ -96,9 +97,9 @@ test("STORM compiles oscillators, filters, envelopes and accents", async () => {
   const run = await render();
   const { shapes } = run("techno").score;
   expect(shapes.get("kick")[0]).toMatchObject({ wave: "sine", pitch: 52, start: 197.6, level: 0.32 });
-  expect(shapes.get("snare")[2]).toMatchObject({ wave: "noise", filter: "bandpass", cutoff: 3200 });
+  expect(shapes.get("snare")[3]).toMatchObject({ wave: "noise", filter: "bandpass", cutoff: 3200 });
   expect(shapes.get("hat")[0].duration).toBeCloseTo(0.22);
-  expect(shapes.get("bass")[0].hold).toBeCloseTo(0.55 * 15 / 134);
+  expect(shapes.get("bass")[0].hold).toBeCloseTo(0.56 * 15 / 134);
   const edit = "'pluck-sound layers saw #u32 800 lowpass #f64 0.1 gain #u32 90 ms mix set";
   expect(run("techno", 0, [edit]).score.shapes.get("pluck")[0]).toMatchObject({
     wave: "sawtooth", filter: "lowpass", duration: 0.09,
@@ -116,4 +117,26 @@ test("failed edits are isolated from later bars and browser bindings stay off", 
   expect(() => run("[ #t ] [ ] while")).toThrow("instruction limit");
   expect(() => run("[")).toThrow();
   expect(run('"X..." four-times kick').kick).toBe("X...".repeat(4));
+});
+
+test("the three sound palettes automate timbre, harmony and stereo space", async () => {
+  const run = await render();
+  const techno = run("techno").score.shapes;
+  expect(techno.get("bass")[1]).toMatchObject({ wave: "sawtooth", target: 128, resonance: 5.2 });
+  expect(run("techno", 7).score.shapes.get("bass")[1].cutoff).toBeGreaterThan(techno.get("bass")[1].cutoff);
+  const chord = key => run(key + ' "1..." four-times chord').score.steps[0][0];
+  expect(chord("A minor")[1].pitch).toBeCloseTo(220 * 2 ** (3 / 12));
+  expect(chord("A major")[1].pitch).toBeCloseTo(220 * 2 ** (4 / 12));
+  expect(chord("A major")[2].pitch).toBeCloseTo(220 * 2 ** (7 / 12));
+  const dub = run("dub").score;
+  const [direct, left, right] = dub.shapes.get("pluck");
+  expect(left.delay).toBeCloseTo(dub.seconds * 3);
+  expect(right.delay).toBeCloseTo(dub.seconds * 6);
+  expect(left.pan * right.pan).toBeLessThan(0);
+  expect(direct.level).toBeGreaterThan(left.level);
+  expect(left.level).toBeGreaterThan(right.level);
+  const glass = run("glass").score.shapes;
+  expect(glass.get("pluck").map(l => l.pitch)).toContainEqual(expect.closeTo(440 * 2 ** (3 / 12) * 2.756));
+  expect(glass.get("chord")[0]).toMatchObject({ attack: 0.46, duration: 2.84 });
+  expect(glass.get("air")[0].room).toBeGreaterThan(0.5);
 });

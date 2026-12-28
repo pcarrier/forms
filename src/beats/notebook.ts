@@ -104,14 +104,14 @@ function drawPatch(voice: string, patch: Patch) {
   svg.setAttribute("viewBox", "0 0 240 30");
   svg.setAttribute("class", "shape " + voice);
   svg.setAttribute("role", "img");
-  const end = Math.max(...patch.map(c => c.duration));
+  const end = Math.max(...patch.map(c => c.duration + c.delay));
   const title = document.createElementNS(ns, "title");
   title.textContent = voice + " · " + patch.map(l => l.wave).join(" + ") + " · " + Math.round(end * 1000) + " ms";
   svg.append(title);
-  for (const { level, attack, hold, duration } of patch) {
-    const points = ["0,29"];
+  for (const { level, attack, hold, duration, delay } of patch) {
+    const points = [delay / end * 240 + ",29"];
     const sustain = attack + hold;
-    const point = (t: number, gain: number) => points.push((t / end * 240) + "," + (29 - gain * 56));
+    const point = (t: number, gain: number) => points.push(((t + delay) / end * 240) + "," + (29 - gain * 56));
     point(attack, level);
     point(sustain, level);
     for (let i = 1; i <= 48; i++) {

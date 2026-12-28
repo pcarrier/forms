@@ -66,6 +66,8 @@
   kick  ( check-drums 'kick  swap track )
   snare ( check-drums 'snare swap track )
   hat   ( check-drums 'hat   swap track )
+  air   ( check-drums 'air   swap track )
+  chord ( check-notes 'chord swap track )
   bass  ( check-notes 'bass  swap track )
   pluck ( check-notes 'pluck swap track )
   #c "Repeat a phrase, cycle through a list or fill every Nth bar."
@@ -110,9 +112,9 @@
               [ #u8 48 - >u32 transpose +
                 dup eight > [ seven - ] when >str ] if
             ] steps leave )
-  #c "Silence one voice or all five. Try 'hat mute or hush."
+  #c "Silence one voice or all seven. Try 'hat mute or hush."
   mute ( "................" track )
-  hush ( 'kick mute 'snare mute 'hat mute 'bass mute 'pluck mute )
+  hush ( 'kick mute 'snare mute 'hat mute 'air mute 'bass mute 'chord mute 'pluck mute )
   #c "Override one step, numbered 1 to 16."
   hit ( { } swap 'sound >sym swap set
             swap 'position >sym swap set
@@ -127,33 +129,82 @@
 
 #c "Grooves and arrangements"
 {
-  #c "Drum grooves. Give backbeat and driving-hats a fill interval."
+  #c "The last bar of each phrase can carry a fill."
   four-on-the-floor ( "X..." four-times kick )
   backbeat     ( "....x..." twice "....x.....x.X.xx" rot fill snare )
   driving-hats ( "x.X." four-times "x.X.x.XXx.X.xxXx" rot fill hat )
-  dub-kick     ( "X.....x...X....." "X.....x...X...x." four fill kick )
-  half-time    ( "........X......." "........X....x.x" eight fill snare )
   offbeat-hats ( "..X...x." twice hat )
   heartbeat    ( [ "Xx" "xX" ] cycle swap euclid kick )
   shimmer      ( "Xxx" swap euclid one shift hat )
-  #c "Bass and pluck phrases follow the progression."
+  #c "Melodic patterns follow the current chord root."
   roots        ( "1" swap euclid harmony bass )
+  stabs        ( harmony chord )
+  bells        ( continuous harmony pluck )
   rolling-bass ( "..1." twice
                  [ "..1...51" "..1..3.5" ".51...3." "..1.5.7." ] cycle +
                  harmony bass )
-  dub-bass     ( "1.....5...8..5.." harmony bass )
-  answer       ( [ "..3...5.......8." "......3...4...5."
-                   "..5...8...3....." "..1.......4..5.." ] cycle harmony pluck )
-  bells        ( continuous harmony pluck )
-  #c "Alternate three arpeggios. Rotate the rhythm one step per bar."
+  #c "Three arpeggios turn one step per bar against a fixed kick."
   rotating-arp ( [ "13585" "15387" "38553" ] cycle swap euclid
                  bar shift harmony pluck )
-  #c "Each groove plays drums and bass. Add any melody on top."
-  warehouse    ( four-on-the-floor eight backbeat four driving-hats rolling-bass )
-  dub-groove   ( dub-kick half-time offbeat-hats dub-bass )
-  glass-pulse  ( two heartbeat "............x..." snare seven shimmer two roots )
+  #c "Techno. Six sections of eight bars each."
+  crash ( bar eight % zero = [ "X..............." ] [ "..............x." ] if air )
+  drive ( four-on-the-floor eight backbeat four driving-hats crash
+          rolling-bass [ "...1.......1...." "......1......1.." ] cycle stabs )
+  lift ( four-on-the-floor four backbeat two driving-hats
+         "x.......x......." air rolling-bass
+         "1" three euclid one shift stabs )
+  breakdown ( 'kick mute 'bass mute 'snare mute
+              "x" bar eight % one + euclid hat
+              "X..............." air "1..............." stabs )
+  #c "Double the roll every two bars, then cut it short before the drop."
+  build ( 'kick mute 'bass mute offbeat-hats
+          "Xxxx" one bar eight % two / one + << euclid
+          "XxxxXxxxXx......" eight fill snare
+          "........X......." "X..............." eight fill air
+          "1" bar eight % two / one + euclid stabs )
+  drop-in ( four-on-the-floor four backbeat
+            "x.Xx" four-times hat crash rolling-bass
+            [ "..1...1....1..1." "...1...1..1...1." ] cycle stabs )
+  turn ( "X..." four-times "X...X...X......." eight fill kick
+         eight backbeat offbeat-hats "............x..." air
+         rolling-bass "......1........." stabs )
+  warehouse ( 'kit zero set
+              [ [ "Drive" say drive ] [ "Lift" say lift ]
+                [ "Breakdown" say breakdown ] [ "Build" say build ]
+                [ "Drop" say drop-in ] [ "Turnaround" say turn ]
+              ] bar eight / at eval )
+  #c "Dub. Leave space between the skank and the returning echoes."
+  dub-kick     ( "X.....x...X....." "X.....x...X...x." four fill kick )
+  half-time    ( "........X......." "........X....x.x" eight fill snare )
+  dub-bass     ( [ "1.....5...8..5.." "1..3....5.....1." ] cycle harmony bass )
+  skank        ( [ "..1...1.......1." "..1.......1....." ] cycle stabs )
+  rim          ( [ "...x.........X.." ".......x........" ] cycle air )
+  dub-groove ( 'kit one set
+               dub-kick half-time offbeat-hats dub-bass skank rim
+               [ [ "Offbeats" say ]
+                 [ "Echo" say 'hat mute "......1........." stabs
+                   "........X......." kick ]
+                 [ "Bass break" say 'chord mute 'snare mute
+                   "x" three euclid hat ]
+                 [ "Return" say "X..x....X......." air
+                   "..1." four-times "..1...1........." four fill stabs ]
+               ] bar four / at eval )
+  answer ( [ ".....5..3......." ".............8.."
+             "....3..5........" "................"
+             "..8.....5......." ".......3........"
+             "..........5..3.." "................" ] cycle harmony pluck )
+  #c "Glass. Alternating breaths under a rising and falling pulse."
+  swell ( [ [ three ] [ five ] [ seven ] [ five ] ] bar two / at eval )
+  glass-pulse ( 'kit two set
+                [ "Drift" "Rise" "Bloom" "Fade" ] bar two / at say
+                [ "x......." "........" ] cycle twice kick
+                "............x..." "................" two fill snare
+                swell shimmer
+                "x..............." "........X......." two fill air
+                [ [ one ] [ two ] [ three ] [ one ] ] bar two / at eval roots
+                [ "....1..........." "1..............." ] cycle stabs )
   #c "Play a complete piece with one word, then override any voice."
   techno ( #u32 134 bpm A minor  "1164" progression warehouse five rotating-arp )
-  dub    ( #u32 82 bpm  D dorian "16"   progression dub-groove answer )
-  glass  ( #u32 106 bpm C major  "1165" progression glass-pulse "1..5.3..7..8." bells )
+  dub    ( #u32 82 bpm  D dorian "14171145" progression dub-groove answer )
+  glass  ( #u32 106 bpm C major  "11664455" progression glass-pulse "1..5.3..7..8." bells )
 } enter

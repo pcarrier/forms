@@ -119,10 +119,21 @@ a rest, `x` plays a drum and `X` accents it. Bass and pluck use scale degrees
 1 through 8. Add a block for `'hat mute`, `'pluck three '8 hit`, or a new
 definition such as `{ spiral ( seven rotating-arp ) } enter spiral`.
 
-[Techno](src/beats/techno.stor) rotates a Euclidean melody over a four-bar
-bass line and drum fills to produce 48 distinct bars. [Dub](src/beats/dub.stor)
-alternates bass phrases at 82 bpm. [Glass](src/beats/glass.stor) carries
-a 13-step bell pattern across bar lines.
+Each piece uses seven voices and its own set of patches.
+
+- [Techno](src/beats/techno.stor) rotates a Euclidean lead over a resonant
+  bass and chord stabs. Six eight-bar sections take the beat through a
+  breakdown, accelerating snare roll and drop.
+- [Dub](src/beats/dub.stor) alternates offbeat organ sevenths, a bass break
+  and darkening stereo echoes over 16 bars at 82 bpm.
+- [Glass](src/beats/glass.stor) carries a 13-step inharmonic bell pattern
+  across an eight-bar swell of pads and filtered noise. They meet again
+  after 104 bars.
+
+Try `'kit two set` in a new block to play the current arrangement with
+the glass instruments. Kits zero and one are techno and dub. In the sound
+blocks, `two above` adds a diatonic third, `three behind` delays a layer by
+three steps and `echoes` mixes two progressively softer stereo repeats.
 
 Each bar runs in STORM from the editable [stork](src/stork.stor) and
 [notebook evaluator](src/beats/notebook.stor) onward. The evaluator gives
@@ -132,7 +143,7 @@ previews and shows the top value of a calculation. The
 arrangements. [perform](src/beats/perform.stor) maps degrees to frequencies
 and compiles hits with the [sound definitions](src/beats/sound.stor).
 Every layer specifies an oscillator or noise source, pitch sweep, filter
-and envelope. The browser checks the resulting commands and schedules
+and envelope, with optional pan, delay and room reverb. The browser checks the resulting commands and schedules
 them with [Web Audio](src/synth.ts). The notebook worker has no JavaScript,
 canvas or fetch bindings.
 

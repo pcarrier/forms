@@ -22,10 +22,16 @@
                    ] if
                    swap one + swap
                  ] while nip leave )
+  #c "Use a custom patch when supplied. Otherwise build the selected kit."
+  voice-patch (
+    score voice "-sound" + #u get-or dup undef? [
+      drop score voice "-patches" + [ ] get-or
+      dup size #i32 0 = [ drop #u ] [ score 'kit zero get-or get eval ] if
+    ] when )
   schedule ( { } swap 'base-hz >sym swap set
                  swap 'voice >sym swap set enter
              { } 'pattern >sym score voice "................" get-or set
-                 'patch >sym score voice "-sound" + #u get-or set enter
+                 'patch >sym voice-patch set enter
              pattern "................" = ! [
                patch undef? [ "Define " voice + "-sound before playing." + fault ] when
                drum? ! score 'scale has ! & [ "Choose a scale, e.g. A minor." fault ] when
@@ -34,10 +40,10 @@
              leave leave )
   perform ( { } swap 'score >sym swap set enter
             { } 'step-seconds >sym #f64 15 score 'bpm #u32 120 get-or >f64 / set
-                'degrees >sym score 'scale [ #u32 9 ] get-or set enter
+                'degrees >sym score 'scale [ #u32 9 #u32 11 #u32 12 #u32 14 #u32 16 #u32 17 #u32 19 #u32 21 ] get-or set enter
             { } [ ]
             { 'kick #f64 1 'snare #f64 1 'hat #f64 1
-              'bass #f64 55 'pluck #f64 440 } [ schedule ] each-kv
+              'bass #f64 55 'pluck #f64 440 'chord #f64 220 'air #f64 1 } [ schedule ] each-kv
             score rot 'shapes swap set swap 'events swap set
             'seconds step-seconds set leave leave )
 } enter

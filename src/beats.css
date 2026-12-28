@@ -90,6 +90,8 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 .hat { --voice: #66dccc; }
 .bass { --voice: #86aeff; }
 .pluck { --voice: #ce9bff; }
+.air { --voice: #96e5fa; }
+.chord { --voice: #f7a9cf; }
 .strip i {
   background: #303030;
   display: grid;
@@ -211,6 +213,7 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 @media (min-width: 721px) {
   .strip::before {
     content: attr(data-voice);
+    white-space: nowrap;
     color: var(--voice);
     position: absolute;
     top: 50%;
