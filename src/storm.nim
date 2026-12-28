@@ -13,9 +13,9 @@ type
     HALT = 0, NOOP = 1, EVAL = 2, KIND = 3, SIZE = 4, UNTAG = 5, TAG = 6,
     FAULT = 7, ENTER = 8, LEAVE = 9, CLEAR_STREAM = 10, CLEAR_DATA = 11, BECOME = 12,
     JS = 13, R14 = 14, R15 = 15,
-    RECV = 16, SEND = 17, R18 = 18, R19 = 19, READ = 20, DISCARD_STREAM = 21,
+    RECV = 16, SEND = 17, R18 = 18, LITERAL = 19, READ = 20, DISCARD_STREAM = 21,
     LPUSH = 22, LPOP = 23, RPUSH = 24, RPOP = 25,
-    R26 = 26, R27 = 27, R28 = 28, R29 = 29, SET = 30, GET = 31, HAS = 32,
+    EACH_KV = 26, FREQUENCIES = 27, DISSOC = 28, R29 = 29, SET = 30, GET = 31, HAS = 32,
     PUSH_DATA = 33, PUSH_STREAM = 34, PUSH_CONTEXTS = 35,
     R36 = 36, R37 = 37, R38 = 38, R39 = 39, R40 = 40, R41 = 41, R42 = 42, R43 = 43, R44 = 44, R45 = 45, R46 = 46, R47 = 47,
     DROP = 48, PICK = 49, R50, SWAP = 51, TO_STOR = 52, FROM_STOR = 53, R54 = 54, R55 = 55, R56 = 56, FROM_JSON = 57, TO_SAP = 58,
@@ -771,6 +771,38 @@ proc prependCode(vm: ptr VM, code: RefDeq) =
   for i in countdown(code.len - 1, 0):
     vm.stream.addFirst(code[i])
 
+proc eachKV(vm: ptr VM, entries: RefMap, body: Ref) =
+  # Schedule normal STORM instructions instead of running a nested interpreter.
+  # Each iteration can step, yield, or capture its continuation as usual.
+  if entries.len == 0: return
+  let literal = tag(uint8(LITERAL).reform, CODE_TAG).refer
+  let action = tag(body, CODE_TAG).refer
+  # Only symbols and executable forms need quoting. Fill the stream directly
+  # in insertion order, leaving the remainder of the program in place.
+  var slots = entries.len * 3
+  for key, value in entries:
+    if key.kind in {Sym, Tag}: inc slots
+    if value.kind in {Sym, Tag}: inc slots
+  for i in 0 ..< slots: vm.stream.addFirst(nil)
+  var pos = 0
+  template push(r: Ref) =
+    vm.stream[pos] = r
+    inc pos
+  for key, value in entries:
+    if key.kind in {Sym, Tag}: push(literal)
+    push(key)
+    if value.kind in {Sym, Tag}: push(literal)
+    push(value)
+    push(action)
+
+proc frequencies(items: RefDeq): Ref =
+  # Counts are private to this operation until the completed map is returned.
+  result = Ref(kind: Map, map: initOrderedTable[Ref, Ref](items.len))
+  for item in items:
+    let count = result.map.mgetOrPut(item, nil).addr
+    if count[].isNil: count[] = 1'u64.reform
+    else: inc count[].u64
+
 proc eval(vm: ptr VM, c: uint8, cache: var LookupCache) =
   vm.primitive = c
   if c > high(PCode).uint8:
@@ -844,6 +876,9 @@ proc eval(vm: ptr VM, c: uint8, cache: var LookupCache) =
     if vm.evalJS.isNil: raise newException(Invalid, "js requires a JavaScript evaluator")
     vm.evalJS(vm.data.popLast.str)
   of RECV, SEND: raise newException(Invalid, &"we don't know how to recv or send yet") # FIXME
+  of LITERAL:
+    if vm.stream.len == 0: raise newException(Invalid, "literal requires a following form")
+    vm.data.addLast(vm.stream.popFirst)
   of READ:
     if vm.data.len < 1: raise newException(Invalid, "deque underflow: read requires 1 form")
     let f = vm.data.popLast
@@ -890,6 +925,25 @@ proc eval(vm: ptr VM, c: uint8, cache: var LookupCache) =
     let elem = res.vec.popLast()
     vm.data.addLast(res)
     vm.data.addLast(elem)
+  of EACH_KV:
+    if vm.data.len < 2: raise newException(Invalid, "deque underflow: each-kv requires 2 forms")
+    if vm.data[^2].kind != Map or vm.data[^1].kind != Vec:
+      raise newException(Invalid, "each-kv requires a map and a quotation")
+    let body = vm.data.popLast
+    let entries = vm.data.popLast
+    vm.eachKV(entries.map, body)
+  of FREQUENCIES:
+    if vm.data.len < 1: raise newException(Invalid, "deque underflow: frequencies requires 1 form")
+    if vm.data[^1].kind != Vec: raise newException(Invalid, "frequencies requires a vector")
+    let items = vm.data.popLast
+    vm.data.addLast(frequencies(items.vec))
+  of DISSOC:
+    if vm.data.len < 2: raise newException(Invalid, "deque underflow: dissoc requires 2 forms")
+    if vm.data[^2].kind != Map: raise newException(Invalid, "dissoc requires a map and a key")
+    let key = vm.data.popLast
+    let entries = vm.data.popLast.editable
+    entries.map.del(key)
+    vm.data.addLast(entries)
   of SET:
     if vm.data.len < 3: raise newException(Invalid, "deque underflow: set requires 3 forms")
     let v = vm.data.popLast
@@ -1014,8 +1068,7 @@ proc eval(vm: ptr VM, c: uint8, cache: var LookupCache) =
   of TO_SYM: vm.toSym
   of TO_VEC: vm.toVec
   of TO_BIN: vm.toBin
-  of R14, R15, R18, R19,
-    R26, R27, R28, R29,
+  of R14, R15, R18, R29,
     R36, R37, R38, R39, R40, R41, R42, R43, R44, R45, R46, R47,
     R50,
     R54, R55, R56,
