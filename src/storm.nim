@@ -330,7 +330,7 @@ proc eq(vm: ptr VM) =
   if vm.data.len < 2: raise newException(Invalid, "deque underflow: equality requires 2 forms")
   vm.data.addLast((vm.data.popLast == vm.data.popLast).reform)
 
-proc le(vm: ptr VM) =
+proc ge(vm: ptr VM) =
   if vm.data.len < 2: raise newException(Invalid, "deque underflow: comparison requires 2 forms")
   let b = vm.data.popLast
   let a = vm.data.popLast
@@ -349,7 +349,7 @@ proc le(vm: ptr VM) =
   of I8: vm.data.addLast((a.i8 >= b.i8).reform)
   else: raise newException(Invalid, &"cannot compare {a.kind}")
 
-proc ge(vm: ptr VM) =
+proc le(vm: ptr VM) =
   if vm.data.len < 2: raise newException(Invalid, "deque underflow: comparison requires 2 forms")
   let b = vm.data.popLast
   let a = vm.data.popLast

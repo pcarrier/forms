@@ -4,6 +4,18 @@ proc load(vm: var VM, source: string) =
   vm.addr.stream_in(source.parse.parse[0])
 
 suite "STORM":
+  test "inclusive comparisons respect operand order and equality":
+    var vm = initVM()
+    const stork = staticRead("../../src/stork.stor")
+    vm.load(stork)
+    vm.load("""
+      #u16 2 #u16 3 <= #u16 3 #u16 3 <= #u16 4 #u16 3 <=
+      #u16 2 #u16 3 >= #u16 3 #u16 3 >= #u16 4 #u16 3 >=
+    """)
+    vm.addr.advance()
+    check vm.status == HALT
+    check vm.data.reform.print == "[ #t #t #f #f #t #t ]"
+
   test "js faults without an evaluator or with invalid arguments":
     var plain = initVM()
     plain.load("'source %13 'tail")
