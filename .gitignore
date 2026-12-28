@@ -3,9 +3,13 @@
 /node_modules/
 /testresults/
 /tests/best/tbest
+/tests/canvas/tcanvas
 /tests/json/tjson
 /tests/sap/tsap
 /tests/stor/tstor
 /tests/storm/tstorm
 /wasm/
 nimcache/
+
+# Locally supplied PragmataPro webfonts
+/public/fonts/PragmataPro*_liga_0904.woff2

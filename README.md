@@ -2,6 +2,91 @@
 
 [notes](notes.md)
 
+## Running Form in the browser
+
+Use Nim 2.4.4 or newer, Emscripten, Node.js 24 and pnpm 12.
+Build the WebAssembly module with `nimble build`, then run `pnpm install`
+and `pnpm dev`. The homepage links to two independent pages.
+
+- `/toy` opens the interactive VM with examples, stepping and stack inspection.
+- `/life` runs [Conway’s Game of Life](public/life.stor) in a worker.
+  The default board is 128 × 128 cells at 4 px
+  per cell. Width and height each range from 9 to 128. Resizing keeps the
+  overlapping area. Scale changes the cell size from 1 to 24 px without
+  changing the board. Speed defaults to ∞ (unbounded). The slider also
+  supports 1–20 generations per second.
+
+  Life generates its starting board by scattering templates with a seeded
+  generator in Form. Reloading repeats the first arrangement. Reset generates
+  another one. Select a template and click to place its top-left corner.
+  Both placement and evolution wrap horizontally and vertically. White cells
+  survive and yellow cells die. Blue cells will be born on the next step
+  and do not count toward the current population.
+
+  The **Sources** section below the board links to the Form programs, page
+  markup and styles, browser code, JavaScript bundles and VM implementation.
+
+The site uses the existing PragmataPro 0.830 fonts by default. To use
+PragmataPro 0.904 locally, put the licensed `PragmataPro{R,B,I,Z}_liga_0904.woff2`
+files in `public/fonts/` before starting Vite. These files stay out of Git.
+
+[The page](life.html) loads [life.stor](public/life.stor) as a single program.
+
+```html
+<canvas></canvas>
+<script src="/life.stor" type="application/x-stor"></script>
+<script type="module" src="/src/stor.ts"></script>
+```
+
+The [STORM kernel](src/storm.nim) implements `js` as primitive `%13`.
+[stork.stor](src/stork.stor) gives it its name. It consumes one string and
+passes it to the VM’s JavaScript evaluator for side effects. A VM without
+an evaluator faults. On `/toy`, check **allow page JavaScript** to enable it.
+
+The embedded worker enables JavaScript and the optional [canvas words](src/canvas.nim)
+separately. The first `js` instruction in [life.stor](public/life.stor) installs
+the canvas and input handlers once through the [STOR runner](src/stor.ts).
+The worker queues scripts, frames and snapshots in order and continues
+without waiting for a script result. Only embed trusted programs or enable
+JavaScript for trusted input, since scripts run with the page’s privileges.
+
+| Word | Stack effect | Behavior |
+| --- | --- | --- |
+| `canvas-size` | `width height →` | Set integer dimensions in pixels, up to 3072 per side. |
+| `canvas-clear` | `color →` | Fill the canvas with a `"#rrggbb"` color. |
+| `canvas-rect` | `x y width height color →` | Fill a rectangle. |
+| `canvas-label` | `name text →` | Update a matching `data-stor-label` element. |
+| `canvas-event` | `→ event` | Read a click or a `data-stor-event` control as a vector, or `#u` if empty. |
+| `frame` | `milliseconds →` | Present the batch. Zero resumes immediately and −1 waits for input. |
+| `js` | `source →` | Send source text to the VM’s JavaScript evaluator. |
+
+### How Life advances
+
+Each live cell stores the nine positions in its wrapping 3 × 3 square.
+Life counts how often each position occurs. This includes the center cell,
+so a live cell survives at totals of 3 or 4, and an empty cell is born at 3.
+Survivors reuse their squares. The same pass draws the three colors and
+builds the next board. The rules and rendering decisions are in [life.stor](public/life.stor).
+
+The kernel provides these general operations for [stork](src/stork.stor).
+
+| Word | Stack effect | Behavior |
+| --- | --- | --- |
+| `literal` | `→ form` | Read the next form from the instruction stream as data. |
+| `each-kv` | `map quotation → …` | Push each key and value in insertion order, then run the quotation for that pair. |
+| `frequencies` | `vector → map` | Count occurrences of each distinct form as unsigned 64-bit integers. |
+| `dissoc` | `map key → map` | Return the map without the key. Missing keys leave the map unchanged. |
+
+### Benchmarking Life
+
+Serve a production build on localhost and run [benchmarks/life.cjs](benchmarks/life.cjs)
+with Chromium and Playwright Core. Setup commands are at the top of the file.
+The benchmark measures the median of five fresh page loads at 128 × 128,
+4 px and ∞. Each run times 50 generation intervals from generation 2 to 52,
+checks each population and verifies all three color counts at generation 52.
+The result measures simulation frames delivered to the page, independent of
+the monitor’s refresh rate.
+
 ## Barely Even Structured Text (BEST)
 
 Spaces are separators outside of double quotes and escape sequences.

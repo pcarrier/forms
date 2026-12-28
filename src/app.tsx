@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
 import STORM, { canAdvance } from "./storm";
-import header from "./header";
 import examples from "./examples";
 import { Sap, Type } from "./sap";
 
@@ -38,7 +37,6 @@ function App({ worker }: { worker: Worker }) {
 
   return (
     <>
-      {header}
       <form
         ref={formEl}
         onSubmit={(e) => {
@@ -95,6 +93,15 @@ function App({ worker }: { worker: Worker }) {
             onChange={() => setRunImmediately(!runImmediately)}
           />
           <label htmlFor="runImmediately">run immediately</label>{" "}
+          <input
+            type="checkbox"
+            id="allowJS"
+            autoComplete="off"
+            onChange={(e) => worker.postMessage([0, [-4, Number(e.currentTarget.checked)]])}
+          />
+          <label htmlFor="allowJS" title="Only enable this for programs you trust">
+            allow page JavaScript
+          </label>{" "}
           <input type="submit" value="submit" ref={goEl} />
         </p>
       </form>

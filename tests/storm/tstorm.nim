@@ -4,6 +4,97 @@ proc load(vm: var VM, source: string) =
   vm.addr.stream_in(source.parse.parse[0])
 
 suite "STORM":
+  test "each-kv quotes symbols and executable values in insertion order":
+    const stork = staticRead("../../src/stork.stor")
+    var vm = initVM()
+    vm.load(stork)
+    vm.load("literal missing { a %7 b ( %0 ) } [ swap ] each-kv { } [ %7 ] each-kv 'end")
+    vm.addr.advance()
+    check vm.status == HALT
+    check vm.data.reform.print == "[ missing %7 a ( %0 ) b 'end ]"
+
+  test "each-kv can step through the body and resume the original continuation":
+    var vm = initVM()
+    vm.load("{ 'x #t 'y #f } [ %51 ] %26 'end")
+    vm.addr.advance(3)
+    check vm.step == 3
+    check vm.data.len == 0
+    vm.addr.advance(4)
+    check vm.data.reform.print == "[ #t 'x ]"
+    vm.addr.advance(4)
+    check vm.data.reform.print == "[ #t 'x #f 'y ]"
+    vm.addr.advance()
+    check vm.data.reform.print == "[ #t 'x #f 'y 'end ]"
+
+  test "frequencies counts equal forms and dissoc leaves other owners intact":
+    const stork = staticRead("../../src/stork.stor")
+    var vm = initVM()
+    vm.load(stork)
+    vm.load("[ ] frequencies [ #u8 1 #u16 1 #u8 1 'x 'x ] frequencies")
+    vm.load("dup 'x dissoc 'absent dissoc")
+    vm.addr.advance()
+    check vm.status == HALT
+    check vm.data[0].print == "{ }"
+    check vm.data[1].print == "{ #u8 1 #u64 2 #u16 1 #u64 1 'x #u64 2 }"
+    check vm.data[2].print == "{ #u8 1 #u64 2 #u16 1 #u64 1 }"
+
+  test "collection primitives report missing or ill-typed arguments":
+    for program in ["%19", "%26", "%27", "%28", "[ ] [ ] %26", "{ } #f %26",
+                    "{ } %27", "[ ] 'key %28"]:
+      var vm = initVM()
+      vm.load(program)
+      vm.addr.advance()
+      check vm.status == FAULT
+
+  test "inclusive comparisons respect operand order and equality":
+    var vm = initVM()
+    const stork = staticRead("../../src/stork.stor")
+    vm.load(stork)
+    vm.load("""
+      #u16 2 #u16 3 <= #u16 3 #u16 3 <= #u16 4 #u16 3 <=
+      #u16 2 #u16 3 >= #u16 3 #u16 3 >= #u16 4 #u16 3 >=
+    """)
+    vm.addr.advance()
+    check vm.status == HALT
+    check vm.data.reform.print == "[ #t #t #f #f #t #t ]"
+
+  test "js faults without an evaluator or with invalid arguments":
+    var plain = initVM()
+    plain.load("'source %13 'tail")
+    plain.addr.advance()
+    check plain.status == FAULT
+    check plain.fault == "js requires a JavaScript evaluator"
+    check plain.stream.reform.print == "[ 'tail ]"
+
+    for program in ["%13", "#u8 1 %13"]:
+      var vm = initVM()
+      var called = false
+      vm.evalJS = proc(source: string) = called = true
+      vm.load(program)
+      vm.addr.advance()
+      check vm.status == FAULT
+      check not called
+
+  test "js and %13 consume their source and continue in the same step budget":
+    const stork = staticRead("../../src/stork.stor")
+    var vm = initVM()
+    var calls: seq[string]
+    vm.evalJS = proc(source: string) = calls.add(source)
+    vm.load(stork)
+    vm.addr.advance()
+    let start = vm.step
+    vm.load("'first %13 'second js 'tail")
+    vm.addr.advance(4)
+    check vm.step == start + 4
+    check calls == @["first"]
+    check vm.data.reform.print == "[ 'second ]"
+    check vm.stream.reform.print == "[ %13 'tail ]"
+    vm.addr.advance(2)
+    check vm.status == HALT
+    check vm.step == start + 6
+    check calls == @["first", "second"]
+    check vm.data.reform.print == "[ 'tail ]"
+
   test "stepping through aliases leaves the next form at the front":
     var vm = initVM()
     vm.load("{ a b b %0 } %8 a 'tail")

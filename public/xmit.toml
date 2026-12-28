@@ -1,2 +1,7 @@
 [[headers]]
 name = "x-frame-options"
+
+[[headers]]
+name = "content-type"
+value = "text/plain; charset=utf-8"
+on = '^/sources/|\.stor$'

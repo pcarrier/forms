@@ -1,0 +1,237 @@
+#c "Conway's Game of Life on a wrapping board."
+
+#c "Install the canvas and input handlers once. Each frame carries only data."
+"(() => {
+  const canvas = document.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  const send = (args, replace = false) =>
+    document.dispatchEvent(new CustomEvent('stor-input', {detail: {args, replace}}));
+
+  for (const control of document.querySelectorAll('[data-stor-event]')) {
+    const name = control.dataset.storEvent;
+    if (control.type === 'range') {
+      control.oninput = () => send([name, control.valueAsNumber], true);
+    } else if (control.tagName === 'SELECT') {
+      control.onchange = () => send([name, control.value]);
+    } else {
+      control.onclick = () => send([name]);
+    }
+  }
+  canvas.onclick = event => {
+    const box = canvas.getBoundingClientRect();
+    const x = Math.floor((event.clientX - box.left) * canvas.width / box.width);
+    const y = Math.floor((event.clientY - box.top) * canvas.height / box.height);
+    if (x >= 0 && x < canvas.width && y >= 0 && y < canvas.height) send(['click', x, y]);
+  };
+
+  const labels = new Map();
+  for (const el of document.querySelectorAll('[data-stor-label]')) {
+    labels.set(el.dataset.storLabel, el);
+  }
+  document.addEventListener('stor-frame', ({detail: frame}) => {
+    if (canvas.width !== frame.width || canvas.height !== frame.height) {
+      canvas.width = frame.width;
+      canvas.height = frame.height;
+    }
+    let fill;
+    for (const [x, y, w, h, color] of frame.rects) {
+      if (fill !== color) ctx.fillStyle = fill = color;
+      ctx.fillRect(x, y, w, h);
+    }
+    for (const [name, text] of frame.labels) {
+      const el = labels.get(name);
+      if (el && el.textContent !== text) el.textContent = text;
+    }
+  });
+})();" js
+
+{
+  defaults {
+    cols #u16 128 rows #u16 128 scale #u16 4 fps #u16 21
+    brush #u seed #u64 42
+  }
+  #c "The last slider position requests another generation immediately."
+  unbounded ( fps #u16 20 > )
+  interval ( unbounded [ #u16 0 ] [ #u16 1000 fps / ] if )
+
+  #c "Vertical offsets are constant until a resize."
+  dimensions (
+    dup enter
+    'count >sym cols rows * set
+    'up >sym cols rows #u16 1 - * set
+    leave
+  )
+
+  #c "Scale is pixels per cell. Leave a one-pixel gap when there is room."
+  size-canvas (
+    dup enter
+    cols scale * rows scale * canvas-size
+    'side >sym scale scale #u16 3 >= >u16 - set
+    leave
+  )
+
+  #c "The cell brush toggles. All other brushes add just the Xs."
+  templates {
+    'cell #u
+    'glider [ ".X." "..X" "XXX" ]
+    'blinker [ "XXX" ]
+    'block [ "XX" "XX" ]
+    'toad [ ".XXX" "XXX." ]
+    'beacon [ "XX.." "XX.." "..XX" "..XX" ]
+    'lwss [ ".X..X" "X...." "X...X" "XXXX." ]
+    'pulsar [
+      "..XXX...XXX.."
+      "............."
+      "X....X.X....X"
+      "X....X.X....X"
+      "X....X.X....X"
+      "..XXX...XXX.."
+      "............."
+      "..XXX...XXX.."
+      "X....X.X....X"
+      "X....X.X....X"
+      "X....X.X....X"
+      "............."
+      "..XXX...XXX.."
+    ]
+    'r-pentomino [ ".XX" "XX." ".X." ]
+  }
+
+  #c "Use flat indices as keys. Wrap rows and columns independently."
+  west  ( cols /% cols + #u16 1 - cols % swap cols * + )
+  east  ( cols /% #u16 1 + cols % swap cols * + )
+  north ( up + count % )
+  south ( cols + count % )
+  alive ( board swap has )
+
+  #c "Store the 3 by 3 square with each live cell. Survivors reuse it."
+  column ( swap over north rpush over south rpush swap rpush )
+  square ( [ ] over west column over east column swap column )
+  insert ( dup square set )
+
+  #c "Index by the current state and the number of live cells in the square."
+  #c "A live center counts itself, so totals 3 and 4 mean 2 and 3 neighbors."
+  rules [
+    [ drop drop drop born drop drop drop drop drop drop ]
+    [ die  die  die  stay stay die  die  die  die  die  ]
+  ]
+  born ( "#5599ff" over paint insert )
+  stay ( "#ffffff" over paint board over get set )
+  die  ( "#ffff00" swap paint )
+  evolve (
+    [ ] board [ nip + ] each-kv frequencies
+    { } swap [ rules over2 alive get swap get eval ] each-kv
+  )
+
+  #c "Draw the grid one line at a time, leaving tiny cells solid."
+  grid (
+    "#111111" canvas-clear
+    scale #u16 3 >= [
+      scale #u16 1 -
+      [ dup cols scale * < ] [
+        dup #u16 0 #u16 1 rows scale * "#222222" canvas-rect scale +
+      ] while drop
+      scale #u16 1 -
+      [ dup rows scale * < ] [
+        #u16 0 over cols scale * #u16 1 "#222222" canvas-rect scale +
+      ] while drop
+    ] when
+  )
+  #c "Paint one cell given a color and a flat index."
+  paint (
+    cols /% scale * swap scale * side side
+    #u8 4 pick canvas-rect drop
+  )
+  draw (
+    grid evolve
+    "population" board size >str canvas-label
+    "generation" generation >str canvas-label
+    "pause" running [ "pause" ] [ "play" ] if canvas-label
+    "width" cols >str canvas-label
+    "height" rows >str canvas-label
+    "scale" scale >str " px" + canvas-label
+    "fps" unbounded [ "∞" ] [ fps >str "/s" + ] if canvas-label
+  )
+
+  current ( <contexts #u8 0 get )
+  initial ( current 'generation >sym #u32 0 set )
+  with-board ( current 'board >sym rot set )
+  advance ( with-board 'generation >sym generation #u32 1 + set )
+
+  #c "Keep the overlapping area and translate indices to the new row length."
+  resize (
+    { } 'rows >sym rot set 'cols >sym rot set dimensions
+    current over + swap 'old-cols >sym cols set enter
+    'board >sym { } board [
+      drop old-cols /%
+      dup cols < over2 rows < & [
+        swap cols * + insert
+      ] [ drop drop ] if
+    ] each-kv set leave
+    size-canvas
+  )
+
+  #c "A click queued during a resize can still refer to the larger board."
+  index (
+    dup #u8 2 get >u16 scale / rows % cols *
+    swap #u8 1 get >u16 scale / cols % +
+  )
+  #c "Place the top left of the brush at the clicked cell and wrap each axis."
+  marked ( rot get swap get #u8 88 = )
+  brush-width ( brush #u8 0 get size >u16 )
+  target (
+    brush-width /%
+    anchor cols % + cols % swap
+    anchor cols / + rows % cols * +
+  )
+  stamp (
+    { } 'anchor >sym rot set enter
+    #u16 0
+    [ dup brush-width brush size >u16 * < ] [
+      dup brush-width /% brush marked [
+        swap over target insert swap
+      ] when
+      #u16 1 +
+    ] while drop leave
+  )
+
+  #c "Scatter templates using a Park-Miller generator. Reset continues from the last seed."
+  random ( #u64 48271 * #u64 2147483647 % )
+  patterns [ 'glider 'blinker 'toad 'beacon 'lwss 'r-pentomino ]
+  scatter (
+    random dup patterns size >u64 % patterns swap get templates swap get
+    { } 'brush >sym rot set enter
+    random dup count >u64 % >u16 rot swap stamp swap leave
+  )
+  start (
+    { } seed count #u16 256 / #u16 1 +
+    [ dup #u16 0 > ] [ #u16 1 - rot rot scatter rot ] while drop
+    initial 'seed >sym rot set 'board >sym rot set 'running >sym #t set
+  )
+
+  #c "Each handler receives the proposed next board and an event."
+  events {
+    'pause ( drop drop current 'running >sym running ! set )
+    'step  ( drop advance 'running >sym #f set )
+    'reset ( drop drop start )
+    'clear ( drop drop initial 'running >sym #f set 'board >sym { } set )
+    'speed ( nip #u8 1 get >u16 current 'fps >sym rot set )
+    'width  ( nip #u8 1 get >u16 rows resize )
+    'height ( nip #u8 1 get >u16 cols swap resize )
+    'scale ( nip #u8 1 get >u16 current 'scale >sym rot set size-canvas )
+    'template ( nip #u8 1 get templates swap get current 'brush >sym rot set )
+    'click ( nip index board swap brush undef? [ dup alive [ dissoc ] [ insert ] if ] [ stamp ] if with-board )
+  }
+  #c "The current game state is a temporary scope. A negative delay waits for input."
+  tick (
+    enter draw
+    running [ interval ] [ #i32 -1 ] if frame
+    canvas-event dup undef? [
+      drop running [ advance ] [ drop current ] if
+    ] [
+      dup #u8 0 get events swap get eval
+    ] if
+    leave tick
+  )
+} enter
+defaults dimensions size-canvas enter start leave tick

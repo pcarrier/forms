@@ -3,36 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/fonts.css" />
     <title>Demo</title>
     <style>
-      @font-face {
-        font-family: "PragmataPro";
-        font-style: normal;
-        font-weight: 400;
-        src: url(/fonts/PragmataProR_liga_0830.woff2) format("woff2");
-        font-display: block;
-      }
-      @font-face {
-        font-family: "PragmataPro";
-        font-style: normal;
-        font-weight: 700;
-        src: url(/fonts/PragmataProB_liga_0830.woff2) format("woff2");
-        font-display: block;
-      }
-      @font-face {
-        font-family: "PragmataPro";
-        font-style: italic;
-        font-weight: 400;
-        src: url(/fonts/PragmataProI_liga_0830.woff2) format("woff2");
-        font-display: block;
-      }
-      @font-face {
-        font-family: "PragmataPro";
-        font-style: italic;
-        font-weight: 700;
-        src: url(/fonts/PragmataProZ_liga_0830.woff2) format("woff2");
-        font-display: block;
-      }
       html { color: #fff; background-color: #000; font-family: PragmataPro, monospace; }
       span.code { display: inline-block; white-space: pre; }
       span.cont { display: inline-flex; align-items: last baseline; }
@@ -48,10 +21,11 @@
 #c Primitives
 halt %0  noop %1  eval %2  kind %3  size %4
 untag %5  tag %6
-fault %7  enter %8  leave %9  clear-stream %10  clear-data %11  become %12
+fault %7  enter %8  leave %9  clear-stream %10  clear-data %11  become %12  js %13
 #c [ 'TODO recv %16  send %17 ]
-read %20  discard-stream %21
-lpush %22  lpop %23  rpush %24  rpop %25  set %30  get %31  has %32
+literal %19  read %20  discard-stream %21
+lpush %22  lpop %23  rpush %24  rpop %25
+each-kv %26  frequencies %27  dissoc %28  set %30  get %31  has %32
 &lt;data %33  &lt;stream %34  &lt;contexts %35
 drop %48  pick %49  swap %51
 &gt;stor %52  stor&gt; %53  json&gt; %57  &gt;sap %58
