@@ -5,12 +5,3 @@ name = "x-frame-options"
 name = "content-type"
 value = "text/plain; charset=utf-8"
 on = '^/sources/|\.stor$'
-
-[[redirects]]
-from = '^/sources/(.+)\.txt$'
-to = '/sources/$1'
-
-# Older open pages linked to hashed bundle names.
-[[redirects]]
-from = '^/assets/(life|javascript|worker|formicid|style|fonts)-[a-f0-9]{8}\.(js|wasm|css)$'
-to = '/$1.$2'
