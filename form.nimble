@@ -5,8 +5,8 @@ license       = "0BSD"
 srcDir        = "src"
 bin           = @["wasm/formicid"]
 
-requires "nim >= 2.0.0"
-requires "jsony >= 1.1.5"
+requires "nim >= 2.4.4"
+requires "jsony >= 1.1.6"
 
 task test, "Run test suite":
   exec "testament --megatest:off all"

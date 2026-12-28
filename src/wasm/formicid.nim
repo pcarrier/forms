@@ -91,5 +91,4 @@ proc nextFrame(): cstring {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#"
   if vm.status == RUNNING: return nil
   let error = if vm.status == FAULT: vm.fault else: ""
   packet = (vm.status, error, surface.takeFrame()).toJson()
-  packet.escapeControls()
   packet.cstring

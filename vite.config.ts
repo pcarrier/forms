@@ -2,19 +2,17 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { defineConfig, type Connect } from "vite";
 import react from "@vitejs/plugin-react";
-import million from "million/compiler";
 
-// Offer the exact inputs of this build as plain text, including the HTML itself.
+// The same browser modules are served by Vite in development and bundled for production.
+const browserModules = new Map([
+  ["life.js", "src/stor.ts"],
+  ["javascript.js", "src/javascript.ts"],
+  ["worker.js", "src/worker.ts"],
+]);
 const lifeSources = {
-  Page: ["life.html", "src/style.css", "src/fonts.css", "public/favicon.svg"],
-  Browser: ["src/stor.ts", "src/javascript.ts", "src/worker.ts", "src/formicid.js", "src/formicid.d.ts"],
-  VM: ["src/wasm/formicid.nim", "src/storm.nim", "src/canvas.nim", "src/form.nim", "src/snapshot.nim"],
-  Formats: ["src/best.nim", "src/stor.nim", "src/json.nim", "src/sap.nim"],
-  Build: [
-    "src/build.nim", "src/wasm/config.nims", "form.nimble",
-    "vite.config.ts", "tsconfig.json", "package.json", "pnpm-lock.yaml", "public/xmit.toml",
-  ],
-  Tests: ["tests/canvas/tcanvas.nim", "tests/storm/tstorm.nim", "benchmarks/life.cjs"],
+  Page: ["life.html", "src/style.css"],
+  Browser: [...browserModules.values()],
+  VM: ["src/wasm/formicid.nim", "src/canvas.nim", "src/storm.nim", "src/form.nim"],
 };
 const sources = Object.values(lifeSources).flat();
 const sourcePath = (file: string) => `sources/${file}`;
@@ -41,29 +39,22 @@ const output = {
   entryFileNames: ({ name }: { name: string }) =>
     name === "life" || name === "worker" ? "[name].js" : "assets/[name]-[hash].js",
   chunkFileNames: "[name].js",
-  assetFileNames: ({ name }: { name?: string }) =>
-    name?.endsWith(".css") || name?.endsWith(".wasm") ? "[name][extname]" : "assets/[name]-[hash][extname]",
 };
 
 export default defineConfig({
   assetsInclude: ["**/*.stor"],
-  build: { rollupOptions: { input: ["index.html", "life.html", "toy.html", "demo.html"], output } },
-  worker: { rollupOptions: { output } },
+  build: { rolldownOptions: { input: ["index.html", "life.html", "toy.html", "demo.html"], output } },
+  worker: { rolldownOptions: { output } },
   plugins: [
     { name: "html-routes", configureServer: routes, configurePreviewServer: routes },
     {
       name: "life-sources",
       configureServer({ middlewares }) {
-        const modules = new Map([
-          ["/life.js", "/src/stor.ts"],
-          ["/javascript.js", "/src/javascript.ts"],
-          ["/worker.js", "/src/worker.ts"],
-          ["/formicid.wasm", "/wasm/formicid.wasm"],
-        ]);
         middlewares.use((req, res, next) => {
-          req.url = modules.get(req.url ?? "") ?? req.url;
-          const path = req.url?.split("?")[0];
-          const file = sources.find((file) => path === `/${sourcePath(file)}`);
+          const path = req.url?.slice(1).split("?")[0] ?? "";
+          const module = browserModules.get(path);
+          if (module) req.url = `/${module}`;
+          const file = sources.find((file) => path === sourcePath(file));
           if (!file) return next();
           res.end(readFileSync(file));
         });
@@ -73,15 +64,12 @@ export default defineConfig({
           this.emitFile({ type: "asset", fileName: sourcePath(file), source: readFileSync(file) });
         }
       },
-      transformIndexHtml(html, { path, bundle, chunk }) {
+      transformIndexHtml(html, { path }) {
         if (path !== "/life.html") return;
         const rows = Object.entries(lifeSources).map(([label, files]) =>
           links(label, files.map(sourcePath))
         );
-        const bundles = chunk && bundle
-          ? [chunk.fileName, ...chunk.imports, "worker.js", "formicid.wasm", ...(chunk.viteMetadata?.importedCss ?? [])]
-          : ["life.js", "javascript.js", "worker.js", "formicid.wasm"];
-        rows.push(links("Bundles", bundles));
+        rows.push(links("JavaScript", [...browserModules.keys()]));
         return html.replace("<!-- life sources -->", rows.join("\n      "));
       },
     },
@@ -95,7 +83,6 @@ export default defineConfig({
         );
       },
     },
-    million.vite({ auto: true }),
     react(),
   ],
 });

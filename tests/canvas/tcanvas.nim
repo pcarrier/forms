@@ -1,9 +1,17 @@
-import std/[algorithm, deques, unittest], best, canvas, form, json, stor, storm
+import std/[algorithm, deques, strutils, unittest], best, canvas, form, json, jsony, stor, storm
 
 proc load(vm: var VM, source: string) =
   vm.addr.stream_in(source.parse.parse[0])
 
 suite "optional canvas bindings":
+  test "frame labels and errors survive JSON transport through a C string":
+    var controls: string
+    for i in 0..31: controls.add(char(i))
+    let packet = (FAULT, controls, Frame(labels: @[("label", controls)]))
+    let encoded = packet.toJson()
+    check encoded.find({'\0'..'\31'}) == -1
+    check ($encoded.cstring).fromJson(typeof(packet)) == packet
+
   test "a plain VM cannot use host words or invoke them by opcode":
     for source in ["canvas-event", "%128", "%255"]:
       var vm = initVM()

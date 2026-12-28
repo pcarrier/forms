@@ -4,8 +4,9 @@
 
 ## Running Form in the browser
 
-Build the WebAssembly module with `nimble build`, then run `pnpm install` and
-`pnpm dev`. The homepage links to two independent pages.
+Use Nim 2.4.4 or newer, Emscripten, Node.js 24 and pnpm 12.
+Build the WebAssembly module with `nimble build`, then run `pnpm install`
+and `pnpm dev`. The homepage links to two independent pages.
 
 - `/toy` opens the interactive VM with examples, stepping and stack inspection.
 - `/life` runs [Conway’s Game of Life](public/life.stor) in a worker.
@@ -22,9 +23,8 @@ Build the WebAssembly module with `nimble build`, then run `pnpm install` and
   survive and yellow cells die. Blue cells will be born on the next step
   and do not count toward the current population.
 
-  The **Sources** section below the board links to the Form programs, HTML, browser modules,
-  VM, build settings and tests. The production build also links the exact
-  JavaScript, CSS and WebAssembly bundles it serves.
+  The **Sources** section below the board links to the Form programs, page
+  markup and styles, browser code, JavaScript bundles and VM implementation.
 
 The site uses the existing PragmataPro 0.830 fonts by default. To use
 PragmataPro 0.904 locally, put the licensed `PragmataPro{R,B,I,Z}_liga_0904.woff2`
