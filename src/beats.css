@@ -59,7 +59,6 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
   background: #222;
   padding-block: .6em;
 }
-.beats h2.heading { margin-top: 1.5em; }
 #reset { margin-left: auto; }
 .beats section p { color: #bdbdbd; text-align: left; line-height: 1.5; margin: 0 0 .7em; }
 .beats .caption { margin-block: .5em; color: #bdbdbd; }
