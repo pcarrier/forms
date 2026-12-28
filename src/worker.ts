@@ -73,9 +73,22 @@ let ready = Module().then((module) => {
     run();
   }
 
-  return (data: Commands | { sources: string[] }) => {
+  // Untrusted notebook programs run in their own worker with browser
+  // bindings disabled. Reset all stacks, including the stream after a fault.
+  function evaluate(id: number, program: string) {
+    deFault(0);
+    send(0, 1, "[ [ ] [ ] [ ] ] %12");
+    advance(0, 2);
+    send(0, 0, program);
+    advance(0, 500000);
+    const [, status, , , error, , stack] = JSON.parse(snapshot(0)!);
+    self.postMessage({ id, stack, error: status[1] === "HALT" ? undefined : error[1] || "Too many instructions." });
+  }
+
+  return (data: Commands | { sources: string[] } | { id: number; program: string }) => {
     if (Array.isArray(data)) return playground(data);
-    else embedded(data.sources);
+    if ("program" in data) return evaluate(data.id, data.program);
+    embedded(data.sources);
   };
 });
 

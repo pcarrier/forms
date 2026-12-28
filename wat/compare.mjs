@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import examples from "../src/examples.ts";
-import { runtime, life } from "./harness.mjs";
+import { runtime, life, stork } from "./harness.mjs";
 
 async function pair() {
   const machines = [await runtime("nim"), await runtime()];
@@ -100,4 +100,24 @@ test("Life scripts, default evolution and interactive frames match Nim byte for 
   }
   assert.equal(nim.scripts.length, 1);
   assert.deepEqual(wat.scripts, nim.scripts);
+});
+
+test("Beats produces identical block previews and Web Audio commands", async () => {
+  const [nim, wat] = await pair();
+  const read = name => readFileSync("src/beats/" + name + ".stor", "utf8").trim();
+  for (const name of ["techno", "dub", "glass"]) {
+    const blocks = ["library", name, "perform", "sound"].flatMap(n => read(n).split(/\n\n+/));
+    const code = blocks.map(code => JSON.stringify("[ " + code + " ]")).join("\n");
+    for (const bar of [0, 1, 7, 23]) {
+      for (const vm of [nim, wat]) {
+        vm.recv("[ [ ] [ ] [ ] ] %12", 1);
+        vm.advance(2);
+        vm.recv(stork + "\n{ bar #u32 " + bar + " inspecting #f blocks [ " + code + " ] } %8\n" + read("notebook"));
+        vm.advance(500000);
+      }
+      const expected = nim.snapshot();
+      assert.equal(expected[1][1], "HALT");
+      assert.deepEqual(wat.snapshot()[6], expected[6], name + " bar " + bar);
+    }
+  }
 });

@@ -6,6 +6,8 @@ import react from "@vitejs/plugin-react";
 
 // The same browser modules are served by Vite in development and bundled for production.
 const browserModules = new Map([
+  ["beats.js", "src/beats.ts"],
+  ["sap.js", "src/sap.ts"],
   ["life.js", "src/stor.ts"],
   ["worker.js", "src/worker.ts"],
 ]);
@@ -25,7 +27,7 @@ function routes(server: { middlewares: Connect.Server }) {
     } else if (path.endsWith(".cbor")) {
       res.setHeader("Content-Type", "application/cbor+form");
     }
-    req.url = req.url?.replace(/^\/(life|toy)\/?(?=\?|$)/, "/$1.html");
+    req.url = req.url?.replace(/^\/(life|toy|beats)\/?(?=\?|$)/, "/$1.html");
     next();
   });
 }
@@ -33,24 +35,34 @@ function routes(server: { middlewares: Connect.Server }) {
 // Source links stay valid across builds, including in an already-open page.
 const output = {
   entryFileNames: ({ name }: { name: string }) =>
-    name === "worker" ? "worker.js" : "assets/[name]-[hash].js",
+    name === "worker" || name === "beats" ? "[name].js" : "assets/[name]-[hash].js",
   chunkFileNames: ({ name }: { name: string }) =>
-    name === "stor" ? "life.js" : "assets/[name]-[hash].js",
+    name === "stor" ? "life.js" : name === "sap" ? "sap.js" : "assets/[name]-[hash].js",
 };
 
 export default defineConfig(({ mode }) => {
   const wat = mode !== "nim";
+  const browser = ["src/stor.ts", "src/worker.ts", ...(wat ? ["wat/runtime.js"] : [])];
+  const vm = wat
+    ? ["wat/storm.wat", "wat/form.wat", "wat/heap.wat", "wat/numeric.wat", "wat/stor.wat", "wat/snapshot.wat"]
+    : ["src/wasm/formicid.nim", "src/storm.nim", "src/form.nim"];
   const lifeSources = {
     Page: ["life.html", "src/style.css"],
-    Browser: [...browserModules.values(), ...(wat ? ["wat/runtime.js"] : [])],
-    VM: wat
-      ? [
-          "wat/storm.wat", "wat/canvas.wat", "wat/form.wat", "wat/heap.wat",
-          "wat/numeric.wat", "wat/stor.wat", "wat/snapshot.wat",
-        ]
-      : ["src/wasm/formicid.nim", "src/canvas.nim", "src/storm.nim", "src/form.nim"],
+    Browser: browser,
+    VM: [...vm, wat ? "wat/canvas.wat" : "src/canvas.nim"],
   };
-  const sources = Object.values(lifeSources).flat();
+  const beatsSources = {
+    Library: ["src/beats/notebook.stor", "src/beats/library.stor", "src/beats/sound.stor", "src/beats/perform.stor"],
+    Examples: ["src/beats/techno.stor", "src/beats/dub.stor", "src/beats/glass.stor"],
+    Page: ["beats.html", "src/beats.css", "src/style.css", "src/fonts.css"],
+    Editor: ["src/beats.ts", "src/beats/notebook.ts", "src/beats/editor.ts", "src/beats/session.ts"],
+    Audio: ["src/beats/score.ts", "src/beats/player.ts", "src/synth.ts"],
+    Browser: ["src/sap.ts", ...browser],
+    VM: wat ? vm : [...vm, "src/stor.nim", "src/snapshot.nim", "src/sap.nim"],
+  };
+  const sources = new Map(
+    [...Object.values(lifeSources), ...Object.values(beatsSources)].flat().map(file => [sourcePath(file), file])
+  );
   return {
     resolve: {
       alias: wat ? { "./formicid.js": fileURLToPath(new URL("./wat/runtime.js", import.meta.url)) } : {},
@@ -58,7 +70,7 @@ export default defineConfig(({ mode }) => {
     assetsInclude: ["**/*.stor"],
     build: {
       outDir: wat ? "dist" : "dist-nim",
-      rolldownOptions: { input: ["index.html", "life.html", "toy.html", "demo.html"], output },
+      rolldownOptions: { input: ["index.html", "life.html", "toy.html", "beats.html", "demo.html"], output },
     },
     worker: { rolldownOptions: { output } },
     plugins: [
@@ -70,14 +82,14 @@ export default defineConfig(({ mode }) => {
             const path = req.url?.slice(1).split("?")[0] ?? "";
             const module = browserModules.get(path);
             if (module) req.url = `/${module}`;
-            const file = sources.find((file) => path === sourcePath(file));
+            const file = sources.get(path);
             if (!file) return next();
             res.end(readFileSync(file));
           });
         },
         generateBundle() {
-          for (const file of sources) {
-            this.emitFile({ type: "asset", fileName: sourcePath(file), source: readFileSync(file) });
+          for (const [fileName, file] of sources) {
+            this.emitFile({ type: "asset", fileName, source: readFileSync(file) });
           }
         },
         transformIndexHtml(html, { path }) {
@@ -87,12 +99,13 @@ export default defineConfig(({ mode }) => {
             return html.replace("<!-- wasm size -->",
               `<span title="${bytes.toLocaleString("en-US")} bytes uncompressed">${size}&nbsp;kB</span>`);
           }
-          if (path !== "/life.html") return;
-          const rows = Object.entries(lifeSources).map(([label, files]) =>
+          if (path !== "/life.html" && path !== "/beats.html") return;
+          const beats = path === "/beats.html";
+          const rows = Object.entries(beats ? beatsSources : lifeSources).map(([label, files]) =>
             links(label, files.map(sourcePath))
           );
-          rows.push(links("JavaScript", [...browserModules.keys()]));
-          return html.replace("<!-- life sources -->", rows.join("\n      "));
+          rows.push(links("JavaScript", beats ? [...browserModules.keys()] : ["life.js", "worker.js"]));
+          return html.replace(beats ? "<!-- beats sources -->" : "<!-- life sources -->", rows.join("\n      "));
         },
       },
       {

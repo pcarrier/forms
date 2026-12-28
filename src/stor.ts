@@ -1,4 +1,5 @@
 import Worker from "./worker.ts?worker";
+export { Worker as VM };
 
 // Keep script requests in order with the VM's snapshots or canvas frames.
 export function createWorker(receive: (packet: string) => void, allowJS: () => boolean) {

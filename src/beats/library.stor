@@ -1,0 +1,159 @@
+#c "Scales, rhythms and harmony"
+{
+  zero #u32 0      one #u32 1       two #u32 2      three #u32 3
+  four #u32 4      five #u32 5      six #u32 6      seven #u32 7
+  eight #u32 8     nine #u32 9      ten #u32 10     eleven #u32 11
+  twelve #u32 12   thirteen #u32 13 fourteen #u32 14
+  fifteen #u32 15  sixteen #u32 16
+  #c "Collect labels and note patterns next to the block that made them."
+  say ( over 'caption "" get-or dup "" = [ drop ] [ " · " + swap + ] if
+        'caption swap set )
+  track ( over2 'preview { } get-or over2 over2 set
+          { } swap 'updated >sym swap set enter
+          set 'preview updated set leave )
+  names [ "C" "D♭" "D" "E♭" "E" "F" "G♭" "G" "A♭" "A" "B♭" "B" ]
+  pitch-name ( twelve % names swap get )
+  join-name ( over "" = ! [ " " swap + ] when + )
+  show-scale ( dup 'scale get
+               "" zero [ dup eight < ] [
+                 swap over2 over2 get pitch-name join-name swap one +
+               ] while drop nip say )
+  show-progression (
+    { } 'sequence >sym over2 'progression get set
+        'pitches >sym over2 'scale [ ] get-or set enter
+    "" zero [ dup sequence size >u32 < ] [
+      swap sequence over2 get #u8 49 - >u32
+      dup seven > [ "Progression needs degrees 1–8." fault ] when
+      pitches size #i32 0 >
+        [ pitches swap get pitch-name ] [ one + >str ] if
+      over2 bar sequence size >u32 % = [ "[" swap + "]" + ] when
+      join-name swap one +
+    ] while drop say leave )
+  #c "Pitch in semitones. A is 9. Steps repeat up the scale."
+  E #u32 4   F #u32 5   Gb #u32 6   G #u32 7   Ab #u32 8
+  A #u32 9   Bb #u32 10 B #u32 11   C #u32 12  Db #u32 13
+  D #u32 14  Eb #u32 15
+  Fs Gb  Gs Ab  As Bb  Cs Db  Ds Eb
+  scale ( { } swap 'intervals >sym swap set enter
+          [ ] swap rpush zero [ dup seven < ] [
+            over over get intervals over2 at #u8 48 - >u32
+            dup zero = over nine > | [ "Use scale steps from 1 to 9." fault ] when +
+            rot swap rpush swap one +
+          ] while drop leave 'scale swap set show-scale )
+  major          ( "2212221" scale )
+  minor          ( "2122122" scale )
+  dorian         ( "2122212" scale )
+  phrygian       ( "1222122" scale )
+  lydian         ( "2221221" scale )
+  mixolydian     ( "2212212" scale )
+  harmonic-minor ( "2122131" scale )
+  pentatonic     ( "22323" scale )
+  blues          ( "321132" scale )
+  #c "Each voice writes one bar into the score."
+  bpm ( dup kind U32Kind = ! [ "Use #u32 for bpm." fault ] when
+        dup #u32 40 < over #u32 220 > | [ "Use 40 to 220 for bpm." fault ] when
+        dup >str " bpm" + rot swap say swap 'bpm swap set )
+  check-bar ( dup size #i32 16 = ! [ "Expected 16 steps." fault ] when )
+  check-drums ( check-bar zero [ dup sixteen < ] [
+    over over get drum-chars swap has ! [ "Use x, X or . for drums." fault ] when one +
+  ] while drop )
+  drum-chars { #u8 46 #t #u8 120 #t #u8 88 #t }
+  check-notes ( check-bar zero [ dup sixteen < ] [
+    over over get dup #u8 46 = ! [
+      dup #u8 49 < over #u8 56 > | [ "Use notes 1–8 or . for rests." fault ] when
+    ] when drop one +
+  ] while drop )
+  kick  ( check-drums 'kick  swap track )
+  snare ( check-drums 'snare swap track )
+  hat   ( check-drums 'hat   swap track )
+  bass  ( check-notes 'bass  swap track )
+  pluck ( check-notes 'pluck swap track )
+  #c "Repeat a phrase, cycle through a list or fill every Nth bar."
+  twice ( dup + )
+  four-times ( twice twice )
+  at    ( over size >u32 % get )
+  cycle ( bar at )
+  every ( bar one + swap % zero = )
+  fill  ( every [ nip ] [ drop ] if )
+  #c "Read one character at a wrapping index."
+  chars { #u8 46 "." #u8 120 "x" #u8 88 "X"
+          #u8 49 "1" #u8 50 "2" #u8 51 "3" #u8 52 "4"
+          #u8 53 "5" #u8 54 "6" #u8 55 "7" #u8 56 "8" }
+  note ( at chars swap get )
+  #c "Run a quotation for each step from 0 to 15. It returns one character."
+  steps ( { } swap 'play >sym swap set enter
+          "" zero [ dup sixteen < ] [
+            swap over play eval + swap one +
+          ] while drop leave )
+  #c "Shift a pattern left by N steps, wrapping at its end."
+  shift ( { } swap 'offset >sym swap set
+              swap 'pattern >sym swap set enter
+          [ offset + pattern swap note ] steps leave )
+  #c "Spread N pulses evenly over the bar, cycling through the notes."
+  euclid ( { } swap 'pulses >sym swap set
+               swap 'notes >sym swap set enter
+           pulses sixteen > [ "at most 16 pulses per bar" fault ] when
+           [ pulses * dup sixteen % pulses <
+             [ sixteen / notes swap note ] [ drop "." ] if
+           ] steps leave )
+  #c "Keep playing a phrase across bar lines, even at odd lengths."
+  continuous ( bar sixteen * shift )
+  #c "One scale degree per bar. Move a melody with the chord roots."
+  progression ( dup size #i32 1 < [ "Progression needs degrees 1–8." fault ] when
+                'progression swap set show-progression )
+  harmony ( over 'progression "1" get-or bar at #u8 49 - >u32
+            dup seven > [ "progression needs degrees 1 to 8" fault ] when
+            { } swap 'transpose >sym swap set
+                swap 'melody >sym swap set enter
+            [ melody swap at dup #u8 46 =
+              [ drop "." ]
+              [ #u8 48 - >u32 transpose +
+                dup eight > [ seven - ] when >str ] if
+            ] steps leave )
+  #c "Silence one voice or all five. Try 'hat mute or hush."
+  mute ( "................" track )
+  hush ( 'kick mute 'snare mute 'hat mute 'bass mute 'pluck mute )
+  #c "Override one step, numbered 1 to 16."
+  hit ( { } swap 'sound >sym swap set
+            swap 'position >sym swap set
+            swap 'voice >sym swap set enter
+        position one < position sixteen > | [ "Select step 1 to 16." fault ] when
+        dup voice "................" get-or
+        { } swap 'pattern >sym swap set enter
+        voice [ dup one + position =
+                [ drop sound ] [ pattern swap note ] if
+              ] steps track leave leave )
+} enter
+
+#c "Grooves and arrangements"
+{
+  #c "Drum grooves. Give backbeat and driving-hats a fill interval."
+  four-on-the-floor ( "X..." four-times kick )
+  backbeat     ( "....x..." twice "....x.....x.X.xx" rot fill snare )
+  driving-hats ( "x.X." four-times "x.X.x.XXx.X.xxXx" rot fill hat )
+  dub-kick     ( "X.....x...X....." "X.....x...X...x." four fill kick )
+  half-time    ( "........X......." "........X....x.x" eight fill snare )
+  offbeat-hats ( "..X...x." twice hat )
+  heartbeat    ( [ "Xx" "xX" ] cycle swap euclid kick )
+  shimmer      ( "Xxx" swap euclid one shift hat )
+  #c "Bass and pluck phrases follow the progression."
+  roots        ( "1" swap euclid harmony bass )
+  rolling-bass ( "..1." twice
+                 [ "..1...51" "..1..3.5" ".51...3." "..1.5.7." ] cycle +
+                 harmony bass )
+  dub-bass     ( "1.....5...8..5.." harmony bass )
+  answer       ( [ "..3...5.......8." "......3...4...5."
+                   "..5...8...3....." "..1.......4..5.." ] cycle harmony pluck )
+  bells        ( continuous harmony pluck )
+  #c "Alternate three arpeggios. Rotate the rhythm one step per bar."
+  rotating-arp ( [ "13585" "15387" "38553" ] cycle swap euclid
+                 bar shift harmony pluck )
+  #c "Each groove plays drums and bass. Add any melody on top."
+  warehouse    ( four-on-the-floor eight backbeat four driving-hats rolling-bass )
+  dub-groove   ( dub-kick half-time offbeat-hats dub-bass )
+  glass-pulse  ( two heartbeat "............x..." snare seven shimmer two roots )
+  #c "Play a complete piece with one word, then override any voice."
+  techno ( #u32 134 bpm A minor  "1164" progression warehouse five rotating-arp )
+  dub    ( #u32 82 bpm  D dorian "16"   progression dub-groove answer )
+  glass  ( #u32 106 bpm C major  "1165" progression glass-pulse "1..5.3..7..8." bells )
+} enter

@@ -1,0 +1,130 @@
+#c "Start a patch with layers. Mix one shaped source at a time."
+{
+  layers [ ]
+  mix ( rpush )
+  tone ( { 'attack #u32 3 } swap 'wave swap set )
+  sine     ( 'sine tone )
+  triangle ( 'triangle tone )
+  saw      ( 'sawtooth tone )
+  square   ( 'square tone )
+  noise    { 'wave 'noise 'attack #u32 1 }
+} enter
+
+#c "Pitch multiplies the note frequency. Drums start from 1 Hz."
+{
+  pitch ( 'pitch swap set )
+  #c "Glide from a pitch multiplier back to the note over the sweep in ms."
+  bend  ( 'bend swap set )
+  sweep ( 'sweep swap set )
+  #c "Cutoff in Hz."
+  lowpass  ( 'cutoff swap set 'filter 'lowpass set )
+  highpass ( 'cutoff swap set 'filter 'highpass set )
+  bandpass ( 'cutoff swap set 'filter 'bandpass set )
+} enter
+
+#c "Peak gain, then attack, hold and total duration in milliseconds."
+{
+  gain   ( 'level swap set )
+  attack ( 'attack swap set )
+  hold   ( 'hold swap set )
+  ms     ( 'duration swap set )
+  #c "Extend accented hits by N ms. Sustain adds N steps to the hold."
+  accent  ( 'accent swap set )
+  sustain ( 'sustain swap set )
+  #c "Limit the ringing tail to N steps."
+  tail ( 'tail swap set )
+} enter
+
+#c "Fill missing layer settings and turn milliseconds into seconds."
+{
+  layer-defaults {
+    'filter 'none 'cutoff #f64 1000 'pitch #f64 1 'bend #f64 1 'sweep #f64 45
+    'attack #f64 3 'hold #f64 0 'sustain #f64 0 'tail #f64 0 'accent #f64 0
+  }
+  layer-number ( source-layer swap get >f64 )
+  layer-seconds ( layer-number #f64 1000 / )
+  layer-hz ( strike-hz 'pitch layer-number * )
+  layer-gain ( 'level layer-number strike-note "x" = [ #f64 0.74 * ] when )
+} enter
+
+#c "An envelope follows the tempo and rings longer on an accent."
+{
+  shorter ( over over > [ swap ] when drop )
+  longer  ( over over < [ swap ] when drop )
+  step-hold ( 'sustain layer-number strike-step * )
+  total-hold ( 'hold layer-seconds step-hold + )
+  layer-length (
+    'duration layer-seconds
+    'tail layer-number dup #f64 0 >
+      [ strike-step * shorter ] [ drop ] if
+    step-hold +
+    #c "Leave at least one millisecond to fade after the hold."
+    'attack layer-seconds total-hold + #f64 0.001 + longer
+    strike-note "X" = [ 'accent layer-seconds + ] when )
+} enter
+
+#c "Compile one layer. Keep a running sum of peak gains before velocity."
+{
+  strike-layer (
+    layer-defaults swap +
+    { } swap 'source-layer >sym swap set enter
+    'level layer-number
+    dup #f64 0 >= over #f64 0.5 <= & !
+      [ "Use 0 to 0.5 for level." fault ] when
+    + dup #f64 0.5 > [ "Keep combined gain at or below 0.5." fault ] when
+    'attack layer-seconds 'hold layer-seconds + 'duration layer-seconds >=
+      [ "Duration must exceed attack plus hold." fault ] when
+    [ ] source-layer 'wave get rpush source-layer 'filter get rpush
+        'cutoff layer-number rpush
+        layer-hz rpush layer-hz 'bend layer-number * rpush 'sweep layer-seconds rpush
+        layer-gain rpush 'attack layer-seconds rpush total-hold rpush layer-length rpush
+    leave )
+} enter
+
+#c "Give strike a patch, frequency, note character and step length in seconds."
+{
+  strike (
+    { } swap 'strike-step >sym swap set
+        swap 'strike-note >sym swap set
+        swap 'strike-hz >sym swap set
+        swap 'strike-patch >sym swap set enter
+    strike-patch vec? ! [ "Use layers to start a patch." fault ] when
+    strike-patch size #i32 6 > [ "Mix up to 6 layers per sound." fault ] when
+    [ ] #f64 0
+    [ over size strike-patch size < ] [
+      strike-patch over2 size get strike-layer rot swap rpush swap
+    ] while drop leave )
+} enter
+
+#c "Kick. A falling sine with a short click."
+'kick-sound layers
+  sine #u32 52 pitch #f64 3.8 bend #u32 45 sweep
+       #f64 0.32 gain one attack #u32 25 hold #u32 340 ms mix
+  noise #u32 1900 bandpass #f64 0.065 gain #u32 28 ms mix
+set 'patch 'kick set
+
+#c "Snare. Two ringing tones under filtered noise."
+'snare-sound layers
+  sine #u32 178 pitch #f64 1.35 bend #u32 45 sweep
+       #f64 0.13 gain #u32 180 ms mix
+  sine #u32 337 pitch #f64 0.055 gain #u32 115 ms mix
+  noise #u32 3200 bandpass #f64 0.24 gain #u32 255 ms mix
+set 'patch 'snare set
+
+#c "Hat. Let accented hits ring longer."
+'hat-sound layers
+  noise #u32 7200 highpass #f64 0.105 gain #u32 105 ms #u32 115 accent mix
+set 'patch 'hat set
+
+#c "Bass. Hold the root and its octave for just over half a step."
+'bass-sound layers
+  triangle one pitch #f64 0.16 gain six attack #f64 0.55 sustain #u32 150 ms mix
+  sine two pitch #f64 0.065 gain #f64 0.55 sustain #u32 110 ms mix
+set 'patch 'bass set
+
+#c "Pluck. Slightly detuned harmonics fade before the root."
+'pluck-sound layers
+  sine one pitch #f64 0.105 gain #u32 700 ms four tail mix
+  sine #f64 2.003 pitch #f64 0.047 gain #u32 245 ms mix
+  sine #f64 3.01 pitch #f64 0.022 gain #u32 110 ms mix
+set 'patch 'pluck set

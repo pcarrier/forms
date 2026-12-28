@@ -1,0 +1,30 @@
+#c "Run the blocks and collect their inline results."
+{
+  #c "The stack holds a list of results and a score. A block can also leave values."
+  record (
+    <data size #i32 2 > [
+      >stor [ <data size #i32 3 > ] [ nip ] while
+      'caption swap set
+    ] when
+    dup map? ! [ "Leave the score on the stack." fault ] when
+    [ ] over 'caption "" get-or rpush
+        over 'preview { } get-or rpush
+        over 'patch "" get-or rpush
+    rot swap rpush swap
+    'caption dissoc 'preview dissoc 'patch dissoc )
+  next-block (
+    over size blocks size < [
+      blocks over2 size get stor> eval
+      record next-block
+    ] when )
+  notebook (
+    [ ] { } next-block
+    inspecting [ drop ] [
+      perform
+      [ ] over 'bpm #u32 120 get-or rpush
+          over 'seconds get rpush
+          over 'events get rpush
+          over 'shapes get rpush nip
+    ] if )
+} enter
+notebook
