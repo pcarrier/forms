@@ -164,8 +164,9 @@ and the active pattern for each voice. The browser checks these commands
 and schedules them with [Web Audio](src/synth.ts). The notebook worker has no JavaScript,
 canvas or fetch bindings.
 
-Expand **Shared definitions** blocks to change the words used by the music. The **Sources** section
-provides read-only blocks and direct links for the original Form, browser and VM sources.
+Expand the blocks below the instruments to edit the words used by the music.
+These definitions run first. **Sources** provides read-only views and direct links
+to the original Form, browser and VM files.
 The notebook runs the linked Form files directly.
 
 ### How Life advances

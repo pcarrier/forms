@@ -2,13 +2,11 @@ import type { Score, Result, Plot } from "./score";
 import { editor } from "./editor";
 
 const score = document.getElementById("score")!;
-const definitions = document.getElementById("definitions")!;
 export const rows: { input: HTMLTextAreaElement; result: HTMLOutputElement; box: HTMLElement }[] = [];
 let step = -1;
 
-export function addPhrase(text: string, run: () => void, definition: boolean) {
-  const notebook = definition ? definitions : score;
-  const name = (definition ? "Definition " : "Block ") + (notebook.childElementCount + 1);
+export function addPhrase(index: number, text: string, run: () => void, definition: boolean) {
+  const name = "Block " + (score.childElementCount + 1);
   const box = document.createElement("div");
   box.className = "phrase";
   const button = document.createElement("button");
@@ -30,8 +28,8 @@ export function addPhrase(text: string, run: () => void, definition: boolean) {
   result.className = "result";
   result.setAttribute("aria-live", "off");
   box.append(button, container, result);
-  notebook.append(box);
-  rows.push({ input, result, box });
+  score.append(box);
+  rows[index] = { input, result, box };
   editor(input)(text);
   const size = () => resizeInput(input);
   input.addEventListener("input", size);
@@ -68,13 +66,12 @@ document.fonts.ready.then(resize);
 
 export function clearNotebook() {
   score.replaceChildren();
-  definitions.replaceChildren();
   rows.length = 0;
 }
 
 export function highlight(position: number) {
   step = position;
-  for (const strip of document.querySelectorAll(".strip:not(.preview)")) {
+  for (const strip of score.querySelectorAll(".strip:not(.preview)")) {
     strip.querySelector(".current")?.classList.remove("current");
     if (step >= 0) strip.children[step]?.classList.add("current");
   }

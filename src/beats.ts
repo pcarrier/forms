@@ -190,9 +190,8 @@ async function runPhrase(index: number) {
   }
 }
 
-function append(text: string) {
-  const index = rows.length;
-  const input = addPhrase(text, () => runPhrase(index), index < definitions.length);
+function append(text: string, index = rows.length) {
+  const input = addPhrase(index, text, () => runPhrase(index), index < definitions.length);
   input.oninput = () => {
     clearInspection();
     dirty();
@@ -205,7 +204,13 @@ function select(name: string) {
   preset = name;
   for (const link of links) link.setAttribute("aria-pressed", String(link.textContent === preset));
   clearNotebook();
-  for (const text of drafts.get(name) ?? original(name)) append(text);
+  // Show the piece, its definitions, then any added blocks. Keep VM indices
+  // stable for evaluation, errors and shared links.
+  const program = drafts.get(name) ?? original(name);
+  const end = definitions.length + presets.get(name)!.length;
+  for (let i = definitions.length; i < end; i++) append(program[i], i);
+  for (let i = 0; i < definitions.length; i++) append(program[i], i);
+  for (const text of program.slice(end)) append(text);
   if (!player.playing) bar = 0;
   controls();
   message("loading…");
