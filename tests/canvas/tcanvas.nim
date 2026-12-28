@@ -5,24 +5,30 @@ proc load(vm: var VM, source: string) =
 
 suite "optional canvas bindings":
   test "a plain VM cannot use host words or invoke them by opcode":
-    for source in ["canvas-event", "js", "%128", "%255"]:
+    for source in ["canvas-event", "%128", "%255"]:
       var vm = initVM()
       vm.load(source)
       vm.addr.advance()
       check vm.status == FAULT
 
-  test "the injected canvas adapter is delivered once, before the program runs":
+  test "js evaluates the canvas adapter once before the first frame":
     var vm = initVM()
     let screen = vm.installCanvas()
+    var calls: seq[string]
+    vm.evalJS = proc(source: string) = calls.add(source)
+    const stork = staticRead("../../src/stork.stor")
     const adapter = staticRead("../../public/canvas.stor")
+    vm.load(stork)
     vm.load(adapter)
-    vm.load("#u8 0 frame")
+    vm.load("#u8 10 frame #u8 20 frame")
     vm.addr.advance()
     check vm.status == YIELDED
-    check screen.takeFrame().script.len > 0
+    check screen.takeFrame().delay == 10
+    check calls == @[adapter.parse.parse[0][0].str]
     vm.addr.advance()
     check vm.status == YIELDED
-    check screen.takeFrame().script.len == 0
+    check screen.takeFrame().delay == 20
+    check calls.len == 1
 
   test "frame yields and resumes with events in order":
     var vm = initVM()

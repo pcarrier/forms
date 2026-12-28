@@ -8,7 +8,6 @@ Dabbling at a formulaic format forming formidable formalisms.
 - `json2stor`, `stor2json`
 - bf interpreter
 - `send` / `recv`, channels
-- js EVAL channel on -42
 - `spawn`
 - crypto primitives
 - network channels

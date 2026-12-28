@@ -4,6 +4,43 @@ proc load(vm: var VM, source: string) =
   vm.addr.stream_in(source.parse.parse[0])
 
 suite "STORM":
+  test "js faults without an evaluator or with invalid arguments":
+    var plain = initVM()
+    plain.load("'source %13 'tail")
+    plain.addr.advance()
+    check plain.status == FAULT
+    check plain.fault == "js requires a JavaScript evaluator"
+    check plain.stream.reform.print == "[ 'tail ]"
+
+    for program in ["%13", "#u8 1 %13"]:
+      var vm = initVM()
+      var called = false
+      vm.evalJS = proc(source: string) = called = true
+      vm.load(program)
+      vm.addr.advance()
+      check vm.status == FAULT
+      check not called
+
+  test "js and %13 consume their source and continue in the same step budget":
+    const stork = staticRead("../../src/stork.stor")
+    var vm = initVM()
+    var calls: seq[string]
+    vm.evalJS = proc(source: string) = calls.add(source)
+    vm.load(stork)
+    vm.addr.advance()
+    let start = vm.step
+    vm.load("'first %13 'second js 'tail")
+    vm.addr.advance(4)
+    check vm.step == start + 4
+    check calls == @["first"]
+    check vm.data.reform.print == "[ 'second ]"
+    check vm.stream.reform.print == "[ %13 'tail ]"
+    vm.addr.advance(2)
+    check vm.status == HALT
+    check vm.step == start + 6
+    check calls == @["first", "second"]
+    check vm.data.reform.print == "[ 'tail ]"
+
   test "stepping through aliases leaves the next form at the front":
     var vm = initVM()
     vm.load("{ a b b %0 } %8 a 'tail")

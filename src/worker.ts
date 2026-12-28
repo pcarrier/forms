@@ -4,7 +4,8 @@ import stork from "./stork.stor?raw";
 type Commands = [number, ...[number, number | string][]];
 
 const ready = Module().then((module) => {
-  const send = module.cwrap("recv", null, ["number", "number", "string"]),
+  const enableJavaScript = module.cwrap("enableJavaScript", null, ["number"]),
+    send = module.cwrap("recv", null, ["number", "number", "string"]),
     advance = module.cwrap("advance", null, ["number", "number"]),
     snapshot = module.cwrap("displayVM", "string", ["number"]),
     deFault = module.cwrap("deFault", null, ["number"]);
@@ -15,6 +16,9 @@ const ready = Module().then((module) => {
   function playground([slot, ...rest]: Commands) {
     for (const [fmt, payload] of rest) {
       switch (fmt) {
+        case -4:
+          enableJavaScript(payload);
+          break;
         case -3:
           deFault(slot);
           break;
@@ -36,8 +40,9 @@ const ready = Module().then((module) => {
     }
   }
 
-  // An embedded program owns a separate worker. Only it can opt into host calls.
+  // Embedded pages explicitly load trusted programs into their own worker.
   function embedded(sources: string[]) {
+    enableJavaScript(1);
     module.cwrap("enableCanvas", null, [])();
     const input = module.cwrap("canvasInput", null, ["string"]);
     const next = module.cwrap("nextFrame", "string", []);

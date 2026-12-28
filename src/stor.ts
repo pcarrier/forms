@@ -1,8 +1,10 @@
 import Worker from "./worker.ts?worker";
+import { runPageScript, type ScriptRequest } from "./javascript";
 
 type Input = [string, ...(string | number)[]];
 type Control = { args: Input; replace: boolean };
-type Frame = { script: string; delay: number; width: number; labels: [string, string][] };
+type Frame = { delay: number; width: number; labels: [string, string][] };
+type Packet = [string, string, Frame] | ScriptRequest;
 
 // Only run programs explicitly embedded by the page. These sources have the
 // same privileges as a normal script, including access to the page's DOM.
@@ -48,15 +50,10 @@ async function start() {
   }
 
   worker.onerror = (event) => stop(event.message);
-  worker.onmessage = ({ data }: MessageEvent<[string, string, Frame]>) => {
+  worker.onmessage = ({ data }: MessageEvent<Packet>) => {
+    if ("js" in data) return runPageScript(data);
     const [status, error, frame] = data;
     if (status === "FAULT") return stop(error);
-    if (frame.script) {
-      const tag = document.createElement("script");
-      tag.textContent = frame.script;
-      document.head.append(tag);
-      tag.remove();
-    }
     if (frame.width || frame.labels.length) {
       document.dispatchEvent(new CustomEvent("stor-frame", { detail: frame }));
     }

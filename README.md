@@ -28,10 +28,16 @@ files in `public/fonts/` before starting Vite. These files stay out of Git.
 <script type="module" src="/src/stor.ts"></script>
 ```
 
-The embedded worker opts into [canvas bindings](src/canvas.nim). The
-[adapter](public/canvas.stor) uses `js` to inject its browser code once.
-Only embed trusted sources, since they can run JavaScript with the page’s
-privileges. The ordinary playground has no such bindings.
+The [STORM kernel](src/storm.nim) implements `js` as primitive `%13`.
+[stork.stor](src/stork.stor) gives it its name. It consumes one string and
+passes it to the VM’s JavaScript evaluator for side effects. A VM without
+an evaluator faults. On `/toy`, check **allow page JavaScript** to enable it.
+
+The embedded worker enables JavaScript and the optional [canvas words](src/canvas.nim)
+separately. The [adapter](public/canvas.stor) uses `js` to install its browser code
+once. The worker queues scripts, frames and snapshots in order and continues
+without waiting for a script result. Only embed trusted programs or enable
+JavaScript for trusted input, since scripts run with the page’s privileges.
 
 | Word | Stack effect | Behavior |
 | --- | --- | --- |
@@ -41,7 +47,7 @@ privileges. The ordinary playground has no such bindings.
 | `canvas-label` | `name text →` | Update a matching `data-stor-label` element. |
 | `canvas-event` | `→ event` | Read a click or a `data-stor-event` control as a vector, or `#u` if empty. |
 | `frame` | `milliseconds →` | Present the batch. Zero resumes immediately and −1 waits for input. |
-| `js` | `source →` | Run a script in the page before resuming the program. |
+| `js` | `source →` | Send source text to the VM’s JavaScript evaluator. |
 
 ## Barely Even Structured Text (BEST)
 

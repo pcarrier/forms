@@ -8,7 +8,22 @@ var display: Display
 
 {.emit: """
 #include <emscripten.h>
+
+// Post the source before any subsequent snapshot or frame on this worker.
+EM_JS(void, post_script, (const char *source, int len), {
+  const text = new TextDecoder().decode(HEAPU8.subarray(source, source + len));
+  self.postMessage({'js': text});
+});
 """.}
+
+proc postScript(source: cstring, len: cint) {.importc: "post_script", nodecl.}
+
+proc evaluate(source: string) =
+  postScript(source.cstring, source.len.cint)
+
+proc enableJavaScript(enabled: cint) {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".} =
+  if enabled != 0: VMs[0].evalJS = evaluate
+  else: VMs[0].evalJS = nil
 
 proc recv(slot: int, msgType: int, msg: cstring) {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".} =
   var vm =

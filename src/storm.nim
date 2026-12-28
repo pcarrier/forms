@@ -12,7 +12,7 @@ type
   PCode = enum
     HALT = 0, NOOP = 1, EVAL = 2, KIND = 3, SIZE = 4, UNTAG = 5, TAG = 6,
     FAULT = 7, ENTER = 8, LEAVE = 9, CLEAR_STREAM = 10, CLEAR_DATA = 11, BECOME = 12,
-    R13 = 13, R14 = 14, R15 = 15,
+    JS = 13, R14 = 14, R15 = 15,
     RECV = 16, SEND = 17, R18 = 18, R19 = 19, READ = 20, DISCARD_STREAM = 21,
     LPUSH = 22, LPOP = 23, RPUSH = 24, RPOP = 25,
     R26 = 26, R27 = 27, R28 = 28, R29 = 29, SET = 30, GET = 31, HAS = 32,
@@ -46,6 +46,7 @@ type
     contexts*: RefDeq
     stream*: RefDeq
     channels*: TableRef[int, Channel]
+    evalJS*: proc (source: string)
     bindings: seq[Binding]
 
 proc initVM*(): VM =
@@ -837,6 +838,11 @@ proc eval(vm: ptr VM, c: uint8, cache: var LookupCache) =
     vm.stream.clear
     for r in cont.vec[2].vec:
       vm.stream.addLast(r)
+  of JS:
+    if vm.data.len == 0: raise newException(Invalid, "deque underflow: js requires 1 form")
+    if vm.data[^1].kind != Str: raise newException(Invalid, "js requires source text")
+    if vm.evalJS.isNil: raise newException(Invalid, "js requires a JavaScript evaluator")
+    vm.evalJS(vm.data.popLast.str)
   of RECV, SEND: raise newException(Invalid, &"we don't know how to recv or send yet") # FIXME
   of READ:
     if vm.data.len < 1: raise newException(Invalid, "deque underflow: read requires 1 form")
@@ -1008,7 +1014,7 @@ proc eval(vm: ptr VM, c: uint8, cache: var LookupCache) =
   of TO_SYM: vm.toSym
   of TO_VEC: vm.toVec
   of TO_BIN: vm.toBin
-  of R13, R14, R15, R18, R19,
+  of R14, R15, R18, R19,
     R26, R27, R28, R29,
     R36, R37, R38, R39, R40, R41, R42, R43, R44, R45, R46, R47,
     R50,

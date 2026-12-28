@@ -5,7 +5,6 @@ import std/[deques, strutils], form, storm
 type
   Frame* = object
     width*, height*, delay*: int
-    script*: string
     rects*: seq[tuple[x, y, w, h: int, color: string]]
     labels*: seq[tuple[name, text: string]]
   Canvas* = ref object
@@ -91,12 +90,7 @@ proc installCanvas*(vm: var VM): Canvas =
     discard data.popLast
     YIELDED
 
-  proc inject(data: var RefDeq): Status =
-    if data.len < 1 or data[^1].kind != Str: raise newException(Invalid, "js requires source text")
-    batch.script = data.popLast.str
-    YIELDED
-
-  vm.addBindings([("js", Binding(inject)), ("canvas-size", Binding(size)), ("canvas-clear", Binding(clear)),
+  vm.addBindings([("canvas-size", Binding(size)), ("canvas-clear", Binding(clear)),
                   ("canvas-rect", Binding(rect)), ("canvas-label", Binding(label)),
                   ("canvas-event", Binding(event)), ("frame", Binding(present))])
   canvas
