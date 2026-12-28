@@ -15,6 +15,4 @@ task serve, "Run an HTTP server":
   exec "python3 -mhttp.server"
 
 task deploy, "Deploy":
-  exec "nimble build"
-  exec "pnpm build"
   exec "pnpm run deploy"

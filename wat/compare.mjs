@@ -1,0 +1,79 @@
+// Compare complete worker responses, including stack order, step counts and
+// current primitive. Requires both builds. No browser or network needed.
+import assert from "node:assert/strict";
+import test from "node:test";
+import examples from "../src/examples.ts";
+import { runtime, life } from "./harness.mjs";
+
+async function pair() {
+  const machines = [await runtime("nim"), await runtime()];
+  for (const vm of machines) vm.bootstrap();
+  assert.equal(machines[1].display(), machines[0].display());
+  return machines;
+}
+
+test("single stepping matches Nim across aliases, nested eval and scope changes", async () => {
+  const [nim, wat] = await pair();
+  for (const text of [
+    "{ x 'outer alias x read-x ( alias ) } enter read-x { x 'inner } enter read-x leave read-x leave",
+    "[ [ #t ] #n rpush dup lpop ] eval <data <stream <contexts",
+    "{ a ( 'no ) b [ 'yes ] } [ ] each-kv",
+    "[ 'b 'a 'b ] frequencies dup 'b #u64 3 set 'a dissoc",
+    examples.numerals,
+    "[ [ 'new ] [ { x 'answer } ] [ x ] ] become 'unused",
+  ]) {
+    for (const vm of [nim, wat]) vm.recv(text);
+    for (let step = 0; ; step++) {
+      assert.ok(step < 500);
+      wat.vm.collect();
+      for (const vm of [nim, wat]) vm.advance(1);
+      assert.equal(wat.display(), nim.display(), text + " at step " + step);
+      const status = nim.snapshot()[1][1];
+      assert.notEqual(status, "FAULT", text);
+      if (status === "HALT") break;
+    }
+  }
+});
+
+test("example programs and serialized data match Nim", async () => {
+  const [nim, wat] = await pair();
+  for (const text of [
+    examples.factorial, examples.prng, examples.fibonacci,
+    "[ #n #t #i8 -128 #f64 0.125 ( dup ) ] >stor stor> >sap",
+    "#b 'bytes >sap",
+    "'[true,null,2,0.625] json> >sap",
+  ]) {
+    for (const vm of [nim, wat]) {
+      vm.recv("clear-data " + text);
+      vm.advance();
+    }
+    assert.equal(wat.display(), nim.display(), text);
+    assert.equal(nim.snapshot()[1][1], "HALT", text);
+  }
+});
+
+test("Life scripts, default evolution and interactive frames match Nim byte for byte", async () => {
+  const [nim, wat] = await pair();
+  for (const vm of [nim, wat]) {
+    vm.enableJS(1);
+    vm.canvas();
+    vm.recv(life);
+  }
+  const events = [
+    ...Array(56), ["pause"], ["clear"], ["click", 7, 8],
+    ["template", "glider"], ["click", 511, 511], ["step"], ["width", 32],
+    ["height", 9], ["scale", 24], ["speed", 8], ["pause"], ["reset"],
+    ["width", 128], ["height", 128], ["scale", 4], ["speed", 21],
+    ["clear"], ["width", 1024], ["height", 1024], ["scale", 24],
+    ["click", 24575, 24575], ["step"], ["reset"], null,
+  ];
+  for (const [i, event] of events.entries()) {
+    if (event) for (const vm of [nim, wat]) vm.event(event);
+    if (i % 5 === 0) wat.vm.collect();
+    const expected = nim.frame();
+    assert.equal(JSON.parse(expected)[0], "YIELDED");
+    assert.equal(wat.frame(), expected, "Life frame " + i);
+  }
+  assert.equal(nim.scripts.length, 1);
+  assert.deepEqual(wat.scripts, nim.scripts);
+});

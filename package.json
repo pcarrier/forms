@@ -4,10 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
+    "dev": "node wat/build.mjs && vite",
+    "build": "node wat/build.mjs && tsc && vite build",
     "preview": "vite preview",
-    "test": "vitest",
+    "dev:nim": "nimble build -y && vite --mode nim",
+    "build:nim": "nimble build -y && tsc && vite build --mode nim",
+    "preview:nim": "vite preview --mode nim",
+    "test": "node wat/build.mjs && vitest",
+    "test:wat": "node wat/build.mjs && node --test wat/test*.mjs",
+    "test:compare": "node wat/build.mjs && node --test wat/compare.mjs",
     "deploy": "npm run build && xmit formic.id"
   },
   "devDependencies": {
@@ -17,7 +22,8 @@
     "@xmit.co/xmit": "0.5.4-1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wabt": "1.0.39"
   },
   "dependencies": {
     "react": "^19.3.1",

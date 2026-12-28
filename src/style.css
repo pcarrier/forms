@@ -158,13 +158,23 @@ th, td {
 }
 
 .board {
-  max-height: max(512px, 60vh);
+  max-height: clamp(512px, 60vh, 4095px);
   overflow: auto;
+}
+
+.board .surface {
+  position: relative;
+  width: max-content;
+  margin: auto;
+  overflow: clip;
+}
+
+.board .windowed canvas {
+  position: absolute;
 }
 
 .board canvas {
   display: block;
-  margin: auto;
   image-rendering: pixelated;
   cursor: crosshair;
 }

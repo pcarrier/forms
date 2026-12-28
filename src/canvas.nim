@@ -2,7 +2,8 @@
 ## not a snapshot of the program's data, contexts or continuation.
 import std/[deques, strutils], form, storm
 
-const MaxDimension = 3072
+const MaxDimension = 1024 * 24
+const MaxRects = 1024 * 1024 + 2 * 1024 + 1 # all cells, grid lines, background
 
 type
   Frame* = object
@@ -67,7 +68,7 @@ proc installCanvas*(vm: var VM): Canvas =
   proc rect(data: var RefDeq): Status =
     if batch.width == 0: raise newException(Invalid, "call canvas-size before drawing")
     if data.len < 5: raise newException(Invalid, "canvas-rect requires x, y, width, height and color")
-    if batch.rects.len >= 65536: raise newException(Invalid, "too many rectangles in one frame")
+    if batch.rects.len >= MaxRects: raise newException(Invalid, "too many rectangles in one frame")
     batch.rects.add((data[^5].integer(-MaxDimension, MaxDimension), data[^4].integer(-MaxDimension, MaxDimension),
                      data[^3].integer(0, MaxDimension), data[^2].integer(0, MaxDimension), data[^1].color))
     for i in 1..5: discard data.popLast

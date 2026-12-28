@@ -194,6 +194,25 @@ suite "life.stor":
     discard tick("""["template","cell"]""")
     check tick("""["click",3071,3071]""").liveCells(24) == corners[0..2]
 
+  test "a 1024 by 1024 board wraps and edits the final cell at maximum scale":
+    discard tick()
+    discard tick("""["clear"]""")
+    let wide = tick("""["width",1024]""")
+    check (wide.width, wide.height) == (4096, 512)
+    discard tick("""["height",1024]""")
+    let large = tick("""["scale",24]""")
+    check (large.width, large.height) == (24576, 24576)
+    let corners = @[(0, 0), (0, 1023), (1023, 0), (1023, 1023)]
+    discard tick("""["template","block"]""")
+    check tick("""["click",24575,24575]""").liveCells(24) == corners
+    check tick("""["step"]""").liveCells(24) == corners
+    discard tick("""["template","cell"]""")
+    let edited = tick("""["click",24575,24575]""")
+    check edited.liveCells(24) == corners[0..2]
+    check edited.cells(24, ["#5599ff"]) == @[(1023, 1023)]
+    check tick("""["step"]""").liveCells(24) == corners
+    check tick("""["width",1023]""").liveCells(24) == corners[0..1]
+
   test "templates, resizing and speed changes preserve a paused board":
     discard tick()
     discard tick("""["clear"]""")

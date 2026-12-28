@@ -1,3 +1,4 @@
+// Vite selects wat/runtime.js by default and the Emscripten loader in Nim mode.
 import Module from "./formicid.js";
 import stork from "./stork.stor?raw";
 
