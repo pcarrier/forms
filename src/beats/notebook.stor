@@ -1,0 +1,60 @@
+#c "Run the blocks and collect their inline results."
+{
+  #c "Pattern expressions get a strip. Other expressions print as STOR."
+  pattern? (
+    dup str? [
+      dup size #i32 16 = [
+        #t swap >vec frequencies [ drop chars swap has & ] each-kv
+      ] [ drop #f ] if
+    ] [ drop #f ] if )
+  inspect-value (
+    [ <data size #i32 3 > ] [ nip ] while
+    dup pattern? [
+      { } swap 'pattern swap set 'preview swap set
+    ] [ >stor 'caption swap set ] if )
+  #c "The stack holds a list of results and a score. A block can also leave values."
+  record (
+    <data size #i32 2 > [ inspect-value ] when
+    dup map? ! [ "Leave the score on the stack." fault ] when
+    [ ] over 'caption "" get-or rpush
+        over 'preview { } get-or rpush
+        over 'patch "" get-or rpush
+    rot swap rpush swap
+    'caption dissoc 'preview dissoc 'patch dissoc )
+  next-block (
+    over size blocks size < [
+      blocks over2 size get stor> eval
+      record next-block
+    ] when )
+  #c "Resolve the last writer of each instrument to drive the playhead."
+  find-owners (
+    { } #i32 0 [ dup views size < ] [
+      { } swap 'row >sym swap set enter
+      views row get #u8 1 get [ drop row set ] each-kv
+      row #i32 1 + leave
+    ] while drop )
+  show-row (
+    { } swap 'row >sym swap set enter
+    views row get dup #u8 0 get [ ] swap rpush
+    { } over2 #u8 1 get [
+      over 'pattern = inspecting | [ #f ] [ owners over2 get row = ] if
+      [ ] swap lpush swap lpush set
+    ] each-kv rpush
+    swap #u8 2 get rpush leave )
+  previews (
+    { } swap 'views >sym swap set enter
+    { } 'owners >sym find-owners set enter
+    [ ] [ dup size views size < ] [ dup size show-row rpush ] while
+    leave leave )
+  notebook (
+    [ ] { } next-block
+    inspecting [ drop previews ] [
+      perform swap previews swap
+      [ ] over 'bpm #u32 120 get-or rpush
+          over 'seconds get rpush
+          over 'events get rpush
+          { } over2 'shapes get [ plot set ] each-kv rpush
+          over next-bar rpush master rpush nip
+    ] if )
+} enter
+notebook

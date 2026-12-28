@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" class="beats">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Form Beats · formic.id</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/fonts.css" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/beats.css" />
+  </head>
+  <body>
+    <a href="/">formic.id</a>
+    <h1>Form Beats</h1>
+    <main>
+      <div class="transport">
+        <button id="play" disabled title="Play or stop">play</button>
+        <div class="counter">
+          <button id="prev" aria-label="Previous bar" disabled>‹</button>
+          <output id="bar">bar 0</output>
+          <button id="next" aria-label="Next bar">›</button>
+        </div>
+        <output id="tempo"></output>
+        <label>volume <input id="volume" type="range" min="0" max="100" value="100" /></label>
+        <button id="share">copy link</button>
+      </div>
+      <section>
+        <div class="heading">
+          <h2>Program</h2>
+          <div id="presets" role="group" aria-label="Examples">
+            <button aria-pressed="true">techno</button>
+            <button>dub</button>
+            <button>glass</button>
+            <button>blank</button>
+          </div>
+          <button id="reset">reset</button>
+          <button id="run">run all</button>
+        </div>
+        <p>Run a block with <kbd>Ctrl ↵</kbd> or <kbd>⌘ ↵</kbd>. Select an expression to inspect it. Add <kbd>Shift</kbd> to run all.</p>
+        <div class="caption">
+          <span>Try <code>D dorian</code> or <code>seven rotating-arp</code>. Expand a block to see its code.</span>
+          <output id="status" role="status">loading…</output>
+        </div>
+        <div id="score"></div>
+        <div class="caption">
+          <button id="add">+ block</button>
+          <span><b>.</b> rest · <b>x</b> hit · <b>X</b> accent · <b>1–8</b> scale degrees · <b>bar</b> starts at zero</span>
+        </div>
+      </section>
+      <section class="sources" aria-labelledby="sources">
+        <h2 id="sources">Sources</h2>
+        <p>Expand a source to read it here. Open the file with ↗.</p>
+        <div>Form · <a href="/stork.stor">stork.stor</a></div>
+        <!-- beats sources -->
+      </section>
+    </main>
+    <script type="module" src="/src/beats.ts"></script>
+  </body>
+</html>

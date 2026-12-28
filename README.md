@@ -9,7 +9,7 @@ The default VM is written in WebAssembly Text (WAT). The build assembles
 it with wabt. Run `pnpm build` for the static site in `dist/` and
 `pnpm preview` to serve it locally. Restart the dev server after editing WAT.
 
-The homepage links to two independent pages.
+The homepage links to three independent pages.
 
 - `/toy` opens the interactive VM with examples, stepping and stack inspection.
   Select **rule90** and submit to grow a Sierpiński triangle in the
@@ -37,7 +37,11 @@ The homepage links to two independent pages.
   and do not count toward the current population.
 
   The **Sources** section below the board links to the Form programs, page
-  markup and styles, browser code, JavaScript bundles and VM implementation.
+  markup and styles, browser code and VM implementation.
+- `/beats` is a live coding notebook with a prefilled, editable
+  [Form library](src/beats/library.stor). Press **play** to hear the score.
+  Each block shows its output beside the code, with a moving playhead for
+  musical patterns. On narrow screens the output sits below the block.
 
 The site uses the existing PragmataPro 0.830 fonts by default. To use
 PragmataPro 0.904 locally, put the licensed `PragmataPro{R,B,I,Z}_liga_0904.woff2`
@@ -87,6 +91,69 @@ for arrays of unsigned integers and tag-6 instructions. The bytes
 `85 18 1e c6 18 33 c6 18 51 01 c6 18 4d` encode
 `[ #u64 30 swap >> #u64 1 & ]`. The renderer runs this quotation for
 each three-cell neighborhood to select one bit of the rule.
+
+### Live coding with Form Beats
+
+Playback starts on demand at 100% volume. Press **play**, edit a block,
+then press Ctrl or Command + Enter to run it.
+Select an expression first to inspect its value without changing the loop.
+Escape returns to the live result. Add Shift to run the whole program.
+Successful edits take effect on the next bar. A failed edit leaves the
+last good loop playing. **Copy link** stores edits in the URL fragment.
+
+Choose **blank** and enter `techno` in the empty block for a complete piece.
+These four blocks build the same arrangement.
+
+```text
+#u32 134 bpm A minor
+
+"1164" progression
+
+warehouse
+
+five rotating-arp
+```
+
+Try `D dorian`, `E phrygian` or `A "2122122" scale` for custom semitone steps.
+The progression gives one root per bar. Each bar has 16 steps. A period is
+a rest, `x` plays a drum and `X` accents it. Bass and pluck use scale degrees
+1 through 8. Add a block for `'hat mute`, `'pluck three '8 hit`, or a new
+definition such as `{ spiral ( seven rotating-arp ) } enter spiral`.
+
+Each piece uses seven voices and its own set of patches.
+
+- [Techno](src/beats/techno.stor) rotates a Euclidean lead over a resonant
+  bass and chord stabs. Six eight-bar sections take the beat through a
+  breakdown, accelerating snare roll and drop.
+- [Dub](src/beats/dub.stor) alternates offbeat organ sevenths, a bass break
+  and darkening stereo echoes over 16 bars at 82 bpm.
+- [Glass](src/beats/glass.stor) carries a 13-step inharmonic bell pattern
+  across an eight-bar swell of pads and filtered noise. They meet again
+  after 104 bars.
+
+Try `'kit two set` in a new block to play the current arrangement with
+the glass instruments. Kits zero and one are techno and dub. In the sound
+blocks, `two above` adds a diatonic third, `three behind` delays a layer by
+three steps and `echoes` mixes two progressively softer stereo repeats.
+Add `four loop` in a block to repeat the first four bars.
+
+Each bar runs in STORM from the editable [stork](src/stork.stor) and
+[notebook evaluator](src/beats/notebook.stor) onward. The evaluator gives
+each block the current score and the zero-based `bar` number. It records
+previews and shows the top value of a calculation. The
+[musical vocabulary](src/beats/library.stor) defines scales, rhythms, and
+arrangements. [perform](src/beats/perform.stor) maps degrees to frequencies
+and compiles hits with the [sound definitions](src/beats/sound.stor).
+Every layer specifies an oscillator or noise source, pitch sweep, filter
+and envelope, with optional pan, delay and room reverb. STORM also computes
+the master transfer curve, stereo impulse envelope, [inline plots](src/beats/plots.stor)
+and the active pattern for each voice. The browser checks these commands
+and schedules them with [Web Audio](src/synth.ts). The notebook worker has no JavaScript,
+canvas or fetch bindings.
+
+Expand the program blocks to edit their definitions. The **Sources** section
+provides read-only blocks and direct links for the original Form, browser and VM sources.
+The notebook runs the linked Form files directly.
 
 ### How Life advances
 

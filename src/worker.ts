@@ -1,7 +1,6 @@
 // Vite selects wat/runtime.js by default and the Emscripten loader in Nim mode.
 import Module from "./formicid.js";
 import { fetchForm } from "./fetch";
-import stork from "./stork.stor?raw";
 
 type Commands = [number, ...[number, number | string][]];
 
@@ -12,9 +11,6 @@ let ready = Module().then((module) => {
     advance = module.cwrap("advance", "string", ["number", "number"]),
     snapshot = module.cwrap("displayVM", "string", ["number"]),
     deFault = module.cwrap("deFault", null, ["number"]);
-
-  send(0, 0, stork);
-  advance(0, -1);
 
   async function playground([slot, ...rest]: Commands) {
     enableFetch();
@@ -73,9 +69,32 @@ let ready = Module().then((module) => {
     run();
   }
 
-  return (data: Commands | { sources: string[] }) => {
+  // Untrusted notebook programs run in their own worker with browser
+  // bindings disabled. Reset all stacks, including the stream after a fault.
+  function evaluate(id: number, program: string) {
+    deFault(0);
+    send(0, 1, "[ [ ] [ ] [ ] ] %12");
+    advance(0, 2);
+    send(0, 0, program);
+    advance(0, 500000);
+    const [, status, , , error, , stack] = JSON.parse(snapshot(0)!);
+    self.postMessage({ id, stack, error: status[1] === "HALT" ? undefined : error[1] || "Too many instructions." });
+  }
+
+  let started = false;
+  return async (data: Commands | { sources: string[] } | { id: number; program: string }) => {
+    if ("program" in data) return evaluate(data.id, data.program);
+    // The notebook supplies its own editable stork. Life and the playground
+    // use the same plain source linked on the site.
+    if (!started) {
+      const response = await fetch("/stork.stor");
+      if (!response.ok) throw Error("Could not load stork.stor");
+      send(0, 0, await response.text());
+      advance(0, -1);
+      started = true;
+    }
     if (Array.isArray(data)) return playground(data);
-    else embedded(data.sources);
+    embedded(data.sources);
   };
 });
 
