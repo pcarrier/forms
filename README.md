@@ -12,6 +12,11 @@ it with wabt. Run `pnpm build` for the static site in `dist/` and
 The homepage links to two independent pages.
 
 - `/toy` opens the interactive VM with examples, stepping and stack inspection.
+  Select **rule90** and submit to grow a Sierpiński triangle in the
+  Data column. Change the seed or try rule 110. **rule30** downloads
+  Rule 30 as a [CBOR program](public/rule30.cbor). Both examples fetch
+  the same [Form renderer](public/automaton.stor) and run with page
+  JavaScript disabled.
 - `/life` runs [Conway’s Game of Life](public/life.stor) in a worker.
   The default board is 128 × 128 cells at 4 px
   per cell. Width and height each range from 9 to 1024. Resizing keeps the
@@ -67,6 +72,21 @@ JavaScript for trusted input, since scripts run with the page’s privileges.
 | `canvas-event` | `→ event` | Read a click or a `data-stor-event` control as a vector, or `#u` if empty. |
 | `frame` | `milliseconds →` | Present the batch. Zero resumes immediately and −1 waits for input. |
 | `js` | `source →` | Send source text to the VM’s JavaScript evaluator. |
+
+### Fetching programs in the playground
+
+The playground's [`fetch` binding](src/fetch.ts) takes a URL string or a
+map with a `'url` and optional `'headers`. It yields while the worker makes
+a same-origin GET without credentials or redirects. The result is a map
+with `'status` and `'body`. The body is a string for UTF-8 text or binary
+for `application/cbor+form`. Request errors and unsuccessful HTTP responses
+fault the VM. The body limit is 32 KiB, or 48 KiB after STOR escaping.
+
+The [rule30 example](src/examples.ts) defines a small `cbor>` decoder
+for arrays of unsigned integers and tag-6 instructions. The bytes
+`85 18 1e c6 18 33 c6 18 51 01 c6 18 4d` encode
+`[ #u64 30 swap >> #u64 1 & ]`. The renderer runs this quotation for
+each three-cell neighborhood to select one bit of the rule.
 
 ### How Life advances
 

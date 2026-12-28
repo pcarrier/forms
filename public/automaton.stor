@@ -1,0 +1,27 @@
+#c "Draw an elementary cellular automaton. Inputs are a seed, a row count and a rule."
+[
+  { } swap 'rule >sym swap set
+      swap 'rows >sym swap set
+      swap 'seed >sym swap set enter
+  rows #u8 1 < rows #u8 32 > | [ "expected 1 to 32 rows" fault ] when
+  { width ( rows #u8 2 * #u8 1 - )
+    #c "Bit zero is on the right. Read the row from left to right."
+    line ( "" width
+           [ dup #u8 0 > ] [
+             #u8 1 - swap row over2 >> #u64 1 & [ " " "█" ] swap get + swap
+           ] while drop )
+    #c "Each three-bit neighborhood selects one bit of the rule."
+    evolve ( #u64 0 width
+             [ dup #u8 0 > ] [
+               #u8 1 - swap #u8 1 <<
+               row #u8 1 << over2 >> #u64 7 & rule eval | swap
+             ] while drop ) }
+  enter
+    rows "" seed rows #u8 1 - <<
+    [ over2 #u8 0 > ] [
+      { } swap 'row >sym swap set enter
+        line + "\n" + swap #u8 1 - swap evolve
+      leave
+    ] while drop nip
+  leave leave
+]

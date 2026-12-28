@@ -1,5 +1,6 @@
 import { memo } from "react";
-import { Sap, Type, SapView } from "./sap";
+import { Type, type Sap } from "./sap";
+import { SapView } from "./sap-view";
 
 const Contexts = memo(SapView);
 

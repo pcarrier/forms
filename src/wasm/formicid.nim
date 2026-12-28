@@ -1,4 +1,4 @@
-import std/[strformat, tables], jsony, ../[best, build, canvas, json, snapshot, stor, storm]
+import std/[deques, strformat, tables], jsony, ../[best, build, canvas, json, sap, snapshot, stor, storm]
 
 type
   InputError* = object of CatchableError
@@ -44,7 +44,22 @@ proc recv(slot: int, msgType: int, msg: cstring) {.exportc, codegenDecl: "EMSCRI
   else:
     faulty(vm, "Unknown message type.")
 
-proc advance(slot: int, steps: int) {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".} =
+# The playground and the embedded runner each own their VM's host bindings.
+var surface: Canvas
+var fetchEnabled: bool
+var fetchRequest: string
+
+proc enableFetch() {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".} =
+  if fetchEnabled or not surface.isNil: return
+  proc fetch(data: var RefDeq): Status =
+    if data.len == 0: raise newException(Invalid, "fetch requires a request")
+    fetchRequest = data.popLast.sap
+    YIELDED
+  VMs[0].addBindings([("fetch", Binding(fetch))])
+  fetchEnabled = true
+
+proc advance(slot: int, steps: int): cstring {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".} =
+  fetchRequest.setLen(0)
   var vm =
     try: VMs[slot].addr
     except KeyError:
@@ -52,6 +67,7 @@ proc advance(slot: int, steps: int) {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIV
       return
   if steps < 0: vm.advance()
   else: vm.advance(steps)
+  if fetchRequest.len > 0: return fetchRequest.cstring
 
 proc displayVM(slot: int): cstring {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".} =
   var vm =
@@ -71,12 +87,10 @@ proc deFault(slot: int) {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".}
 
 echo &"formic.id build {buildDescr}"
 
-# Only the embedded STOR runner opts its own VM into the drawing vocabulary.
-var surface: Canvas
 var packet: string
 
 proc enableCanvas() {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".} =
-  if surface.isNil:
+  if surface.isNil and not fetchEnabled:
     surface = VMs[0].installCanvas()
 
 proc canvasInput(event: cstring) {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".} =

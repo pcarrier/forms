@@ -22,6 +22,8 @@ function routes(server: { middlewares: Connect.Server }) {
     const path = req.url?.split("?")[0] ?? "";
     if (path.startsWith("/sources/") || path.endsWith(".stor")) {
       res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    } else if (path.endsWith(".cbor")) {
+      res.setHeader("Content-Type", "application/cbor+form");
     }
     req.url = req.url?.replace(/^\/(life|toy)\/?(?=\?|$)/, "/$1.html");
     next();
