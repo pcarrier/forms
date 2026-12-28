@@ -102,13 +102,29 @@ test("Life scripts, default evolution and interactive frames match Nim byte for 
   assert.deepEqual(wat.scripts, nim.scripts);
 });
 
-test("Beats produces identical block previews and Web Audio commands", async () => {
+// The WAT runtime uses Math.pow and Nim uses libm. A scale degree can
+// round to adjacent doubles. Keep all other SAP values and tags exact.
+function compareMusic(actual, expected, label) {
+  if (actual === expected) return;
+  if (Array.isArray(actual) && Array.isArray(expected)) {
+    assert.equal(actual.length, expected.length, label);
+    if (actual[0] === 48 && expected[0] === 48) { // SAP F64
+      const a = Number(actual[1]), b = Number(expected[1]);
+      if (Number.isFinite(b) && Math.abs(a - b) <= Number.EPSILON * Math.abs(b)) return;
+    }
+    for (let i = 0; i < actual.length; i++) compareMusic(actual[i], expected[i], label);
+    return;
+  }
+  assert.deepEqual(actual, expected, label);
+}
+
+test("Beats matches block previews and Web Audio commands", async () => {
   const [nim, wat] = await pair();
   const read = name => readFileSync("src/beats/" + name + ".stor", "utf8").trim();
   for (const name of ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "blank"]) {
     const blocks = ["library", "sound", "perform", "plots", name].flatMap(n => read(n).split(/\n\n+/));
     const code = blocks.map(code => JSON.stringify("[ " + code + " ]")).join("\n");
-    for (const bar of [0, 1, 7, 23]) {
+    for (const bar of [0, 1, 7, 15, 23, 31]) {
       for (const vm of [nim, wat]) {
         vm.recv("[ [ ] [ ] [ ] ] %12", 1);
         vm.advance(2);
@@ -117,7 +133,7 @@ test("Beats produces identical block previews and Web Audio commands", async () 
       }
       const expected = nim.snapshot();
       assert.equal(expected[1][1], "HALT");
-      assert.deepEqual(wat.snapshot()[6], expected[6], name + " bar " + bar);
+      compareMusic(wat.snapshot()[6], expected[6], name + " bar " + bar);
     }
   }
 });
