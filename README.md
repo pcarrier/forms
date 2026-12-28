@@ -17,7 +17,9 @@ Build the WebAssembly module with `nimble build`, then run `pnpm install` and
   Life generates its starting board by scattering templates with a seeded
   generator in Form. Reloading repeats the first arrangement. Reset generates
   another one. Select a template and click to place its top-left corner.
-  Both placement and evolution wrap horizontally and vertically.
+  Both placement and evolution wrap horizontally and vertically. White cells
+  survive and yellow cells die. Blue cells will be born on the next step
+  and do not count toward the current population.
 
 The site uses the existing PragmataPro 0.830 fonts by default. To use
 PragmataPro 0.904 locally, put the licensed `PragmataPro{R,B,I,Z}_liga_0904.woff2`

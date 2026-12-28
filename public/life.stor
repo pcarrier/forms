@@ -92,16 +92,24 @@
       ] while drop
     ] when
   )
-  #c "A live cell is yellow on its final turn, white if it survives."
+  #c "Paint one cell given a color and a flat index."
   paint (
-    dup cols /% scale * swap scale * side side
-    future #u8 5 pick has [ "#ffffff" ] [ "#ffff00" ] if canvas-rect drop
+    cols /% scale * swap scale * side side
+    #u8 4 pick canvas-rect drop
   )
   draw (
     evolve dup { } 'future >sym rot set enter
     grid
+    #c "Count current cells. Survivors are white and deaths are yellow."
     #u16 0 board [
-      dup #u8 1 get [ #u8 0 get paint #u16 1 + ] [ drop ] if
+      dup #u8 1 get [
+        #u8 0 get dup future swap has [ "#ffffff" ] [ "#ffff00" ] if
+        swap paint #u16 1 +
+      ] [ drop ] if
+    ] fold
+    #c "Preview births in blue without adding them to the population."
+    future [
+      #u8 0 get dup alive [ drop ] [ "#5599ff" swap paint ] if
     ] fold
     "population" swap >str canvas-label
     "generation" generation >str canvas-label

@@ -66,13 +66,16 @@ suite "optional canvas bindings":
       check vm.status == FAULT
       check screen.takeFrame().rects.len == 0
 
-proc liveCells(frame: Frame, pitch: int): seq[(int, int)] =
+proc cells(frame: Frame, pitch: int, colors: openArray[string]): seq[(int, int)] =
   for rect in frame.rects:
-    if rect.color in ["#ffffff", "#ffff00"]:
+    if rect.color in colors:
       let side = if pitch >= 3: pitch - 1 else: pitch
       check (rect.w, rect.h) == (side, side)
       result.add((rect.x div pitch, rect.y div pitch))
   result.sort()
+
+proc liveCells(frame: Frame, pitch: int): seq[(int, int)] =
+  frame.cells(pitch, ["#ffffff", "#ffff00"])
 
 suite "life.stor":
   setup:
@@ -126,7 +129,9 @@ suite "life.stor":
     check vertical.delay == -1
     check ("generation", "1") in vertical.labels
     check ("population", "3") in vertical.labels
-    check vertical.liveCells(4) == @[(0, 0), (0, 1), (0, 8)]
+    check vertical.cells(4, ["#ffffff"]) == @[(0, 0)]
+    check vertical.cells(4, ["#ffff00"]) == @[(0, 1), (0, 8)]
+    check vertical.cells(4, ["#5599ff"]) == @[(1, 0), (22, 0)]
     check tick("""["step"]""").liveCells(4) == @[(0, 0), (1, 0), (22, 0)]
 
   test "scale preserves a wrapped block and maps clicks at both extremes":
