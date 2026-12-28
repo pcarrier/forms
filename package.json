@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node wat/build.mjs && vite",
+    "dev": "node wat/build.mjs --debug && vite",
     "build": "node wat/build.mjs && tsc && vite build",
     "preview": "vite preview",
     "dev:nim": "nimble build -y && vite --mode nim",

@@ -244,10 +244,10 @@
   local.get $m call $len i32.eqz if i32.const 0 return end
   local.get $m local.get $key call $bucket i32.load local.tee $i i32.eqz if i32.const 0 return end
   local.get $m local.get $i i32.const 1 i32.sub call $mval)
-(func $mgrow (param $m i32)
+(func $mgrow (param $m i32) (param $min i32)
   (local $p i32) (local $cap i32) (local $i i32)
-  local.get $m call $cap i32.const 2 i32.mul local.tee $cap i32.eqz
-  if i32.const 4 local.set $cap end
+  ;; Round the requested number of entries up to a power of two.
+  i32.const 1 i32.const 32 local.get $min i32.const 1 i32.sub i32.clz i32.sub i32.shl local.set $cap
   local.get $cap i32.const 4 i32.shl call $alloc local.set $p
   local.get $p local.get $m call $ptr local.get $m call $len i32.const 3 i32.shl memory.copy
   local.get $m local.get $p i32.store offset=8
@@ -258,26 +258,26 @@
     local.get $m local.get $m local.get $i call $mkey call $bucket
     local.get $i i32.const 1 i32.add local.tee $i i32.store br $again
   end end)
-(func $mset (param $m i32) (param $key i32) (param $value i32)
+;; Return the address of the value pointer, adding a zero-initialized
+;; entry only when this key has not been inserted yet.
+(func $mslot (param $m i32) (param $key i32) (result i32)
   (local $n i32) (local $p i32) (local $i i32)
-  local.get $m call $len local.tee $n local.get $m call $cap i32.eq
-  if
-    ;; A replacement in a full table does not require more space.
-    local.get $n if
-      local.get $m local.get $key call $bucket i32.load local.tee $i if
-        local.get $m local.get $i i32.const 1 i32.sub call $entry
-        local.get $value call $share i32.store offset=4 return
-      end
+  local.get $m call $cap if
+    local.get $m local.get $key call $bucket local.tee $p i32.load local.tee $i if
+      local.get $m local.get $i i32.const 1 i32.sub call $entry i32.const 4 i32.add return
     end
-    local.get $m call $mgrow
   end
-  local.get $m local.get $key call $bucket local.tee $p i32.load local.tee $i i32.eqz if
-    local.get $m local.get $n call $entry local.get $key call $share i32.store
-    local.get $p local.get $n i32.const 1 i32.add local.tee $i i32.store
-    local.get $m local.get $i call $setLen
+  local.get $m call $len local.tee $n local.get $m call $cap i32.eq if
+    local.get $m local.get $n i32.const 2 i32.mul i32.const 4 local.get $n select call $mgrow
+    local.get $m local.get $key call $bucket local.set $p
   end
-  local.get $m local.get $i i32.const 1 i32.sub call $entry
-  local.get $value call $share i32.store offset=4)
+  local.get $p local.get $n i32.const 1 i32.add local.tee $i i32.store
+  local.get $m local.get $i call $setLen
+  local.get $m local.get $n call $entry local.tee $p local.get $key call $share i32.store
+  local.get $p i32.const 0 i32.store offset=4
+  local.get $p i32.const 4 i32.add)
+(func $mset (param $m i32) (param $key i32) (param $value i32)
+  local.get $m local.get $key call $mslot local.get $value call $share i32.store)
 (func $mextend (param $to i32) (param $from i32) (param $omit i32)
   (local $i i32) (local $key i32)
   block $end loop $again
