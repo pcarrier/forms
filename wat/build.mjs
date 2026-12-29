@@ -1,48 +1,49 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import wabt from "wabt";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const parts = ["form", "heap", "numeric", "stor", "snapshot", "canvas", "storm"];
 const source = parts.map(name => readFileSync(new URL("./" + name + ".wat", import.meta.url), "utf8")).join("\n");
 
-// Pack UTF-8 constants into the first page after the scratch area. Expanding
-// just these two shorthands keeps byte counts and offsets out of the sources.
-const literals = new Map();
-let offset = 1024;
-const code = source.replace(/\(@(text|fail) ("(?:[^"\\]|\\.)*")\)/g, (_, op, literal) => {
+// Keep one UTF-8 pool above the IO scratch area. Drop substrings so
+// "canvas-size" can point into "canvas-size needs width and height".
+const base = 1024;
+const macro = /\(@(text|fail|addr|ref) ("(?:[^"\\]|\\.)*")\)/g;
+const literals = [...new Set(Array.from(source.matchAll(macro), match => JSON.parse(match[2])))];
+const pool = literals.filter(value =>
+  !literals.some(other => other !== value && other.includes(value))
+).join("");
+const bytes = Buffer.from(pool);
+if (base + bytes.length > 65536) throw Error("WAT literals exceed the first page");
+
+const code = source.replace(macro, (_, op, literal) => {
   const value = JSON.parse(literal);
-  if (!literals.has(value)) {
-    const bytes = Buffer.from(value);
-    literals.set(value, { bytes, offset });
-    offset += bytes.length;
-  }
-  const item = literals.get(value);
-  const text = "(call $str (i32.const " + item.offset + ") (i32.const " + item.bytes.length + "))";
-  return op === "text" ? text : "(call $fault " + text + ")";
+  const offset = base + bytes.indexOf(value);
+  if (op === "addr") return "(i32.const " + offset + ")";
+  // The text and fault helpers in form.wat unpack a single constant.
+  const length = Buffer.byteLength(value);
+  if (length > 255) throw Error("WAT literal too long: " + literal);
+  const ref = "(i32.const " + (offset * 256 + length) + ")";
+  return op === "ref" ? ref : "(call $" + op + "Literal " + ref + ")";
 });
-if (offset > 65536) throw Error("WAT literals exceed the first page");
-const data = [...literals.values()].map(({ bytes, offset }) =>
-  '(data (i32.const ' + offset + ') "' + bytes.toString("hex").replace(/../g, "\\$&") + '")'
-);
 const wat = [
   "(module",
   '(import "host" "postScript" (func $postScript (param i32 i32)))',
   '(import "host" "pow" (func $pow (param f64 f64) (result f64)))',
   '(import "host" "parseFloat" (func $parseFloat (param i32 i32) (result f64)))',
   '(import "host" "formatFloat" (func $formatFloat (param f64 i32 i32) (result i32)))',
-  code, ...data, ")",
+  code,
+  '(data (i32.const ' + base + ') "' + bytes.toString("hex").replace(/../g, "\\$&") + '")',
+  ")",
 ].join("\n");
-const tools = await wabt();
+
 const dir = new URL("../wasm/", import.meta.url);
 mkdirSync(dir, { recursive: true });
 writeFileSync(new URL("storm.wat", dir), wat);
-try {
-  const module = tools.parseWat("wasm/storm.wat", wat);
-  module.resolveNames();
-  module.validate();
-  const { buffer } = module.toBinary({ write_debug_names: process.argv.includes("--debug") });
-  writeFileSync(new URL("storm.wasm", dir), buffer);
-  console.log("STORM WAT assembled (" + buffer.byteLength + " bytes)");
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
-}
+const optimizer = fileURLToPath(import.meta.resolve("binaryen/bin/wasm-opt"));
+execFileSync(process.execPath, [
+  optimizer, "storm.wat", "--quiet", "-o", "storm.wasm",
+  "--enable-bulk-memory", "--enable-multivalue", "--enable-sign-ext", "--enable-nontrapping-float-to-int",
+  process.argv.includes("--debug") ? "-g" : "-Oz",
+], { cwd: dir, stdio: "inherit" });
+console.log("STORM WAT assembled (" + statSync(new URL("storm.wasm", dir)).size + " bytes)");

@@ -1,4 +1,4 @@
-import { binHz, spectrogram, type Master } from "../synth";
+import { spectrogram, spectrogramCursor, type Master } from "../synth";
 import type { Pattern, Result, Plot } from "./score";
 import { editor } from "./editor";
 
@@ -120,10 +120,9 @@ function drawPatch(plot: Plot, master: Master) {
   canvas.setAttribute("role", "img");
   canvas.setAttribute("aria-label", plot.title + " · spectrogram, frequency increases upward");
   canvas.onpointermove = event => {
-    const { bins } = plot.spectrum;
-    const row = Math.round((1 - event.offsetY / canvas.clientHeight) * (bins.length - 1));
-    const ms = Math.round(event.offsetX / canvas.clientWidth * plot.duration * 1000);
-    panel.dataset.cursor = ms + " ms · " + Math.round(bins[row] * binHz) + " Hz";
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    if (!width || !height) return;
+    panel.dataset.cursor = spectrogramCursor(plot, event.clientX - left, event.clientY - top, width, height);
   };
   canvas.onpointerleave = () => { delete panel.dataset.cursor; };
   panel.append(svg, canvas);

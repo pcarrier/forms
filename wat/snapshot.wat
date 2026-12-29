@@ -8,19 +8,10 @@
   (if (i32.eq (global.get $status) (i32.const 2)) (then (return (@text "HALT"))))
   (@text "YIELDED"))
 
-;; Build decimal digits backwards in the IO scratch area (128..191).
-;; Return the address of the first digit or the minus sign.
+;; IO scratch space occupies 128..191. Canvas appends several fields
+;; backwards, while a standalone number always ends at 192.
 (func $ioPrependInt (param $end i32) (param $n i32) (result i32)
-  (local $v i32)
-  (local.set $v (select (i32.sub (i32.const 0) (local.get $n)) (local.get $n)
-                       (i32.lt_s (local.get $n) (i32.const 0))))
-  (loop $digit
-    (i32.store8 (local.tee $end (i32.sub (local.get $end) (i32.const 1)))
-                (i32.add (i32.const 48) (i32.rem_u (local.get $v) (i32.const 10))))
-    (br_if $digit (local.tee $v (i32.div_u (local.get $v) (i32.const 10)))))
-  (if (i32.lt_s (local.get $n) (i32.const 0))
-    (then (i32.store8 (local.tee $end (i32.sub (local.get $end) (i32.const 1))) (i32.const 45))))
-  (local.get $end))
+  (call $prependDecimal (local.get $end) (i64.extend_i32_s (local.get $n)) (i32.const 1)))
 
 (func $ioInt (param $out i32) (param $n i32)
   (local $p i32)
@@ -33,18 +24,14 @@
   ;; Double quote and backslash.
   (if (i32.ge_u (local.get $c) (i32.const 32))
     (then (call $byte (local.get $out) (local.get $c)) (return)))
-  (if (i32.eq (local.get $c) (i32.const 8))
-    (then (call $byte (local.get $out) (i32.const 98)) (return)))
-  (if (i32.eq (local.get $c) (i32.const 9))
-    (then (call $byte (local.get $out) (i32.const 116)) (return)))
-  (if (i32.eq (local.get $c) (i32.const 10))
-    (then (call $byte (local.get $out) (i32.const 110)) (return)))
-  (if (i32.eq (local.get $c) (i32.const 12))
-    (then (call $byte (local.get $out) (i32.const 102)) (return)))
-  (if (i32.eq (local.get $c) (i32.const 13))
-    (then (call $byte (local.get $out) (i32.const 114)) (return)))
+  ;; STOR and JSON share these escapes except for vertical tab (11).
+  (if (i32.and (call $txtRange (local.get $c) (i32.const 8) (i32.const 13))
+               (i32.ne (local.get $c) (i32.const 11)))
+    (then
+      (call $byte (local.get $out) (call $txtControl (local.get $c)))
+      (return)))
   ;; All other control bytes use lowercase hexadecimal escapes.
-  (call $append (local.get $out) (@text "u00"))
+  (call $writeLiteral (local.get $out) (@ref "u00"))
   (call $byte (local.get $out) (i32.add (i32.const 48) (i32.shr_u (local.get $c) (i32.const 4))))
   (local.set $low (i32.and (local.get $c) (i32.const 15)))
   (call $byte (local.get $out) (i32.add (local.get $low)
@@ -99,7 +86,7 @@
             (br $next)))))
     (call $write (local.get $out) (local.get $start) (i32.sub (local.get $p) (local.get $start)))
     (if (i32.ge_u (local.get $c) (i32.const 128))
-      (then (call $append (local.get $out) (@text "�")))
+      (then (call $writeLiteral (local.get $out) (@ref "�")))
       (else (call $ioEscape (local.get $out) (local.get $c))))
     (local.set $start (local.tee $p (i32.add (local.get $p) (i32.const 1))))
     (br $next)))
@@ -131,8 +118,8 @@
     (if (i32.eq (local.get $k) (i32.const 3))
       (then
         (if (i64.eqz (call $bits (local.get $f)))
-          (then (call $append (local.get $out) (@text ",false")))
-          (else (call $append (local.get $out) (@text ",true"))))
+          (then (call $writeLiteral (local.get $out) (@ref ",false")))
+          (else (call $writeLiteral (local.get $out) (@ref ",true"))))
         (br $close)))
     (if (i32.lt_u (local.get $k) (i32.const 11))
       (then
@@ -179,7 +166,7 @@
 (func $snapshot (result i32)
   (local $out i32)
   (local.set $out (call $buffer))
-  (call $append (local.get $out) (@text "[11"))
+  (call $writeLiteral (local.get $out) (@ref "[11"))
   (call $ioSapItem (local.get $out) (call $ioStatus))
   (call $ioSapItem (local.get $out) (call $num (i32.const 16) (global.get $step)))
   (call $ioSapItem (local.get $out) (call $num (i32.const 19) (i64.extend_i32_u (global.get $primitive))))
@@ -187,7 +174,7 @@
     (if (result i32) (i32.eq (global.get $status) (i32.const 1))
       (then (global.get $faultMsg)) (else (call $undef))))
   (if (call $ioSameContexts)
-    (then (call $append (local.get $out) (@text ",null")))
+    (then (call $writeLiteral (local.get $out) (@ref ",null")))
     (else
       (call $ioSapItem (local.get $out) (global.get $contexts))
       (global.set $ioContexts (call $vclone (global.get $contexts)))))

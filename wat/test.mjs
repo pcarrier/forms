@@ -69,6 +69,35 @@ test("STOR and SAP preserve quoted symbols, tagged code, bytes and UTF-8", async
   assert.deepEqual(await evaluate("'[true,null,2] json>"), [[11, [3, true], [2], [32, "2"]]]);
 });
 
+test("STOR and JSON have distinct escapes for control bytes and punctuation", async () => {
+  const stor = String.raw`"\b\t\n\v\f\r\'\ \"\\\41"`;
+  assert.deepEqual(await evaluate(stor + " dup >stor stor>"), [
+    [9, "\b\t\n\v\f\r' \"\\A"], [9, "\b\t\n\v\f\r' \"\\A"],
+  ]);
+  const json = String.raw`"\b\t\n\f\r\/\"\\\u0041"`;
+  assert.deepEqual(await evaluate(JSON.stringify(json) + " json>"), [[9, "\b\t\n\f\r/\"\\A"]]);
+  for (const escape of ["v", "'", " ", "41"]) {
+    const vm = await runtime();
+    vm.bootstrap();
+    vm.recv(JSON.stringify('"\\' + escape + '"') + " json>");
+    vm.advance();
+    assert.equal(vm.snapshot()[1][1], "FAULT");
+  }
+});
+
+test("opcode digits allow trailing separators while quoted symbols bypass STOR syntax", async () => {
+  const source = String.raw`[ %_9 %2_5__5_ %+_1 %-1 %0_0__1 \'%1 \"[ word" ]`;
+  assert.deepEqual(await evaluate(source), [[11,
+    [8, "%_9"], [0, "6", [19, "255"]], [8, "%+_1"], [0, "6", [19, "255"]],
+    [0, "6", [19, "1"]], [8, "%1"], [8, "[ word"],
+  ]]);
+});
+
+test("printing keeps the width of every numeric kind", async () => {
+  const source = "[ #u8 1 #u16 2 #u32 3 #u64 4 #i8 -1 #i16 -2 #i32 -3 #i64 -4 #f16 0.25 #f32 -1.5 #f64 2.5 ]";
+  assert.deepEqual(await evaluate(source + " >stor"), [[9, source]]);
+});
+
 test("malformed input faults without executing a partial program", async () => {
   for (const text of ["'partial [", "{ key }", "#e", "#i8 hello", '"unfinished', "[ ".repeat(300)]) {
     const vm = await runtime();
@@ -112,6 +141,18 @@ test("JavaScript and canvas bindings are opt-in and independent", async () => {
   vm.recv("canvas-event canvas-event");
   vm.advance();
   assert.deepEqual(vm.snapshot()[6], [11, [11, [9, "speed"], [32, "9"]], [1]]);
+});
+
+test("canvas preserves signed decimal fields and reports the first invalid argument", async () => {
+  const vm = await runtime();
+  vm.canvas();
+  vm.recv('#u32 24576 #u32 24576 canvas-size #i32 -24576 #i32 -1 #u32 24576 #u32 0 "#abcdef" canvas-rect #i32 -1 frame');
+  const [status, error, frame] = JSON.parse(vm.frame());
+  assert.equal(status, "YIELDED", error);
+  assert.equal(frame.delay, -1);
+  assert.deepEqual(frame.rects, [[-24576, -1, 24576, 0, "#abcdef"]]);
+  vm.recv('#u64 18446744073709551615 #n #n #n "bad" canvas-rect');
+  assert.deepEqual(JSON.parse(vm.frame()).slice(0, 2), ["FAULT", "canvas value out of range"]);
 });
 
 test("stepFrame keeps partial drawing until yield and shares the nextFrame cursor", async () => {

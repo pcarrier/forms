@@ -90,6 +90,18 @@
 (func $sym (param $s i32) (result i32)
   (call $bytes (i32.const 8) (call $ptr (local.get $s)) (call $len (local.get $s))))
 
+;; Literal references store the UTF-8 byte length in the low eight bits
+;; and the address in the upper bits. Only materialize a Form when needed.
+(func $writeLiteral (param $out i32) (param $ref i32)
+  (call $write (local.get $out) (i32.shr_u (local.get $ref) (i32.const 8))
+                               (i32.and (local.get $ref) (i32.const 255))))
+(func $textLiteral (param $ref i32) (result i32)
+  (local $out i32)
+  (call $writeLiteral (local.tee $out (call $buffer)) (local.get $ref))
+  (local.get $out))
+(func $failLiteral (param $ref i32)
+  (call $fault (call $textLiteral (local.get $ref))))
+
 ;; Both the stream and stacks are vectors. A power-of-two ring keeps
 ;; insertion at either end cheap when prepending quotations.
 (func $vaddr (param $v i32) (param $i i32) (result i32)

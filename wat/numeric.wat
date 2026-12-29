@@ -47,28 +47,26 @@
     (then (return (i32.wrap_i64 (i64.trunc_sat_f64_s (call $numReal (local.get $f)))))))
   (if (i32.ge_u (local.get $k) (i32.const 48))
     (then (return (i32.trunc_sat_f64_s (call $numReal (local.get $f))))))
-  (@fail "cannot convert to int")
+  (@fail "expected integer")
   (i32.const 0))
 
-;; Write the unsigned magnitude backwards so even abs(low(I64)) stays exact.
-(func $numDecimal (param $x i64) (param $negative i32) (result i32)
-  (local $p i32) (local $end i32)
-  (local.set $end (i32.add (call $alloc (i32.const 24)) (i32.const 24)))
-  (local.set $p (local.get $end))
+;; Share the backwards decimal writer with SAP and canvas coordinates.
+;; An unsigned magnitude also handles the minimum signed 64-bit integer.
+(func $prependDecimal (param $end i32) (param $x i64) (param $signed i32) (result i32)
+  (local $negative i32)
+  (if (local.tee $negative (i32.and (local.get $signed) (i64.lt_s (local.get $x) (i64.const 0))))
+    (then (local.set $x (i64.sub (i64.const 0) (local.get $x)))))
   (loop $digit
-    (local.set $p (i32.sub (local.get $p) (i32.const 1)))
-    (i32.store8 (local.get $p)
+    (i32.store8 (local.tee $end (i32.sub (local.get $end) (i32.const 1)))
       (i32.add (i32.const 48) (i32.wrap_i64 (i64.rem_u (local.get $x) (i64.const 10)))))
     (local.set $x (i64.div_u (local.get $x) (i64.const 10)))
     (br_if $digit (i64.ne (local.get $x) (i64.const 0))))
   (if (local.get $negative)
-    (then
-      (local.set $p (i32.sub (local.get $p) (i32.const 1)))
-      (i32.store8 (local.get $p) (i32.const 45))))
-  (call $str (local.get $p) (i32.sub (local.get $end) (local.get $p))))
+    (then (i32.store8 (local.tee $end (i32.sub (local.get $end) (i32.const 1))) (i32.const 45))))
+  (local.get $end))
 
 (func $numberText (param $f i32) (result i32)
-  (local $k i32) (local $p i32) (local $n i32) (local $v i64)
+  (local $k i32) (local $p i32) (local $n i32)
   (local.set $k (call $kind (local.get $f)))
   (if (i32.eq (local.get $k) (i32.const 1)) (then (return (@text "#u"))))
   (if (i32.eq (local.get $k) (i32.const 2)) (then (return (@text "#n"))))
@@ -83,11 +81,10 @@
         (select (i32.const 64) (i32.const 32) (i32.eq (local.get $k) (i32.const 48)))))
       (return (call $str (local.get $p) (local.get $n)))))
   (if (i32.eqz (call $numIsInt (local.get $k)))
-    (then (@fail "expected a numeric form") (return (call $undef))))
-  (local.set $v (call $numWord (local.get $f)))
-  (if (i32.and (i32.ge_u (local.get $k) (i32.const 32)) (i64.lt_s (local.get $v) (i64.const 0)))
-    (then (return (call $numDecimal (i64.sub (i64.const 0) (local.get $v)) (i32.const 1)))))
-  (call $numDecimal (local.get $v) (i32.const 0)))
+    (then (@fail "expected number") (return (call $undef))))
+  (local.set $p (call $prependDecimal (i32.const 192) (call $numWord (local.get $f))
+                  (i32.ge_u (local.get $k) (i32.const 32))))
+  (call $str (local.get $p) (i32.sub (i32.const 192) (local.get $p))))
 
 ;; NaN is also the host parser's failure sentinel. Recognize an explicit
 ;; case-insensitive nan, +nan or -nan before accepting that value.
@@ -122,15 +119,14 @@
         (local.set $p (i32.add (local.get $p) (i32.const 1)))
         (br_if $notInt (i32.eq (local.get $p) (local.get $end)))))
     ;; STOR parses narrow kinds as Wasm32 uint/int before narrowing.
+    ;; Only the 64-bit kinds have both low bits clear. A signed limit
+    ;; drops the sign bit and allows one extra unit for negative inputs.
+    (local.set $limit (select (i64.const 0xffffffff) (i64.const -1)
+      (i32.and (local.get $k) (i32.const 3))))
     (if (i32.lt_u (local.get $k) (i32.const 32))
-      (then
-        (br_if $notInt (local.get $negative))
-        (local.set $limit (select (i64.const -1) (i64.const 0xffffffff)
-                                  (i32.eq (local.get $k) (i32.const 16)))))
-      (else
-        (local.set $limit (i64.add (i64.extend_i32_u (local.get $negative))
-          (select (i64.const 0x7fffffffffffffff) (i64.const 0x7fffffff)
-                  (i32.eq (local.get $k) (i32.const 32)))))))
+      (then (br_if $notInt (local.get $negative)))
+      (else (local.set $limit
+        (i64.add (i64.shr_u (local.get $limit) (i64.const 1)) (i64.extend_i32_u (local.get $negative))))))
     (loop $digits
       (local.set $c (i32.sub (i32.load8_u (local.get $p)) (i32.const 48)))
       (br_if $notInt (i32.gt_u (local.get $c) (i32.const 9)))
@@ -152,10 +148,7 @@
     (then
       (if (i32.eqz (call $numNaN (local.get $src) (local.get $len)))
         (then
-          (if (i32.eqz (local.get $kind)) (then (@fail "Invalid number.") (return (call $undef))))
-          (if (i32.eq (local.get $kind) (i32.const 48)) (then (@fail "expected float after #f64")))
-          (if (i32.eq (local.get $kind) (i32.const 49)) (then (@fail "expected float after #f32")))
-          (if (i32.eq (local.get $kind) (i32.const 50)) (then (@fail "expected float after #f16")))
+          (if (i32.eqz (local.get $kind)) (then (@fail "invalid number")) (else (@fail "invalid float")))
           (return (call $undef))))))
   (call $numFloat (select (local.get $kind) (i32.const 48) (local.get $kind)) (local.get $x)))
 
@@ -182,7 +175,7 @@
         (then (return (call $numInt (local.get $k) (i64.extend_i32_u (i32.trunc_sat_f64_u (local.get $x)))))))
       (return (call $numInt (local.get $k) (i64.trunc_sat_f64_u (local.get $x))))))
   (if (i32.and (i32.ne (local.get $from) (i32.const 3)) (i32.eqz (call $numIsInt (local.get $from))))
-    (then (@fail "cannot convert to number") (return (call $undef))))
+    (then (@fail "expected number") (return (call $undef))))
   (local.set $word (call $numWord (local.get $v)))
   (if (i32.lt_u (local.get $k) (i32.const 48))
     (then (return (call $numInt (local.get $k) (local.get $word)))))
@@ -200,7 +193,7 @@
   (local.set $k (call $kind (local.get $v)))
   (if (i32.and (i32.ne (local.get $k) (i32.const 12))
                (i32.gt_u (i32.sub (local.get $k) (i32.const 9)) (i32.const 1)))
-    (then (@fail "cannot convert to Vec") (return (call $undef))))
+    (then (@fail "invalid Vec cast") (return (call $undef))))
   (local.set $out (call $vec))
   (block $done (loop $items
     (br_if $done (i32.ge_u (local.get $i) (call $len (local.get $v))))
@@ -221,12 +214,13 @@
   (local $k i32) (local $target i32)
   ;; For each numeric family, conversion opcodes run from narrow to
   ;; wide, while the corresponding kind numbers run from wide to narrow.
-  (if (i32.le_u (local.get $op) (i32.const 85))
-    (then (return (call $numCast (i32.sub (i32.const 101) (local.get $op)) (local.get $v)))))
-  (if (i32.le_u (local.get $op) (i32.const 89))
-    (then (return (call $numCast (i32.sub (i32.const 121) (local.get $op)) (local.get $v)))))
   (if (i32.le_u (local.get $op) (i32.const 92))
-    (then (return (call $numCast (i32.sub (i32.const 140) (local.get $op)) (local.get $v)))))
+    (then
+      (local.set $target
+        (select (i32.const 101)
+          (select (i32.const 121) (i32.const 140) (i32.le_u (local.get $op) (i32.const 89)))
+          (i32.le_u (local.get $op) (i32.const 85))))
+      (return (call $numCast (i32.sub (local.get $target) (local.get $op)) (local.get $v)))))
   (if (i32.eq (local.get $op) (i32.const 96)) (then (return (call $numVector (local.get $v)))))
   (local.set $k (call $kind (local.get $v)))
   (local.set $target (select (i32.const 10) (i32.sub (i32.const 102) (local.get $op))
@@ -235,7 +229,7 @@
   (if (i32.le_u (i32.sub (local.get $k) (i32.const 8)) (i32.const 2))
     (then (return (call $bytes (local.get $target) (call $ptr (local.get $v)) (call $len (local.get $v))))))
   (if (i32.eq (local.get $op) (i32.const 95))
-    (then (@fail "cannot convert to Bin") (return (call $undef))))
+    (then (@fail "invalid Bin cast") (return (call $undef))))
   (local.set $v (call $numberText (local.get $v)))
   (if (i32.eq (global.get $status) (i32.const 1)) (then (return (local.get $v))))
   (if (i32.eq (local.get $op) (i32.const 94)) (then (return (call $sym (local.get $v)))))
@@ -279,7 +273,7 @@
     (then (return (call $bool (f64.le (local.get $x) (local.get $y))))))
   (if (i32.eq (local.get $op) (i32.const 76))
     (then (return (call $bool (f64.ge (local.get $x) (local.get $y))))))
-  (@fail "operation requires integers")
+  (@fail "expected integer")
   (call $undef))
 
 ;; %67 /, %69 % and %70 /% share the same operand validation. For /%,
@@ -337,7 +331,7 @@
     (then (return (call $numInt (local.get $k) (i64.and (local.get $x) (local.get $y))))))
   (if (i32.eq (local.get $op) (i32.const 78))
     (then (return (call $numInt (local.get $k) (i64.or (local.get $x) (local.get $y))))))
-  (@fail "illegal arithmetic primitive")
+  (@fail "unknown math op")
   (call $undef))
 
 (func $numShift (param $op i32) (param $k i32) (param $x i64) (param $n i32) (result i32)
@@ -360,11 +354,11 @@
   (if (i32.ge_u (local.get $op) (i32.const 80))
     (then
       (if (i32.eqz (call $numIsInt (local.get $k)))
-        (then (@fail "cannot shift non-integer") (return (call $undef))))
+        (then (@fail "expected integer") (return (call $undef))))
       (return (call $numShift (local.get $op) (local.get $k)
         (call $numWord (local.get $a)) (call $integer (local.get $b))))))
   (if (i32.ne (local.get $k) (call $kind (local.get $b)))
-    (then (@fail "kind mismatch in arithmetic") (return (call $undef))))
+    (then (@fail "kind mismatch") (return (call $undef))))
   (if (call $numIsInt (local.get $k))
     (then (return (call $numIntOp (local.get $op) (local.get $k)
       (call $numWord (local.get $a)) (call $numWord (local.get $b))))))
@@ -387,7 +381,7 @@
         (then (return (call $bool (i32.and (call $integer (local.get $a)) (call $integer (local.get $b)))))))
       (if (i32.eq (local.get $op) (i32.const 78))
         (then (return (call $bool (i32.or (call $integer (local.get $a)) (call $integer (local.get $b)))))))))
-  (@fail "unsupported operand kind")
+  (@fail "invalid operand")
   (call $undef))
 
 (func $numNot (param $v i32) (result i32)
@@ -397,7 +391,7 @@
     (then (return (call $bool (i64.eqz (call $bits (local.get $v)))))))
   (if (call $numIsInt (local.get $k))
     (then (return (call $numInt (local.get $k) (i64.xor (call $bits (local.get $v)) (i64.const -1))))))
-  (@fail "not requires an integer or boolean")
+  (@fail "expected int or bool")
   (call $undef))
 
 ;; Pop the operands together. The stack is contiguous, so binary operations
@@ -405,14 +399,14 @@
 (func $numeric (param $op i32)
   (local $a i32) (local $first i32) (local $result i32) (local $n i32) (local $stack i32) (local $unary i32)
   (if (i32.eq (local.get $op) (i32.const 68))
-    (then (@fail "illegal primitive %68") (return)))
+    (then (@fail "invalid op %68") (return)))
   (local.set $n (call $len (local.tee $stack (global.get $data))))
   (local.set $unary (i32.or (i32.ge_u (local.get $op) (i32.const 82)) (i32.eq (local.get $op) (i32.const 79))))
   (local.set $n (i32.sub (local.get $n) (select (i32.const 1) (i32.const 2) (local.get $unary))))
   (if (i32.lt_s (local.get $n) (i32.const 0))
     (then
-      (if (local.get $unary) (then (@fail "deque underflow: expected one form"))
-                             (else (@fail "deque underflow: expected two forms")))
+      (if (local.get $unary) (then (@fail "expected 1 operand"))
+                             (else (@fail "expected 2 operands")))
       (return)))
   (call $setLen (local.get $stack) (local.get $n))
   (local.set $a (i32.load (local.tee $first (call $slot (local.get $n)))))

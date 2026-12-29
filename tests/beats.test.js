@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
+import { spectrogramCursor } from "../src/synth";
 import { program, readFrame, string, vector } from "../src/beats/score";
 
 const source = name => readFileSync("src/beats/" + name + ".stor", "utf8").trim();
@@ -387,14 +388,24 @@ test("spectrograms use the played patches and span the envelope including delaye
   expect(run(source("dub"), 0, ["hush"]).plots.pluck.patch).toEqual(plots.pluck.patch);
 });
 
-test("STORM shares 128 logarithmic frequency bands from 40 Hz to 16 kHz", async () => {
+test("STORM shares 128 logarithmic frequency bands from 20 Hz to 16 kHz", async () => {
   const run = await render();
   const { plots } = run(techno);
   const { low, high, bins } = plots.kick.spectrum;
   expect([low, high]).toEqual([-95, -25]);
   expect(bins).toHaveLength(129);
   for (const [i, bin] of bins.entries()) {
-    expect(bin).toBeCloseTo(40 * 400 ** (i / 128) * 2048 / 44100, 10);
+    expect(bin).toBeCloseTo(20 * 800 ** (i / 128) * 2048 / 44100, 10);
   }
   for (const plot of Object.values(plots)) expect(plot.spectrum).toEqual(plots.kick.spectrum);
+});
+
+test("the spectrogram cursor stays on scale at fractional pixel edges", async () => {
+  const run = await render();
+  const { kick } = run(techno).plots;
+  const cursor = (x, y) => spectrogramCursor(kick, x, y, 300, 130);
+  expect(cursor(-0.67, -0.9375)).toBe("0 ms · 16000 Hz");
+  expect(cursor(150, 65)).toBe("170 ms · 566 Hz");
+  expect(cursor(299, 129.0625)).toBe("340 ms · 20 Hz");
+  expect(cursor(300.6, 130.9)).toBe("340 ms · 20 Hz");
 });
