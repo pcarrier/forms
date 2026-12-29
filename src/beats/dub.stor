@@ -33,17 +33,19 @@ if snare
 ] section get eval space? [ drop rest ] when hat
 
 #c "Air · catch the gap with a spring hit. Otherwise drift in groups of seven."
-space? [ ".............X.." ] [
-  seven #u32 38 chance [ rest ] [ "...x..X" ] if
-] if air
+[ [ space? ] [ ".............X.." ]
+  [ seven #u32 38 chance ] [ rest ]
+  [ "...x..X" ]
+] cond air
 
 #c "Bass · write a two-bar hook. Keep its opening for a whole section."
-answer? [
-  "1..3...." [ "5.....1." "..5..31." "8..5..7." ] eight choose +
-] [
-  [ "1.....5." "1...3..5" "1..5...." ] four nine held
-  [ "..8..5.." "....3.5." "..5..3.." ] four ten held +
-] if space? [ drop "1..............." ] when harmony bass
+[ [ space? ] [ "1..............." ]
+  [ answer? ] [
+    "1..3...." [ "5.....1." "..5..31." "8..5..7." ] eight choose +
+  ]
+  [ [ "1.....5." "1...3..5" "1..5...." ] four nine held
+    [ "..8..5.." "....3.5." "..5..3.." ] four ten held + ]
+] cond harmony bass
 
 #c "Chord · leave room between the offbeats."
 [ [ [ "..1...1.......1." "..1.......1....." "......1...1...1." ] eleven choose ]

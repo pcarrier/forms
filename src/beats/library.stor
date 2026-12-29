@@ -138,8 +138,9 @@
     dup >str swap one - >i32
     [ over size >u32 count < ] [
       intervals over2 size >u32 salt + choose +
-      dup #i32 0 < [ #i32 0 swap - ] when
-      dup #i32 7 > [ #i32 14 swap - ] when
+      [ [ dup #i32 0 < ] [ #i32 0 swap - ]
+        [ dup #i32 7 > ] [ #i32 14 swap - ]
+      ] cond
       swap over #i32 1 + >str + swap
     ] while drop leave )
   #c "Read one character at a wrapping index."

@@ -40,6 +40,11 @@ test("playground examples return the expected numeric results", async () => {
   assert.deepEqual(words.at(-1), [16, "13833565160122170005"]);
 });
 
+test("FizzBuzz picks the first matching cond clause and falls back to the number", async () => {
+  const expected = "1 2 Fizz 4 Buzz Fizz 7 8 Fizz Buzz 11 Fizz 13 14 FizzBuzz".split(" ");
+  assert.deepEqual(await evaluate(example("fizzbuzz")), expected.map(value => [9, value]));
+});
+
 test("symbol caches follow the current scope and survive collection", async () => {
   const vm = await runtime();
   vm.recv("{ x 'outer word ( x ) } %8 word word");
@@ -221,6 +226,9 @@ test("Life responds to playback controls and keeps all four corners distinct on 
   assert.equal(Object.fromEntries(frame("reset").labels).generation, "0");
   assert.equal(vm.scripts.length, 1);
   frame("clear");
+  assert.equal(Object.fromEntries(frame("click", 5, 5).labels).population, "1");
+  assert.equal(Object.fromEntries(frame().labels).population, "1");
+  assert.equal(Object.fromEntries(frame("click", 5, 5).labels).population, "0");
   assert.equal(frame("width", 1024).height, 512);
   frame("height", 1024);
   frame("scale", 24);

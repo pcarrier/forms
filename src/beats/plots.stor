@@ -77,11 +77,11 @@
     { } swap 'index >sym swap set enter
     { } 'previous >sym events index one - get set
         'current >sym events index get set enter
-    current zero get 'exponential = [ plot-exponential ] when
-    #c "A set holds the previous value until the instant it jumps."
-    current zero get 'set = previous two get current two get = ! & [
-      " " + current one get previous two get plot-point +
-    ] when
+    [ [ current zero get 'exponential = ] [ plot-exponential ]
+      #c "A set holds the previous value until the instant it jumps."
+      [ current zero get 'set = previous two get current two get = ! & ]
+        [ " " + current one get previous two get plot-point + ]
+    ] cond
     " " + current one get current two get plot-point + leave leave )
   plot-line (
     dup four get swap six get

@@ -1,0 +1,12 @@
+#c "The first match wins. Move Fizz above FizzBuzz and watch 15."
+{ divisible? ( over swap % #u8 0 = ) } enter
+  #u8 1
+  [ dup #u8 15 <= ] [
+    [
+      [ #u8 15 divisible? ] [ 'FizzBuzz ]
+      [ #u8 3 divisible? ]  [ 'Fizz ]
+      [ #u8 5 divisible? ]  [ 'Buzz ]
+      [ dup >str ]
+    ] cond swap #u8 1 +
+  ] while drop
+leave

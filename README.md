@@ -12,6 +12,8 @@ it with Binaryen. Run `pnpm build` for the static site in `dist/` and
 The homepage links to four independent pages.
 
 - `/toy` opens the interactive VM with examples, stepping and stack inspection.
+  Try [fizzbuzz](src/examples/fizzbuzz.stor) to see how `cond` handles
+  numbers divisible by both three and five.
   Select **rule90** and submit to grow a Sierpiński triangle in the
   Data column. Change the seed or try rule 110. **rule30** downloads
   Rule 30 as a [CBOR program](public/rule30.cbor). Both examples fetch
@@ -42,8 +44,8 @@ The homepage links to four independent pages.
   [Form library](src/beats/library.stor). Press **play** to hear the score.
   Each block shows its output beside the code, with a moving playhead for
   musical patterns. On narrow screens the output sits below the block.
-- `/ants` runs a colony of 220 ants with one editable
-  [Form program](public/forage.stor). Drop food, draw walls or move the nest.
+- `/ants` starts with 220 ants running [Forage](public/forage.stor).
+  Drop food, draw walls or move the nest.
   Yellow crumbs travel home along the glowing pheromone trails. Choose
   **Inspect** and click an ant to pause the colony and step through its
   next decision in the VM. Escape closes the inspector.
@@ -58,12 +60,38 @@ bar. **Step** replays a finished bar from the start. **Run** finishes it.
 
 ### Teaching the ants to forage
 
-Replace the program with `left leave-trail forward` and press **Apply**
-or Ctrl/Command + Enter. Each ant now draws a glowing circle. Restore the
-starter code and try setting curiosity to 100% to send more ants exploring.
-Memory controls how long ants keep their heading. Evaporation controls
-how quickly trails fade. **Copy link** starts a fresh colony with the
-current map, settings and applied program.
+Switch examples while the colony runs. [Couriers](public/couriers.stor)
+take two steps per tick. [Orbits](public/orbits.stor) spiral around the
+nest, [Lace](public/lace.stor) traces loops, and [Weave](public/weave.stor)
+turns away from fresh trails. Each example keeps its own edits until you
+reload the page or open a shared colony. Press **Apply** or Ctrl/Command +
+Enter to run an edit. **Restore code** brings back the selected example.
+
+The map ranges from 256 × 192 to 1536 × 1024 in steps of 32. Resizing
+scales the map, ants and trails together. Set the population to 1–2,000.
+Speed starts at 30 ticks per second. Choose 1–20, 30, 60, 120, 240 or
+slide all the way right to ∞ to run as fast as the browser allows.
+**Copy link** starts a fresh colony with the current map, population,
+speed, behavior settings and applied program. It leaves out trail history,
+individual ants and delivery counts.
+
+Try **Lace** with curiosity at 0% and a turn angle of 5°.
+Increase curiosity to make the ants switch direction. Adjust stride to
+change the size of the loops and evaporation to change how long they last.
+
+Stork’s [`cond`](src/stork.stor) takes a block of alternating tests and
+actions. The tests run in order on the caller’s stack. The first true
+test runs its action and skips the rest. A final unpaired block runs if
+all tests fail. Without it, execution continues after `cond`.
+
+```stor
+[
+  [ carrying? ]   [ homeward leave-trail ]
+  [ smell-food? ] [ toward-food ]
+  [ wander ]
+] cond
+forward
+```
 
 The [simulation](src/ants/world.ts) gives each ant five boolean inputs
 on each tick. The VM [evaluates the program](src/ants/policy.ts) for all

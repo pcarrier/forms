@@ -73,7 +73,7 @@ export default defineConfig(() => {
     VM: vm,
   };
   const antsSources = {
-    Colony: ["src/ants/world.ts", "src/ants/draw.ts", "src/ants/share.ts"],
+    Colony: ["src/ants/world.ts", "src/ants/clock.ts", "src/ants/draw.ts", "src/ants/share.ts"],
     Page: ["ants.html", "src/ants.ts", "src/ants.css", "src/beats/editor.ts", "src/editor.css", "src/style.css"],
     Interpreter: ["src/ants/policy.ts", "src/ants-worker.ts", "src/sap.ts", "wat/runtime.js"],
     Debugger: debuggerFiles.slice(1),

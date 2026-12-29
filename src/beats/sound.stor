@@ -116,9 +116,10 @@
       drop rpop two get #f64 0 =
     ] while nip )
   layer-route (
-    silent? [ [ ] ] [
-      source-layer 'route has [ source-layer 'route get ] [ signal-path ] if
-    ] if )
+    [ [ silent? ] [ [ ] ]
+      [ source-layer 'route has ] [ source-layer 'route get ]
+      [ signal-path ]
+    ] cond )
   source-length ( envelope rpop nip one get )
   #c "Keep a running sum of peak gains before velocity."
   strike-layer (

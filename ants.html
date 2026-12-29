@@ -10,14 +10,8 @@
     <link rel="stylesheet" href="/src/ants.css" />
   </head>
   <body>
-    <header>
-      <a href="/"><img src="/favicon.svg" alt="" />formic.id</a>
-      <h1>Form Ants</h1>
-      <button id="share" disabled title="Share the program, settings and current map">
-        <svg viewBox="0 0 20 20"><path d="M8 6l2-2a4.25 4.25 0 0 1 6 6l-2 2M12 14l-2 2a4.25 4.25 0 0 1-6-6l2-2M7 13l6-6"/></svg>
-        <span>Copy link</span>
-      </button>
-    </header>
+    <a href="/">formic.id</a>
+    <h1>Form Ants</h1>
     <main>
       <section aria-label="Ant colony" class="colony">
         <div class="toolbar">
@@ -46,16 +40,42 @@
             <button id="step" title="Advance one tick" aria-label="Advance one tick" disabled>
               <svg viewBox="0 0 20 20"><path fill="currentColor" stroke="none" d="M3 3l10 7L3 17zm11 0h2v14h-2z"/></svg>
             </button>
-            <button id="reset" title="Restart the map with the current program" aria-label="Restart map">
+            <button id="reset" title="Restart the map at the current size and population" aria-label="Restart map">
               <svg viewBox="0 0 20 20"><path d="M3 4v5h5M3 9a7 7 0 1 1 1.4 5"/></svg>
             </button>
+            <button id="share" disabled title="Share the program, settings and current map">
+              <svg viewBox="0 0 20 20"><path d="M8 6l2-2a4.25 4.25 0 0 1 6 6l-2 2M12 14l-2 2a4.25 4.25 0 0 1-6-6l2-2M7 13l6-6"/></svg>
+              <span>Copy link</span>
+            </button>
+          </div>
+        </div>
+        <div class="simulation" role="group" aria-label="Simulation settings">
+          <div>
+            <label for="width">Width</label>
+            <input type="number" aria-label="Map width" />
+            <input id="width" type="range" step="32" />
+          </div>
+          <div>
+            <label for="height">Height</label>
+            <input type="number" aria-label="Map height" />
+            <input id="height" type="range" step="32" />
+          </div>
+          <div>
+            <label for="count">Ants</label>
+            <input type="number" aria-label="Number of ants" />
+            <input id="count" type="range" />
+          </div>
+          <div>
+            <label for="speed">Speed</label>
+            <output id="rate" for="speed"></output>
+            <input id="speed" type="range" min="1" title="Ticks per second. Slide all the way right for unbounded speed." />
           </div>
         </div>
         <canvas tabindex="0" width="1536" height="1024" aria-label="Colony map" aria-describedby="hint">
           Use the arrow keys to move the brush and Space to use it.
         </canvas>
         <div class="stats">
-          <span><b id="population"></b> ants</span>
+          <span><b id="tick"></b> ticks</span>
           <span><b id="carrying" class="food"></b> carrying</span>
           <span><b id="delivered" class="nest"></b> delivered</span>
           <label><input id="trails" type="checkbox" checked /> Show trails</label>
@@ -77,7 +97,17 @@
             <h2 id="program">Ant program</h2>
             <output id="status" role="status">Loading…</output>
           </div>
-          <p>One Form program controls all 220 ants.</p>
+          <div class="examples">
+            <label for="preset">Example</label>
+            <select id="preset" disabled>
+              <option value="forage">Forage</option>
+              <option value="couriers">Couriers</option>
+              <option value="orbits">Orbits</option>
+              <option value="lace">Lace</option>
+              <option value="weave">Weave</option>
+            </select>
+          </div>
+          <p id="description"></p>
           <div class="editor">
             <textarea id="code" rows="10" aria-label="Ant program" wrap="off" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
           </div>
@@ -88,7 +118,9 @@
           <p id="error" role="alert" hidden></p>
           <details class="guide">
             <summary>Form word guide</summary>
-            <p>Each question leaves a boolean on the stack. <code>if</code> runs the first block for true and the second for false.</p>
+            <p>Each question leaves a boolean on the stack. <code>cond</code> reads pairs of test and action blocks. It runs the first action whose test is true. An extra block at the end runs if no test succeeds.</p>
+            <p>For a single choice, <code>if</code> runs the first block for true and the second for false.</p>
+            <p>Combine two questions with <code>&amp;</code>. In Orbits, <code>curious? trail? &amp;</code> is true when a curious ant senses a trail.</p>
             <p>Try <code>left leave-trail forward</code> as the whole program to draw glowing circles.</p>
             <dl>
               <dt>carrying?</dt><dd>Holding a crumb</dd>
@@ -126,12 +158,38 @@
             <input id="memory" type="range" min="0" max="100" />
             <output for="memory"></output>
           </label>
+          <label title="How much pheromone leave-trail adds">Trail strength
+            <input id="strength" type="range" />
+            <output for="strength"></output>
+          </label>
+          <label title="How far ahead ants sample the trail">Trail reach
+            <input id="reach" type="range" data-unit=" px" />
+            <output for="reach"></output>
+          </label>
+          <label title="How far ants can smell food">Smell range
+            <input id="smell" type="range" data-unit=" px" />
+            <output for="smell"></output>
+          </label>
+          <label title="Crumbs added by each click with the Food tool">Food per drop
+            <input id="drop" type="range" data-unit="" />
+            <output for="drop"></output>
+          </label>
+          <label title="Distance moved by forward, relative to each ant’s usual stride">Stride
+            <input id="stride" type="range" />
+            <output for="stride"></output>
+          </label>
+          <label title="How far left and right turn an ant">Turn angle
+            <input id="turn" type="range" data-unit="°" />
+            <output for="turn"></output>
+          </label>
         </section>
       </aside>
     </main>
     <details class="sources">
       <summary>Sources</summary>
-      <div><span>Form ·</span> <a href="/stork.stor">stork.stor</a> <a href="/forage.stor">forage.stor</a></div>
+      <div><span>Form ·</span> <a href="/stork.stor">stork.stor</a> <a href="/forage.stor">forage.stor</a>
+        <a href="/couriers.stor">couriers.stor</a> <a href="/orbits.stor">orbits.stor</a>
+        <a href="/lace.stor">lace.stor</a> <a href="/weave.stor">weave.stor</a></div>
       <!-- ants sources -->
     </details>
     <script type="module" src="/src/ants.ts"></script>

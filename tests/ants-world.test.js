@@ -3,18 +3,19 @@ import { stork } from "../wat/harness.mjs";
 import { expect, test } from "vitest";
 import createVM from "../wat/runtime.js";
 import { compile } from "../src/ants/policy";
-import { CELL, WIDTH, World, defaultLayout, defaults } from "../src/ants/world";
+import { CELL, DEFAULT_COUNT, WIDTH, World, defaultLayout, defaults, limits } from "../src/ants/world";
 
 const forage = readFileSync("public/forage.stor", "utf8");
 const policy = compile(await createVM(readFileSync("wasm/storm.wasm")), stork, forage);
 const always = (...words) => Array(32).fill(words);
-const cell = (x, y) => Math.floor(y / CELL) * (WIDTH / CELL) + Math.floor(x / CELL);
+const cell = (x, y, width = WIDTH) => Math.floor(y / CELL) * (width / CELL) + Math.floor(x / CELL);
 const total = piles => piles.reduce((sum, p) => sum + p.amount, 0);
 const carrying = w => w.ants.filter(ant => ant.carrying).length;
 
 test("the default policy builds trails and delivers food reproducibly without modifying the input map", () => {
   const layout = defaultLayout();
   const a = new World(layout), b = new World(layout);
+  expect(a.ants).toHaveLength(DEFAULT_COUNT);
   const initial = total(layout.food) + carrying(a);
   for (let i = 0; i < 300; i++) {
     for (const w of [a, b]) w.step(policy, defaults);
@@ -100,4 +101,69 @@ test("an empty map starts with scouts and memory controls their turning", () => 
   expect(Math.abs(low.ants[0].angle - angle)).toBeGreaterThan(Math.abs(high.ants[0].angle - angle));
   low.paint("wall", low.ants[0].x, low.ants[0].y);
   expect(low.ants.every(a => !low.layout.walls[cell(a.x, a.y)])).toBe(true);
+});
+
+test("resizing a running colony scales the map, ants and scent while preserving progress", () => {
+  const w = new World(defaultLayout(), 1);
+  const ant = w.ants[0];
+  Object.assign(ant, { x: 380, y: 256, carrying: true });
+  w.step(policy, defaults);
+  w.paint("wall", 160, 320);
+  w.trail[cell(92, 40)] = .5;
+  const before = { ...ant };
+  w.resize(1536, 256);
+  expect(w.layout.nest).toEqual({ x: 768, y: 128 });
+  expect(w.layout.food[0]).toEqual({ x: 184, y: 77, amount: 640 });
+  expect(w.layout.walls[cell(320, 160, 1536)]).toBe(1);
+  expect(w.trail[cell(184, 20, 1536)]).toBe(.5);
+  expect(w.ants[0]).toEqual({ ...before, x: before.x * 2, y: before.y / 2 });
+  expect(w.tick).toBe(1);
+  expect(w.delivered).toBe(1);
+  w.paint("food", 1400, 100, 25);
+  expect(w.layout.food.at(-1)).toEqual({ x: 1400, y: 100, amount: 25 });
+  w.resize(256, 192);
+  const { walls, nest, food, width, height } = w.layout;
+  expect(walls.length).toBe(width * height / CELL ** 2);
+  expect(w.trail.length).toBe(walls.length);
+  for (const { x, y } of [nest, ...food, ...w.ants]) expect(walls[cell(x, y, width)]).toBe(0);
+});
+
+test("carriers find a new route after resizing a walled map", () => {
+  const w = new World(defaultLayout(), 1);
+  const ant = w.ants[0];
+  Object.assign(ant, { x: 220, y: 225, angle: 0, carrying: true });
+  for (let y = 0; y <= 290; y += 4) w.paint("wall", 240, y);
+  w.step(policy, defaults);
+  w.resize(1536, 1024);
+  for (let i = 0; i < 500 && !w.delivered; i++) w.step(policy, defaults);
+  expect(w.delivered).toBe(1);
+});
+
+test("population changes retain the first ants and add only scouts", () => {
+  const w = new World(defaultLayout(), 10);
+  expect(w.ants).toHaveLength(10);
+  const original = structuredClone(w.ants);
+  w.setPopulation(limits.count[1]);
+  expect(w.ants).toHaveLength(2000);
+  expect(w.ants.slice(0, 10)).toEqual(original);
+  expect(w.ants.slice(10).some(a => a.carrying)).toBe(false);
+  w.setPopulation(limits.count[0]);
+  expect(w.ants).toEqual(original.slice(0, 1));
+});
+
+test("custom settings control detection, pheromone strength, stride, turn angle and food drops", () => {
+  const w = new World({ ...defaultLayout(), food: [] }, 1);
+  const ant = w.ants[0];
+  Object.assign(ant, { x: 100, y: 100, angle: 0, speed: 2 });
+  const settings = { ...defaults, smell: 100, reach: 30, strength: 70, stride: 150, turn: 90, drop: 110 };
+  w.paint("food", 190, 100, settings.drop);
+  expect(w.layout.food[0].amount).toBe(110);
+  w.trail[cell(130, 100)] = 1;
+  expect(w.sense(0, defaults) & 6).toBe(0);
+  expect(w.sense(0, settings) & 6).toBe(6);
+  w.step(always("leave-trail", "right", "forward"), settings);
+  expect(w.trail[cell(100, 100)]).toBeCloseTo(.7);
+  expect(ant).toMatchObject({ x: 100, y: 103, angle: Math.PI / 2 });
+  w.step(always("left", "forward"), { ...settings, stride: 25 });
+  expect(ant).toMatchObject({ x: 100.5, y: 103, angle: 0 });
 });

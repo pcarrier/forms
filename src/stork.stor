@@ -62,6 +62,11 @@
   #c "Control flow"
   if    ( [ ] swap rpush swap rpush swap >u8 get eval )
   when  ( [ ] if )
+  #c "Expand one pair to test [ body ] [ remaining-clauses cond ] if."
+  cond  ( dup #u8 1 has [
+            lpop swap lpop swap [ cond ] swap lpush
+            [ if ] swap lpush swap lpush +
+          ] [ #u8 0 [ ] get-or ] if eval )
   do-while ( [ [ ~do-while~ ] when ] + dup >immediate
              { } swap '~do-while~ >sym swap set
              enter eval leave ) 
