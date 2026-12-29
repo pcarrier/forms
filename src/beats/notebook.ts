@@ -132,23 +132,3 @@ export function displayError(index: number, message: string) {
   row.result.textContent = message;
   row.box.querySelector<HTMLButtonElement>('.fold[aria-expanded="false"]')?.click();
 }
-
-export async function source(path: string) {
-  const response = await fetch(path);
-  if (!response.ok) throw Error("Could not load " + path);
-  return response.text();
-}
-
-// Load browser and VM files only when their read-only views are opened.
-for (const block of document.querySelectorAll<HTMLDetailsElement>(".sources div details")) {
-  const code = block.querySelector("pre")!;
-  block.ontoggle = async () => {
-    if (!block.open || code.textContent) return;
-    code.textContent = "loading…";
-    try {
-      code.textContent = await source(block.querySelector("a")!.pathname);
-    } catch {
-      code.textContent = "Could not load this source. Open the file with ↗.";
-    }
-  };
-}

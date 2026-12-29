@@ -34,6 +34,8 @@ function checkLinks(html) {
   const links = [...html.matchAll(/href="\/([^"]+)"/g)].map((match) => match[1]);
   expect(new Set(links).size).toBe(links.length);
   for (const path of links) {
+    const name = path.split("/").at(-1);
+    expect(html).toContain(`<summary>${name}<a href="/${path}" aria-label="Open ${name}" target="_blank">↗</a></summary><pre></pre>`);
     expect(path).toMatch(/\.(?:html|css|tsx?|js|wat|stor)$/);
     if (path.startsWith("sources/")) {
       const original = readFileSync(path.slice("sources/".length));
@@ -46,6 +48,14 @@ function checkLinks(html) {
   }
   return links;
 }
+
+test.each(["life", "beats", "ants", "plot"])("%s has a shared Sources section with a folded runtime", page => {
+  const section = sources(files.get(page + ".html").source);
+  expect(section).toContain('<h2 id="sources">Sources</h2>');
+  expect(section).toContain('href="/sources/src/sources.ts"');
+  expect(section).toMatch(/<details class="runtime">\s*<summary>Runtime<\/summary>.*href="\/sources\/wat\/storm.wat"/s);
+  expect(section).not.toContain("·");
+});
 
 test("Life links only to original sources", () => {
   const html = files.get("life.html").source;
@@ -63,7 +73,7 @@ test("the homepage opens Form Ants with links to each program, simulation and de
   expect(files.get("index.html").source).toContain('href="/ants"');
   const page = files.get("ants.html").source;
   expect(page).toMatch(/<body>\s*<a href="\/">formic\.id<\/a>\s*<h1>Form Ants<\/h1>/);
-  const section = page.match(/<details class="sources">(.*?)<\/details>/s)[1];
+  const section = sources(page);
   const presets = [...page.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
   expect(presets).toEqual(["forage", "couriers", "orbits", "lace", "weave"]);
   expect(checkLinks(section)).toEqual(expect.arrayContaining([
@@ -81,7 +91,7 @@ test("Form Plotter opens from the homepage and links to the original sketches", 
   expect(files.get("index.html").source).toContain('href="/plot"');
   const page = files.get("plot.html").source;
   expect(page).toMatch(/<body>\s*<a href="\/">formic\.id<\/a>\s*<h1>Form Plotter<\/h1>/);
-  const links = checkLinks(page.match(/<details class="sources">(.*?)<\/details>/s)[1]);
+  const links = checkLinks(sources(page));
   expect(links.filter(path => path.endsWith(".stor"))).toEqual(["stork.stor", ...plotPrograms.map(p => "sources/" + p)]);
   expect(links).toEqual(expect.arrayContaining(["sources/src/evaluate.ts", "sources/src/debugger.tsx", "sources/src/plot.ts"]));
 });
@@ -109,10 +119,9 @@ test("Beats shows the page, editor and audio sources and folds the runtime", () 
   const section = sources(files.get("beats.html").source);
   const runtime = section.match(/<details class="runtime">\s*<summary>Runtime<\/summary>.*<\/details>/s)[0];
   const visible = checkLinks(section.replace(runtime, ""));
-  expect(visible).toHaveLength(13);
   expect(visible.sort()).toEqual([
     ...readdirSync("src/beats").filter(file => file.endsWith(".ts")).map(file => `sources/src/beats/${file}`),
-    "sources/beats.html", "sources/src/beats.css", "sources/src/editor.css", "sources/src/style.css",
+    "sources/beats.html", "sources/src/beats.css", "sources/src/editor.css", "sources/src/style.css", "sources/src/sources.ts",
     "sources/src/beats.ts", "sources/src/beats/workspace.stor", "sources/src/beats/score.stor", "sources/src/synth.ts",
   ].sort());
   expect(checkLinks(runtime)).toEqual([
@@ -139,7 +148,7 @@ test("the browser loads Form files without embedding copies in JavaScript", () =
 });
 
 test("the optional debugger follows Sources and never embeds a separate playground", () => {
-  for (const page of ["life.html", "beats.html"]) {
+  for (const page of ["life.html", "beats.html", "plot.html"]) {
     const html = files.get(page).source;
     expect(html).toMatch(/<details class="debugger">\s*<summary>Interactive VM debugger<\/summary>/);
     expect(html.indexOf('class="debugger"')).toBeGreaterThan(html.indexOf('class="sources"'));

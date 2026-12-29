@@ -1,5 +1,6 @@
 import VM from "./ants-worker.ts?worker";
 import { editor, updateVocabulary } from "./beats/editor";
+import { source } from "./sources";
 import { actions, sensors } from "./ants/policy";
 import { decode, encode } from "./ants/share";
 import { renderer } from "./ants/draw";
@@ -31,9 +32,7 @@ const descriptions: Record<string, string> = {
 };
 
 async function load(path: string) {
-  const response = await fetch(path);
-  if (!response.ok) throw Error("Could not load " + path);
-  return (await response.text()).trimEnd();
+  return (await source(path)).trimEnd();
 }
 const [stork, colony, terrain, sources] = await Promise.all([
   load("/stork.stor"), load("/colony.stor"), load("/terrain.stor"),

@@ -9,7 +9,7 @@ html.plot {
   max-width: 1200px;
 }
 body { margin: 0 24px 2em; }
-main, #examples, .sources { font-size: 15px; }
+main, #examples { font-size: 15px; }
 .actions, .row, .plot .transport, .inks, #inks, button {
   display: flex;
   align-items: center;
@@ -111,9 +111,9 @@ aside:has(#error:not(:empty)) #status { color: #ffa090; }
 #inks { flex: 1; justify-content: space-between; padding-right: .9em; }
 #inks button { width: 2.25em; min-height: 1.55em; border: 0; }
 #inks button:hover, #inks button[aria-pressed=true] { outline: 1.5px solid white; outline-offset: 3px; }
-.guide, .plot .debugger, .sources { border-top: 1px solid var(--line); margin: 1.6em 0 0; padding-top: 1em; }
-summary, .plot .sources a, .plot .debugger summary { cursor: pointer; color: var(--yellow); }
-summary:hover, a:hover { text-decoration: underline; }
+.guide, .plot .debugger { border-top: 1px solid var(--line); margin: 1.6em 0 0; padding-top: 1em; }
+.guide summary, .plot .debugger summary { cursor: pointer; color: var(--yellow); }
+.guide summary:hover, .debugger summary:hover, body > a:hover { text-decoration: underline; }
 .guide dl { display: grid; grid-template-columns: auto 1fr; gap: .45em 1em; }
 .guide dd { margin: 0; }
 .guide pre { overflow-x: auto; box-sizing: border-box; padding: 1em; line-height: 1.45; }
@@ -122,10 +122,6 @@ summary:hover, a:hover { text-decoration: underline; }
 .debugger button { display: inline-flex; }
 .debugger p { text-align: center; }
 .debugger .snapshot { font-size: 10pt; }
-.sources { margin-top: 1em; }
-.sources div { text-align: left; margin: .5em 0; }
-.sources span { display: inline-block; min-width: 12ch; text-align: left; }
-.sources a { margin-right: .5em; }
 @media (max-width: 1060px) {
   main { gap: 1.35em; grid-template-columns: minmax(0, 1fr) 24em; }
   .editor :is(pre, textarea) { padding-inline: .65em; }
@@ -161,7 +157,6 @@ summary:hover, a:hover { text-decoration: underline; }
   #inks button { width: 2em; min-height: 1.8em; }
   .plot input[type=number] { font-size: 16px; }
   .editor :is(pre, textarea) { padding-inline: .6em; }
-  .sources span { display: block; }
 }
 @media (max-width: 360px) {
   #examples { font-size: 12px; }

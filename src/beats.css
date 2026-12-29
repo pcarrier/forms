@@ -3,7 +3,7 @@
 html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 .beats body { margin: 0 auto 2em; }
 .beats h1 { margin: .5em 0 .8em; }
-.beats h2 { font-size: 1.25em; margin: 0; }
+.beats .heading h2 { font-size: 1.25em; margin: 0; }
 .beats button {
   cursor: pointer;
   padding: .3em .65em;
@@ -62,7 +62,7 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
   padding-block: .6em;
 }
 #reset { margin-left: auto; }
-.beats section p { color: #bdbdbd; text-align: left; line-height: 1.5; margin: 0 0 .7em; }
+.beats .heading + p { color: #bdbdbd; text-align: left; line-height: 1.5; margin: 0 0 .7em; }
 .beats .caption { margin-block: .5em; color: #bdbdbd; }
 .beats b, .beats kbd { color: white; }
 .beats code { color: #a2e8ca; }
@@ -202,37 +202,6 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 }
 .strip.preview { opacity: .55; }
 .strip.pattern { --voice: #fff; }
-.beats .sources div {
-  display: grid;
-  grid-template-columns: 5em repeat(4, minmax(0, 1fr));
-  gap: 3px;
-  margin: .45em auto;
-  text-align: left;
-  align-items: center;
-}
-.beats .sources div > span { text-align: left; }
-.beats .sources div:has(details:nth-of-type(5))::before { content: ""; grid-row: 2; }
-.beats .sources div details { background: #151515; min-width: 0; }
-.beats .sources div details[open] { grid-column: 1 / -1; }
-.beats .sources summary { cursor: pointer; color: #ddd; text-align: left; padding: .35em .45em; }
-.beats .sources summary::marker { color: #ff0; }
-.beats .sources summary a { float: right; padding-inline: .5em; }
-.beats .runtime > summary { padding-inline: 0; color: #ff0; }
-.beats .sources pre {
-  display: block;
-  background: #151515;
-  box-sizing: border-box;
-  padding: .5em 1em;
-  overflow: auto;
-  max-height: 65vh;
-  white-space: pre;
-}
-@media (max-width: 720px) {
-  .beats .sources div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .beats .sources div > span { grid-column: 1 / -1; }
-  .beats .sources div:has(details:nth-of-type(5))::before { display: none; }
-  .beats .sources summary a { padding-inline: .2em; }
-}
 
 @media (min-width: 721px) {
   .strip::before {

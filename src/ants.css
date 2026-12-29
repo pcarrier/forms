@@ -9,18 +9,17 @@ html.ants {
   --mint: #65e9c5;
 }
 .ants body { margin: 0 20px 2em; }
-.ants :is(main, .sources) { font-size: 15px; }
+.ants main { font-size: 15px; }
 .ants :where(.row, button, .toolbar, #tools, .playback, .stats, .stats label) {
   display: flex;
   align-items: center;
   gap: .5em;
 }
 .ants :is(.row, .toolbar) { justify-content: space-between; }
-.ants .sources a { color: var(--yellow); }
-.ants .sources a:hover, .ants summary:hover { text-decoration: underline; }
+.ants main summary:hover { text-decoration: underline; }
 .ants h1 { margin: .5em 0 .8em; }
-.ants h2 { font-size: 1.24em; margin: 0; }
-.ants p { color: var(--soft); margin: .55em 0 .85em; line-height: 1.45; text-align: left; }
+.ants main h2 { font-size: 1.24em; margin: 0; }
+.ants main p { color: var(--soft); margin: .55em 0 .85em; line-height: 1.45; text-align: left; }
 .ants button {
   background: transparent;
   cursor: pointer;
@@ -128,7 +127,7 @@ html.ants {
 #apply kbd { font-size: .88em; color: #575026; }
 #restore, #defaults { padding: 0; border: none; color: #cbccce; min-height: 1.8em; }
 #restore:hover, #defaults:hover { background: none; text-decoration: underline; color: white; }
-.ants summary { cursor: pointer; text-align: left; color: var(--yellow); }
+.ants main summary { cursor: pointer; text-align: left; color: var(--yellow); }
 .ants code { color: white; }
 .ants dl { display: grid; grid-template-columns: max-content 1fr; gap: .3em .8em; }
 .ants dt { color: var(--mint); text-align: left; }
@@ -143,10 +142,6 @@ html.ants {
   margin-top: .95em;
 }
 .ants .settings output { color: white; text-align: right; }
-.ants .sources { border-top: 1px solid var(--line); padding-top: 1.1em; }
-.ants .sources div { text-align: left; margin-top: .5em; }
-.ants .sources span { display: inline-block; min-width: 16ch; text-align: left; }
-.ants .sources a { margin-right: .5em; }
 #inspector { padding-top: 1em; border-top: 1px solid var(--line); margin: 1em auto; }
 #senses { display: flex; flex-wrap: wrap; gap: 1em; margin-top: 1em; }
 #senses i { color: var(--soft); font-style: normal; }
@@ -169,7 +164,7 @@ html.ants {
   .ants .editor :is(pre, textarea) { font-size: 16px; line-height: 1.5; }
 }
 @media (max-width: 710px) {
-  .ants :is(main, .sources) { font-size: 14px; }
+  .ants main { font-size: 14px; }
   .ants body { margin-inline: 12px; }
   .ants main { margin-top: 1em; }
   #share { margin-left: auto; padding: 0 .45em; }

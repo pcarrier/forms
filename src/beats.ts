@@ -3,7 +3,8 @@ import { player as createPlayer } from "./beats/player";
 import { updateVocabulary } from "./beats/editor";
 import { createWorkspace, musicSession } from "./beats/session";
 import type { Frame } from "./beats/score";
-import { notebook as notebookView, clearNotebook, highlight, rows, displayError, source } from "./beats/notebook";
+import { notebook as notebookView, clearNotebook, highlight, rows, displayError } from "./beats/notebook";
+import { source } from "./sources";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const status = get<HTMLOutputElement>("status");
