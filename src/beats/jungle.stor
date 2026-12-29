@@ -1,5 +1,7 @@
 #c "Tempo, scale, swing and seed"
+#c "Set the number of quarter notes per minute."
 [ tempo 40 240 1 bpm ] #u32 168 slider
+#c "Choose a repeatable set of variations for the piece."
 [ seed 0 999 1 ] #u32 94 slider
 tempo bpm G minor #u32 53 swing
 
@@ -8,8 +10,12 @@ tempo bpm G minor #u32 53 swing
 progression
 
 #c "Slice the drums and sub at the same point."
-{ section ( bar eight / four % )
+{
+  #c "Advance through four eight-bar sections before returning to the break."
+  section ( bar eight / four % )
+  #c "Choose one of three endings for all the spliced phrases in this bar."
   cut ( two three roll )
+  #c "Append the ending selected by cut to the first half of a phrase."
   splice ( cut get + )
 } enter
 [ "Breaks" "Double cuts" "Half time" "Rewind" ]

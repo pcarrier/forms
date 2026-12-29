@@ -1,88 +1,270 @@
 #c "STORK · primitives, stack words and control flow"
-{ #c Primitives
-  halt %0  eval %2  kind %3  size %4
-  split-tag %5  tag %6
-  fault %7  enter %8  leave %9  clear-data %11  become %12
-  literal %19  read %20  discard-stream %21
-  lpush %22  lpop %23  rpush %24  rpop %25
-  set %30  get %31  has %32
-  <data %33  <stream %34  <contexts %35
+{
+  #c "Pause execution and keep the remaining instructions for the next run."
+  halt %0
+  #c "Run a vector as instructions or evaluate a single form."
+  eval %2
+  #c "Return the form’s type code as a #u8."
+  kind %3
+  #c "Count bytes, vector elements or map entries. For a number, return its width in bytes."
+  size %4
+  #c "Remove the outer tag, leaving the value and then the #u64 tag number."
+  split-tag %5
+  #c "Wrap a value with the #u64 tag number on top of the stack."
+  tag %6
+  #c "Stop execution with the supplied string as the error message."
+  fault %7
+  #c "Push a context. A map gives its bindings priority over outer scopes."
+  enter %8
+  #c "Remove the innermost context."
+  leave %9
+  #c "Empty the data stack."
+  clear-data %11
+  #c "Restore the data stack, contexts and instruction stream from a continuation."
+  become %12
+
+  #c "Consume the next instruction as data without running it."
+  literal %19
+  #c "Copy a pending instruction by index. Zero selects the next instruction."
+  read %20
+  #c "Skip the next n instructions, taking n from the stack."
+  discard-stream %21
+
+  #c "Prepend a value to the vector beneath it."
+  lpush %22
+  #c "Remove the first vector element and leave it above the remaining vector."
+  lpop %23
+  #c "Append a value to the vector beneath it."
+  rpush %24
+  #c "Remove the last vector element and leave it above the remaining vector."
+  rpop %25
+  #c "Given a collection, key and value, insert or replace a map entry or replace a vector element."
+  set %30
+  #c "Look up a map key or read a vector element or byte at a zero-based index. Missing entries fault."
+  get %31
+  #c "Test whether a map key, vector index or byte index exists."
+  has %32
+
+  #c "Copy the data stack into a vector, bottom first."
+  <data %33
+  #c "Copy pending instructions into a vector, next instruction first."
+  <stream %34
+  #c "Copy contexts into a vector, innermost first."
+  <contexts %35
+
+  #c "Take a boolean and two branches. Run the first for #t and the second for #f."
   if %39
-  roll %47  drop %48  pick %49
-  >stor %52  stor> %53  json> %57
-  + %64  - %65  * %66  / %67  cast %68  /% %70  ^ %71
-  < %72  = %74  <= %75
-  & %77  | %78  ! %79  << %80  >> %81
+  #c "Move the value at the given depth to the top. Zero selects the top."
+  roll %47
+  #c "Discard the top value."
+  drop %48
+  #c "Copy the value at the given depth to the top. Zero copies the top."
+  pick %49
 
-  #c "Derived arithmetic and comparisons"
+  #c "Print one form as a STOR string."
+  >stor %52
+  #c "Parse a STOR string and push each form separately as data."
+  stor> %53
+  #c "Parse exactly one JSON value. An error leaves the input string on the stack."
+  json> %57
+
+  #c "Add numbers, join strings or vectors, or merge maps. Rightmost keys win. Binary pairs yield a string."
+  + %64
+  #c "Subtract b from a. Integers wrap at their width."
+  - %65
+  #c "Multiply two numbers of the same kind. Integers wrap at their width."
+  * %66
+  #c "Divide a by b. Integer division truncates toward zero."
+  / %67
+  #c "Convert the value beneath a #u8 kind code to that kind."
+  cast %68
+  #c "Divide two integers, leaving the quotient and then the remainder."
+  /% %70
+  #c "Raise a to the power b. With integers, b must be nonnegative."
+  ^ %71
+  #c "Given a then b, test whether a is less than b."
+  < %72
+  #c "Compare kinds and contents recursively, including map entry order."
+  = %74
+  #c "Given a then b, test whether a is less than or equal to b."
+  <= %75
+  #c "Compute logical AND of two booleans or bitwise AND of two integers."
+  & %77
+  #c "Compute logical OR of two booleans or bitwise OR of two integers."
+  | %78
+  #c "Negate a boolean or invert every bit of an integer."
+  ! %79
+  #c "Shift an integer left by the count on top, modulo the value’s bit width."
+  << %80
+  #c "Shift right by the count modulo the bit width. Signed values keep their sign."
+  >> %81
+
+  #c "Return the integer remainder. A nonzero remainder has the dividend’s sign."
   % ( /% nip )
-  > ( swap < )  >= ( swap <= )
+  #c "Given a then b, test whether a is greater than b."
+  > ( swap < )
+  #c "Given a then b, test whether a is greater than or equal to b."
+  >= ( swap <= )
 
-  #c Constants
+  #c "Tag number 6 marks an executable opcode byte or quotation."
   CodeTag #u64 6
+  #c "Kind code 0 for a tagged form."
   TagKind #u8 0
-  UndefKind #u8 1  NullKind #u8 2  BoolKind #u8 3
-  SymKind #u8 8  StrKind #u8 9  BinKind #u8 10
-  VecKind #u8 11  MapKind #u8 12
-  U64Kind #u8 16  U32Kind #u8 17  U16Kind #u8 18  U8Kind #u8 19
-  I64Kind #u8 32  I32Kind #u8 33  I16Kind #u8 34  I8Kind #u8 35
-  F64Kind #u8 48  F32Kind #u8 49  F16Kind #u8 50
+  #c "Kind code 1 for the undefined value #u."
+  UndefKind #u8 1
+  #c "Kind code 2 for the null value #n."
+  NullKind #u8 2
+  #c "Kind code 3 for the booleans #t and #f."
+  BoolKind #u8 3
+  #c "Kind code 8 for a symbol."
+  SymKind #u8 8
+  #c "Kind code 9 for a string."
+  StrKind #u8 9
+  #c "Kind code 10 for binary data."
+  BinKind #u8 10
+  #c "Kind code 11 for a vector."
+  VecKind #u8 11
+  #c "Kind code 12 for a map."
+  MapKind #u8 12
 
-  #c Conversions
-  >u8  ( U8Kind cast )   >u16 ( U16Kind cast )  >u32 ( U32Kind cast )  >u64 ( U64Kind cast )
-  >i8  ( I8Kind cast )   >i16 ( I16Kind cast )  >i32 ( I32Kind cast )  >i64 ( I64Kind cast )
-  >f16 ( F16Kind cast )  >f32 ( F32Kind cast )  >f64 ( F64Kind cast )
-  >str ( StrKind cast )  >sym ( SymKind cast )  >bin ( BinKind cast )  >vec ( VecKind cast )
+  #c "Kind code 16 for unsigned 64-bit integers."
+  U64Kind #u8 16
+  #c "Kind code 17 for unsigned 32-bit integers."
+  U32Kind #u8 17
+  #c "Kind code 18 for unsigned 16-bit integers."
+  U16Kind #u8 18
+  #c "Kind code 19 for unsigned 8-bit integers."
+  U8Kind #u8 19
 
-  #c "Kind tests"
+  #c "Kind code 32 for signed 64-bit integers."
+  I64Kind #u8 32
+  #c "Kind code 33 for signed 32-bit integers."
+  I32Kind #u8 33
+  #c "Kind code 34 for signed 16-bit integers."
+  I16Kind #u8 34
+  #c "Kind code 35 for signed 8-bit integers."
+  I8Kind #u8 35
+
+  #c "Kind code 48 for 64-bit floating-point numbers."
+  F64Kind #u8 48
+  #c "Kind code 49 for 32-bit floating-point numbers."
+  F32Kind #u8 49
+  #c "Kind code 50 for 16-bit floating-point numbers."
+  F16Kind #u8 50
+
+  #c "Convert a number, boolean or decimal string to an unsigned 8-bit integer."
+  >u8 ( U8Kind cast )
+  #c "Convert a number, boolean or decimal string to an unsigned 16-bit integer."
+  >u16 ( U16Kind cast )
+  #c "Convert a number, boolean or decimal string to an unsigned 32-bit integer."
+  >u32 ( U32Kind cast )
+  #c "Convert a number, boolean or decimal string to an unsigned 64-bit integer."
+  >u64 ( U64Kind cast )
+
+  #c "Convert a number, boolean or decimal string to a signed 8-bit integer."
+  >i8 ( I8Kind cast )
+  #c "Convert a number, boolean or decimal string to a signed 16-bit integer."
+  >i16 ( I16Kind cast )
+  #c "Convert a number, boolean or decimal string to a signed 32-bit integer."
+  >i32 ( I32Kind cast )
+  #c "Convert a number, boolean or decimal string to a signed 64-bit integer."
+  >i64 ( I64Kind cast )
+
+  #c "Convert a number, boolean or decimal string to a 16-bit float."
+  >f16 ( F16Kind cast )
+  #c "Convert a number, boolean or decimal string to a 32-bit float."
+  >f32 ( F32Kind cast )
+  #c "Convert a number, boolean or decimal string to a 64-bit float."
+  >f64 ( F64Kind cast )
+
+  #c "Make a string from a symbol, binary data, a number, a boolean, #n or #u."
+  >str ( StrKind cast )
+  #c "Make a symbol from a string, binary data, a number, a boolean, #n or #u."
+  >sym ( SymKind cast )
+  #c "Take the raw bytes of a string or symbol as binary data."
+  >bin ( BinKind cast )
+  #c "Collect the bytes of a string or binary, or a map’s key-value pairs, in a vector."
+  >vec ( VecKind cast )
+
+  #c "Test for a tagged form, including an opcode or immediate quotation."
   tag? ( kind TagKind = )
-  undef? ( #u = )  null? ( #n = )  bool? ( kind BoolKind = )
-  sym? ( kind SymKind = )  str? ( kind StrKind = )  bin? ( kind BinKind = )
-  vec? ( kind VecKind = )  map? ( kind MapKind = )
+  #c "Test for the undefined value #u."
+  undef? ( #u = )
+  #c "Test for the null value #n."
+  null? ( #n = )
+  #c "Test for either boolean, #t or #f."
+  bool? ( kind BoolKind = )
+  #c "Test whether a form is a symbol."
+  sym? ( kind SymKind = )
+  #c "Test whether a form is a string."
+  str? ( kind StrKind = )
+  #c "Test whether a form is binary data."
+  bin? ( kind BinKind = )
+  #c "Test whether a form is a vector."
+  vec? ( kind VecKind = )
+  #c "Test whether a form is a map."
+  map? ( kind MapKind = )
+  #c "Test for a symbol, string, binary, vector or map."
   container? ( kind #u8 3 >> #u8 1 = )
+  #c "Test for any integer or floating-point number."
   num? ( kind U64Kind >= )
+  #c "Test for an unsigned integer of any width."
   u? ( kind #u8 4 >> #u8 1 = )
+  #c "Test for a signed integer of any width."
   i? ( kind #u8 4 >> #u8 2 = )
+  #c "Test for a floating-point number of any width."
   f? ( kind #u8 4 >> #u8 3 = )
 
-  #c "Tags and code"
+  #c "Remove one tag and keep the enclosed form. Untagged input faults."
   untag ( split-tag drop )
+  #c "Return the outer tag number as a #u64, discarding the payload."
   tag-number ( split-tag nip )
+  #c "Apply CodeTag so a vector or opcode byte runs when evaluated."
   >immediate ( CodeTag tag )
+  #c "Remove any outer tag and leave the contents as data."
   immediate> ( untag )
 
-  #c "Roll moves a value to the top. Pick copies it."
+  #c "Exchange the top two values."
   swap ( #u8 1 %47 )
+  #c "Move the third value to the top, turning a b c into b c a."
   rot ( #u8 2 %47 )
+  #c "Copy the top value."
   dup ( #u8 0 %49 )
+  #c "Discard the value just below the top."
   nip ( swap drop )
+  #c "Copy the second value to the top."
   over ( #u8 1 %49 )
+  #c "Copy the third value to the top."
   over2 ( #u8 2 %49 )
+  #c "Set a value aside, run the quotation above it, then restore the value as data."
   dip ( swap [ %19 ] swap rpush + eval )
 
-  #c Scopes
-  #c "Finish scope changes even if the body redefines leave or discard-stream."
+  #c "Run the next form in a fresh map, then leave that scope."
   locally ( #u8 1 read ( { } enter eval %9 #u8 1 %21 ) )
+  #c "Read the next name and form from the stream and bind them in the top map."
   def ( #u8 3 read #u8 2 read ( <contexts #u8 0 get
                                 dup map? ! [ "top-most context must be a map" fault ] when
                                 rot rot set %9 %8 #u8 2 %21 ) )
 
-  #c "Control flow"
+  #c "Run an empty quotation, leaving the stack unchanged."
   noop ( )
+  #c "Run the quotation for #t and skip it for #f."
   when ( [ ] if )
-  #c "Expand one pair to test [ body ] [ remaining-clauses cond ] if."
-  cond  ( dup #u8 1 has [
-            lpop swap lpop swap [ cond ] swap lpush
-            [ if ] swap lpush swap lpush +
-          ] [ #u8 0 [ ] get-or ] if eval )
+  #c "Try test and action pairs until a test gives #t. An unpaired final quotation is the fallback."
+  cond ( dup #u8 1 has [
+           lpop swap lpop swap [ cond ] swap lpush
+           [ if ] swap lpush swap lpush +
+         ] [ #u8 0 [ ] get-or ] if eval )
+  #c "Run a quotation once, then repeat while it leaves #t."
   do-while ( [ [ ~do-while~ ] when ] + dup >immediate
              { } swap '~do-while~ >sym swap set
              enter eval leave )
+  #c "Take a test and a body. Run the test before each iteration and repeat the body while it gives #t."
   while ( [ ~while~ ] + rpush [ when ] + dup >immediate
           { } swap '~while~ >sym swap set
           enter eval leave )
 
-  #c "Run a quotation for each index i below a count."
+  #c "Run the quotation with i from zero up to but excluding the supplied #u32 count."
   each-index (
     { } swap 'body >sym swap set swap 'limit >sym swap set enter
     #u32 0 [ dup limit < ] [
@@ -90,25 +272,28 @@
       body eval i #u32 1 + leave
     ] while drop leave )
 
-  #c "Each snapshot starts with the quotation immediately after <stream."
+  #c "Discard all pending instructions, leaving the data stack intact."
   clear-stream ( <stream ( lpop drop size discard-stream ) )
+  #c "Save a continuation with the data stack, contexts and pending instructions in that order."
   <cont ( <data [ ] swap rpush <contexts rpush <stream ( lpop drop rpush ) )
 
-  #c "Given an unsigned 64-bit state, return the next state and a random word."
+  #c "Return the bitwise exclusive OR of two integers of the same kind."
   xor ( over over | rot rot & - )
+  #c "Advance a #u64 seed and push the next state followed by a pseudorandom #u64."
   xorshift64* ( dup #u64 0 = [ drop #u64 1 ] when
                 dup #u8 12 >> xor
                 dup #u8 25 << xor
                 dup #u8 27 >> xor
                 dup #u64 2685821657736338717 * )
 
-  #c "Hide the index while the body runs. Hide the result while mapping
-      the rest, then put it at the front of the returned vector."
+  #c "Run the quotation on each vector element in order. Collect the top results in a vector."
   map (
     over vec? ! [ "map needs a vector and a quotation" fault ] when
     over size #i32 0 = [ drop ] [
       dup vec? ! [ "map needs a vector and a quotation" fault ] when
-      { ~map-step~ (
+      {
+        #c "Save the current result while mapping the rest, then prepend it."
+        ~map-step~ (
           dup ~map-items~ size = [ drop [ ] ] [
             ~map-items~ over get swap [ ~map-body~ eval ] dip
             #i32 1 + [ ~map-step~ ] swap lpush dip lpush
@@ -117,8 +302,7 @@
       #i32 0 ~map-step~ leave
     ] if )
 
-  #c "Build one literal and one call per item, then run them in the
-      caller's scope. A symbol or tagged form stays data."
+  #c "Run the quotation for each vector element in order, sharing the caller’s stack."
   each (
     over vec? over vec? & ! [ "each needs a vector and a quotation" fault ] when
     >immediate swap [ ] swap
@@ -126,11 +310,13 @@
       lpop rot [ %19 ] + swap rpush over2 rpush swap
     ] while drop nip eval )
 
+  #c "Look up a key or index, using the supplied default only if the entry is absent."
   get-or ( over2 over2 has [ drop get ] [ swap drop swap drop ] if )
-  #c "A map converts to key/value pairs in insertion order."
+  #c "Run a quotation on each map key and value in insertion order, with the value on top."
   each-kv (
     over map? over vec? & ! [ "each-kv needs map and quotation" fault ] when
     [ lpop swap lpop nip ] swap + swap >vec swap each )
+  #c "Return a map with the given key removed. An absent key leaves the map unchanged."
   dissoc (
     over map? ! [ "dissoc needs map and key" fault ] when
     over over has [
@@ -138,6 +324,7 @@
         over #u8 4 pick = [ drop drop ] [ set ] if
       ] each-kv nip
     ] [ drop ] if )
+  #c "Count the occurrences of each distinct vector element in a map of #u64 counts."
   frequencies (
     { } swap [
       over over has [ over over get #u64 1 + ] [ #u64 1 ] if set

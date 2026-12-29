@@ -247,7 +247,17 @@ export function sourceSteps(source: string, patterns: Pattern[], bar: number, ro
     }
     const operation = tokens[i];
     const op = ["seq", "alt", "stack", "fast", "slow"].includes(tokens[i]?.text) ? tokens[i--].text : "";
-    if (op === "slow" || op === "fast") factor = counts.indexOf(tokens[i--]?.text);
+    if (op === "slow" || op === "fast") {
+      const rate = tokens[i--]?.text;
+      factor = counts.indexOf(rate);
+      if (tokens[i]?.text === "#u32" && /^\d+$/.test(rate)) {
+        factor = Number(rate);
+        i--;
+      }
+      // Never iterate an arbitrary literal from an editor. Each copy of
+      // a sequence with hits needs at least one place on the audio grid.
+      if (op === "fast" && factor > notes.length * 16) factor = 0;
+    }
     const written = positions(tokens[i], op, notes.length, bar, factor, reverse);
     // Rests have no audio cues, but keep their own positions in the source.
     const grid = op && !markers;

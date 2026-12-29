@@ -1,5 +1,7 @@
 #c "Tempo, scale and seed"
+#c "Set the number of quarter notes per minute."
 [ tempo 40 240 1 bpm ] #u32 82 slider
+#c "Choose a repeatable set of variations for the piece."
 [ seed 0 999 1 ] #u32 808 slider
 tempo bpm D dorian
 
@@ -7,9 +9,12 @@ tempo bpm D dorian
 [ "14171145" "14411157" "14171174" ] eight one held progression
 
 #c "Sections · drop out to let the echo ring."
-{ section ( bar four / four % )
-  #c "The engineer mutes the band to leave a single echo hanging."
+{
+  #c "Advance through four sections of four bars, then return to the offbeats."
+  section ( bar four / four % )
+  #c "Give every fourth bar a 55% chance of dropping parts out so the echo rings."
   space? ( four every two #u32 55 chance & )
+  #c "True on the second bar of each call and response."
   answer? ( bar two % one = ) } enter
 [ "Offbeats" "Echo" "Bass break" "Return" ]
 section get say
@@ -111,7 +116,9 @@ layers
 'bass patch!
 
 #c "Chord · organ sevenths"
-{ organ ( triangle #u32 2300 lowpass #u32 880 toward
+{
+  #c "Make a short triangle tone whose low-pass filter closes as the note fades."
+  organ ( triangle #u32 2300 lowpass #u32 880 toward
           #f64 0.057 gain #u32 45 hold
           #u32 300 ms #f64 0.28 room ) } enter
 layers

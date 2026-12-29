@@ -23,10 +23,11 @@ async function graphAndAudio(edit = "") {
 // Use the editable graph from the sound block and record calls at the Web Audio boundary.
 async function play(edit = "", step, tap) {
   const { graph, audio } = await graphAndAudio(edit);
-  const wires = [], controls = {}, starts = [];
+  const wires = [], controls = {}, starts = [], stops = [], sources = new Set();
   for (const kind of ["WaveShaper", "Convolver", "Oscillator", "BiquadFilter", "Gain", "StereoPanner", "AudioBufferSource"]) {
     vi.stubGlobal(kind + "Node", class {
       kind = kind;
+      constructor(_ctx, options) { this.options = options; }
       frequency = { kind: "frequency parameter", setValueAtTime(value) { controls[kind] = value; }, exponentialRampToValueAtTime() {} };
       gain = { kind: "gain parameter", setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} };
       detune = { kind: "detune parameter" };
@@ -34,7 +35,7 @@ async function play(edit = "", step, tap) {
       Q = { kind: "Q parameter" };
       connect(target) { wires.push([kind, target.kind]); }
       start(time) { starts.push(time); }
-      stop() {}
+      stop(time) { stops.push(time); }
     });
   }
   const ctx = {
@@ -43,13 +44,13 @@ async function play(edit = "", step, tap) {
   const sound = createSynth(ctx, { kind: "speakers" }, {
     graph, transfer: [-1, 1], seconds: 1, reflections: [1, 0],
     noise: { seconds: 1, offsets: [0, 1, 2], tables: [[1]] },
-  }, audio, tap);
+  }, audio, tap, sources);
   const curve = value => [{ mode: "set", seconds: 0, value }];
   sound(step ?? [[{
     wave: "sine", pitch: curve(220), filter: "lowpass", cutoff: curve(880),
     delay: 0, duration: 0.1, gain: curve(0), resonance: 0.7, route: ["filter", "gain", "out"],
   }]], 2);
-  return { wires, controls, starts };
+  return { wires, controls, starts, stops, sources };
 }
 
 test("the editable graph controls bus order and the automation attached to a node", async () => {
@@ -206,11 +207,11 @@ async function layerCompiler() {
   const vm = await runtime();
   const source = name => readFileSync("src/beats/" + name + ".stor", "utf8");
   const read = createReader((await runtime()).vm, stork, source("score"));
-  return layer => {
+  return (layer, envelope = "#u32 250 ms") => {
     const lines = [stork, source("../plot/sliders") + "\n" + source("notebook"),
       ...["library", "sound", "perform", "plots", "lyrics"].map(source),
       `A minor "1.......5......." pluck
-        layers ${layer} #f64 0.1 gain #u32 250 ms mix 'pluck patch!`];
+        layers ${layer} #f64 0.1 gain ${envelope} mix 'pluck patch!`];
     vm.vm.init();
     vm.recv(call("compile", { lines, bar: 0, inspecting: false }));
     vm.advance(barStepLimit);
@@ -218,6 +219,33 @@ async function layerCompiler() {
     return read(vm.vm.result(0), lines.length).score.steps.flat().map(patch => patch[0]);
   };
 }
+
+test("long vocal glides, filter and pitch sweeps reach the audio clock with their full delay", async () => {
+  const compile = await layerCompiler();
+  const [layer] = compile(`saw ah oo #u32 7500 vocode
+      #f64 2 bend #u32 9500 sweep #u32 800 lowpass #u32 1500 toward #u32 5900 glide
+      #u32 32 behind`, "#u32 16000 ms");
+  expect([layer.delay, layer.duration, layer.voice.glide]).toEqual([4, 16, 7.5]);
+  const { graph, audio } = await graphAndAudio();
+  const commands = audio("audio-step", { graph, rate: 48000, patches: [[layer]] });
+  expect(commands).toContainEqual([2, "source", "frequency", "exponentialRampToValueAtTime", 440, 13.5]);
+  expect(commands).toContainEqual([2, "filter", "frequency", "exponentialRampToValueAtTime", 1500, 9.9]);
+  expect(commands).toContainEqual([2, "resonator", "frequency", "exponentialRampToValueAtTime", 300, 11.5]);
+  expect(commands).toContainEqual([4, "source", 20]);
+  expect(commands).toContainEqual([4, "mod", 20]);
+});
+
+test("a long note loops the bounded noise buffer and drops its source on natural completion", async () => {
+  const compile = await layerCompiler();
+  const [noise] = compile("noise #f64 0.25 noise-at", "#u32 30000 ms");
+  const { starts, stops, sources } = await play("", [[noise]]);
+  expect(starts).toEqual([2]);
+  expect(stops).toEqual([32]);
+  const [source] = sources;
+  expect(source.options).toMatchObject({ buffer: { duration: 1 }, loop: true });
+  source.onended();
+  expect(sources.size).toBe(0);
+});
 
 test("osc fixes carrier Hz and independent modulation routes follow their own controls", async () => {
   const compile = await layerCompiler();

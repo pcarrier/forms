@@ -558,7 +558,8 @@
     active rpush meter-chart rpush leave leave leave leave )
   #c "Leave the frequency labels with the plot. Return the time text and band index."
   spectrogram-cursor (
-    [ ] x width pixel-fraction duration >f64 * #f64 1000 * nearest >str " ms · " + rpush
+    [ ] x width pixel-fraction duration >f64 * offset >f64 +
+        dup #f64 1000 >= [ >str " s · " + ] [ #f64 1000 * nearest >str " ms · " + ] if rpush
         #f64 1 y height pixel-fraction - bands >f64 #f64 1 - * nearest rpush )
 } enter
 
@@ -627,29 +628,55 @@
     swap [ "Final " voice + " sound → " + ] [ "Active " voice + " → " + ] if rpush
     [ "span" [ ] ] writer >u32 display-index block-name rpush rpush )
   sound-link ( #t writer-view )
-  #c "Keep the grid as a moving ruler. Stack simultaneous glyphs at
-      their shared onset and stop each column before the next one."
+  #c "Each marker gives the start, glyph and written end in bars. Keep
+      continuations separate from the onsets used to trigger the sound."
   markers [ ]
-  event-strip? ( markers size #i32 0 > )
-  columns (
-    { } markers [
-      lpop swap #u8 0 get
-      over2 over2 [ ] get-or swap rpush set
-    ] each >vec )
-  column-view (
-    { } 'left >sym groups i get #u8 0 get >f64 set
-        'glyphs >sym groups i get #u8 1 get set
-        'right >sym groups i #u32 1 + [ #f64 1 ] get-or #u8 0 get >f64 set enter
-    [ "b" ] [ "class" "onset" "data-step" ] left cells size >f64 * >str rpush
-    "style" rpush "left:" left #f64 100 * >str + "%;width:" +
-      right left - #f64 1 cells size >f64 / over over > [ swap ] when drop
-      #f64 100 * >str + "%" + rpush rpush
-    glyphs [
-      [ "span" ] [ "class" ] over2 "x" = [ "soft" ] [ "" ] if rpush rpush swap rpush rpush
-    ] each leave )
+  held [ ]
+  event-strip? ( markers size held size + #i32 0 > )
+  percent ( #f64 100 * >str "%" + )
+  #c "Draw one interval, clipping only where it crosses a bar line."
+  note-view (
+    { } 'left >sym start #f64 0 < [ #f64 0 ] [ start ] if set
+        'right >sym finish #f64 1 > [ #f64 1 ] [ finish ] if set
+        'steps >sym cells size >f64 set enter
+    [ "b" ] [ "class" ] "onset"
+      start #f64 0 < [ " held" + ] when
+      finish #f64 1 > [ " continues" + ] when rpush
+    "data-step" rpush left steps * >str rpush "data-end" rpush right steps * >str rpush
+    "style" rpush "left:" left percent + ";width:" + right left - percent +
+      ";--lane:" + lane >str + rpush
+    "title" rpush glyph " · " + finish start - #f64 1 =
+      [ "1 bar" ] [ finish start - dup #f64 1000 < over #f64 0.001 >= &
+          [ #f64 1000 * nearest >f64 #f64 1000 / ] when >str " bars" + ] if + rpush rpush
+    [ "span" ] [ "class" ] glyph "x" = [ "soft" ] [ "" ] if rpush rpush glyph rpush rpush leave )
+  #c "A new string rhythm can start over a note held from a pattern.
+      In that case put its sixteenths on the same timeline."
+  grid-notes (
+    [ ] cells size >u32 [
+      cells i get #u8 0 get dup "" = [ drop ] [
+        [ ] i >f64 cells size >f64 / rpush swap rpush
+        i #u32 1 + >f64 cells size >f64 / rpush rpush
+      ] if
+    ] each-index )
+  #c "Assign each note the first free lane. Only overlapping notes stack."
+  note-views (
+    [ ] [ ] held markers size #i32 0 = [ grid-notes ] [ markers ] if + [
+      { } swap 'entry >sym swap set enter
+      { } 'start >sym entry #u8 0 get >f64 set 'glyph >sym entry #u8 1 get set enter
+      { } 'finish >sym entry #u8 2 has [ entry #u8 2 get >f64 ]
+          [ start #f64 1 cells size >f64 / + ] if set enter
+      #u32 0 [ over over has [ over over get start > ] [ #f ] if ] [ #u32 1 + ] while
+      { } swap 'lane >sym swap set enter
+      dup lane has [ lane finish set ] [ finish rpush ] if
+      swap note-view rpush swap
+      leave leave leave leave
+    ] each size )
   strip-view (
+    event-strip? [ note-views ] [ [ ] #i32 1 ] if
+    { } swap 'lanes >sym swap set swap 'rectangles >sym swap set enter
     [ "span" ] [ "role" "img" "class" ] "strip " voice + live ! [ " preview" + ] when
         event-strip? [ " events" + ] when rpush
+        "style" rpush "--lanes:" lanes >str + rpush
         "data-voice" rpush voice rpush "aria-label" rpush label rpush
         "title" rpush title rpush rpush
     cells size >u32 [
@@ -657,21 +684,36 @@
           live i >i64 step = & [ " current" + ] when rpush rpush
           event-strip? [ "" ] [ cells i get #u8 0 get ] if rpush rpush
     ] each-index
-    event-strip? [
-      { } 'groups >sym columns set enter
-      groups size >u32 [ column-view rpush ] each-index leave
-    ] when
+    rectangles + leave
     writer #i64 0 >= [
       [ "span" [ "class" "overridden" ] ] swap rpush #f writer-view rpush
     ] when )
 
   #c "Maximum cached spectrograms, fallback color and offline rendering error."
   preview-settings [ #u8 24 "#eee" "Spectrogram unavailable" ]
+  signal-time (
+    >f64 dup #f64 1 < [ #f64 1000 * nearest >str " ms" + ] [
+      dup #f64 1000 < [ #f64 1000 * nearest >f64 #f64 1000 / ] when
+      dup dup >u32 >f64 = [ >u32 ] when >str " s" +
+    ] if )
+  signal-window (
+    "FFT " offset >f64 #f64 0 = [ "0" ] [ offset signal-time ] if + "–" +
+      captured-end signal-time + )
+  #c "A voice without an attack still has a patch to audition."
+  reference #f
   #c "Draw the envelope above the time-aligned spectrogram."
   signal-view (
-    [ "span" ] [ "class" ] "signal " voice + rpush rpush
+    { } 'partial >sym captured >f64 duration >f64 < set
+        'captured-end >sym offset >f64 captured >f64 + set enter
+    [ "span" ] [ "class" ] "signal " voice +
+        offset >f64 duration >f64 captured-end - > [ " late" + ] when rpush
+        "data-duration" rpush partial [
+          signal-window captured-end duration >f64 < [ " · " + duration signal-time + ] when
+        ] [ duration signal-time ] if
+        reference [ "reference · " swap + ] when rpush rpush
     [ "button" ] [ "type" "button" "class" "audition" "aria-pressed" "false" "aria-label" ]
-        "Audition " voice + rpush "title" rpush "Play or stop " title + rpush rpush rpush
+        "Audition " voice + rpush "title" rpush
+        reference [ "No new note this bar. Audition " ] [ "Play or stop " ] if title + rpush rpush rpush
     [ "svg" ] [ "role" "img" "preserveAspectRatio" "none" "viewBox" ]
         viewBox rpush "class" rpush "shape " voice + rpush rpush
         [ "title" [ ] ] title rpush rpush
@@ -679,7 +721,11 @@
           [ "polyline" ] [ "points" ] lines i get rpush rpush rpush
         ] each-index rpush
     [ "canvas" ] [ "class" "spectrum" "role" "img" "aria-label" ]
-        title " · spectrogram, frequency increases upward" + rpush rpush rpush )
+        title " · spectrogram, frequency increases upward" +
+          partial [ " · " + signal-window + ] when rpush
+        partial [ "style" rpush "left:" offset >f64 duration >f64 / #f64 100 * >str + "%;width:" +
+                  captured >f64 duration >f64 / #f64 100 * >str + "%" + rpush ] when
+        rpush rpush leave )
 } enter
 
 #c "Audio commands are issued by the workspace, never by the editable score."

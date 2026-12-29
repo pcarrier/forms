@@ -29,13 +29,14 @@ export function barDisplay() {
 export function player(audio: AudioCommands, tick: (now: number) => void, highlight: (step: number) => Set<number>,
     [poll, smooth, fade, release]: [number, number, number, number], tap: Tap) {
   const display = barDisplay();
-  let ctx: AudioContext, master: GainNode, bus: GainNode | undefined;
+  type Bus = { output: GainNode; sources: Set<AudioScheduledSourceNode> };
+  let ctx: AudioContext, master: GainNode, bus: Bus | undefined;
   let timer = 0, volume = 1;
   let sound: ReturnType<typeof createSynth>;
   let endAudition: (() => void) | undefined;
   const clock = () => tick(ctx.currentTime);
   function connect(plan: Master) {
-    sound = createSynth(ctx, bus!, plan, audio, tap);
+    sound = createSynth(ctx, bus!.output, plan, audio, tap, bus!.sources);
   }
   function openBus() {
     if (!ctx) {
@@ -46,11 +47,18 @@ export function player(audio: AudioCommands, tick: (now: number) => void, highli
     void ctx.resume();
     const output = ctx.createGain();
     output.connect(master);
-    return output;
+    return { output, sources: new Set<AudioScheduledSourceNode>() };
   }
-  function fadeOut(output: GainNode) {
-    output.gain.setTargetAtTime(0, ctx.currentTime, fade);
-    window.setTimeout(() => output.disconnect(), release);
+  // Retire sustained and delayed voices too, including those started
+  // before the master graph changed. A disconnected source can keep running.
+  function disconnect({ output, sources }: Bus) {
+    output.disconnect();
+    for (const source of sources) source.stop();
+    sources.clear();
+  }
+  function fadeOut(bus: Bus) {
+    bus.output.gain.setTargetAtTime(0, ctx.currentTime, fade);
+    window.setTimeout(() => disconnect(bus), release);
   }
   return {
     connect, display,
@@ -61,24 +69,34 @@ export function player(audio: AudioCommands, tick: (now: number) => void, highli
     // Auditions share the volume control, but bypass the transport and live meters.
     audition(plan: Master, patch: Patch, ended: () => void) {
       endAudition?.();
-      const output = openBus();
+      const preview = openBus();
+      let at: number;
       try {
-        createSynth(ctx, output, plan, audio)([patch], ctx.currentTime + smooth);
+        const play = createSynth(ctx, preview.output, plan, audio, undefined, preview.sources);
+        at = ctx.currentTime + smooth;
+        play([patch], at);
       } catch (error) {
-        output.disconnect();
+        disconnect(preview);
         throw error;
       }
-      const duration = Math.max(...patch.map(layer => layer.delay + layer.duration +
+      const duration = Math.max(0, ...patch.map(layer => layer.delay + layer.duration +
         (layer.route.includes("room") ? plan.seconds : 0)));
-      const timeout = window.setTimeout(stop, (smooth + duration) * 1000);
+      let timeout: number;
+      function wait() {
+        const remaining = at + duration - ctx.currentTime;
+        if (remaining <= 0) return stop();
+        // The audio clock can pause, and browser timers take signed 32-bit milliseconds.
+        timeout = window.setTimeout(wait, Math.min(0x7fff_ffff, Math.ceil(remaining * 1000)));
+      }
       function stop() {
         if (endAudition !== stop) return;
         endAudition = undefined;
         clearTimeout(timeout);
-        fadeOut(output);
+        fadeOut(preview);
         ended();
       }
       endAudition = stop;
+      wait();
       return stop;
     },
     stopAudition() { endAudition?.(); },
@@ -87,7 +105,7 @@ export function player(audio: AudioCommands, tick: (now: number) => void, highli
       connect(plan);
       clock();
       timer = window.setInterval(clock, poll);
-      return bus;
+      return bus.output;
     },
     hit(score: Score, step: number, at: number) {
       const session = bus;

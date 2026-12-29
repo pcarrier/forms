@@ -456,7 +456,9 @@ by name, category or example. Each entry shows its stack signature and
 a playable block for **Blank**. Use **+ block** on an example to run it
 in your piece. For help in the editor, tap a word and choose **?** or
 press F1 with the cursor on it. Ctrl + Space suggests completions and
-shows the selected word’s signature. Tab accepts the suggestion.
+shows the selected word’s comment and, when available, its stack
+signature. Tab accepts the suggestion. Hover over a word, move the caret
+into it or tap it to read the comment where you’re using the word.
 
 Each block starts folded to its first line. The supplied blocks start
 with a `#c` comment. Click the title to expand the code, edit it and
@@ -485,8 +487,12 @@ Alt + Enter to toggle playback and Ctrl or Command + . to stop.
 Choose a piece to edit its tempo, scale, progression and sections. Each
 pattern has its own playhead. The instrument blocks show the layers that
 make each sound. Compare the gain envelope with the spectrogram beside it.
-The browser renders a sample of each instrument offline, so you can see
-how its frequencies change over time even with playback stopped. Move the
+The graph shows the first hit in that bar, including its pitch, dynamics,
+layer delays and release. A voice with no new hit gets a **reference**
+note for auditioning only. The duration label and gain envelope cover the
+entire patch. The browser renders up to seven seconds of the spectrum
+offline. For longer sounds the shaded portion and **FFT** label show the
+time range sampled, skipping any initial silence. Move the
 pointer over a spectrogram to read the time in milliseconds and frequency
 in hertz. The logarithmic scale runs from 20 Hz at the bottom to 16 kHz
 at the top. Tap the graph or its play button to audition the instrument.
@@ -509,7 +515,8 @@ Use nested Form vectors to subdivide a beat. Try these together in
   each bar. `stack` plays sequences together on one voice, including
   simultaneous notes. Try `[ [ 1 3 5 ] [ 8 . ] ] stack pluck`.
 - `fast` repeats a sequence within one bar. `slow` stretches it across
-  bars. Both take a factor from 1 to 64.
+  bars. Both take a positive factor. Try `[ 1 ] #u32 128 slow bass` with
+  an ADSR to sustain one note across 128 bars.
 - `rev` reverses each bar. `one shift` rotates it one step to the left.
   `harmony` transposes each note to follow the progression.
   `seven #u32 35 degrade` uses decision seven to give each hit a 35%
@@ -518,8 +525,15 @@ Use nested Form vectors to subdivide a beat. Try these together in
 A plain string plays one character per sixteenth. Patterns keep fractional
 timing, so `[ 1 3 5 ] seq` plays three evenly spaced notes in a straight
 4/4 bar. With swing, each hit keeps its position within the lengthened
-or shortened step. A voice can play up to 64 hits per bar. Each step
-can start up to 16 patches, each with up to six layers.
+or shortened step. Each step can start up to 16 patches across all
+voices, each with up to six layers. The VM also has a per-bar work budget.
+
+Each colored rectangle spans the written note. Overlapping notes occupy
+separate rows. Double edges mark a note continuing over a bar line.
+A continuation carries into the next preview without a second attack.
+For example, `[ 1 5 ] five slow bass` holds the 1 for two and a half
+bars before the 5 starts. The actual sound can end earlier or later
+depending on `ms`, `gate` and the release time.
 
 Inspect `[ 1 3 5 ] seq #f64 0 #f64 1 query` to see the events in the
 first bar. Each event is a vector of start time, end time and a string
@@ -593,8 +607,9 @@ sine #f64 2.01 #f64 1.5 fm
   0 to 1 and release in milliseconds. `gate` holds the key for a fraction
   of the written note (above 0 through 1, default 1). In the example the
   nested 5 and 8 each last half as long as the 1. Swing changes their
-  timing too. A short note releases from the level it reached. The gate
-  plus release can last up to four seconds. For fixed one-shots use
+  timing too. A short note releases from the level it reached. Sounding
+  notes keep the clock of the attack, even across a tempo change.
+  For fixed one-shots use
   `attack`, `hold` and `ms`. The last of `ms` and `adsr` selects the envelope.
 - `mod` takes the layer, an oscillator, a signed amount and a destination.
   Add up to eight routes to one layer. Each starts with the note. Use
@@ -844,9 +859,25 @@ against the audio clock.
 Expand **Definitions** to edit the words used by the music. STORK and
 the notebook load first, followed by the editable definitions in order.
 Use **+** to insert a definition or **+ definition** to append one.
-All definitions run before the music.
-The editor highlights words the program defines,
-including your own. **Sources** shows the page, editor and audio code.
+All definitions run before the music. Give your own words inline help by
+putting a quoted `#c` comment immediately before the name in an entered
+map, before `def` or before a slider declaration.
+
+```stor
+{ #c "Play the two rhythms on alternate bars."
+  answer ( [ [ X . x . ] [ . x X x ] ] alt )
+} enter
+answer hat
+```
+
+The [editor](src/editor.ts) uses the [Form tokenizer](src/syntax.ts) to
+[read bindings](src/complete.ts) in draft order. It finds the innermost
+visible declaration and uses its comment, even before you run the edit.
+A `#c` that discards a vector or map stays out of help. The running VM
+also supplies names created at runtime. They appear in suggestions even
+when there’s no source declaration to show.
+
+**Sources** shows the page, editor and audio code.
 Expand **Runtime** for the worker and VM.
 
 ### How Life advances

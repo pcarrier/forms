@@ -14,6 +14,9 @@
     ] if )
   integer ( range dup >u32 swap over >f64 = ! [ "Expected an integer." fault ] when )
   unit ( number #i32 0 #i32 1 range )
+  #c "Times are scheduled on the audio clock. Only sample buffers allocate by length."
+  seconds ( number dup #f64 0 >= over #f64 inf < & !
+              [ "Use finite nonnegative seconds." fault ] when )
   choice (
     swap text over over has [ nip ] [ drop "Expected one of " swap >vec >stor + fault ] if )
   collect (
@@ -32,7 +35,7 @@
   point (
     #i32 3 list fields
     { } 'mode >sym #u8 0 at modes choice set
-        'time >sym #u8 1 at number #i32 0 duration-limit range set
+        'time >sym #u8 1 at seconds set
         'level >sym #u8 2 at number #i32 0 level-limit range set enter
     volume? ! level #f64 0 = & [ "Use positive frequencies." fault ] when
     dup size #i32 0 = [
@@ -46,7 +49,7 @@
     ] if
     { } 'mode mode set 'seconds time set 'value level set rpush leave leave )
   curve (
-    { } swap 'duration-limit >sym swap set swap 'volume? >sym swap set enter
+    { } swap 'volume? >sym swap set enter
     { } 'level-limit >sym volume? [ #f64 0.5 ] [ #f64 1.7976931348623157e308 ] if set enter
     #i32 9 list fields
     [ ] v size >u32 [ i at point ] each-index
@@ -92,7 +95,8 @@
     #i32 10 list fields
     { } 'mode #u8 0 at { 'formant #t 'vocoder #t } choice set
         'from #u8 1 at vowel set 'to #u8 2 at vowel set
-        'glide #u8 3 at number #f64 0.01 #i32 3 range set
+        'glide #u8 3 at seconds dup #f64 0.01 <
+          [ "Use at least 10 ms for a vowel glide." fault ] when set
         'hz #u8 4 at number #i32 60 #i32 400 range set
         'lyric #u8 5 at text set 'bands #u8 6 at bank set 'phones #u8 7 at phones set
         'vibrato v #u8 8 has [ #u8 8 at number #i32 0 #i32 100 range ] [ #f64 0 ] if set
@@ -127,13 +131,16 @@
   layer (
     #i32 16 list fields
     { } 'filter >sym #u8 1 at filters choice set
-        'length >sym #u8 9 at number #i32 0 #i32 4 range set enter
+        'length >sym #u8 9 at seconds set
+        'envelope >sym gains #u8 6 at get set enter
     length #f64 0 = [ "Source duration must be positive." fault ] when
+    envelope rpop nip 'seconds get length = !
+      [ "End the gain envelope at the source duration." fault ] when
     { } 'wave #u8 0 at waves choice set 'filter filter set
         'pan #u8 2 at number #i32 -1 #i32 1 range set
-        'room #u8 3 at unit set 'delay #u8 4 at number #i32 0 #i32 3 range set
+        'room #u8 3 at unit set 'delay #u8 4 at seconds set
         'resonance #u8 5 at number #i32 0 #i32 20 range set
-        'gain gains #u8 6 at get set 'pitch pitches #u8 7 at get set
+        'gain envelope set 'pitch pitches #u8 7 at get set
         'cutoff cutoffs #u8 8 at get set 'duration length set
         'route #u8 10 at route set 'offset v #u8 11 has [ #u8 11 at unit ] [ #f64 0 ] if set
     #u8 12 supplied? [
@@ -158,10 +165,13 @@
       belong to the final score. Equal layers share one validation."
   remember-first (
     over2 over2 has [ over2 over2 get over < [ drop drop ] [ set ] if ] [ set ] if )
+  #c "The scheduler starts up to sixteen patches in each step, across voices."
+  batch (
+    vector dup size #i32 16 > [ "Start up to 16 sounds in one step." fault ] when )
   layer-keys (
     [ ] inspecting ! [
       plan #u8 2 get #i32 64 list fields
-      v size >u32 [ i at #i32 16 list fields
+      v size >u32 [ i at batch fields
         v size >u32 [ i at #i32 6 list + ] each-index leave
       ] each-index leave
     ] when
@@ -187,7 +197,7 @@
       ] if
     ] each-kv leave )
   patch ( #i32 6 list [ layers swap get ] collect )
-  step ( #i32 16 list [ patch ] collect )
+  step ( batch [ patch ] collect )
   #c "Give each vocal layer its own analyser, even for identical patches.
       Only instrument names from this list can become part of a DOM id."
   instruments { 'kick #t 'snare #t 'hat #t 'air #t 'bass #t 'chord #t 'pluck #t }
@@ -283,26 +293,43 @@
         'rate #u8 3 at number #i32 8000 #i32 96000 integer set 'size fft set
         'palette #u8 5 at #i32 16 list [ stop-color ] collect set leave leave leave leave )
   scan (
-    #i32 4 list fields
+    #i32 5 list fields
     { } 'rate >sym scale 'rate get set enter
     { } 'frames >sym #u8 0 at number #u32 1 rate #u32 7 * scale 'size get + integer set
         'width >sym #u8 1 at number #i32 1 #i32 512 integer set
         'start >sym #u8 2 at unit set
+        'offset >sym v #u8 4 has [ #u8 4 at number #f64 0 span range ] [ #f64 0 ] if set
         'stride >sym #u8 3 at number #f64 128 rate >f64 / #i32 8 range set enter
+    #c "Shifting the offline clock must leave all audio commands at or after zero."
+    offset #f64 0 > [ preview-patch [
+      dup 'route get size #i32 0 > swap 'delay get offset < &
+        [ "Start the spectrum before the first sound." fault ] when
+    ] each ] when
     start width #u32 1 - >f64 stride * + frames >f64 rate >f64 / >=
       [ "FFT outside the preview." fault ] when
-    { } 'frames frames set 'width width set 'start start set 'stride stride set leave leave leave )
+    #c "The FFT is centered on the sample. Exclude its padding from the
+        visible window, then discard any fraction added by frame rounding."
+    frames scale 'size get <= [ "Leave room for the FFT window." fault ] when
+    { } 'frames frames set 'width width set 'start start set 'stride stride set
+        'offset offset set 'duration frames scale 'size get - >f64 rate >f64 /
+          span offset - over over > [ swap ] when drop set leave leave leave )
   plot (
     #i32 7 list dup size #i32 0 = [ drop #u ] [
-      fields
+      fields { } 'span >sym #u8 5 at seconds set
+                 'preview-patch >sym #u8 4 at patch #u8 0 at text label-patch set enter
       { } 'voice #u8 0 at text set 'viewBox #u8 1 at text set 'title #u8 2 at text set
-          'lines #u8 3 at #i32 6 list [ text ] collect set 'patch #u8 4 at patch #u8 0 at text label-patch set
-          'duration #u8 5 at number #i32 0 #i32 7 range set 'scan #u8 6 at scan set leave
+          'lines #u8 3 at #i32 6 list [ text ] collect set 'patch preview-patch set
+          'duration span set 'scan #u8 6 at scan set leave leave
     ] if )
   styles { "" #t "on" #t "on soft" #t "beat" #t "beat on" #t "beat on soft" #t }
   cell ( #i32 2 list fields [ ] #u8 0 at text rpush #u8 1 at styles choice rpush leave )
   marker (
-    #i32 2 list fields [ ] #u8 0 at unit rpush #u8 1 at text rpush leave )
+    #i32 3 list fields [ ] #u8 0 at unit rpush #u8 1 at text rpush
+    #c "Older notebook definitions supplied only the onset and glyph."
+    v #u8 2 has [
+      #u8 2 at number #i32 0 #f64 9007199254740992 range
+      dup over2 #u8 0 get <= [ "End the note after its onset." fault ] when rpush
+    ] when leave )
   #c "A selection is a number. A rearrangement carries input lengths and
       an index for each output step, including generated rests (-1)."
   rearrangement (
@@ -325,7 +352,7 @@
     { } 'voice #u8 0 at text set 'notes notes set 'live live set
         'title #u8 3 at text set 'label #u8 4 at text set 'cells cells [ cell ] collect set
     #u8 2 at #u8 0 get #i64 3 = ! [ 'writer #u8 2 at writer set ] when
-    v #u8 6 has [ 'markers #u8 6 at #i32 64 list [ marker ] collect set ] when
+    v #u8 6 has [ 'markers #u8 6 at cells size #i32 16 * list [ marker ] collect set ] when
     v #u8 7 has [ 'decisions #u8 7 at #i32 128 list [ decision ] collect set ] when leave leave )
   block (
     #i32 4 list fields
@@ -409,7 +436,7 @@
     dup size #i32 0 > [
       dup size lengths size = ! [ "Expected a cue list per step." fault ] when
       fields [ ] v size >u32 [
-        i at #i32 16 list dup size patches i get size = !
+        i at batch dup size patches i get size = !
           [ "Expected one cue per patch." fault ] when [ cue ] collect rpush
       ] each-index leave
     ] when )
@@ -428,7 +455,7 @@
     ] each-index )
   performance (
     inspecting [
-      { "bpm" #u32 0 "seconds" [ ] "steps" [ ] "next" #u32 0
+      { "bpm" #u32 0 "seconds" [ ] "steps" [ ] "cues" [ ] "next" #u32 0
         "clock" { "offsets" [ #u32 0 ] "start" #u32 0 "ahead" #u32 0 "repeat" #u32 0 }
         "master" { "graph" [ ] "transfer" [ ] "seconds" #u32 0 "reflections" [ ]
                    "noise" { "seconds" #u32 0 "offsets" [ ] "tables" [ ] } } }
@@ -456,9 +483,9 @@
     { } swap 'last-scale >sym swap set
         'last-master >sym inspecting [ last-master ] [ plan #u8 4 get last-master [ master ] reuse ] if set
         'last-words >sym stack #u8 2 get last-words [ #i32 8192 list [ text ] collect ] reuse set enter
-    #u8 7 curves gains [ #t #i32 4 curve ] checked 'gains keep
-    #u8 8 curves pitches [ #f #i32 2 curve ] checked 'pitches keep
-    #u8 9 curves cutoffs [ #f #i32 4 curve ] checked 'cutoffs keep
+    #u8 7 curves gains [ #t curve ] checked 'gains keep
+    #u8 8 curves pitches [ #f curve ] checked 'pitches keep
+    #u8 9 curves cutoffs [ #f curve ] checked 'cutoffs keep
     raw-layers layers [ layer ] checked 'layers keep
     <contexts #u8 0 get leave leave )
   scale ( inspecting [ #u ] [ last-scale #u8 1 get ] if )

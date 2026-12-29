@@ -72,7 +72,14 @@ export function highlight(position: number) {
   for (const strip of program.querySelectorAll(".strip:not(.preview, .upcoming .strip)")) {
     if (Number.isInteger(step)) mark(strip, step);
     for (const hit of strip.querySelectorAll<HTMLElement>(".onset")) {
-      hit.classList.toggle("sounding", tickKey(+hit.dataset.step!) === step);
+      const start = tickKey(+hit.dataset.step!), end = tickKey(+hit.dataset.end!);
+      hit.classList.toggle("sounding", start <= step && step < end);
+      // A release between grid ticks needs its own cursor update,
+      // including when the source block is folded.
+      if (Number.isInteger(step)) {
+        if (start > step && start < step + 1) fractions.add(start);
+        if (end > step && end < step + 1) fractions.add(end);
+      }
     }
   }
   return fractions;
@@ -217,8 +224,9 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
   const spectra = new Map<string, { image: Promise<ImageData>; peaks: Map<string, Uint8Array> }>();
   let listening: { index: number; upcoming: boolean; button: HTMLButtonElement; stop: () => void } | undefined;
   function signal(index: number, plot: Plot, master: Master, key: string, upcoming: boolean) {
-    const { voice, title, viewBox, lines } = plot;
-    const panel = view("signal-view", { voice, title, viewBox, lines });
+    const { voice, title, viewBox, lines, duration, scan } = plot;
+    const panel = view("signal-view", { voice, title, viewBox, lines, duration,
+      reference: plot.reference, offset: scan.offset, captured: scan.duration });
     const button = panel.querySelector("button")!;
     // Keep the stop control when a new bar redraws the plot under it.
     if (listening?.index === index && (listening.upcoming === upcoming || (advancing && !upcoming))) {
@@ -243,7 +251,7 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
       const { bands } = plot.spectrum;
       const [time, row] = call<[string, number]>("spectrogram-cursor", {
         x: event.clientX - left, y: event.clientY - top, width, height,
-        duration: plot.duration, bands: bands.length,
+        offset: scan.offset, duration: scan.duration, bands: bands.length,
       });
       panel.dataset.cursor = time + bands[row].label;
     };

@@ -1,5 +1,7 @@
 #c "Tempo · swing the grid in D minor"
+#c "Set the number of quarter notes per minute."
 [ tempo 40 240 1 bpm ] #u32 114 slider
+#c "Set the first sixteenth’s share of each pair as a percentage."
 [ bounce 50 70 1 % ] #u32 56 slider
 tempo bpm bounce swing D minor
 

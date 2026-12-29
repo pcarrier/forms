@@ -1,38 +1,50 @@
 #c "Vowels and vocoders · sing into a bank of filters."
 {
-  #c "The first three resonances of each vowel in Hz. Try your own triple."
+  #c "Three vowel resonances in Hz for ah, as in father."
   ah [ #u32 730 #u32 1090 #u32 2440 ]
+  #c "Three vowel resonances in Hz for ae, as in cat."
   ae [ #u32 660 #u32 1720 #u32 2410 ]
+  #c "Three vowel resonances in Hz for eh, as in bed."
   eh [ #u32 530 #u32 1840 #u32 2480 ]
+  #c "Three vowel resonances in Hz for ee, as in see."
   ee [ #u32 270 #u32 2290 #u32 3010 ]
+  #c "Three vowel resonances in Hz for a rounded oh sound."
   oh [ #u32 570 #u32  840 #u32 2410 ]
+  #c "Three vowel resonances in Hz for oo, as in moon."
   oo [ #u32 300 #u32  870 #u32 2240 ]
+  #c "Three vowel resonances in Hz for uh, as in love."
   uh [ #u32 640 #u32 1190 #u32 2390 ]
-  #c "Give an oscillator two vowels and a glide time in milliseconds."
+  #c "Attach two vowel shapes, their glide time in milliseconds and a synthesis method to the layer."
   articulate (
     { } swap 'method >sym swap set swap 'time-ms >sym swap set
         swap 'finish >sym swap set swap 'start >sym swap set enter
     'vocal [ ] method rpush start rpush finish rpush
           time-ms >f64 #f64 1000 / rpush set leave )
+  #c "Shape a wave with three moving resonances. Give two vowels and a glide time in ms."
   formant ( 'formant articulate )
+  #c "Use a synthetic voice to control a bank of filters. Give two vowels and a glide time in ms."
   vocode  ( 'vocoder articulate )
-  #c "Set the pitch of the second, synthesized voice driving the vocoder."
+  #c "Set the pitch of the synthetic voice driving the vocoder, from 60 to 400 Hz."
   mod-hz  ( 'mod-hz swap set )
   #c "Blend the carrier's own vowel shapes back into the vocoder, from 0 to 1."
   clarity ( 'clarity swap set )
-  #c "Set vibrato depth in cents. Legato limits the note to a fraction of its slot."
+  #c "Set vocal pitch variation in cents. Use zero vibrato to hold the pitch steady."
   vibrato ( 'vibrato swap set )
+  #c "Limit a sung syllable to a fraction of the time until the next onset or bar line."
   legato  (
     >f64 dup #f64 0 > over #f64 1 <= & !
       [ "Use a legato fraction above 0 and up to 1." fault ] when
     'legato swap set )
+  #c "Set 6–20 vocoder band centers in Hz, ordered from low to high."
   bands   ( 'bands swap set )
+  #c "The default 16 vocoder band centers, from 125 Hz to 7500 Hz."
   vocoder-bands [
     #u32  125 #u32  164 #u32  216 #u32  283
     #u32  372 #u32  489 #u32  643 #u32  845
     #u32 1110 #u32 1458 #u32 1916 #u32 2517
     #u32 3307 #u32 4345 #u32 5708 #u32 7500
   ]
+  #c "Compile the current vowel or syllable with its pitch, vibrato and vocoder settings."
   voice-plan (
     source-layer 'lyrics has [ lyric-plan ] [ source-layer 'vocal get "" [ ] ] if
     { } swap 'phones >sym swap set swap 'word >sym swap set enter
@@ -44,19 +56,21 @@
 
 #c "Vowel glides and exceptions to English spelling."
 {
-  #c "Each pair gives the starting and ending shape of a sung vowel."
+  #c "Three vowel resonances in Hz for ih, as in sit."
   ih [ #u32 390 #u32 1990 #u32 2550 ]
+  #c "Three vowel resonances in Hz for er, as in bird."
   er [ #u32 490 #u32 1350 #u32 1690 ]
+  #c "Three vowel resonances in Hz for the rounded vowel used in good and look."
   aw [ #u32 440 #u32 1020 #u32 2240 ]
+  #c "Three vowel resonances in Hz for schwa, as in the first syllable of again."
   ax [ #u32 490 #u32 1480 #u32 2480 ]
-  #c "Unstressed syllables often reduce to ax (schwa). Stop glides
-      just short of a full ee or oo so they stay on one note."
+  #c "Map each vowel to its starting and ending shapes. For example, ai glides from ah to ih."
   mouth {
     'ah [ ah ah ] 'eh [ eh eh ] 'ee [ ee ee ] 'oo [ oo oo ] 'uh [ uh uh ]
     'ih [ ih ih ] 'ae [ ae ae ] 'oh [ oh oh ] 'er [ er er ] 'aw [ aw aw ]
     'ax [ ax ax ] 'ai [ ah ih ] 'ay [ eh ih ] 'au [ ah aw ] 'ow [ oh aw ] 'oy [ oh ih ]
   }
-  #c "Override the spelling rules with a sequence of sounds."
+  #c "Override the spelling rules with a sequence of sounds for a word or syllable."
   dictionary {
     'i [ 'ai ] 'a [ 'ax ] 'my [ 'm 'ai ] 'by [ 'b 'ai ]
     'we [ 'w 'ee ] 'me [ 'm 'ee ] 'be [ 'b 'ee ] 'he [ 'h 'ee ] 'she [ 'sh 'ee ]
@@ -106,6 +120,7 @@
 
 #c "Lyrics · one syllable per note. A hyphen marks a syllable break."
 {
+  #c "Override automatic syllable breaks. Each entry supplies the syllables for one word."
   divisions {
     'hello [ 'hel 'lo ] 'music [ 'mu 'sic ] 'rhythm [ 'rhy 'thm ]
     'together [ 'to 'ge 'ther ] 'every [ 'ev 'ery ] 'never [ 'nev 'er ]
@@ -118,7 +133,9 @@
     "everybody's" [ 'ev 'ery 'bod "y's" ] 'stronger [ 'strong 'er ] 'singer [ 'sing 'er ]
     'melody [ 'mel 'od 'y ] 'harmony [ 'har 'mon 'y ] 'away [ 'a 'way ] 'ready [ 'rea 'dy ]
   }
+  #c "Lowercase English letters in order, indexed from zero."
   alphabet [ 'a 'b 'c 'd 'e 'f 'g 'h 'i 'j 'k 'l 'm 'n 'o 'p 'q 'r 's 't 'u 'v 'w 'x 'y 'z ]
+  #c "Lowercase an ASCII letter, keep an apostrophe or return an empty string for other bytes."
   letter ( dup #u8 39 = [ drop "'" ] [ #u8 32 | #u8 97 - alphabet swap "" get-or ] if )
   #c "Read the longest spelling first, so light becomes l + igh + t."
   spellings {
@@ -131,6 +148,7 @@
     'kn 'n 'wr 'r 'ck 'k 'gh "" 'ss 's 'll 'l 'ff 'f 'zz 'z
     'a 'ae 'e 'eh 'i 'ih 'o 'ah 'u 'uh 'c 'k 'j 'jh 'q 'k 'x 'ks
   }
+  #c "Group a spelling into the longest recognized units. For example, light gives l, igh and t."
   chunks (
     >vec [ letter ] map { } swap 'letters >sym swap set enter
     [ ] zero [ dup letters size >u32 < ] [
@@ -143,14 +161,19 @@
       ] cond
       dup size >u32 one longer pos + rot rot rpush swap leave
     ] while drop leave )
+  #c "Look up a spelling unit’s sound. Keep the unit itself if no rule matches."
   sound-of ( spellings swap dup get-or )
+  #c "Test whether a spelling unit is y or maps to a vowel."
   vowel? ( dup 'y = swap sound-of mouth swap has | )
+  #c "Read a spelling unit at a relative position. Return an empty string past the end."
   piece ( pos + units swap "" get-or )
+  #c "Read the previous spelling unit or an empty string at the beginning of a word."
   previous-letter ( units pos one - "" get-or )
+  #c "Spellings that need a separate syllable for the plural ending, as in wishes."
   hiss { 's #t 'ss #t 'sh #t 'ch #t 'x #t 'z #t 'zz #t }
-  #c "Split -ing after the stem. The endings -ed and -es add a note
-      only after t or d (wait-ed) and sibilants (wish-es)."
+  #c "Check whether the remaining letters are exactly ed or es."
   ending ( zero piece 'e = one piece 's = one piece 'd = | & two piece "" = & )
+  #c "Decide whether to start a new syllable here, accounting for endings like -ing, -ed and -es."
   boundary (
     [ [ current 'i = next 'ng = & two piece "" = & ] [ #t ]
       [ ending ] [
@@ -161,6 +184,7 @@
       [ next 'i = two piece 'ng = & three piece "" = & ] [ #f ]
       [ next vowel? ]
     ] cond )
+  #c "Split an unfamiliar word into syllables using nearby vowels and consonants."
   divide (
     chunks { } swap 'units >sym swap set enter
     [ ] "" #f units size >u32 [
@@ -171,13 +195,13 @@
       ] when
       current vowel? current 'y = pos zero = & ! & | swap current + swap leave leave
     ] each-index drop rpush leave )
+  #c "Use a known syllable split, keep a dictionary word intact or apply the spelling rules."
   split-word (
     [ [ divisions over has ] [ divisions swap get ]
       [ dictionary over has ] [ [ ] swap rpush ]
       [ divide ]
     ] cond )
-  #c "Treat a curly apostrophe as a straight one. Skip continuation
-      bytes and treat other punctuation as word boundaries."
+  #c "Normalize apostrophes, skip UTF-8 continuation bytes and treat punctuation as word breaks."
   lyric-letter (
     line i get
     [ [ dup #u8 128 >= over #u8 192 < & ] [ drop #u ]
@@ -186,6 +210,7 @@
         line i two + #u8 0 get-or #u8 153 = & [ "'" ] [ "" ] if ]
       [ letter ]
     ] cond )
+  #c "Split a line into lowercase syllables, one per note. Use hyphens to guide the split."
   lyric-words (
     { } swap 'line >sym swap " " + set enter
     [ ] "" line size >u32 [
@@ -201,11 +226,13 @@
 {
   #c "A final e turns a short vowel into a long one, as in kit and kite."
   long-vowels { 'a 'ay 'e 'ee 'i 'ai 'o 'ow 'u 'oo }
+  #c "Spellings that turn a preceding c or g into a soft consonant."
   soft { 'e #t 'i #t 'y #t 'ee #t 'ea #t }
+  #c "Consonant sounds that turn a final s or d into an unvoiced sound."
   voiceless { 'k #t 'f #t 's #t 'sh #t 'ch #t 'th #t 'p #t 't #t }
-  #c "Listen to the previous sound, even across a silent e. The last
-      sound in played is d, in jumped it is t."
+  #c "Test the last sound already pronounced, skipping silent letters."
   unvoiced? ( dup dup size #i32 1 - "" get-or voiceless swap has )
+  #c "Choose a sound for the current spelling unit using its neighbors."
   read-unit (
     { } 'current >sym zero piece set 'next >sym one piece set enter
     [ [ current 'e = pos one > & next "" = ending | & ] [ "" ]
@@ -236,6 +263,7 @@
         [ long-vowels current get ]
       [ current sound-of ]
     ] cond leave )
+  #c "Turn a syllable into a sequence of sounds, dropping silent letters and expanding ks and kw."
   spell (
     chunks { } swap 'units >sym swap set enter
     [ ] units size >u32 [
@@ -243,9 +271,9 @@
       [ [ dup "" = ] [ drop ] [ dup 'ks = ] [ drop 'k rpush 's rpush ]
         [ dup 'kw = ] [ drop 'k rpush 'w rpush ] [ rpush ] ] cond leave
     ] each-index leave )
+  #c "Look up a syllable in the dictionary or infer its pronunciation from its spelling."
   pronounce ( dictionary over has [ dictionary swap get ] [ spell ] if )
-  #c "Replace the vowel with V to mark its place between the consonants.
-      A syllable with no written vowel gets a short uh."
+  #c "Mark the vowel’s position with V and return its two shapes. Supply uh if none was written."
   syllable-shape (
     pronounce { } swap 'sounds >sym swap set enter
     [ ] "" sounds size >u32 [
@@ -261,17 +289,23 @@
     'a #f64 0.72 'an #f64 0.82 'to #f64 0.62 'of #f64 0.79
     'the #f64 0.83 'and #f64 0.82 'it #f64 0.87 'in #f64 0.86 'for #f64 0.85
   }
+  #c "Select a syllable by bar and hit number, wrapping to the start of the lyrics."
   sung-word ( source-layer 'lyrics get bar syllables * syllable + at )
+  #c "Read the current syllable’s gain multiplier. Unlisted words use full gain."
   word-weight ( weak-words sung-word #f64 1 get-or )
+  #c "Attach the current syllable’s vowel glide, text and consonants to a vocal layer."
   lyric-plan (
     { } 'lyric >sym sung-word set enter
     lyric syllable-shape
     { } swap 'finish >sym swap set swap 'start >sym swap set enter
     source-layer 'vocal get one start set two finish set lyric rot leave leave )
+  #c "Give a layer one syllable per hit. Use formant synthesis if no vocal method is set."
   lyrics (
     over 'vocal has ! [ swap ah ah #u32 195 formant swap ] when
     lyric-words dup size #i32 0 = [ "Give lyrics at least one word." fault ] when
     'lyrics swap set )
+  #c "Sing through moving vowel filters. Each hit takes one syllable. Rests leave the text in place."
   sing  ( swap ah ah #u32 195 formant swap lyrics )
+  #c "Vocode a layer with the given text. Start with a bright wave such as saw or supersaw."
   chant ( swap ah ah #u32 195 vocode swap lyrics #f64 0.5 clarity )
 } enter

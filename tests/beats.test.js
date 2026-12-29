@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
 import { sourceSteps } from "../src/beats/pulse";
-import { assignSlots, createWorkspace } from "../src/beats/session";
+import { assignSlots, continueNotes, createWorkspace, noteTrail } from "../src/beats/session";
 import { barStepLimit, createReader } from "../src/beats/score";
 
 const source = name => readFileSync("src/beats/" + name + ".stor", "utf8").trim();
@@ -14,7 +14,7 @@ const cursorVM = await editor();
 function spectrogramCursor(plot, x, y, width, height) {
   const { bands } = plot.spectrum;
   const [time, row] = cursorVM.call("spectrogram-cursor", {
-    x, y, width, height, duration: plot.duration, bands: bands.length,
+    x, y, width, height, offset: plot.scan.offset, duration: plot.scan.duration, bands: bands.length,
   });
   return time + bands[row].label;
 }
@@ -706,6 +706,36 @@ test("the master block supplies a symmetric transfer and a fading stereo impulse
   expect(reflections[128]).toBe(0);
 });
 
+test("the first hit supplies preview pitch, velocity and per-step duration after rests", async () => {
+  const run = await render();
+  const { score, plots } = run(`".xX." hat
+    noise [ #u32 100 #u32 460 ] per-step ms #u32 120 accent 'hat patch!
+
+    A minor [ . 5 1 . ] seq bass sine 'bass patch!`);
+  expect(plots.hat.duration).toBe(0.46);
+  expect(plots.hat.reference).toBeUndefined();
+  const sustained = run("A minor [ 5 ] five slow bass fm-bell 'bass patch!", 1);
+  expect(sustained.plots.bass.reference).toBe(true);
+  expect(sustained.score.steps.flat()).toHaveLength(0);
+  expect(plots.hat.patch).toEqual(score.steps[1][0]);
+  expect(plots.bass.patch).toEqual(score.steps[4][0]);
+  expect(plots.bass.patch[0].pitch[0].value).toBeCloseTo(55 * 2 ** (7 / 12));
+});
+
+test("a vocal preview keeps the first gate and layer delay, without the grid offset", async () => {
+  const run = await render();
+  const { score, plots } = run(`A minor [ . . 5 1 4 ] seq pluck
+    sine "I am here" sing [ #f64 0.6 #f64 1 ] per-hit gate
+      #u32 90 #u32 130 #f64 0.5 #u32 255 adsr one behind 'pluck patch!`);
+  const [first] = score.steps.flat(2);
+  // The first note starts 800 ms into the bar, 50 ms into the seventh grid step.
+  expect(first.delay).toBeCloseTo(0.05 + 0.125);
+  expect(first.duration).toBeCloseTo(0.4 * 0.6 + 0.255);
+  expect(first.voice.lyric).toBe("i");
+  expect(plots.pluck.patch).toEqual([{ ...first, delay: 0.125 }]);
+  expect(plots.pluck.duration).toBeCloseTo(0.125 + first.duration);
+});
+
 test("the seed and the patch determine the noise in both playback and previews", async () => {
   const run = await render();
   const code = `"Xx.." four-times kick
@@ -758,7 +788,8 @@ test("replacing the sound compiler cannot bypass Web Audio limits", async () => 
   const ramp = steps => "{ pitch-curve ( #f64 440 begin-curve " + steps + " ) } enter";
   expect(() => run(techno, 0, [ramp("'bogus #f64 1 #f64 200 ramp")])).toThrow("Expected one of");
   expect(() => run(techno, 0, [ramp("'linear #f64 0 #f64 200 ramp")])).toThrow("increasing");
-  expect(() => run(techno, 0, [ramp("'set #f64 3 #f64 200 ramp")])).toThrow("number");
+  expect(() => run(techno, 0, [ramp("'set #f64 inf #f64 200 ramp")])).toThrow("finite");
+  expect(() => run(techno, 0, [ramp("'set #f64 -1 #f64 200 ramp")])).toThrow("nonnegative");
   expect(() => run(techno, 0, ["{ gain-curve ( #f64 0 begin-curve 'linear #f64 1 #f64 1 ramp ) } enter"]))
     .toThrow("0.5");
 });
@@ -802,7 +833,8 @@ test("shared edits cannot bypass gain, duplicate stages or keep a source alive i
   expect(() => route("'gain 'pan 'pan 'out")).toThrow("at most once");
   expect(() => route("'filter 'gain 'out")).toThrow("Choose a filter");
   expect(() => route("'gain 'unknown 'out")).toThrow("Expected one of");
-  expect(() => run(code, 0, ["{ source-length ( #f64 5 ) } enter"])).toThrow("0 to 4");
+  expect(() => run(code, 0, ["{ source-length ( #f64 5 ) } enter"])).toThrow("gain envelope");
+  expect(() => run(code, 0, ["{ source-length ( #f64 inf ) } enter"])).toThrow("finite");
 });
 
 test("meter sets the grid, pulse and bar duration with swing, including an odd last step", async () => {
@@ -864,6 +896,52 @@ test("spectrograms use the played patches and span the envelope including delaye
   expect(run(source("dub"), 0, ["hush"]).plots.pluck.patch).toEqual(plots.pluck.patch);
 });
 
+test("long notes keep the full envelope with an aligned, bounded offline spectrum", async () => {
+  const run = await render();
+  const { plots, score } = run('A minor "1..." pluck sine #u32 14000 ms \'pluck patch!');
+  const plot = plots.pluck;
+  expect(plot.patch).toEqual(score.steps[0][0]);
+  expect(plot.duration).toBe(14);
+  expect(plot.lines[0]).toMatch(/ 240,29$/);
+  expect(plot.scan.duration).toBe(7);
+  expect(plot.scan.frames).toBe(7 * plot.spectrum.rate + plot.spectrum.size);
+  expect(spectrogramCursor(plot, 300, 65, 300, 130)).toBe("7000 ms · 566 Hz");
+  const { voice, title, viewBox, lines, duration, scan } = plot;
+  const [, panel, , , [, canvas]] = cursorVM.call("signal-view", {
+    voice, title, viewBox, lines, duration, offset: scan.offset, captured: scan.duration,
+  });
+  expect(panel[panel.indexOf("data-duration") + 1]).toBe("FFT 0–7 s · 14 s");
+  expect(canvas[canvas.indexOf("aria-label") + 1]).toContain("FFT 0–7 s");
+  expect(canvas[canvas.indexOf("style") + 1]).toBe("left:0.0%;width:50.0%");
+
+  const { plots: veryLong } = run('A minor "1..." pluck sine #u64 5000000000 ms \'pluck patch!');
+  expect(veryLong.pluck.duration).toBe(5000000);
+  expect(veryLong.pluck.title).toContain("5000000.0 s");
+  expect(veryLong.pluck.scan).toEqual(plot.scan);
+});
+
+test("the spectrum skips a long silent lead-in without moving playback or the time axis", async () => {
+  const run = await render();
+  const { plots, score } = run(`A minor "1..." pluck
+    layers sine #u32 80 behind #u32 500 ms mix
+      triangle #u32 64 behind #u32 1000 ms mix
+    'pluck patch!`);
+  const plot = plots.pluck;
+  expect(plot.patch).toEqual(score.steps[0][0]);
+  expect(plot.patch.map(layer => layer.delay)).toEqual([10, 8]);
+  expect(plot.duration).toBe(10.5);
+  expect(plot.scan.offset).toBe(8);
+  expect(plot.scan.duration).toBe(2.5);
+  expect(plot.scan.frames).toBe(2.5 * plot.spectrum.rate + plot.spectrum.size);
+  expect(spectrogramCursor(plot, 0, 65, 300, 130)).toBe("8000 ms · 566 Hz");
+  expect(spectrogramCursor(plot, 300, 65, 300, 130)).toBe("10500 ms · 566 Hz");
+  const { voice, title, viewBox, lines, duration, scan } = plot;
+  const [, panel] = cursorVM.call("signal-view", {
+    voice, title, viewBox, lines, duration, offset: scan.offset, captured: scan.duration,
+  });
+  expect(panel[panel.indexOf("data-duration") + 1]).toBe("FFT 8 s–10.5 s");
+});
+
 test("STORM shares 128 logarithmic frequency bands from 20 Hz to 16 kHz", async () => {
   const run = await render();
   const { plots } = run(techno);
@@ -891,7 +969,7 @@ test("editing the FFT block changes the sampling grid, frequency labels and pale
     const frames = Math.ceil(duration * 48000);
     const hop = 128 * Math.ceil(frames / (128 * 48));
     expect(scan).toEqual({
-      frames: frames + 1024, width: Math.ceil(frames / hop), start: 512.5 / 48000, stride: hop / 48000,
+      frames: frames + 1024, width: Math.ceil(frames / hop), start: 512.5 / 48000, stride: hop / 48000, offset: 0, duration,
     });
   }
 });
@@ -903,6 +981,7 @@ test("replacing the FFT compiler cannot exceed browser buffer or scheduling limi
   expect(() => edit("spectrum-rows #i32 257")).toThrow("256 spectrum rows");
   expect(() => edit("scan ( drop [ #u32 1024 #u32 513 #f64 0 #f64 0.01 ] )")).toThrow("512");
   expect(() => edit("scan ( drop [ #u32 1024 #u32 2 #f64 0 #f64 0.1 ] )")).toThrow("outside");
+  expect(() => edit("scan ( drop [ #u32 4096 #u32 1 #f64 0 #f64 0.1 #f64 0.01 ] )")).toThrow("first sound");
 });
 
 test("the spectrogram cursor stays on scale at fractional pixel edges", async () => {
@@ -1501,12 +1580,18 @@ test("fast and slow change the pattern clock and every can reverse a single bar"
   expect(bars.every(b => b.score.bpm === 120 && b.score.steps.length === 16)).toBe(true);
 });
 
-test("fast plays all 64 hits in a bar and flags excess density", async () => {
+test("fast can exceed 64 hits per voice while respecting the per-step audio budget", async () => {
   const run = await render();
   const { kick, score } = run("sixteen four meter [ x ] #u32 64 fast kick", 0, starter);
   expect(kick).toBe("x".repeat(64));
   expect(score.steps.flat()).toHaveLength(64);
-  expect(() => run("[ x x ] #u32 33 fast kick", 0, starter)).toThrow("64 hits");
+  const dense = run("[ x ] #u32 128 fast kick", 0, starter);
+  expect(dense.score.steps.flat()).toHaveLength(128);
+  const pattern = dense.results[prelude.length].patterns[0];
+  expect(pattern.markers).toHaveLength(128);
+  expect(noteBoxes(await editor(), pattern)).toHaveLength(128);
+  expect(sourceSteps("[ x ] #u32 128 fast kick", [pattern], 0)[0]).toEqual([[2, 1]]);
+  expect(() => run("one sixteen meter [ x ] #u32 17 fast kick", 0, starter)).toThrow("16 sounds");
 });
 
 test("fractional onsets survive playback, swing, previews and per-hit settings", async () => {
@@ -1522,7 +1607,7 @@ test("fractional onsets survive playback, swing, previews and per-hit settings",
     expect(at).toBeCloseTo(i * 2 / 3, 10);
     expect(pan).toBe(i - 1);
   });
-  expect(results.at(-1).patterns[0].markers).toEqual([[0, "x"], [1 / 3, "X"], [2 / 3, "x"]]);
+  expect(results.at(-1).patterns[0].markers).toEqual([[0, "x", 1 / 3], [1 / 3, "X", 2 / 3], [2 / 3, "x", 1]]);
   const swung = run("#u32 75 swing " + code, 9).score;
   expect(swung.cues[5][0][1]).toBeCloseTo(0.0625 / 3, 10);
   expect(swung.steps[5][0][0].delay).toBeCloseTo(0.0625 / 3, 10);
@@ -1553,7 +1638,7 @@ test("pattern combinators reject invalid subdivisions, factors and probabilities
   expect(() => run("[ X #t ] seq")).toThrow("symbols");
   expect(() => run("[ ] alt")).toThrow("at least one");
   expect(() => run("[ X ] zero slow")).toThrow("factor");
-  expect(() => run("[ X ] #u32 65 fast")).toThrow("factor");
+  expect(() => run("[ X ] zero fast")).toThrow("factor");
   expect(() => run("[ X ] seven #u32 101 degrade")).toThrow("percentage");
 });
 
@@ -1604,7 +1689,9 @@ test("a supersaw carrier can be pitched an octave down and sing a different line
     expect(plots.chord.patch[0]).toMatchObject({
       wave: "sawtooth", unison: 16, voice: { mode: "vocoder", clarity: 0 },
     });
-    expect(plots.chord.patch[0].pitch[0].value).toBe(110);
+    expect(plots.chord.patch).toEqual(score.steps[0][0]);
+    // The line opens on degree five in A minor, a fifth above the lowered root.
+    expect(plots.chord.patch[0].pitch[0].value).toBeCloseTo(110 * 2 ** (7 / 12));
   }
   expect(() => run(melody("saw #u32 101 unison"))).toThrow("0 to 100");
   expect(() => run(melody("noise five unison"))).toThrow("pitched oscillator");
@@ -1629,15 +1716,63 @@ test("every line of every vocal block has one syllable per note", async () => {
   }
 });
 
-test("the strip lays out actual onsets and groups simultaneous notes", async () => {
+function noteBoxes(ws, pattern) {
+  const view = ws.call("strip-view", { ...pattern, step: 0 });
+  return view.slice(2).filter(child => child[0] === "b").map(([, attrs, span]) => {
+    const attr = name => attrs[attrs.indexOf(name) + 1];
+    return { start: +attr("data-step"), end: +attr("data-end"), style: attr("style"),
+      kind: attr("class"), glyph: span[2] };
+  });
+}
+
+test("the strip gives overlapping notes independent ends and reuses free lanes", async () => {
   const run = await render(), ws = await editor();
   const pattern = run("A minor [ [ 1 3 5 ] [ 8 . ] ] stack pluck", 0, starter).results[prelude.length].patterns[0];
-  const strip = ws.call("strip-view", { ...pattern, step: 0 });
-  const columns = strip.slice(2).filter(child => child[0] === "b");
-  expect(columns).toHaveLength(3);
-  expect(columns[0].slice(2).map(item => item[2])).toEqual(["1", "8"]);
-  expect(+columns[1][1][3]).toBeCloseTo(16 / 3);
-  expect(+columns[2][1][3]).toBeCloseTo(32 / 3);
+  const notes = noteBoxes(ws, pattern);
+  expect(notes.map(n => [n.glyph, n.start, n.end])).toEqual([
+    ["1", 0, 16 / 3], ["8", 0, 8], ["3", 16 / 3, 32 / 3], ["5", 32 / 3, 16],
+  ]);
+  expect(notes.map(n => n.style.split("--lane:")[1])).toEqual(["0", "1", "0", "0"]);
+  expect(notes[1].style).toContain("width:50.0%");
+  expect(noteBoxes(ws, { ...pattern, markers: [[0, "X"]] })[0].end).toBe(1);
+});
+
+test("a held note extends through successive previews without adding attacks or obscuring new notes", async () => {
+  const run = await render(), ws = await editor();
+  const music = "A minor [ 1 5 ] five slow pluck";
+  const bars = [0, 1, 2, 3].map(bar => run(music, bar, starter));
+  for (let i = 1; i < bars.length; i++) continueNotes(bars[i - 1], bars[i]);
+  const parts = bars.map(({ results }) => noteBoxes(ws, results[prelude.length].patterns[0]));
+  expect(parts.map(notes => notes.map(n => [n.glyph, n.start, n.end]))).toEqual([
+    [["1", 0, 16]], [["1", 0, 16]], [["1", 0, 8], ["5", 8, 16]], [["5", 0, 16]],
+  ]);
+  expect(parts[0][0].kind).toBe("onset continues");
+  expect(parts[1][0].kind).toBe("onset held continues");
+  expect(parts[2][0].kind).toBe("onset held");
+  const mixed = run('A minor "8..." pluck', 1, starter);
+  continueNotes(bars[0], mixed);
+  const notes = noteBoxes(ws, mixed.results[prelude.length].patterns[0]);
+  expect(notes.map(n => n.glyph)).toEqual(["1", "8", "8", "8", "8"]);
+  expect(notes[1].end).toBe(1);
+  expect(bars.map(b => b.score.steps.flat().length)).toEqual([1, 0, 1, 0]);
+});
+
+test("stepping back restores a tie while changing programs clears it", async () => {
+  const run = await render(), history = noteTrail();
+  const bar = i => run("A minor [ 5 ] three slow bass", i, starter);
+  const a = bar(0), b = bar(1), c = bar(2);
+  history.present(a);
+  history.preview(b);
+  history.advance(b, true);
+  history.preview(c);
+  history.advance(c, true);
+  const previous = bar(1);
+  history.present(previous);
+  expect(previous.results[prelude.length].patterns[0].held).toEqual([[-1, "5", 2]]);
+  history.reset();
+  const fresh = bar(1);
+  history.present(fresh);
+  expect(fresh.results[prelude.length].patterns[0].held).toBeUndefined();
 });
 
 test("per-step controls on a seven-beat meter stay on the grid after a seek", async () => {

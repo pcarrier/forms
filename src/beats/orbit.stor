@@ -1,5 +1,7 @@
 #c "Meter, tempo, scale and seed"
+#c "Set the number of quarter notes per minute."
 [ tempo 40 240 1 bpm ] #u32 112 slider
+#c "Choose a repeatable set of variations for the piece."
 [ seed 0 999 1 ] #u32 211 slider
 seven eight meter tempo bpm A "1312122" scale
 
@@ -7,12 +9,17 @@ seven eight meter tempo bpm A "1312122" scale
 "11214172421" progression
 
 #c "Move the long group to the front for the turn."
-{ phrase ( bar eleven % )
+{
+  #c "Return the position of this bar in the eleven-bar melody, starting at zero."
+  phrase ( bar eleven % )
+  #c "Divide the melody into sections of four, four and three bars."
   section ( phrase four / )
+  #c "Join three groups and rotate them from 2 + 2 + 3 to 3 + 2 + 2 in the middle section."
   groups (
     [ ] swap lpush swap lpush swap lpush
     section one = [ eight ] [ zero ] if
     [ ] bar-steps [ over i + bar-steps % rpush ] each-index nip 'groups gather )
+  #c "True on the last bar before the section changes at bars four and eight."
   pickup? ( phrase three = phrase seven = | )
 } enter
 [ "Reed call · 2 + 2 + 3" "Turn · 3 + 2 + 2"
@@ -46,13 +53,17 @@ section two = [ drop "1...3...5.7.8." ] when
 "1..3.5..." continuous harmony chord
 
 #c "Pluck · lead in with a high grace note."
-{ call ( [ "5...2.3.5...6." "5.3.2...1....." "2...4...6.5.4."
+{
+  #c "Choose the current bar of the eleven-bar melody."
+  call ( [ "5...2.3.5...6." "5.3.2...1....." "2...4...6.5.4."
            "3..21...5....." "6...5.4...2..." "3.2.1........."
            "........7.6.4." "2.....4.5.6..." "8...6.5.4...5."
            "6.5.4...2.3.2." "1.......1....." ] phrase get )
+  #c "Step one degree up, or down from the top of the scale. Leave rests alone."
   neighbour ( dup "." = ! [
     "23456787" swap zero get #u8 49 - >u32 note
   ] when )
+  #c "Build a line of neighboring tones one step ahead of the melody."
   grace ( [ dup thirteen = [ drop "." ]
             [ one + call swap note neighbour ] if ] steps )
 } enter

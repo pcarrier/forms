@@ -1,10 +1,13 @@
 #c "Schedule a bar and prepare a preview of each voice"
 {
-  #c "Map a degree to equal temperament, relative to A."
+  #c "Convert the byte for a scale degree into its frequency ratio relative to A."
   pitch-ratio ( #u8 49 - degrees swap get >f64
                 #f64 9 - #f64 12 / #f64 2 swap ^ )
+  #c "True for a percussion voice whose pitch sets an absolute frequency in hertz."
   drum? ( base-hz #f64 1 = )
+  #c "Audition an accented hit or scale degree one when the bar is silent."
   preview-key ( drum? [ "X" ] [ "1" ] if zero get )
+  #c "Check whether any layer advances a lyric on each hit."
   sung? ( #f patch size >u32 [ patch i get 'lyrics has | ] each-index )
   #c "Find the layer and field for each control once per patch."
   patch-controls (
@@ -15,13 +18,15 @@
         ] if [ i lpush rpush ] [ drop ] if
       ] each
     ] each-index )
+  #c "Check whether any layer needs the note length for its ADSR envelope."
   gated? ( #f patch [ 'release has | ] each )
+  #c "Include lyrics, timing or patterned settings in the key for each strike."
   timed? ( singing gated | controls size #i32 0 > | )
-  #c "Equal notes with equal settings share a strike. Only sung notes need
-      the syllable number. ADSR layers also need the written duration."
+  #c "Resolve a patterned setting by step or by hit. Keep a fixed setting unchanged."
   setting-at (
     dup map? [ dup 'values get swap 'per-step get
       [ bar bar-steps * tick + ] [ ordinal ] if at ] when )
+  #c "Combine the note, syllable, control values and optional length so equal strikes can share a sound."
   hit-code (
     { } swap 'tick >sym swap set swap 'ordinal >sym swap set enter
     [ ] swap rpush singing [ ordinal ] [ zero ] if rpush
@@ -31,19 +36,19 @@
         [ two over two get setting-at set three over three get setting-at set ] map
       ] [ setting-at ] if rpush
     ] each rpush gated [ written-length rpush ] when leave )
-  #c "Each hit carries its containing step and its exact offset in seconds.
-      Interpolate within the step so fractional events follow swing too."
   #c "Snap exact step boundaries after subtracting the bar number.
       Avoid truncating e.g. the second note of seven to the preceding step."
   step-position (
     dup bar >f64 - bar-steps >f64 *
     dup #f64 0.5 + >u32 >f64
     dup bar-steps >f64 / bar >f64 + #u8 3 pick = [ nip nip ] [ drop nip ] if )
+  #c "Turn a fractional step into its step index and an offset in seconds, including swing."
   at-time (
     { } swap 'pos >sym swap set enter
     { } 'tick >sym pos >u32 set enter
     [ ] tick rpush times tick one + get times tick get - pos tick >f64 - * rpush
     leave leave )
+  #c "Add the offset of a hit to the start time of its step."
   onset ( dup zero get times swap get swap one get + )
   #c "Use the clock of the attack for the whole note. Count complete bars,
       then interpolate the endpoint on that same swung grid."
@@ -51,12 +56,14 @@
     dup >u64 >f64 dup bar >f64 - times bar-steps get *
     { } swap 'elapsed >sym swap set swap 'bar >sym swap set enter
     step-position at-time onset elapsed + leave )
+  #c "Use the event span for a pattern or one swung step for a string."
   written-length (
     phrase map? notes ordinal has & [
       phrase 'events get ordinal get one get end-time notes ordinal get onset -
     ] [
       times tick one + get times tick get -
     ] if )
+  #c "List the step, time offset and note character of each hit in this bar."
   phrase-hits (
     [ ] phrase map? [
       phrase 'events get [
@@ -70,10 +77,14 @@
         ] if
       ] each-index
     ] if )
+  #c "Build one lookup key per hit and a reference key for an empty bar."
   hit-keys (
     [ ] notes size >u32 [
       notes i get two get timed? [ i notes i get zero get hit-code ] when rpush
-    ] each-index )
+    ] each-index
+    #c "The first strike is the preview. Only a silent bar needs a
+        reference note, which has no onset and is never scheduled."
+    dup zero has ! [ preview-key timed? [ zero zero hit-code ] when rpush ] when )
   #c "Measure sung notes to the next onset or bar line, including swing.
       For simultaneous notes, find the next distinct onset."
   note-lengths (
@@ -83,16 +94,14 @@
       i one + [ onsets over get onsets i get = ] [ one + ] while
       onsets swap get onsets i get - rpush
     ] each-index leave )
+  #c "Apply this hit’s control values to the corresponding layers of the patch."
   hit-patch (
     patch controls size >u32 [
       controls i get lpop swap zero get settings i get
       #c "Stack holds patch, layer index, field and value."
       #u8 3 pick #u8 3 pick get rot rot set set
     ] each-index )
-  #c "Preview the first written duration and its controls, even after rests."
-  hit-key (
-    gated hits zero has & [ hits zero get zero preview-key set ]
-      [ preview-key timed? [ zero zero hit-code ] when ] if )
+  #c "Turn a strike key into a sound at the chosen pitch, syllable and duration."
   make-hit (
     timed? [ lpop swap lpop swap dup zero get swap one step-seconds get-or ]
            [ zero [ ] step-seconds ] if
@@ -101,21 +110,23 @@
     hit-patch over drum? [ drop #f64 1 ] [ pitch-ratio base-hz * ] if
     rot chars swap get step-seconds strike leave )
   #c "Compile each distinct hit once, including a preview for a silent voice."
-  strikes ( { } hits hit-key rpush frequencies [ drop dup make-hit set ] each-kv )
+  strikes ( { } hits frequencies [ drop dup make-hit set ] each-kv )
   #c "Keep cues in lockstep with the patches, including simultaneous notes."
   place-note (
     { } 'tick >sym notes i get zero get set enter
     tick over over get lpop swap lpop nip
     [ ] voice rpush notes i get one get rpush rpush
     swap sounds hits i get get rpush [ ] swap lpush swap rpush set leave )
+  #c "Compile a voice’s hits, keep its first sound for the graph and schedule each note."
   play-pattern (
     { } 'singing >sym sung? set 'gated >sym gated? set
         'controls >sym patch-controls set 'notes >sym phrase-hits set enter
     { } 'syllables >sym notes size >u32 set 'hits >sym hit-keys set enter
     { } 'spans >sym singing [ note-lengths ] [ [ ] ] if set enter
     { } 'sounds >sym strikes set enter
-    swap voice sounds hit-key get set swap
+    swap voice sounds hits zero get get set swap
     syllables [ place-note ] each-index leave leave leave leave )
+  #c "Look up one voice’s pattern and patch. Check the scale before scheduling pitched notes."
   schedule ( { } swap 'base-hz >sym swap set
                  swap 'voice >sym swap set enter
              { } 'phrase >sym score voice rest get-or dup str? [ continuous ] when set
@@ -132,7 +143,9 @@
            swap over - [ ] swap lpush swap lpush
            [ ] [ dup size >u32 one + bar-steps < ] [ over + ] while nip
            bar-steps two % one = [ step-seconds rpush ] when )
+  #c "Combine the swung step durations with the playback deadlines."
   clock ( timing with-deadlines )
+  #c "Compile a score into one bar of sounds, visual cues, instrument previews and timing."
   perform ( { } swap 'score >sym swap set enter
             { } 'step-seconds >sym #f64 15 score 'bpm #u32 120 get-or >f64 / set
                 'degrees >sym score 'scale [ #u32 9 #u32 11 #u32 12 #u32 14 #u32 16 #u32 17 #u32 19 #u32 21 ] get-or set enter

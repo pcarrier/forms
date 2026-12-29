@@ -64,6 +64,12 @@ test("alt, fast, slow, reverse and shift transform the source intervals", () => 
   expect(run("[ 1 2 3 4 5 6 7 ] seven slow bar-events", 29)).toEqual([[29, 30, "2"]]);
 });
 
+test("pattern clocks support sparse slow notes and dense subdivisions beyond 64", () => {
+  expect(run("[ 1 ] #u32 128 slow bar-events", 128)).toEqual([[128, 256, "1"]]);
+  expect(run("[ 1 ] #u32 128 slow bar-events", 129)).toEqual([]);
+  expect(run("{ } [ x x ] #u32 64 fast kick").kick.events).toHaveLength(128);
+});
+
 test("seeded thinning makes identical decisions across bar boundaries and partial queries", () => {
   const source = "[ X x x ] three fast seven #u32 45 degrade";
   const bars = query(source, 0.2, 2.8);
@@ -80,7 +86,7 @@ test("harmony follows the absolute event bar and hit preserves unrelated fractio
   expect(run(music + ' bass \'bass six "." hit', 1).bass.events).toEqual([before[0], before[2]]);
 });
 
-test("invalid events, wrong voices, excessive density and reversed windows fault clearly", () => {
+test("invalid events, wrong voices and reversed windows fault clearly", () => {
   const event = body => run("[ [ [ " + body + " ] ] ] pattern bar-events");
   expect(() => event('#f64 1 #f64 2 "x"')).toThrow("query window");
   expect(() => event('#f64 0 #f64 nan "x"')).toThrow("end it later");
@@ -89,7 +95,6 @@ test("invalid events, wrong voices, excessive density and reversed windows fault
   expect(() => event('#f64 0 #f64 1 "xx"')).toThrow("1–8");
   expect(() => run("[ [ ] [ ] ] pattern bar-events")).toThrow("one vector");
   expect(() => run("{ } [ [ x ] [ 1 ] ] stack bass")).toThrow("notes 1–8");
-  expect(() => run("{ } [ x x ] #u32 64 fast kick")).toThrow("64 hits");
   expect(() => query("[ x ] seq", 1, 0)).toThrow("ordered");
 });
 
@@ -155,13 +160,18 @@ test("a slow note interpolates both sides of an odd swung bar and only strikes o
   expect(third.preview[0].duration).toBeCloseTo(0.15 + 0.8);
 });
 
-test("ADSR accepts per-hit gates and enforces the four-second source limit including release", () => {
+test("ADSR accepts per-hit gates and can ring across several bars", () => {
   const { hits } = play("[ 1 1 ] seq", adsr + " [ #f64 0.5 #f64 1 ] per-hit gate");
   expect(hits.map(hit => hit.duration)).toEqual([1.3, 1.8]);
   expect(play("[ 1 ] two slow", adsr + " #f64 0.8 gate").hits[0].duration).toBe(4);
-  expect(() => play("[ 1 ] two slow")).toThrow("within 4 seconds");
+  expect(play("[ 1 ] two slow").hits[0].duration).toBe(4.8);
+  const { hits: [drone], preview } = play("[ 1 ] eight slow");
+  expect(drone.gain.at(-2).seconds).toBe(16);
+  expect(drone.duration).toBe(16.8);
+  expect(preview).toEqual([drone]);
   expect(() => play('"1"', "#u32 250 ms one gate")).toThrow("Use adsr with gate");
   expect(() => play('"1"', adsr + " zero gate")).toThrow("gate fraction");
   expect(() => play('"1"', adsr.replace("0.6", "1.1"))).toThrow("sustain level");
   expect(() => play('"1"', adsr.replace("#u32 400", "#i32 -1"))).toThrow("ADSR times");
+  expect(() => play('"1"', adsr.replace("#u32 800", "#f64 inf"))).toThrow("ADSR times");
 });

@@ -1,25 +1,35 @@
 #c "Envelope size and spectrogram frequency bands."
 {
+  #c "Round a nonnegative coordinate to an integer and return its text."
   pixel ( #f64 0.5 + >u32 >str )
+  #c "Find the end of the last layer in seconds, including delays and releases."
   plot-span (
     #f64 0 zero [ dup plot-layers size >u32 < ] [
       swap plot-layers over2 get dup four get
       swap six get rpop nip one get + longer
       swap one +
     ] while drop )
+  #c "List the waveforms and the total duration for the graph’s title."
   plot-title (
     "" zero [ dup plot-layers size >u32 < ] [
       swap dup "" = ! [ " + " + ] when
       plot-layers over2 get zero get + swap one +
     ] while drop
-    dup "" = ! [ " · " + plot-end #f64 1000 * pixel + " ms" + ] when )
+    dup "" = ! [
+      " · " + plot-end #f64 1000 >= [ plot-end >str + " s" + ]
+        [ plot-end #f64 1000 * pixel + " ms" + ] if
+    ] when )
+  #c "Map a time and gain to an SVG point, allowing for the layer’s delay."
   plot-point (
     #f64 56 * #f64 29 swap - pixel
     swap plot-delay + plot-end / #f64 240 * pixel "," + swap + )
-  #c "Map quiet to loud in dB and low to high in Hz."
+  #c "Decibel levels for the darkest and brightest colors in the spectrum."
   spectrum-db [ #f64 -95 #f64 -25 ]
+  #c "Frequency in hertz at the bottom of the spectrogram."
   low-hz #f64 20
+  #c "Frequency in hertz at the top of the spectrogram."
   high-hz #f64 16000
+  #c "Number of logarithmic bands to draw between the frequency limits."
   spectrum-rows #i32 128
   #c "Convert a logarithmic row edge to a fractional FFT bin."
   spectrum-bin (
@@ -29,10 +39,15 @@
 
 #c "Render the spectrogram and trace the gain curve the speakers play."
 {
+  #c "Samples per second in the offline preview."
   sample-rate #u32 44100
+  #c "Number of samples in each Fourier transform. Use a power of two."
   fft-size #u32 2048
+  #c "Maximum number of time slices to draw across one spectrogram."
   column-limit #u32 320
+  #c "Number of samples in one Web Audio rendering block."
   quantum #u32 128
+  #c "Map normalized levels to colors. The voice stop uses the instrument’s color."
   palette [ [ #f64 0 "#101013" ] [ #f64 0.25 "#28233e" ]
             [ #f64 0.75 "voice" ] [ #f64 1 "#fff" ] ]
   #c "Interpolate between adjacent FFT samples and label the same frequency."
@@ -48,21 +63,34 @@
       dup size spectrum-bin band rpush
     ] while rpush
     sample-rate rpush fft-size rpush palette rpush )
-  #c "Fit the note in the column budget, stepping by whole audio quanta."
+  #c "Preview up to seven seconds of the spectrum. Playback and the envelope span the whole sound."
+  scan-seconds #f64 7
+  #c "Skip initial silence when the whole instrument cannot fit the FFT."
+  scan-offset (
+    plot-end scan-seconds > [
+      plot-end plot-layers [
+        dup #u8 10 get size #i32 0 > [ four get shorter ] [ drop ] if
+      ] each dup plot-end = [ drop #f64 0 ] when
+    ] [ #f64 0 ] if )
+  #c "Round a nonnegative frame count up to a whole sample."
   round-up ( dup >u32 swap over >f64 > >u32 + )
+  #c "Divide two unsigned integers, rounding a partial group up to a whole one."
   divide-up ( /% zero > >u32 + )
+  #c "Plan FFT frames, columns, sampling times and the starting offset for one instrument."
   scan (
-    sample-rate >f64 * round-up one longer
+    { } 'offset >sym scan-offset set enter
+    offset - scan-seconds shorter sample-rate >f64 * round-up one longer
     { } swap 'frames >sym swap set enter
     { } 'hop >sym frames quantum column-limit * divide-up quantum * set enter
     [ ] frames fft-size + rpush frames hop divide-up rpush
     #c "Center the first FFT on the onset. Half a sample avoids rounding down."
         fft-size two / >f64 #f64 0.5 + sample-rate >f64 / rpush
-        hop >f64 sample-rate >f64 / rpush leave leave )
-  #c "Sample exponential ramps more often near the louder end."
+        hop >f64 sample-rate >f64 / rpush offset rpush leave leave leave )
+  #c "Evaluate an exponential ramp at a fraction of its length and return an SVG point."
   exponential-point (
     plot-phase dup plot-length * plot-start + swap
     plot-ratio swap ^ plot-level * plot-point )
+  #c "Insert points along an exponential ramp, with more detail at its louder end."
   plot-exponential (
     { } 'plot-start >sym previous one get set
         'plot-level >sym previous two get set enter
@@ -73,6 +101,7 @@
     #f64 0.0625 [ dup #f64 1 < ] [
       swap " " + over exponential-point + swap #f64 0.0625 +
     ] while drop leave leave )
+  #c "Append the segment leading into an envelope event, preserving jumps and curves."
   plot-segment (
     { } swap 'index >sym swap set enter
     { } 'previous >sym events index one - get set
@@ -83,6 +112,7 @@
         [ " " + current one get previous two get plot-point + ]
     ] cond
     " " + current one get current two get plot-point + leave leave )
+  #c "Trace one layer’s gain envelope at its position on the shared time axis."
   plot-line (
     dup four get swap six get
     { } swap 'events >sym swap set
@@ -91,6 +121,7 @@
     one [ dup events size >u32 < ] [
       swap over plot-segment swap one +
     ] while drop leave )
+  #c "Package an instrument’s full envelope, playable patch and offline spectrum plan."
   plot (
     { } swap 'plot-layers >sym swap set enter
     { } 'plot-end >sym plot-span set enter

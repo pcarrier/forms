@@ -1,6 +1,6 @@
 import { createController, createEvaluator } from "../evaluate";
 import type { VM } from "../../wat/runtime.js";
-import type { Frame } from "./score";
+import type { Frame, Marker, Pattern } from "./score";
 
 const audioWords = ["audio-node", "audio-connect", "audio-ramp", "audio-start", "audio-stop"];
 
@@ -32,6 +32,63 @@ export function assignSlots(frame: Frame, slots: number[]) {
     frame.results[slot] = result;
   });
   for (const group of frame.controls?.sliders ?? []) group[0] = slots[group[0]];
+}
+
+// Each score contains only attacks in its own window. Carry the visible
+// parts of longer notes into the next window without adding audio cues.
+type Strips = { results: { patterns: Pattern[] }[] };
+
+export function continueNotes(previous: Strips | undefined, next: Frame, advance = true) {
+  if (!previous) return;
+  next.results.forEach(({ patterns }, slot) => {
+    for (const pattern of patterns) {
+      const prior = previous.results[slot]?.patterns.find(p => p.voice === pattern.voice && p.live === pattern.live);
+      if (!prior) continue;
+      if (!advance) {
+        if (prior.held) pattern.held = prior.held;
+        continue;
+      }
+      const held: Marker[] = [];
+      for (const group of [prior.held, prior.markers]) {
+        if (!group) continue;
+        for (const [start, glyph, end] of group) {
+          if (end !== undefined && end > 1) held.push([start - 1, glyph, end - 1]);
+        }
+      }
+      if (held.length) pattern.held = held;
+    }
+  });
+}
+
+// Manual stepping can revisit a bar whose attack was several bars earlier.
+// Only remember rows with ties, never audio buffers or playback history.
+export function noteTrail() {
+  let current: Frame | undefined;
+  const visited = new Map<string, Strips>();
+  return {
+    reset() {
+      visited.clear();
+      current = undefined;
+    },
+    preview(next: Frame) { continueNotes(current, next); },
+    advance(next: Frame, manual: boolean) {
+      if (manual && current?.controls) {
+        const results: Strips["results"] = [];
+        current.results.forEach((row, i) => {
+          const patterns = row.patterns.filter(p => p.held);
+          if (patterns.length) results[i] = { patterns };
+        });
+        if (results.length) visited.set(current.controls.bar, { results });
+        else visited.delete(current.controls.bar);
+      }
+      current = next;
+    },
+    present(next: Frame) {
+      const bar = next.controls?.bar;
+      if (bar) continueNotes(current?.controls?.bar === bar ? current : visited.get(bar), next, false);
+      current = next;
+    },
+  };
 }
 
 export function musicSession(stork: string, reader: string,

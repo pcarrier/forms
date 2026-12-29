@@ -6,15 +6,17 @@ export const barStepLimit = 1_000_000;
 
 export type Plot = {
   voice: string; viewBox: string; title: string; lines: string[];
-  patch: Patch; duration: number;
-  scan: { frames: number; width: number; start: number; stride: number };
+  patch: Patch; duration: number; reference?: boolean;
+  scan: { frames: number; width: number; start: number; stride: number; offset: number; duration: number };
   spectrum: { low: number; high: number; rate: number; size: number; bins: number[];
     bands: { k: number; mix: number; label: string }[]; palette: [number, string][] };
 };
 export type Decision = [string, number | [sizes: number[], picks: number[]]];
+export type Marker = [start: number, glyph: string, end?: number];
 export type Pattern = {
   writer?: number;
-  markers?: [number, string][];
+  markers?: Marker[];
+  held?: Marker[];
   decisions?: Decision[];
   voice: string; notes: string; live: boolean; title: string; label: string; cells: [string, string][];
 };
@@ -52,7 +54,11 @@ export function createReader(vm: VM, stork: string, reader: string) {
     const [status, error, data] = JSON.parse(vm.runJSON("read-frame", input, 4000000)!);
     if (status[1] !== "HALT") throw new Fault(Number(data[1]?.[1]) || 1, error[1] || "Score too complex.");
     const { spectrum, ...frame } = unpack(data[1], true) as Frame & { spectrum: Plot["spectrum"] };
-    for (const result of frame.results) if (result.plot) result.plot.spectrum = spectrum;
+    const attacks = new Set(frame.score.cues.flat().map(([voice]) => voice));
+    for (const { plot } of frame.results) if (plot) {
+      plot.spectrum = spectrum;
+      if (!attacks.has(plot.voice)) plot.reference = true;
+    }
     ready = true;
     return frame;
   };

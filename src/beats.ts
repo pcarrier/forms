@@ -1,7 +1,7 @@
 import createVM from "../wat/runtime.js";
 import { player as createPlayer } from "./beats/player";
 import { setPrelude, updateVocabulary } from "./editor";
-import { createWorkspace, musicSession } from "./beats/session";
+import { createWorkspace, musicSession, noteTrail } from "./beats/session";
 import type { Frame } from "./beats/score";
 import { notebook as notebookView, clearNotebook, guide, setBar, highlight, rows, displayError, type View } from "./beats/notebook";
 import { source } from "./sources";
@@ -119,7 +119,8 @@ get("add-definition").onclick = () => choose(-1);
 get("empty").onclick = () => insert("");
 const catalog = blocks(templates).map(text => {
   const button = document.createElement("button");
-  const [heading, line] = text.split("\n", 2);
+  const [heading, ...lines] = text.split("\n");
+  const line = lines.find(s => !s.trimStart().startsWith("#c ")) ?? "";
   const title = heading.replace(/^#c "(.*)"$/, "$1");
   const code = document.createElement("code");
   code.textContent = line;
@@ -241,6 +242,7 @@ async function share(edits: [string, string][]) {
 // which render to present now, hold for the next bar, inspect or discard.
 let current: Frame | undefined;
 let queued: Frame | undefined;
+const notes = noteTrail();
 function dispatch(event: string, input: object = {}, frame?: Frame): void {
   for (const cmd of workspace.event<Command[]>(event, input)) {
     switch (cmd[0]) {
@@ -251,6 +253,7 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
         presets.disabled = false;
         picker.close();
         solo.setAttribute("aria-pressed", "false");
+        notes.reset();
         clearNotebook();
         updateVocabulary([]);
         for (const row of cmd[2]) mount(row);
@@ -270,6 +273,7 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
         break;
       }
       case "remove": {
+        notes.reset();
         player.stopAudition();
         const box = rows[cmd[1]].box;
         const next = box.nextElementSibling?.querySelector<HTMLButtonElement>(".fold")
@@ -308,11 +312,13 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
       case "playing": get("play").classList.toggle("playing", cmd[1]); break;
       case "render": render(cmd[1], cmd[2], cmd[3], cmd[4], cmd[5]); break;
       case "present":
+        notes.present(frame!);
         player.display.show(() => present());
         queued = undefined;
         current = frame;
         break;
       case "queue":
+        notes.preview(frame!);
         queued = frame;
         if (cmd[1]) player.display.show(() => preview(frame, cmd[1], cmd[2]));
         break;
@@ -324,6 +330,7 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
       case "advance":
         if (event === "tick") player.display.defer();
         player.display.show(() => present(true));
+        notes.advance(queued!, event === "next");
         current = queued;
         queued = undefined;
         if (cmd[1]) player.connect(current!.score.master);
@@ -356,6 +363,7 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
         }
         break;
       case "stop":
+        notes.reset();
         preview();
         stopMeters();
         player.stop();

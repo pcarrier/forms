@@ -1,5 +1,7 @@
 #c "Tempo, scale and seed"
+#c "Set the number of quarter notes per minute."
 [ tempo 40 240 1 bpm ] #u32 160 slider
+#c "Choose a repeatable set of variations for the piece."
 [ seed 0 999 1 ] #u32 89 slider
 tempo bpm C harmonic-minor
 
@@ -7,9 +9,14 @@ tempo bpm C harmonic-minor
 "164516454645651512156451" progression
 
 #c "Six levels · new jumps every four bars."
-{ stage ( bar four / six % )
+{
+  #c "Select one of six stages, advancing every four bars."
+  stage ( bar four / six % )
+  #c "True in the secret room on the third stage."
   secret? ( stage two = )
+  #c "True during the fifth stage’s boss fight."
   boss? ( stage four = )
+  #c "Choose a ladder index from zero to three for this four-bar stage."
   jump ( bar four / one draw four % )
 } enter
 [ "Start" "Moving platforms" "Secret room"
@@ -67,10 +74,14 @@ stage get say
 "1...1...1......." #u32 24 fill harmony chord
 
 #c "Lead · pick a rung on a five-note ladder."
-{ ladder [ "13578" "15378" "13568" "13548" ]
+{
+  #c "Four possible sets of five scale degrees for the lead."
+  ladder [ "13578" "15378" "13568" "13548" ]
+  #c "One phrase per stage. Each digit selects a rung and each dot rests."
   jumps [ "1.2.3..2..1.4.5." "5.3.2.3.1.2.345."
           "1.....2.....3..." "1.2.4.1.2.4.1.24"
           "5..54.3.2..23.4." "1.3.5..3..2.1.2." ]
+  #c "Look up a step in the stage’s phrase, then turn its rung into a scale degree."
   jumping ( jumps stage get swap note
             dup "." = ! [
               zero get #u8 49 - >u32 ladder jump get swap note

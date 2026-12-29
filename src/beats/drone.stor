@@ -1,20 +1,31 @@
 #c "Drone · a dive under the ice in D Phrygian"
+#c "Set the number of quarter notes per minute."
 [ tempo 40 240 1 bpm ] #u32 64 slider
+#c "Choose a repeatable set of variations for the piece."
 [ seed 0 999 1 ] #u32 621 slider
 two four meter tempo bpm D phrygian
 
 #c "Pressure · stretch the harmonics until the ice cracks."
+#c "Increase the FM index and open the chord filter as the pressure rises."
 [ pressure 0 6 0.05 ] #f64 2.45 slider
+#c "Set the bass modulator’s frequency as a multiple of the carrier frequency."
 [ ratio 0.25 6 0.005 ] #f64 2.015 slider
+#c "Set the pitch modulation depth in cents for the bass and chord."
 [ drift 0 100 1 cents ] #f64 28 slider
+#c "Set the number of noise grains scattered through each bar."
 [ grains 0 36 1 ] #u32 21 slider
 
 #c "Four depths · let seven swells drift across sixteen bars."
-{ depth ( bar four / four % )
+{
+  #c "Move through four underwater scenes, spending four bars in each."
+  depth ( bar four / four % )
+  #c "Cycle through seven swell levels, one per bar."
   tide ( [ #f64 0.25 #f64 0.46 #f64 0.81 #f64 1
            #f64 0.78 #f64 0.62 #f64 0.37 ] cycle )
+  #c "Combine the scene, swell and pressure to set the current FM index."
   strain ( [ #f64 0.46 #f64 0.85 #f64 1.7 #f64 0.23 ] depth get
            tide * pressure * )
+  #c "Turn the current strain into the chord filter’s target frequency in hertz."
   crack ( #f64 320 strain #f64 630 * + )
 } enter
 [ "Blue ice" "Whale song" "Pressure ridge" "Open water" ] depth get say
@@ -30,7 +41,9 @@ two four meter tempo bpm D phrygian
   [ 3 2 ] [ . [ 2 1 ] ] [ 5 . 8 ] [ . ] ] alt pluck
 
 #c "Air · scatter grains inside each bar, independent of the grid."
-{ spray (
+{
+  #c "Place a short grain at a seeded position in each subdivision of the bar."
+  spray (
     [ grains [
         origin >u64 i draw >f64 #f64 4294967296 /
         i >f64 + grains >f64 / origin +
@@ -84,7 +97,9 @@ layers
 'pluck patch!
 
 #c "Air · cut tiny windows out of the noise tape."
-{ scatter ( { } swap 'salt >sym swap set enter
+{
+  #c "Use a decision number to draw eight fractions between zero and one for this bar."
+  scatter ( { } swap 'salt >sym swap set enter
     [ ] eight [ bar i salt + draw >f64 #f64 4294967296 / rpush ] each-index leave )
 } enter
 grain #u32 100 scatter per-hit noise-at

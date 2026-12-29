@@ -1,16 +1,17 @@
 #c "Run the blocks and collect their inline results."
 {
-  #c "The optional slider library enters its own defaults above the input map."
+  #c "Start this run’s slider list with the saved values and bindings from the notebook."
   slider-state (
     <contexts [ dup #u8 0 get 'blocks >sym has ! ] [ lpop drop ] while #u8 0 get
     { } '~sliders~ >sym [ ] set
         '~values~ >sym over2 'slider-values >sym { } get-or set
         '~bindings~ >sym over2 'slider-bindings >sym { } get-or set
         '~base~ >sym <contexts size #i32 1 + set nip enter )
-  #c "Choose the glyph and style for each cell. Mark the start of each beat."
+  #c "Map each note or rest to its visible glyph and style."
   marks { "." [ "" "" ] "x" [ "x" "on soft" ] "X" [ "X" "on" ]
           "1" [ "1" "on" ] "2" [ "2" "on" ] "3" [ "3" "on" ] "4" [ "4" "on" ]
           "5" [ "5" "on" ] "6" [ "6" "on" ] "7" [ "7" "on" ] "8" [ "8" "on" ] }
+  #c "Render one cell per step and mark the first step of each beat."
   cells (
     [ ] [ dup size notes size < ] [
       dup size >u32 notes swap note marks swap get
@@ -18,8 +19,7 @@
         one over one get dup "" = [ drop "beat" ] [ "beat " swap + ] if set
       ] when rpush
     ] while )
-  #c "The third field is true for the active pattern, false for a standalone
-      preview, or the execution index of the block that replaced this pattern."
+  #c "Build a labeled row of steps. A replaced pattern points to the block that took over."
   strip (
     { } swap 'state >sym swap set
         swap 'notes >sym swap set
@@ -27,31 +27,33 @@
     [ ] voice rpush notes rpush state rpush
         voice " · " + notes + state #t = ! [ " · preview" + ] when rpush
         voice " " + notes + rpush cells rpush leave )
-  #c "Highlight the words entered by the blocks, including new definitions."
+  #c "Collect the words defined by the notebook for highlighting and completion."
   vocabulary (
     <contexts [ "bar" "slider" ]
     [ over size ~base~ > ] [
       swap lpop rot swap
       [ drop dup sym? [ >str rpush ] [ drop ] if ] each-kv
     ] while nip )
-  #c "Pattern expressions get a strip. Other expressions print as STOR."
+  #c "True for a nonempty string made entirely of note and rest characters."
   pattern? (
     [ [ dup str? ! ]        [ drop #f ]
       [ dup size #i32 0 = ] [ drop #f ]
       [ #t swap >vec frequencies [ drop chars swap has & ] each-kv ]
     ] cond )
+  #c "Display the top value as a pattern preview or its STOR representation."
   inspect-value (
     [ <data size #i32 3 > ] [ nip ] while
     dup pattern-value? [ bar-events dup event-line { } swap 'line swap set swap 'events swap set ] when
     dup map? [ dup 'events has ] [ dup pattern? ] if [
       { } swap 'pattern swap set 'preview swap set
     ] [ >stor 'caption swap set ] if )
-  #c "Follow control flow in the music VM. Prefix only the executable
-      branches, leaving tests, literal vectors and sequence data alone."
+  #c "The current block’s choices. Undefined until the notebook starts tracing."
   ~decisions~ #u
+  #c "Record the selected branch before running it, including branches held in a word."
   ~branch~ (
     [ ] swap lpush swap rpush [ ~remember~ drop ] + swap
     dup vec? [ ~watch~ ] [ [ %19 ] swap rpush [ %2 ] + ] if + )
+  #c "Trace each result in a cond expression without changing its tests."
   ~clauses~ (
     { } swap '~cases~ >sym swap set enter
     [ ] ~cases~ size >u32 [
@@ -59,11 +61,16 @@
         'cond i ~branch~
       ] when rpush
     ] each-index leave )
+  #c "Mark the two branches of if so only the chosen one lights up."
   ~pair~ ( swap 'if #u32 0 ~branch~ swap 'if #u32 1 ~branch~ )
+  #c "Instrument a literal quotation and leave other values untouched."
   ~body~ ( dup vec? [ ~watch~ ] when )
+  #c "Record the condition of when and trace its body if it runs."
   ~single~ ( over dup bool? [ >u32 'when ~remember~ ] when drop ~body~ )
+  #c "Record the chosen position when get indexes a vector with an integer."
   ~index~ (
     over2 vec? [ over dup u? swap i? | ] [ #f ] if [ ~remember~ ] [ drop ] if )
+  #c "Map control words to the code that traces their choices."
   ~hooks~ { cond [ ~clauses~ ] if [ ~pair~ ] when [ ~single~ ] get [ 'get ~index~ ] eval [ ~body~ ]
             #c "The built-in selectors already report their own indices."
             cycle [ ] at [ ] held [ ] choose [ ] }
@@ -75,9 +82,7 @@
       ] [ #f ] if
     ] [ lpop drop ] while
     dup #u8 0 has [ #u8 0 get swap get ] [ drop drop #u ] if )
-  #c "For a final get or get +, record the index just before the lookup.
-      Other helpers can delegate the whole choice to choose or held. Keep
-      their call-site name when exactly one such selection was made."
+  #c "Recognize a helper ending in get or get + so its caller can record the chosen index."
   ~lookup~ (
     dup tag? [ dup tag-number CodeTag = ] [ #f ] if [
       immediate> dup vec? [ dup size #i32 1 >= ] [ #f ] if [
@@ -88,6 +93,7 @@
         ] if
       ] [ #u ] if
     ] [ #u ] if )
+  #c "Use the calling word’s name when a helper makes exactly one phrase choice."
   ~alias~ (
     lpop ~decisions~ size #i32 1 - = [
       ~decisions~ rpop
@@ -95,6 +101,7 @@
         rot #u8 0 get >str "select:" swap + #u8 0 swap set rpush ~recording~
       ] [ drop drop drop ] if
     ] [ drop ] if )
+  #c "Trace a helper after a phrase list, including helpers that append the chosen ending."
   ~after-list~ (
     dup ~binding~ ~lookup~ dup undef? [
       drop drop
@@ -104,10 +111,12 @@
       dup "append:" = [ [ ~index~ get + ] ] [ [ ~index~ get ] ] if
       [ rot >str + rpush ] dip + eval
     ] if )
+  #c "Check whether the most recent literal is a vector starting with a string."
   ~phrase-list~ (
     dup size #i32 0 = [ drop #f ] [
       dup size #i32 1 - get dup vec? [ #u8 0 #u get-or str? ] [ drop #f ] if
     ] if )
+  #c "Append one token to the traced program, adding a hook for a recognized choice."
   ~emit~ (
     dup sym? [
       ~hooks~ over has [
@@ -120,17 +129,20 @@
     ] [ rpush ] if )
   #c "Words that explicitly read the stream must see the original tokens."
   ~reads~ { def #t read #t literal #t discard-stream #t <stream #t }
+  #c "Instrument a quotation unless one of its words inspects the instruction stream."
   ~watch~ (
     dup [ ] #f rot [
       dup sym? [ ~reads~ over has [ swap drop #t swap ] when ] when
       rot swap ~emit~ swap
     ] each [ drop ] [ nip ] if )
+  #c "Words that can route a choice into a visible instrument pattern."
   ~voices~ { kick #t snare #t hat #t air #t bass #t chord #t pluck #t
              cond #t if #t when #t }
+  #c "Start a fresh decision log for blocks that can play notes or select a branch."
   ~observe~ (
     #f over [ dup sym? [ ~voices~ swap has | ] [ drop ] if ] each
     [ ~watch~ [ ] ~recording~ ] when )
-  #c "The stack holds a list of results and a score. A block can also leave values."
+  #c "Save the block’s caption, previews and slider count. Pass its score to the next block."
   record (
     <data size #i32 2 > [ inspect-value ] when
     dup map? ! [ "Leave the score on the stack." fault ] when
@@ -140,6 +152,7 @@
         ~sliders~ size >u32 rpush
     rot swap rpush swap
     'caption dissoc 'preview dissoc 'patch dissoc )
+  #c "Read and evaluate each remaining block in order, saving its result before continuing."
   next-block (
     over size blocks size < [
       blocks over2 size get stor> ~observe~ eval
@@ -154,8 +167,9 @@
       views row get #u8 2 get dup "" = [ drop ] [ "-sound" + row set ] if
       row #i32 1 + leave
     ] while drop )
-  #c "Execution starts with two bootstrap blocks that have no inline results."
+  #c "Return true if this block owns the part, otherwise the index of its final writer."
   writer ( owners swap get dup row = [ drop #t ] [ #i32 2 + ] if )
+  #c "Show the final sound’s graph or link to the block that now supplies it."
   instrument-plot (
     inspecting over "" = | [ drop [ ] ] [
       { } swap 'instrument >sym swap set enter
@@ -170,6 +184,7 @@
     after first > [
       [ ] after first - [ ~sliders~ first i + get rpush ] each-index rpush
     ] when leave )
+  #c "Build the caption, patterns, sound preview and controls for one editor row."
   show-row (
     { } swap 'row >sym swap set enter
     views row get dup #u8 0 get [ ] swap rpush
@@ -179,19 +194,28 @@
       ] [ { ~path~ [ ] } enter ] if
       dup map? [ dup 'events get rot rot 'line get ] [ [ ] rot rot continuous ] if
       over 'pattern = inspecting | [ #f ] [ over writer ] if
-      strip swap [ lpop swap one get swap bar >f64 - [ ] swap lpush swap rpush ] map rpush
+      #c "Retain the end, even when it falls beyond this bar. The glyph
+          stays second so older onset-only editors can still read it."
+      strip swap [
+        [ ] over zero get bar >f64 - rpush over two get rpush
+        swap one get bar >f64 - rpush
+      ] map rpush
       ~path~ size #i32 0 > [ ~path~ rpush ] when rpush leave
     ] each-kv rpush
     swap #u8 2 get instrument-plot rpush row-sliders leave )
+  #c "Resolve which blocks own each voice before displaying the block results in order."
   previews (
     { } swap 'views >sym swap set enter
     { } 'owners >sym find-owners set enter
     [ ] [ dup size views size < ] [ dup size show-row rpush ] while
     leave leave )
-  #c "The transport follows this score, including custom bar numbers and loops."
+  #c "Return the preceding bar number, staying at zero at the beginning."
   previous-bar ( bar #u32 0 = [ #u32 0 ] [ bar #u32 1 - ] if )
+  #c "Format the current bar number for the transport."
   bar-label ( "bar " bar >str + )
+  #c "Format the tempo in beats per minute for the transport."
   tempo-label ( >str " bpm" + )
+  #c "Supply the previous bar number and the current bar and tempo labels."
   transport (
     [ ] previous-bar rpush bar-label rpush
         over #u8 0 get tempo-label rpush nip )
@@ -200,14 +224,18 @@
              [ #f64 0 ] lengths size >u32 [
                dup i get lengths i get + rpush
              ] each-index leave )
-  #c "Start 25 ms ahead. Queue 90 ms ahead. Give a late bar until 35 ms before the beat."
+  #c "Lead time in seconds between pressing play and the first sound."
   start-ahead #f64 0.025
+  #c "How many seconds ahead to schedule sounds on the audio clock."
   queue-ahead #f64 0.090
+  #c "How long before the downbeat to repeat the current bar if the next one is late."
   repeat-ahead #f64 0.035
+  #c "Combine the step start times with the three scheduler lead times."
   with-deadlines (
     timeline [ ] swap rpush start-ahead rpush queue-ahead rpush repeat-ahead rpush )
-  #c "Earlier versions of perform returned just the step lengths."
+  #c "Accept a complete clock or add deadlines to a legacy vector of step durations."
   playback-clock ( dup #u8 0 get vec? ! [ with-deadlines ] when )
+  #c "Evaluate the program and return its block previews, playable bar and vocabulary."
   notebook (
     slider-state [ ] { } next-block
     inspecting [ drop previews [ ] ] [

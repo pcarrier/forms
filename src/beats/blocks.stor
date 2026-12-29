@@ -72,6 +72,7 @@ sine #f64 0.1 gain #u32 390 ms 'pluck patch!
 
 #c "Sound · Bass with a filter slider"
 four roots
+#c "Set the bass low-pass cutoff in hertz."
 [ cutoff 100 3000 10 Hz ] #u32 820 slider
 saw cutoff lowpass #f64 2 resonance
 #f64 0.14 gain #u32 320 ms
@@ -87,6 +88,7 @@ layers
 "1645" progression
 
 #c "Timing · Swing slider"
+#c "Give the first sixteenth this percentage of each pair. A setting of 50 plays straight."
 [ shuffle 50 75 1 % ] #u32 58 slider
 shuffle swing
 
@@ -113,6 +115,7 @@ saw [ #f64 -0.65 #f64 0.65 ] per-hit pan
 'pluck patch!
 
 #c "Sound · Wide supersaw"
+#c "Detune the outer saws by this many cents on either side of the note."
 [ spread 0 50 1 cents ] #u32 16 slider
 "5...3.1.5...8..." harmony chord
 saw spread unison #f64 0.19 gain #u32 410 ms 'chord patch!
@@ -164,7 +167,9 @@ three heartbeat
 [ 1 . 5 [ 3 2 ] ] seq two shift rev harmony pluck
 
 #c "Kick · Pulse count and rotation"
+#c "Spread this many kick hits as evenly as possible across the bar."
 [ kicks 1 16 1 ] #u32 5 slider
+#c "Rotate the kick pattern left by this many steps."
 [ kick-shift 0 15 1 steps ] #u32 2 slider
 "Xxx" kicks euclid kick-shift shift kick
 
@@ -173,6 +178,7 @@ three heartbeat
 four every [ drop [ X . [ X x ] [ X x x x ] ] seq ] when kick
 
 #c "Kick · Tune the drum"
+#c "Set the frequency in hertz where the kick’s pitch sweep ends."
 [ drum-hz 36 96 1 Hz ] #u32 49 slider
 "X...X..xX...X..." kick
 layers
@@ -188,6 +194,7 @@ sine [ #u32 51 #u32 76 ] per-hit pitch
 'kick patch!
 
 #c "Snare · Adjustable flam"
+#c "Delay the main snare stroke by this fraction of a sixteenth note."
 [ flam-gap 0 0.5 0.01 steps ] #f64 0.16 slider
 "....X.......X..." snare
 layers
@@ -197,6 +204,7 @@ layers
 'snare patch!
 
 #c "Snare · Ghost notes"
+#c "Set the percentage chance of adding a ghost note at each available pickup."
 [ ghosts 0 100 1 % ] #u32 35 slider
 "....X.......X..." "..xx...x.xx...x." five ghosts lace snare
 
@@ -217,10 +225,12 @@ noise #u32 1900 bandpass #u32 170 ms
 'snare patch!
 
 #c "Hat · Ratchets per beat"
+#c "Play this many evenly spaced hat hits per beat."
 [ ratchets 1 8 1 ] #u32 3 slider
 [ x ] ratchets fast four fast hat
 
 #c "Hat · Open on the accent"
+#c "Add this many milliseconds to an accented hat."
 [ open-hat 0 600 10 ms ] #u32 260 slider
 "x.xXx.x.X.xx..X." hat
 noise #u32 6100 highpass #u32 72 ms open-hat accent
@@ -259,9 +269,11 @@ layers
 'bass patch!
 
 #c "Bass · Acid sweep"
+#c "Adjust the resonance around the bass filter’s moving cutoff."
 [ squelch 0.5 8 0.5 ] #f64 3.5 slider
 "1.183..5.13.8.5." harmony bass
 saw acid lowpass #u32 190 toward #u32 165 glide
+  #c "Adjust the resonance around the bass filter’s moving cutoff."
   squelch resonance #f64 0.14 gain #u32 245 ms
 'bass patch!
 
@@ -269,6 +281,7 @@ saw acid lowpass #u32 190 toward #u32 165 glide
 [ 1 . . 5 . 1 8 . 6 . 3 . 5 [ 4 3 ] 2 . ] two slow harmony bass
 
 #c "Bass · Sub drop"
+#c "Set how many milliseconds the bass takes to fall one octave."
 [ drop-time 50 850 10 ms ] #u32 410 slider
 [ 5 . . . 1 . . . ] seq bass
 sine #f64 2 bend drop-time sweep #f64 0.29 gain #u32 1250 ms 'bass patch!
@@ -291,6 +304,7 @@ layers
 'chord patch!
 
 #c "Chords · Strum speed"
+#c "Space consecutive chord tones by this many sixteenth notes."
 [ strum 0 1 0.05 steps ] #f64 0.25 slider
 [ 1 . 6 5 ] seq harmony chord
 layers
@@ -315,6 +329,7 @@ sine #f64 0.1 gain #u32 480 ms #f64 0.22 room 'pluck patch!
 [ 1 [ 8 5 ] [ 1 8 5 ] 3 ] two fast harmony pluck
 
 #c "Pluck · Wind chimes"
+#c "Set the percentage chance of dropping each chime."
 [ chime-gaps 0 85 5 % ] #u32 40 slider
 [ 8 5 6 3 8 2 5 ] seq four chime-gaps degrade pluck
 layers
@@ -323,6 +338,7 @@ layers
 'pluck patch!
 
 #c "Pluck · Detuned twins"
+#c "Offset the left and right pitches by opposite fractions of the note frequency."
 [ drift 0 0.02 0.001 ] #f64 0.005 slider
 [ 1 . 2 3 . [ 5 6 ] 5 . ] seq harmony pluck
 layers
@@ -401,6 +417,7 @@ saw #f64 0.5 pitch "come back to me now" sing
 'chord patch!
 
 #c "Voice · Robot with a pitch slider"
+#c "Tune the voice that controls the vocoder in hertz."
 [ robot 70 240 1 Hz ] #u32 110 slider
 "1..1.3..5..6.5.." seq harmony chord
 square "we are made of pure sound" chant robot mod-hz

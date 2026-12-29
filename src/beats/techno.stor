@@ -1,5 +1,7 @@
 #c "Tempo, scale and seed"
+#c "Set the number of quarter notes per minute."
 [ tempo 40 240 1 bpm ] #u32 134 slider
+#c "Choose a repeatable set of variations for the piece."
 [ seed 0 999 1 ] #u32 303 slider
 tempo bpm A minor
 
@@ -9,7 +11,10 @@ bar four < [ "1164" ] [
 ] if progression
 
 #c "Sections · build pressure over eight bars."
-{ section ( bar eight / six % )
+{
+  #c "Move through six sections of eight bars each."
+  section ( bar eight / six % )
+  #c "Return the bar within the current section, from zero to seven."
   pressure ( bar eight % ) } enter
 [ "Drive" "Lift" "Breakdown"
   "Build" "Drop" "Turnaround" ] section get say
@@ -128,7 +133,9 @@ layers
 'bass patch!
 
 #c "Chord · filtered stabs"
-{ stab ( saw acid lowpass #u32 520 toward
+{
+  #c "Build a short saw layer with a resonant filter sweeping down to 520 Hz."
+  stab ( saw acid lowpass #u32 520 toward
          #f64 2.3 resonance #f64 0.034 gain
          #u32 368 ms #f64 0.3 room ) } enter
 layers

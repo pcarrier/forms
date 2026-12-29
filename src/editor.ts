@@ -1,15 +1,21 @@
 import { highlightForm } from "./syntax";
 import { completionRange, declarations, publicName, suggestions } from "./complete";
 
+type Word = { doc?: string; block?: HTMLTextAreaElement };
+const descriptions = new WeakMap<Map<string, string>, Map<string, Word>>();
 let prelude = new Map<string, string>();
 let live = new Set<string>();
 
 // Available before a first successful run, even on a broken shared link.
 export function editorWords(stork: string, ...libraries: string[]) {
   const words = new Map<string, string>();
+  const entries = new Map<string, Word>();
+  descriptions.set(words, entries);
   for (const source of [stork, ...libraries]) {
-    for (const { name, end } of declarations(source)) {
-      if (end === Infinity) words.set(name, source === stork ? "STORK" : "library");
+    for (const { name, end, doc } of declarations(source)) {
+      if (end !== Infinity) continue;
+      words.set(name, source === stork ? "STORK" : "library");
+      entries.set(name, { doc });
     }
   }
   return words;
@@ -34,7 +40,7 @@ function draft(input: Input) {
   let cached = drafts.get(input);
   if (cached?.text !== text) {
     const title = text.match(/^#c "([^"\n·.]+)/)?.[1].trim() || "block";
-    cached = { text, title, bindings: declarations(text) };
+    cached = { text, title, bindings: declarations(text, true) };
     drafts.set(input, cached);
   }
   return cached;
@@ -42,16 +48,21 @@ function draft(input: Input) {
 
 // The VM sees a whole notebook. Bring it back to the insertion point,
 // including earlier blocks edited since the last successful bar.
-export function vocabulary(input: Input, blocks: Iterable<Input>, cursor: number, scope?: Map<string, string>) {
+export function vocabulary(input: Input, blocks: Iterable<Input>, cursor: number, scope?: Map<string, string>,
+    entries?: Map<string, Word>) {
   const words = new Map(scope ?? prelude);
+  if (entries) descriptions.get(scope ?? prelude)?.forEach((value, key) => entries.set(key, value));
   const declared = new Set<string>();
   let before = true;
   for (const block of blocks) {
     const { text, title, bindings } = draft(block);
     const position = block === input ? cursor : before ? text.length : -1;
-    for (const { name, start, end, slider } of bindings) {
+    for (const { name, from, end, slider, doc } of bindings) {
       declared.add(name);
-      if (start <= position && position < end) words.set(name, slider ? "slider" : block === input ? "local" : title);
+      if (from <= position && position < end) {
+        words.set(name, slider ? "slider" : block === input ? "local" : title);
+        entries?.set(name, { doc, block });
+      }
     }
     if (block === input) before = false;
   }
@@ -65,11 +76,11 @@ export function definitionAt(input: Input, blocks: Iterable<Input>, cursor: numb
   const range = completionRange(input.value, cursor);
   if (!range || range.start === range.end) return;
   const word = input.value.slice(range.start, range.end);
-  let found: { block: Input; at: number; word: string } | undefined;
+  let found: { block: Input; at: number; word: string; doc?: string } | undefined;
   for (const block of blocks) {
     const position = block === input ? range.start : block.value.length;
-    for (const { name, at, from, end } of draft(block).bindings) {
-      if (name === word && from <= position && position < end) found = { block, at, word };
+    for (const { name, at, from, end, doc } of draft(block).bindings) {
+      if (name === word && from <= position && position < end) found = { block, at, word, doc };
     }
     if (block === input) break;
   }
@@ -115,6 +126,7 @@ export function moveLocations(locations: Location[], block: Input, before: strin
 }
 
 let menu: HTMLElement | undefined;
+let tipNumber = 0;
 
 function reveal({ block, start, end }: Location) {
   const details = block.closest("details");
@@ -173,7 +185,7 @@ function positionMenu() {
   }
 }
 
-function navigation(next?: { word: string; jump: () => void; help?: () => void }) {
+function navigation(next?: { word: string; jump: () => void; help?: () => void; doc?: string }) {
   menu?.remove();
   menu = undefined;
   window.visualViewport?.removeEventListener("resize", positionMenu);
@@ -190,6 +202,12 @@ function navigation(next?: { word: string; jump: () => void; help?: () => void }
     button.onclick = run;
     bar.append(button);
     return button;
+  }
+  if (next?.doc) {
+    const note = document.createElement("div");
+    note.className = "word-doc";
+    note.textContent = next.doc;
+    bar.append(note);
   }
   if (trail.length) action("← Back", back, "Previous location (Shift+F12)").setAttribute("aria-keyshortcuts", "Shift+F12");
   if (next) action("Definition ↗ " + next.word, next.jump, "Go to definition of " + next.word).className = "jump";
@@ -232,7 +250,7 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
   input.before(layer);
   input.setAttribute("aria-autocomplete", "list");
   input.setAttribute("aria-keyshortcuts", "Control+Space F12 Shift+F12" + (guide ? " F1" : ""));
-  input.title ||= "Ctrl+Space for suggestions · Tab to complete · Esc to dismiss · F12 or Ctrl/⌘-click for definition · Shift+F12 to go back";
+  input.setAttribute("aria-description", "Ctrl+Space for suggestions · Tab to complete · Esc to dismiss · F12 or Ctrl/⌘-click for definition · Shift+F12 to go back");
 
   const list = document.createElement("div");
   list.className = "completions";
@@ -272,7 +290,8 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
     const range = completionRange(input.value, cursor);
     if (!range || (!explicit && !range.prefix)) return;
     const { prefix, start, end } = range;
-    const matches = suggestions(prefix, vocabulary(input, blocks(), cursor, scope), explicit);
+    const entries = new Map<string, Word>();
+    const matches = suggestions(prefix, vocabulary(input, blocks(), cursor, scope, entries), explicit);
     if (!matches.length) return;
     accept = index => {
       close();
@@ -300,11 +319,18 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
       const info = document.createElement("small");
       info.textContent = info.title = label;
       option.append(word, info);
-      const entry = guide?.get(name);
+      const binding = entries.get(name);
+      const entry = reference(name, binding);
       if (entry) {
         const signature = document.createElement("code");
         signature.textContent = entry.signature;
         option.append(signature);
+      }
+      if (binding?.doc) {
+        const note = document.createElement("div");
+        note.className = "word-doc";
+        note.textContent = binding.doc;
+        option.append(note);
       }
       option.onclick = () => accept?.(i);
       return option;
@@ -327,6 +353,64 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
     window.addEventListener("scroll", scroll, true);
   }
 
+  // A local definition can reuse a library name with a different signature.
+  function reference(name: string, binding?: Word) {
+    if (binding?.block && !binding.block.closest("#library")) return;
+    return guide?.get(name);
+  }
+  let tip: HTMLElement | undefined, pendingTip = 0;
+  function hideTip() {
+    clearTimeout(pendingTip);
+    if (!tip) return;
+    tip.remove();
+    tip = undefined;
+    input.removeAttribute("aria-describedby");
+    window.removeEventListener("scroll", hideTip, true);
+    window.removeEventListener("resize", hideTip);
+  }
+  function explain(position: number, x?: number) {
+    hideTip();
+    if (accept || position < 0 || !input.isConnected) return false;
+    const match = completionRange(input.value, position);
+    if (!match || match.start === match.end) return false;
+    const name = input.value.slice(match.start, match.end);
+    const binding = definitionAt(input, blocks(), position) ?? descriptions.get(scope ?? prelude)?.get(name);
+    if (!binding?.doc) return false;
+    const rect = caret(layer, position);
+    if (x !== undefined && Math.abs(rect.left - x) > rect.height / 2) return false;
+    tip = document.createElement("div");
+    tip.className = "word-doc word-tip";
+    tip.id = "form-word-" + ++tipNumber;
+    tip.setAttribute("role", "tooltip");
+    const label = document.createElement("code");
+    label.textContent = reference(name, binding)?.signature ?? name;
+    tip.append(label, binding.doc);
+    document.body.append(tip);
+    input.setAttribute("aria-describedby", tip.id);
+    const above = rect.top - tip.offsetHeight - 6;
+    const edge = input.closest("main")?.querySelector(".transport")?.getBoundingClientRect().bottom ?? 0;
+    const top = above >= Math.max(4, edge) ? above : rect.bottom + 6;
+    tip.style.top = Math.max(4, Math.min(top, innerHeight - tip.offsetHeight - 4)) + "px";
+    tip.style.left = Math.max(4, Math.min(rect.left, innerWidth - tip.offsetWidth - 4)) + "px";
+    window.addEventListener("scroll", hideTip, true);
+    window.addEventListener("resize", hideTip);
+    return true;
+  }
+  // Hit-test the identical, wrapped overlay without moving the caret.
+  function hovered(x: number, y: number) {
+    const saved = input.style.pointerEvents;
+    input.style.pointerEvents = "none";
+    const hit = document.caretPositionFromPoint?.(x, y);
+    const range = hit ? undefined : document.caretRangeFromPoint?.(x, y);
+    input.style.pointerEvents = saved;
+    const node = hit?.offsetNode ?? range?.startContainer;
+    if (!node || !layer.contains(node)) return;
+    const prefix = document.createRange();
+    prefix.selectNodeContents(layer);
+    prefix.setEnd(node, hit?.offset ?? range!.startOffset);
+    explain(prefix.toString().length, x);
+  }
+
   function jump(offer = false) {
     const start = input.selectionStart;
     const target = definitionAt(input, blocks(), start);
@@ -337,7 +421,7 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
       remember(input);
       reveal({ block, start: at, end: at + word.length });
     }
-    if (offer) navigation({ word, jump: follow, help: guide?.get(word)?.show });
+    if (offer) navigation({ word, jump: follow, help: reference(word, target)?.show, doc: target.doc });
     else follow();
     return true;
   }
@@ -348,8 +432,12 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
     if (event.isComposing) return;
     if (key === "F1" && guide && !ctrlKey && !metaKey && !shiftKey && !altKey) {
       const match = completionRange(input.value, input.selectionStart);
-      const entry = match && guide.get(input.value.slice(match.start, match.end));
-      if (!entry) return;
+      const entry = match && reference(input.value.slice(match.start, match.end),
+        definitionAt(input, blocks(), input.selectionStart));
+      if (!entry) {
+        if (explain(input.selectionStart)) event.preventDefault();
+        return;
+      }
       close();
       entry.show();
     } else if (key === "F12" && !ctrlKey && !metaKey && !altKey) {
@@ -392,12 +480,24 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
   // A normal tap places the caret. Never intercept text selection or long presses.
   let touch = false;
   function dismiss() {
+    hideTip();
     if (menu?.querySelector(".jump")) navigation();
   }
+  input.addEventListener("pointermove", event => {
+    if (event.pointerType !== "mouse" || event.buttons || accept) return;
+    hideTip();
+    pendingTip = window.setTimeout(() => hovered(event.clientX, event.clientY), 220);
+  }, options);
+  input.addEventListener("pointerleave", hideTip, options);
+  input.addEventListener("keyup", event => {
+    if (!touch && event.key.startsWith("Arrow") && input.selectionStart === input.selectionEnd) explain(input.selectionStart);
+  }, options);
   input.addEventListener("click", event => {
     if (event.ctrlKey || event.metaKey) {
       if (!event.altKey && !event.shiftKey && jump()) event.preventDefault();
-    } else if (touch && document.activeElement === input && input.selectionStart === input.selectionEnd) jump(true);
+    } else if (document.activeElement === input && input.selectionStart === input.selectionEnd) {
+      if (!touch || !jump(true)) explain(input.selectionStart, event.clientX);
+    }
   }, options);
   input.addEventListener("blur", () => { close(); dismiss(); }, options);
   input.addEventListener("pointerdown", event => {
@@ -409,10 +509,15 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
     close();
     dismiss();
     paint(true);
-    if (!inserting && event instanceof InputEvent && !event.isComposing &&
-        (event.inputType === "insertText" || event.inputType === "deleteContentBackward")) suggest(false);
+    if (!(event instanceof InputEvent) || event.isComposing) return;
+    if (!inserting && (event.inputType === "insertText" || event.inputType === "deleteContentBackward")) suggest(false);
+    // Keep help available when the last keystroke or Tab completes the word.
+    if (!accept && !touch && (inserting || event.inputType === "insertText")) {
+      pendingTip = window.setTimeout(() => explain(input.selectionStart), 250);
+    }
   }, options);
   editors.set(input, () => {
+    hideTip();
     close();
     controller.abort();
     layer.remove();

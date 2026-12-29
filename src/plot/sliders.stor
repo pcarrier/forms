@@ -4,13 +4,23 @@
     Bare numbers inside the quotation are symbols. Read them as decimals
     without evaluating them. The default chooses the type of the binding."
 {
-  ~sliders~ [ ]  ~values~ { }  ~bindings~ { }
+  #c "Controls declared so far, in display order."
+  ~sliders~ [ ]
+  #c "Values supplied by the editor or a shared link, indexed by slider name."
+  ~values~ { }
+  #c "Previous slider declarations used to recognize edits that change a control."
+  ~bindings~ { }
+  #c "Read a decimal number at a zero-based position in the slider declaration."
   number-at ( spec swap get >str >f64 )
+  #c "Test whether the number is a whole value that fits a signed 64-bit integer."
   integral? ( dup >i64 >f64 = )
+  #c "Check that a value falls between the slider bounds, including both ends."
   in-range? ( dup low >= swap high <= & )
+  #c "Check that a value is a whole number of steps from the minimum, allowing for rounding."
   on-step? (
     low - tick / dup #f64 0.5 + >i64 >f64 -
     dup #f64 -1e-7 >= swap #f64 1e-7 <= & )
+  #c "Validate the name, bounds, step size and typed default of a slider."
   check-slider (
     key size #i32 0 = [ "Give the slider a name." fault ] when
     ~sliders~ size >u32 [
@@ -40,6 +50,7 @@
     ] [ initial >f64 ] if
     initial kind U32Kind = [ >u32 ] when
     initial kind I32Kind = [ >i32 ] when )
+  #c "Bind a live control by name. Use [ name min max step optional-unit ] default slider."
   slider (
     { } swap 'initial >sym swap set swap 'spec >sym swap set enter
     spec vec? ! [ "Expected a slider declaration in brackets." fault ] when

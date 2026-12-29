@@ -1,4 +1,5 @@
 #c "Tempo and key · start in A minor"
+#c "Set the number of quarter notes per minute."
 [ tempo 40 240 1 bpm ] #u32 120 slider
 tempo bpm A minor
 

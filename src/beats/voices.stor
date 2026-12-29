@@ -1,13 +1,17 @@
 #c "Tempo, scale, swing and seed"
+#c "Set the number of quarter notes per minute."
 [ tempo 40 240 1 bpm ] #u32 86 slider
+#c "Choose a repeatable set of variations for the piece."
 [ seed 0 999 1 ] #u32 909 slider
 tempo bpm C dorian #u32 54 swing
 
 #c "Call · chant the lyrics through a vocoder."
+#c "Blend the shaped vowels back into the vocoder to make the words clearer."
 [ diction 0 1 0.01 ] #f64 0.58 slider
 saw #f64 0.5 pitch #f64 0.94 bend #u32 82 sweep
   "Wake me up, call my name,
    send a spark, sing it back" chant
+  #c "Blend the shaped vowels back into the vocoder to make the words clearer."
   diction clarity #u32 115 mod-hz
   #u32 9 vibrato #f64 0.94 legato
   #f64 0.38 gain #u32 12 attack #u32 424 hold
@@ -15,10 +19,12 @@ saw #f64 0.5 pitch #f64 0.94 bend #u32 82 sweep
 'chord patch!
 
 #c "Answer · sing with three moving formants."
+#c "Set the sung answer’s vibrato depth in cents."
 [ depth 0 60 1 cents ] #u32 26 slider
 saw #f64 0.25 pitch #f64 0.97 bend #u32 105 sweep
   "I am here, loud and clear,
    through the dark, heart to heart" sing
+  #c "Set the sung answer’s vibrato depth in cents."
   depth vibrato #f64 0.98 legato
   #f64 0.25 gain #u32 17 attack #u32 475 hold
   #u32 555 ms #f64 0.17 room #f64 0.14 pan
@@ -30,10 +36,16 @@ saw #f64 0.25 pitch #f64 0.97 bend #u32 105 sweep
 #c "Sections · cue the chorus, break and pickups."
 { } 'degrees >sym over2 'scale get set
     'root >sym over2 'progression get bar at #u8 49 - >u32 seven % set enter
-{ section ( bar four / five % )
+{
+  #c "Choose the current four-bar section in a cycle of five."
+  section ( bar four / five % )
+  #c "True during the second section and the full-band finale."
   lift? ( section one = section four = | )
+  #c "True during the third section’s keyboard and vocal break."
   break? ( section two = )
+  #c "Start the answer early in a lift or every fourth bar."
   pickup? ( lift? four every | )
+  #c "Pick the entry for this bar’s chord root from a list of alternatives."
   harmony-line ( root get )
 } enter
 [ "Roll in" "Mirror ball" "Keys & voices" "Backbeat" "All in" ] section get say
@@ -101,12 +113,18 @@ noise #u32 6600 highpass #f64 0.029 gain
 'hat patch!
 
 #c "Keys · lift the top note an octave."
+#c "Set the keyboard’s starting low-pass cutoff in hertz."
 [ warmth 300 2400 50 Hz ] #u32 1100 slider
-{ voicing ( [ "3572" "4561" "2457" "3562" "2472" "1357" "2461" ] harmony-line )
+{
+  #c "Choose four keyboard notes for the current root."
+  voicing ( [ "3572" "4561" "2457" "3562" "2472" "1357" "2461" ] harmony-line )
+  #c "Convert a position in the voicing to a frequency in hertz."
   key-hz ( voicing swap get pitch-ratio #f64 220 * )
+  #c "Shape a keyboard layer with the warmth filter and envelope, then mix it in."
   tine ( warmth lowpass #u32 480 toward #u32 180 glide
          #u32 11 attack #u32 96 hold #u32 620 ms #u32 330 accent
          break? [ two sustain ] when #f64 0.21 room mix )
+  #c "Stagger the chord tones by position, spacing them further apart during the break."
   roll-time ( >f64 break? [ #f64 0.58 ] [ #f64 0.062 ] if * behind )
 } enter
 layers

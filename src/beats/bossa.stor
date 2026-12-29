@@ -1,5 +1,7 @@
 #c "Tempo, scale and seed"
+#c "Set the number of quarter notes per minute."
 [ tempo 40 240 1 bpm ] #u32 94 slider
+#c "Choose a repeatable set of variations for the piece."
 [ seed 0 999 1 ] #u32 61 slider
 tempo bpm F major
 
@@ -7,8 +9,12 @@ tempo bpm F major
 "1251362545362515" progression
 
 #c "Sections · call, reply, bridge, turnaround."
-{ section ( bar four / four % )
+{
+  #c "Advance from question to answer, bridge and turnaround in four-bar sections."
+  section ( bar four / four % )
+  #c "True in the third section, where the bass and drums change parts."
   bridge? ( section two = )
+  #c "Choose a phrase for two bars. The same choice links the two flute lines."
   duet ( two one held )
 } enter
 [ "Question" "Answer" "Bridge" "Turnaround" ]
@@ -39,7 +45,9 @@ four #u32 26 chance [ drop rest ] when
 "..............X." eight fill air
 
 #c "Bass · approach each root by one step."
-{ approach ( 'progression "1" get-or bar one + at #u8 49 - >u32
+{
+  #c "Find a scale degree just above or below the next chord root."
+  approach ( 'progression "1" get-or bar one + at #u8 49 - >u32
              five #u32 64 chance [ six ] [ one ] if +
              seven % one + >str ) } enter
 bridge?

@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
 import { scopeNames } from "../src/sap";
@@ -133,4 +134,57 @@ test("nested return points follow edits in their own block, including undo", () 
   expect(edit(before.replace("dup", "dup swap"))).toEqual([[1, 1], [mid + 5, mid + 8], [low + 6, low + 6]]);
   expect(edit(before)).toEqual([[1, 1], [mid, mid + 3], [low + 1, low + 1]]);
   expect(edit(before.slice(0, low))).toEqual([[1, 1], [low, low], [low, low]]);
+});
+
+test("every word in the music editor has a source comment", () => {
+  const sources = ["src/stork.stor", "src/plot/sliders.stor", ...readdirSync("src/beats")
+    .filter(name => name.endsWith(".stor") && !["reference.stor", "score.stor", "workspace.stor"].includes(name))
+    .map(name => "src/beats/" + name)];
+  const missing = [];
+  for (const path of sources) {
+    for (const binding of declarations(readFileSync(path, "utf8"), true)) {
+      if (!binding.doc) missing.push([path, binding.name]);
+    }
+  }
+  expect(missing).toEqual([]);
+});
+
+test("hover and suggestions use the nearest comment in the current draft and respect leave", () => {
+  const a = { value: '#c "Group title"\n{ #c "Use one sequence\n  per bar." alt ( dup ) another ( drop ) } enter' };
+  const b = { value: 'alt { #c "My definition." alt ( alt ) } enter alt leave alt' };
+  const blocks = [a, b];
+  function check(at, expected) {
+    const entries = new Map();
+    const words = vocabulary(b, blocks, at, undefined, entries);
+    expect(words.has("alt")).toBe(true);
+    expect(entries.get("alt").doc).toBe(expected);
+    expect(definitionAt(b, blocks, at).doc).toBe(expected);
+  }
+  check(1, "Use one sequence per bar.");
+  check(b.value.indexOf("( alt") + 3, "My definition.");
+  check(b.value.indexOf("alt leave"), "My definition.");
+  check(b.value.lastIndexOf("alt"), "Use one sequence per bar.");
+  a.value = '#c "Edited in place." def alt ( one )';
+  check(0, "Edited in place.");
+  a.value = '#c [ alt ( wrong ) ] def alt ( two )';
+  check(0, undefined);
+});
+
+test("private helpers have docs without crowding the default suggestions", () => {
+  const block = { value: '{ #c "Trace the position." ~trace~ ( dup ) } enter ~trace~' };
+  const at = block.value.lastIndexOf("trace");
+  const words = vocabulary(block, [block], at);
+  expect(definitionAt(block, [block], at)?.doc).toBe("Trace the position.");
+  expect(suggestions("", words, true).some(e => e.name === "~trace~")).toBe(false);
+  expect(suggestions("~tra", words, true).map(e => e.name)).toEqual(["~trace~"]);
+});
+
+test("declaration docs attach only to the next binding, including sliders and typed values", () => {
+  const source = '#c "Block title"\n{ a #u8 1 #c "Second" b ( #c "Nested" dup ) c #f } enter\n' +
+    '#c "Beats per minute." [ tempo 40 240 1 bpm ] #u32 80 slider\n' +
+    'def #c "Higher" up ( one + ) #c "Lower" def down ( one - )';
+  expect(declarations(source).map(b => [b.name, b.doc])).toEqual([
+    ["a", undefined], ["b", "Second"], ["c", undefined],
+    ["tempo", "Beats per minute."], ["up", "Higher"], ["down", "Lower"],
+  ]);
 });

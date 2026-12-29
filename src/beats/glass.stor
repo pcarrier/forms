@@ -1,5 +1,7 @@
 #c "Tempo, scale and seed"
+#c "Set the number of quarter notes per minute."
 [ tempo 40 240 1 bpm ] #u32 106 slider
+#c "Choose a repeatable set of variations for the piece."
 [ seed 0 999 1 ] #u32 73 slider
 tempo bpm C major
 
@@ -7,9 +9,13 @@ tempo bpm C major
 "11664455" progression
 
 #c "Let each pair of bars share a colour."
-{ section ( bar two / four % )
+{
+  #c "Move from drift to rise, bloom and fade in two-bar sections."
+  section ( bar two / four % )
+  #c "Choose a filter target in hertz for two bars at a time."
   light ( [ #u32 1850 #u32 2400 #u32 3200 #u32 1350 ]
           two one held )
+  #c "Pick the number of pulses for the current section."
   density ( [ #u32 3 #u32 5 #u32 7 #u32 4 ] section get )
 } enter
 [ "Drift" "Rise" "Bloom" "Fade" ] section get say
@@ -44,7 +50,10 @@ harmony bass
 six choose "1..............." eight fill harmony chord
 
 #c "Pluck · five hammers, 13 steps, 19 bells."
-{ bells-in-order "1537815378153642357"
+{
+  #c "The 19 scale degrees struck by the repeating hammer pattern."
+  bells-in-order "1537815378153642357"
+  #c "Map a running step number onto the 13-step rhythm and advance through the bells."
   hammer ( dup "1..2.3..4..5." swap note
            dup "." = [ nip ] [
              zero get #u8 49 - >u32 swap thirteen / five * +
@@ -101,7 +110,9 @@ layers
 'bass patch!
 
 #c "Chord · slowly opening pad"
-{ halo ( saw #u32 380 lowpass light toward
+{
+  #c "Build a slowly swelling saw layer and sweep its filter toward the current light."
+  halo ( saw #u32 380 lowpass light toward
          #u32 1240 glide #f64 0.028 gain bloom
          #u32 460 attack #u32 2840 ms ) } enter
 layers

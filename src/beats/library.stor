@@ -1,34 +1,70 @@
 #c "Scales, rhythms and harmony"
 {
-  zero #u32 0      one #u32 1       two #u32 2      three #u32 3
-  four #u32 4      five #u32 5      six #u32 6      seven #u32 7
-  eight #u32 8     nine #u32 9      ten #u32 10     eleven #u32 11
-  twelve #u32 12   thirteen #u32 13 fourteen #u32 14
-  fifteen #u32 15  sixteen #u32 16
-  #c "Collect labels and note patterns next to the block that made them."
+  #c "The unsigned 32-bit integer 0."
+  zero #u32 0
+  #c "The unsigned 32-bit integer 1."
+  one #u32 1
+  #c "The unsigned 32-bit integer 2."
+  two #u32 2
+  #c "The unsigned 32-bit integer 3."
+  three #u32 3
+  #c "The unsigned 32-bit integer 4."
+  four #u32 4
+  #c "The unsigned 32-bit integer 5."
+  five #u32 5
+  #c "The unsigned 32-bit integer 6."
+  six #u32 6
+  #c "The unsigned 32-bit integer 7."
+  seven #u32 7
+  #c "The unsigned 32-bit integer 8."
+  eight #u32 8
+  #c "The unsigned 32-bit integer 9."
+  nine #u32 9
+  #c "The unsigned 32-bit integer 10."
+  ten #u32 10
+  #c "The unsigned 32-bit integer 11."
+  eleven #u32 11
+  #c "The unsigned 32-bit integer 12."
+  twelve #u32 12
+  #c "The unsigned 32-bit integer 13."
+  thirteen #u32 13
+  #c "The unsigned 32-bit integer 14."
+  fourteen #u32 14
+  #c "The unsigned 32-bit integer 15."
+  fifteen #u32 15
+  #c "The unsigned 32-bit integer 16."
+  sixteen #u32 16
+  #c "Append text to this block’s caption, separating entries with a dot."
   say ( over 'caption "" get-or dup "" = [ drop ] [ " · " + swap + ] if
         'caption swap set )
-  #c "The notebook records decisions while a pattern block runs. Keep the
-      actual index, even when two choices sound exactly alike."
+  #c "A list of choices made in this block. #u disables source tracking."
   ~decisions~ #u
+  #c "Replace the current scope’s list of recorded choices."
   ~recording~ ( <contexts #u8 0 get '~decisions~ >sym rot set leave enter )
+  #c "Record a choice under the calling word and leave the chosen index on the stack."
   ~remember~ (
     ~decisions~ vec? [ ~decisions~ size #i32 128 < ] [ #f ] if [
       [ ] swap lpush over rpush ~decisions~ swap rpush ~recording~
     ] [ drop ] if )
+  #c "Set a voice’s phrase and attach its preview and recorded choices to this block."
   track ( over2 'preview { } get-or over2 over2
           ~decisions~ vec? [
             { } swap 'phrase swap set 'decisions ~decisions~ set [ ] ~recording~
           ] when set
           { } swap 'updated >sym swap set enter
           set 'preview updated set leave )
+  #c "The 12 pitch names, starting on C and using flats for accidentals."
   names [ "C" "D♭" "D" "E♭" "E" "F" "G♭" "G" "A♭" "A" "B♭" "B" ]
+  #c "Name a semitone pitch, wrapping every octave."
   pitch-name ( twelve % names swap get )
+  #c "Append a pitch name and put one space between names."
   join-name ( over "" = ! [ " " swap + ] when + )
+  #c "Add the eight playable scale degrees to the block’s caption."
   show-scale ( dup 'scale get
                "" zero [ dup eight < ] [
                  swap over2 over2 get pitch-name join-name swap one +
                ] while drop nip say )
+  #c "Show chord roots and put brackets around the root for this bar."
   show-progression (
     { } 'sequence >sym over2 'progression get set
         'pitches >sym over2 'scale [ ] get-or set enter
@@ -40,38 +76,80 @@
       over2 bar sequence size >u32 % = [ "[" swap + "]" + ] when
       join-name swap one +
     ] while drop say leave )
-  #c "Pitch in semitones. A is 9. Steps repeat up the scale."
-  E #u32 4   F #u32 5   Gb #u32 6   G #u32 7   Ab #u32 8
-  A #u32 9   Bb #u32 10 B #u32 11   C #u32 12  Db #u32 13
-  D #u32 14  Eb #u32 15
-  Fs Gb  Gs Ab  As Bb  Cs Db  Ds Eb
+  #c "Root E, 5 semitones below A."
+  E #u32 4
+  #c "Root F, 4 semitones below A."
+  F #u32 5
+  #c "Root G♭, 3 semitones below A."
+  Gb #u32 6
+  #c "Root G, 2 semitones below A."
+  G #u32 7
+  #c "Root A♭, 1 semitone below A."
+  Ab #u32 8
+  #c "Root A. Degree 1 plays at 55 Hz on bass, 220 Hz on chord and 440 Hz on pluck."
+  A #u32 9
+  #c "Root B♭, 1 semitone above A."
+  Bb #u32 10
+  #c "Root B, 2 semitones above A."
+  B #u32 11
+  #c "Root C, 3 semitones above A."
+  C #u32 12
+  #c "Root D♭, 4 semitones above A."
+  Db #u32 13
+  #c "Root D, 5 semitones above A."
+  D #u32 14
+  #c "Root E♭, 6 semitones above A."
+  Eb #u32 15
+  #c "Root F♯, the same pitch as G♭."
+  Fs Gb
+  #c "Root G♯, the same pitch as A♭."
+  Gs Ab
+  #c "Root A♯, the same pitch as B♭."
+  As Bb
+  #c "Root C♯, the same pitch as D♭."
+  Cs Db
+  #c "Root D♯, the same pitch as E♭."
+  Ds Eb
+  #c "Build a scale from a root and a repeating string of semitone steps, such as 2122122 for minor."
   scale ( { } swap 'intervals >sym swap set enter
           [ ] swap rpush zero [ dup seven < ] [
             over over get intervals over2 at #u8 48 - >u32
             dup zero = over nine > | [ "Use scale steps from 1 to 9." fault ] when +
             rot swap rpush swap one +
           ] while drop leave 'scale swap set show-scale )
+  #c "Use the major scale from the given root. Try C major."
   major          ( "2212221" scale )
+  #c "Use the natural minor scale. A minor gives A B C D E F G A."
   minor          ( "2122122" scale )
+  #c "Use a minor scale with a raised sixth. Try D dorian."
   dorian         ( "2122212" scale )
+  #c "Use a minor scale with a lowered second. Try E phrygian."
   phrygian       ( "1222122" scale )
+  #c "Use a major scale with a raised fourth. Try F lydian."
   lydian         ( "2221221" scale )
+  #c "Use a major scale with a lowered seventh. Try G mixolydian."
   mixolydian     ( "2212212" scale )
+  #c "Raise the seventh of the natural minor scale to lead into the root."
   harmonic-minor ( "2122131" scale )
+  #c "Use the five notes of the major pentatonic scale, repeating into the next octave."
   pentatonic     ( "22323" scale )
+  #c "Use the minor blues scale, including the flat fifth between the fourth and fifth."
   blues          ( "321132" scale )
-  #c "Each voice writes one bar into the score."
+  #c "Set the tempo in quarter notes per minute. Try #u32 120 bpm."
   bpm ( dup kind U32Kind = ! [ "Use #u32 for bpm." fault ] when
         dup #u32 40 < over #u32 240 > | [ "Use 40 to 240 for bpm." fault ] when
         dup >str " bpm" + rot swap say swap 'bpm swap set )
-  #c "Percentage of each eighth occupied by its first sixteenth. 50 is straight."
+  #c "Give the first sixteenth of each pair 50–75% of the time. 50 is straight."
   swing ( dup kind U32Kind = ! [ "Use #u32 for swing." fault ] when
           dup #u32 50 < over #u32 75 > | [ "Use 50 to 75 for swing." fault ] when
           dup >str "% swing" + rot swap say swap 'swing swap set )
-  #c "The grid counts sixteenths. Try seven eight meter for 7/8."
+  #c "Number of sixteenths per bar. The default 4/4 bar has 16."
   bar-steps #u32 16
+  #c "Number of sixteenths in the beat specified by the meter."
   beat-steps #u32 4
+  #c "A string of dots that fills the current bar with silence."
   rest "................"
+  #c "Set beats per bar and the beat unit. Try seven eight meter for 7/8."
   meter (
     { } swap 'unit >sym swap set swap 'beats >sym swap set enter
     beats kind U32Kind = unit kind U32Kind = & !
@@ -84,63 +162,87 @@
     { } 'beat-steps >sym sixteen unit / set
         'bar-steps >sym sixteen unit / beats * set leave enter
     { } 'rest >sym [ drop "." ] steps set enter )
-  #c "Validate the entire phrase, including notes in later bars."
+  #c "Require a nonempty string before reading or repeating a phrase."
   check-phrase (
     dup str? ! [ "Use a string for the pattern." fault ] when
     dup size #i32 0 = [ "Use a nonempty pattern." fault ] when )
+  #c "Accepted drum characters, keyed by byte. Use . for a rest, x for a hit and X for an accent."
   drum-chars { #u8 46 #t #u8 120 #t #u8 88 #t }
+  #c "Check every drum character, including those that will play in later bars."
   drum-line ( check-phrase dup >vec frequencies [
     drop drum-chars swap has ! [ "Use x, X or . for drums." fault ] when
   ] each-kv )
+  #c "Check that a melody contains only scale degrees 1–8 and rests."
   note-line ( check-phrase dup >vec frequencies [
     drop dup #u8 46 = ! [
       dup #u8 49 < over #u8 56 > | [ "Use notes 1–8 or . for rests." fault ] when
     ] when drop
   ] each-kv )
-  #c "Resolve a pattern once per track. Validate every sound, even when
-      two onsets share a preview cell. Strings still use the step grid."
+  #c "Validate every note and build a text preview, even if several notes share a cell."
   materialize (
     { } swap 'check >sym swap set enter
     dup zero has [ "" over [ two get + ] each check eval drop ] when
     { } swap 'events swap set dup 'events get event-line 'line swap set leave )
+  #c "Resolve a pattern for this bar or validate a repeating string."
   check-voice ( over pattern-value? [ swap bar-events swap materialize ] [ eval ] if )
+  #c "Validate the rhythm for a drum voice."
   check-drums ( [ drum-line ] check-voice )
+  #c "Validate the scale degrees for a pitched voice."
   check-notes ( [ note-line ] check-voice )
+  #c "Play the kick drum. Try [ X . X . ] seq kick."
   kick  ( check-drums 'kick  swap track )
+  #c "Play the snare drum. Try [ . X . X ] seq snare."
   snare ( check-drums 'snare swap track )
+  #c "Play the hi-hat. Alternate soft hits and accents with [ x X ] four fast hat."
   hat   ( check-drums 'hat   swap track )
+  #c "Play the air voice for cymbals, noise or grains. Try [ X . . . ] seq air."
   air   ( check-drums 'air   swap track )
+  #c "Play scale degrees on the chord instrument. The patch supplies the voicing."
   chord ( check-notes 'chord swap track )
+  #c "Play scale degrees 1–8 on the bass. Try [ 1 1 5 . ] seq bass."
   bass  ( check-notes 'bass  swap track )
+  #c "Play scale degrees on the pluck. Try [ 1 3 5 8 ] seq pluck."
   pluck ( check-notes 'pluck swap track )
   #c "Limit the transport to N bars. Without a loop it keeps advancing."
   loop ( dup zero = [ "Use a positive loop length." fault ] when 'loop swap set )
+  #c "Advance the bar counter, wrapping to zero at the loop length if set."
   next-bar ( dup 'loop has [ 'loop get bar one + swap % ] [ drop bar one + ] if )
-  #c "Repeat a phrase, cycle through a list or fill every Nth bar."
+  #c "Double a string or play two cycles of a pattern in the same time."
   twice ( dup pattern-value? [ two fast ] [ dup + ] if )
+  #c "Repeat a string four times or play a pattern at four times its speed."
   four-times ( twice twice )
+  #c "Wrap a zero-based index by the length of the string or vector."
   ~wrap~ ( over size >u32 % )
+  #c "Read a vector item or string byte at a zero-based index, wrapping at the end."
   at    ( ~wrap~ over vec? [ 'at ~remember~ ] when get )
+  #c "Choose one item per bar, wrapping to the first item after the last."
   cycle ( bar ~wrap~ 'cycle ~remember~ get )
+  #c "Return #t on the last bar of each group. Try four every."
   every ( bar one + swap % zero = )
+  #c "Use the second phrase instead of the first on every Nth bar."
   fill  ( every dup >u32 'fill ~remember~ drop [ nip ] [ drop ] if )
-  #c "The same bar and seed always give the same answer, even after a jump."
+  #c "The seed shared by all repeatable musical choices. Defaults to 1."
   seed #u32 1
+  #c "Set the seed for subsequent choices. Try #u32 89 seed! for another take."
   seed! ( dup kind U32Kind = ! [ "Use #u32 for the seed." fault ] when
           { } swap 'seed >sym swap set enter )
-  #c "Give each musical decision its own number. Adding one leaves the others alone."
+  #c "Turn a bar number, decision number and the current seed into a repeatable #u32."
   draw ( >u64 #u8 32 << swap >u64 +
          seed >u64 #u64 11400714819323198485 * +
          xorshift64* nip #u8 32 >> >u32 )
+  #c "Give a decision number and an upper bound. Draw from zero up to the bound, excluding it."
   roll ( dup zero = [ "Choose from a nonempty range." fault ] when
          swap bar swap draw swap % )
+  #c "Test a percentage on this bar. Try three #u32 25 chance for a one-in-four chance."
   chance ( swap #u32 100 roll swap < )
+  #c "Pick a vector item for this bar using a decision number. Try [ 1 3 5 ] seven choose."
   choose ( over size >u32 roll 'choose ~remember~ get )
+  #c "Rotate a phrase by a seeded number of steps. Give each variation its own decision number."
   vary ( over pattern-value? [ bar-steps ] [ over size >u32 ] if roll shift )
-  #c "Keep a choice for a phrase. Give held a vector, bar count and decision number."
+  #c "Choose from a vector every N bars. Give the vector, bar count and decision number."
   held ( swap dup zero = [ "Hold for at least one bar." fault ] when
          bar swap / swap draw over size >u32 % 'held ~remember~ get )
-  #c "Fill only the gaps in a pattern, with a separate chance on each step."
+  #c "Fill gaps from a second phrase. Give both strings, a decision number and a percentage."
   lace (
     { } swap 'percent >sym swap set swap 'salt >sym swap set
         swap 'ornaments >sym swap set swap 'line >sym swap set enter
@@ -149,7 +251,7 @@
         i salt + percent chance [ drop line size >u32 i ornaments size >u32 % + ] when
       ] when rpush
     ] each-index leave 'lace gather )
-  #c "Walk up and down the scale. Reflect at each end instead of jumping an octave."
+  #c "Give a starting degree, intervals, count and decision number. Bounce at degrees 1 and 8."
   walk (
     { } swap 'salt >sym swap set swap 'count >sym swap set
         swap 'intervals >sym swap set enter
@@ -166,13 +268,13 @@
       ] cond
       swap over #i32 1 + >str + swap
     ] while drop leave )
-  #c "Read one character at a wrapping index."
+  #c "Look up a one-character string by the byte value of a note, hit or rest."
   chars { #u8 46 "." #u8 120 "x" #u8 88 "X"
           #u8 49 "1" #u8 50 "2" #u8 51 "3" #u8 52 "4"
           #u8 53 "5" #u8 54 "6" #u8 55 "7" #u8 56 "8" }
+  #c "Read a single character from a phrase, wrapping a zero-based index at the end."
   note ( ~wrap~ get chars swap get )
-  #c "Play and trace the very same indices. Count from zero in the joined
-      input phrases. A -1 generates a rest with no written dot."
+  #c "Read and trace zero-based positions in the joined input phrases. Use −1 to generate a rest."
   gather (
     ~decisions~ vec? [
       [ ] #u8 3 pick [ size ] map rpush over2 rpush swap ~remember~ drop
@@ -185,13 +287,15 @@
           "" zero [ dup bar-steps < ] [
             swap over play eval + swap one +
           ] while drop leave )
-  #c "A pattern is a quotation. Read from and until in bars and return
-      [ start end glyph ] events whose onsets fall in [from, until)."
+  #c "Check whether a value contains a pattern query."
   pattern-value? ( dup map? [ 'query #u get-or vec? ] [ drop #f ] if )
+  #c "Turn a quotation into a pattern. Return [ start end glyph ] events starting in [from, until)."
   pattern ( dup vec? ! [ "Give pattern a quotation." fault ] when { } swap 'query swap set )
   #c "The last boundary up to which an F64 clock can count every whole bar."
   ~last-bar~ #f64 9007199254740992
+  #c "Test whether a bar time lies at or after from and strictly before until."
   in-window? ( dup from >= swap until < & )
+  #c "Require a valid glyph, an onset in the query window and a later end time."
   check-event (
     dup vec? [ dup size #i32 3 = ] [ #f ] if !
       [ "Return [ start end glyph ] for each event." fault ] when
@@ -210,8 +314,7 @@
       over dup size #i32 1 - get zero get entry zero get >
     ] [ #f ] if ] [ swap rpop rot swap lpush ] while
     swap entry rpush swap + leave )
-  ~tracking~ #f
-  check-count ( dup size #i32 64 > ~tracking~ & [ "Use up to 64 hits per voice per bar." fault ] when )
+  #c "Get a pattern’s events between two bar times. Include the start and exclude the end."
   query (
     { } swap >f64 'until >sym swap set swap >f64 'from >sym swap set
         '~query-depth~ >sym <data size #i32 2 - set enter
@@ -221,16 +324,18 @@
     from until = [ drop [ ] ] [ 'query get eval ] if
     <data size ~query-depth~ = [ dup vec? ] [ #f ] if !
       [ "Return one vector of events from a pattern." fault ] when
-    check-count [ ] swap [ check-event insert-event ] each leave )
-  bar-events ( { ~tracking~ #t } enter bar >f64 dup #f64 1 + query leave )
+    [ ] swap [ check-event insert-event ] each leave )
+  #c "Get all events whose onsets fall in the current bar."
+  bar-events ( bar >f64 dup #f64 1 + query )
+  #c "Find the nearest sixteenth for an event in the compact text preview."
   event-step ( zero get dup bar >f64 - bar-steps >f64 * >u32
                dup >f64 #f64 0.5 + bar-steps >f64 / bar >f64 + rot <= [ one + ] when
                dup bar-steps >= [ drop bar-steps one - ] when )
+  #c "Project events onto a string of sixteenths, keeping the last hit in each cell."
   event-line (
     { } swap [ dup event-step swap two get set ] each
     { } swap 'hits >sym swap set enter [ hits swap "." get-or ] steps leave )
-  #c "Run a quotation for each bar intersecting the window. It appends
-      events to an accumulator and reads the bar start as origin."
+  #c "Append events for each bar in the window. Read its start time from origin."
   across-bars (
     { } swap 'visit >sym swap set enter
     [ ] from >u64 >f64 [ dup until < ] [
@@ -254,47 +359,55 @@
         ] if
       ] if leave
     ] each-index leave )
+  #c "Repeat a compiled sequence across the bars touched by the query window."
   repeat-events (
     { } swap 'phrase-events >sym swap set enter
     [ phrase-events [
       #c "Use (origin * whole + part) / whole to agree with slow at the boundary."
       dup one get origin * over zero get + dup over2 one get / dup in-window? [
-        [ ] swap rpush swap #f64 1 + over2 one get / rpush swap two get rpush rpush check-count
+        [ ] swap rpush swap #f64 1 + over2 one get / rpush swap two get rpush rpush
       ] [ drop drop drop ] if
     ] each ] across-bars leave )
+  #c "Fit a string or vector into one bar. Nest a group to subdivide just its slot."
   seq ( dup pattern-value? ! [
           { part #f64 0 whole #f64 1 } enter [ ] swap subdivide leave
           [ repeat-events ] swap lpush pattern
         ] when )
-  #c "Layer simultaneous patterns or switch patterns at each bar line."
+  #c "Collect all events from a vector of patterns in the current query window."
   together ( [ ] swap [ from until query + ] each )
+  #c "Choose one pattern for each bar touched by the query, cycling through the choices."
   alternate (
     { } swap 'choices >sym swap set enter
     [ choices origin >u64 choices size >u64 % get
       origin dup from < [ drop from ] when
       origin #f64 1 + dup until > [ drop until ] when query +
     ] across-bars leave )
+  #c "Play all sequences in a vector together, including simultaneous notes on one voice."
   stack ( dup vec? ! [ "Give stack a vector of sequences." fault ] when
           [ seq ] map [ together ] swap lpush pattern )
+  #c "Cycle through a vector of sequences, one per bar. Try [ [ 1 5 ] [ 3 8 ] ] alt bass."
   alt ( dup vec? ! [ "Give alt a vector of sequences." fault ] when
         dup size #i32 0 = [ "Give alt at least one sequence." fault ] when
         [ seq ] map [ alternate ] swap lpush pattern )
-  #c "Scale the query into the source clock and the answers back out."
-  check-rate ( dup one < over #u32 64 > | [ "Use a factor from 1 to 64." fault ] when )
+  #c "Check that a pattern speed or stretch factor is positive."
+  check-rate ( dup one < [ "Use a positive pattern factor." fault ] when )
+  #c "Convert a bar time to the original pattern’s clock before querying it."
   source-time ( repeats * span / )
-  #c "Recover exact bar boundaries when division and multiplication round
-      differently. Snap only if that boundary maps to this exact source time."
+  #c "Convert a source time back to bars, snapping only to boundaries that map back exactly."
   target-time ( dup span * repeats / dup #f64 0.5 + >u64 >f64
                 dup source-time #u8 3 pick = [ nip nip ] [ drop nip ] if )
+  #c "Query a pattern at a new speed and convert event starts and ends back to bar time."
   rescale (
     { } swap 'span >sym swap set swap 'repeats >sym swap set enter
     from source-time until source-time query [
       zero over zero get target-time dup from < [ drop from ] when set
       one over one get target-time set
     ] map leave )
+  #c "Compress the timing of a sequence or pattern. Try [ x X ] four fast hat."
   fast ( check-rate >f64 [ #f64 1 rescale ] swap lpush swap seq lpush pattern )
+  #c "Stretch the timing of a sequence or pattern. Try [ 1 5 ] four slow bass."
   slow ( check-rate >f64 [ rescale ] swap lpush #f64 1 lpush swap seq lpush pattern )
-  #c "Reverse or rotate within the bar. Preserve the length of each hit."
+  #c "Move each onset within its bar and preserve the original note length."
   reposition (
     { } swap 'move >sym swap set swap 'input-pattern >sym swap set enter
     [ input-pattern origin origin #f64 1 + query [
@@ -302,11 +415,15 @@
         over one get over2 zero get - over + rot one rot set zero rot set rpush
       ] [ drop drop ] if
     ] each ] across-bars leave )
+  #c "Mirror an event’s end around the middle of its bar to get the new start."
   reverse-start ( one get origin - #f64 1 swap - dup #f64 0 < [ drop #f64 0 ] when origin + )
+  #c "Play a sequence backwards within each bar, keeping each note’s duration."
   rev ( seq [ [ reverse-start ] reposition ] swap lpush pattern )
+  #c "Move an onset earlier, wrapping into the same bar if it passes the start."
   rotate-start ( zero get displacement - dup origin < [ #f64 1 + ] when )
+  #c "Rotate all onsets by a fraction of a bar while keeping note lengths."
   rotate-pattern ( { } swap 'displacement >sym swap set enter [ rotate-start ] reposition leave )
-  #c "Choose a decision number and the percentage of hits to drop."
+  #c "Drop events by seeded onset time so simultaneous notes stay together."
   thin-events (
     { } swap 'percent >sym swap set swap 'salt >sym swap set enter
     from until query [ ] swap [
@@ -315,19 +432,21 @@
       dup >u32 swap over >f64 - #f64 67108864 * >u32 #u8 6 << +
       salt + draw #u32 100 % percent < [ drop ] [ rpush ] if
     ] each leave )
+  #c "Drop a percentage of hits. Give a pattern, a decision number and the percentage."
   degrade (
     dup #u32 100 > [ "Use a percentage from 0 to 100." fault ] when
     [ thin-events ] swap lpush swap lpush swap seq lpush pattern )
-  #c "Shift a pattern left by N steps, wrapping at its end."
+  #c "Read a bar of a repeating string from an offset, tracking the original positions."
   ~rotate~ (
     { } swap 'operation >sym swap set swap 'offset >sym swap set
         swap check-phrase 'line >sym swap set enter
     [ ] line rpush [ ] bar-steps [ i offset + line size >u32 % rpush ] each-index
     operation leave gather )
+  #c "Move a phrase left by N sixteenths. Notes that pass the start wrap around."
   shift ( over pattern-value? [
             bar-steps % >f64 bar-steps >f64 / [ rotate-pattern ] swap lpush swap lpush pattern
           ] [ 'shift ~rotate~ ] if )
-  #c "Gather in the caller's scope so the notebook sees both kinds of grid."
+  #c "Distribute pulses across equal divisions and trace each note to its source."
   ~spread~ (
     { } swap 'operation >sym swap set swap 'divisions >sym swap set enter
     dup divisions > [ drop divisions ] when
@@ -336,9 +455,9 @@
       i pulses * dup divisions % pulses <
         [ divisions / notes size >u32 % ] [ drop #i32 -1 ] if rpush
     ] each-index leave operation leave gather )
-  #c "Spread N pulses evenly over the bar, cycling through the notes."
+  #c "Spread a pulse count over the bar’s sixteenths, cycling through the supplied notes."
   euclid ( bar-steps 'euclid ~spread~ )
-  #c "Fit a Euclidean rhythm to any number of divisions of the same bar."
+  #c "Spread pulses across equal parts of the bar. Give notes, pulse count and 1–64 divisions."
   euclid-in ( dup zero = over #u32 64 > |
                 [ "Use 1 to 64 divisions." fault ] when
               'euclid-in ~spread~ seq )
@@ -346,40 +465,47 @@
   continuous ( dup pattern-value? ! [
     dup size >u32 bar-steps = ! [ bar bar-steps * 'continuous ~rotate~ ] when
   ] when )
-  #c "One scale degree per bar. Move a melody with the chord roots."
+  #c "Set a repeating string of chord roots, one scale degree per bar. Use harmony to follow it."
   progression ( dup size #i32 1 < [ "Progression needs degrees 1–8." fault ] when
                 'progression swap set show-progression )
+  #c "Read the progression at a bar number and return a zero-based scale offset."
   root-at ( over size >u64 % get #u8 49 - >u32
             dup seven > [ "progression needs degrees 1 to 8" fault ] when )
+  #c "Add a scale offset to a degree and wrap high notes back into the octave."
   raise-note ( swap #u8 48 - >u32 + dup eight > [ seven - ] when >str )
+  #c "Transpose each event by the chord root in effect at its onset."
   harmonize (
     { } swap 'changes >sym swap set enter
     from until query [
       two over two get zero get changes #u8 3 pick zero get >u64 root-at raise-note set
     ] map leave )
+  #c "Move a phrase with the chord roots set by progression. Rests stay in place."
   harmony ( continuous over 'progression "1" get-or
             over pattern-value? [ [ harmonize ] swap lpush swap lpush pattern ] [
               bar >u64 root-at
               { } swap 'transpose >sym swap set swap 'melody >sym swap set enter
               [ melody swap at dup #u8 46 = [ drop "." ] [ transpose raise-note ] if ] steps leave
             ] if )
-  #c "Silence one voice or all seven. Try 'hat mute or hush."
+  #c "Silence the named voice for this bar. Try 'hat mute."
   mute ( rest track )
+  #c "Replace every voice’s pattern with a bar of rests."
   hush ( 'kick mute 'snare mute 'hat mute 'air mute 'bass mute 'chord mute 'pluck mute )
-  #c "Override a step in the current bar, starting at 1."
+  #c "Convert a zero-based grid position to a time in bars."
   step-start ( >f64 bar-steps >f64 / bar >f64 + )
+  #c "Remove all onsets in one step and optionally insert a new note there."
   override-events (
-    { ~tracking~ #t } 'onset >sym position one - step-start set
+    { } 'onset >sym position one - step-start set
         'finish >sym position step-start set enter
     [ ] swap 'events get [
       dup zero get dup onset >= swap finish < & [ drop ] [ rpush ] if
     ] each
     sound "." = ! [
       sound str? sound size #i32 1 = & ! [ "Use a single character for hit." fault ] when
-      [ ] onset rpush finish rpush sound rpush insert-event check-count
+      [ ] onset rpush finish rpush sound rpush insert-event
     ] when
     { 'kick #t 'snare #t 'hat #t 'air #t } voice has
       [ [ drum-line ] ] [ [ note-line ] ] if materialize leave )
+  #c "Replace a one-based step on a named voice. Try 'pluck three '8 hit."
   hit ( { } swap 'sound >sym swap set
             swap 'position >sym swap set
             swap 'voice >sym swap set enter
@@ -392,21 +518,29 @@
 
 #c "Grooves and arpeggios"
 {
-  #c "The last bar of each phrase can carry a fill."
+  #c "Play an accented kick on every quarter note."
   four-on-the-floor ( [ four % zero = [ "X" ] [ "." ] if ] steps kick )
+  #c "Play a snare backbeat with a fill every N bars. Try four backbeat."
   backbeat     ( "....x..." twice "....x.....x.X.xx" rot fill snare )
+  #c "Play accented sixteenth-note hats with a fill every N bars."
   driving-hats ( "x.X." four-times "x.X.x.XXx.X.xxXx" rot fill hat )
+  #c "Play hats on the offbeats, alternating accented and soft hits."
   offbeat-hats ( "..X...x." twice hat )
+  #c "Spread N kick pulses across the bar and swap their accents each bar."
   heartbeat    ( [ "Xx" "xX" ] cycle swap euclid kick )
+  #c "Spread N hats across the bar and shift them one sixteenth earlier."
   shimmer      ( "Xxx" swap euclid one shift hat )
-  #c "Melodic patterns follow the current chord root."
+  #c "Play N evenly spaced bass notes on the current chord root."
   roots        ( "1" swap euclid harmony bass )
+  #c "Play the supplied chord pattern transposed by the progression."
   stabs        ( harmony chord )
+  #c "Play a repeating pluck melody that follows the progression across bar lines."
   bells        ( continuous harmony pluck )
+  #c "Play a syncopated bass line with four rotating endings that follow the progression."
   rolling-bass ( "..1." twice
                  [ "..1...51" "..1..3.5" ".51...3." "..1.5.7." ] cycle +
                  harmony bass )
-  #c "Three arpeggios turn one step per bar against a fixed kick."
+  #c "Play N notes from a cycling arpeggio, shifting one sixteenth per bar."
   rotating-arp ( [ "13585" "15387" "38553" ] cycle swap euclid
                  bar shift harmony pluck )
 } enter

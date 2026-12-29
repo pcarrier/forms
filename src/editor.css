@@ -35,6 +35,42 @@
   display: flex;
   gap: .4em;
 }
+.word-doc {
+  font: .9rem/1.35 system-ui, sans-serif;
+  color: #eee;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.word-tip, .code-nav .word-doc {
+  padding: .55em .75em;
+  background: #1b1d20;
+  box-shadow: 0 3px 12px #0008;
+  border: 1px solid #666;
+  border-radius: 6px;
+}
+.word-tip {
+  position: fixed;
+  z-index: 999;
+  width: max-content;
+  max-width: min(25rem, 95vw);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.word-tip code {
+  display: block;
+  margin-bottom: .2em;
+  color: #baeacf;
+  font: .9rem/1.4 ui-monospace, monospace;
+  text-align: left;
+}
+.code-nav:has(.word-doc) {
+  flex-wrap: wrap;
+  justify-content: end;
+  width: min(24rem, calc(100vw - 1em));
+}
+.code-nav .word-doc { flex-basis: 100%; }
+.code-nav:has(.word-doc) .jump { flex: 1 1 0; }
 .code-nav button {
   min-height: 44px;
   min-width: 44px;
@@ -79,8 +115,9 @@
   cursor: pointer;
   border-radius: 3px;
 }
-.completions [role=option]:has(code) { flex-wrap: wrap; row-gap: 0; }
-.completions [role=option] code { display: none; }
+.completions [role=option]:has(code, .word-doc) { flex-wrap: wrap; row-gap: 0; }
+.completions [role=option] :where(code, .word-doc) { display: none; }
+.completions [aria-selected=true] .word-doc { display: block; flex-basis: 100%; margin-top: .2em; }
 .completions [aria-selected=true] code {
   display: block;
   flex-basis: 100%;

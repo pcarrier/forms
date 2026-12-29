@@ -61,7 +61,8 @@ type AudioCommand =
 export type Tap = (id: string, node: AudioNode, options: AnalyserOptions) => void;
 export type AudioCommands = (word: string, input: object) => AudioCommand[];
 
-export function createSynth(context: BaseAudioContext, destination: AudioNode, master: Master, audio: AudioCommands, tap?: Tap) {
+export function createSynth(context: BaseAudioContext, destination: AudioNode, master: Master, audio: AudioCommands,
+    tap?: Tap, sources?: Set<AudioScheduledSourceNode>) {
   const { noise, impulse } = buffers(context, master);
   const nodes: Record<string, AudioNode> = { speakers: destination };
   const graph = master.graph;
@@ -93,7 +94,15 @@ export function createSynth(context: BaseAudioContext, destination: AudioNode, m
           break;
         }
         case 2: (nodes[id] as GainNode & OscillatorNode)[cmd[2]][cmd[3]](cmd[4], at + cmd[5]); break;
-        case 3: (nodes[id] as AudioBufferSourceNode | OscillatorNode).start(at + cmd[2], cmd[3]); break;
+        case 3: {
+          const source = nodes[id] as AudioBufferSourceNode | OscillatorNode;
+          source.start(at + cmd[2], cmd[3]);
+          if (sources) {
+            sources.add(source);
+            source.onended = () => sources.delete(source);
+          }
+          break;
+        }
         case 4: (nodes[id] as AudioScheduledSourceNode).stop(at + cmd[2]); break;
       }
     }
@@ -134,7 +143,7 @@ export async function spectrogram(plot: Plot, master: Master, color: string, aud
     node.connect(meter);
     meters.set(id, meter);
     peaks.set(id, new Uint8Array(meter.frequencyBinCount));
-  })([plot.patch], 0);
+  })([plot.patch], -plot.scan.offset);
 
   const palette = document.createElement("canvas").getContext("2d")!;
   const gradient = palette.createLinearGradient(0, 0, 256, 0);

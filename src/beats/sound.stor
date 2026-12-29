@@ -1,35 +1,49 @@
 #c "Start a patch with layers. Mix one shaped source at a time."
 {
+  #c "Start an empty patch. Add each sound with mix."
   layers [ ]
+  #c "Append a layer to the patch on the stack."
   mix ( rpush )
-  #c "Install one source or a whole patch. Append to a voice with layer!."
+  #c "Wrap a single sound in a vector or keep an existing patch."
   as-layers ( dup vec? ! [ [ ] swap rpush ] when )
+  #c "Change a voice’s sound without altering its pattern. Try fm-bell 'pluck patch! to hear it."
   patch! ( { 'kick #t 'snare #t 'hat #t 'air #t 'bass #t 'chord #t 'pluck #t } over has !
              [ "Choose kick, snare, hat, air, bass, chord or pluck." fault ] when
            swap as-layers swap dup "-sound" + swap [ swap set ] dip 'patch swap set )
+  #c "Add to a voice’s patch. Try fm-bell four above 'pluck layer! for a bell a fifth higher."
   layer! ( { } swap 'part >sym swap set enter
            as-layers over part "-sound" + layers get-or swap + part patch! leave )
+  #c "Build a pitched layer from a waveform name, with a 3 ms attack."
   tone ( { 'attack #u32 3 } swap 'wave swap set )
+  #c "Start a pure tone at the note frequency. Try sine 'bass patch! for a round bass."
   sine     ( 'sine tone )
+  #c "Start a triangle wave with soft odd harmonics."
   triangle ( 'triangle tone )
+  #c "Start a bright sawtooth wave. Try lowpass to soften it or chant to make it sing."
   saw      ( 'sawtooth tone )
+  #c "Start a square wave with strong odd harmonics for a chiptune sound."
   square   ( 'square tone )
-  #c "Five detuned oscillators feed one layer. Set the outside pair in cents."
+  #c "Play five detuned copies of one wave. Set the spread of the outer pair in cents."
   unison ( 'unison swap set )
+  #c "Play five saws spread from −16 to +16 cents. Apply chant to vocode their sum."
   supersaw ( saw #u32 16 unison )
+  #c "Start a layer of seeded noise. Shape it with a filter for drums, hiss or grains."
   noise    { 'wave 'noise 'attack #u32 1 }
-  #c "Cycle a numeric setting on the grid, or on this voice's hits in each bar."
+  #c "Check a vector of numbers and attach the rule for advancing through them."
   control-pattern (
     over vec? [ over size #i32 0 > ] [ #f ] if !
       [ "Use a nonempty control vector." fault ] when
     over [ num? ! [ "Control patterns need numbers." fault ] when ] each
     { } swap 'per-step swap set swap 'values swap set )
+  #c "Cycle through values on every sixteenth, including rests. Continue across bars."
   per-step ( #t control-pattern )
+  #c "Cycle through values on this voice’s hits. Start over at the first hit of each bar."
   per-hit  ( #f control-pattern )
   #c "Start a noise layer at a fraction of the tape. Try noise #f64 0.25 noise-at."
   noise-at ( 'noise-at swap set )
-  #c "Seed each table by its length. Each random word supplies four signed 16-bit samples."
+  #c "Append the low 16 bits as a signed sample, then shift the random word for the next sample."
   noise-sample ( swap over >i16 rpush swap sixteen >> )
+  #c "Fill a table of the given length, extracting four 16-bit samples per random word."
   noise-table (
     { } swap 'length >sym swap set enter
     [ ] zero length draw >u64
@@ -45,13 +59,15 @@
 
 #c "Pitch multiplies the note frequency. Drums start from 1 Hz."
 {
+  #c "Multiply the note frequency. Use #f64 0.5 pitch to drop an octave. Drum voices start at 1 Hz."
   pitch ( over vec? [ "Start a new oscillator after mix. Use supersaw to vocode all five saws." fault ] when
           'pitch swap set )
-  #c "fm follows the note. osc fixes the rate in Hz for sound or modulation."
+  #c "Modulate the carrier with a sine. Give its frequency ratio to the carrier, then the FM index."
   fm  ( { } swap 'fm-index swap set swap 'fm-ratio swap set + )
+  #c "Set a fixed frequency in Hz for a tone or modulation source. Try triangle #f64 0.5 osc."
   osc ( over 'wave get 'noise = [ "Use a pitched oscillator with osc." fault ] when
         'hz swap set )
-  #c "Layer, oscillator, signed amount, destination. Each route is independent."
+  #c "Modulate a parameter. Give a layer, oscillator, signed amount and target such as 'cutoff."
   mod (
     { } swap 'dest >sym swap set swap 'amount >sym swap set swap 'driver >sym swap set enter
     driver 'hz has ! [ "Give mod an oscillator, e.g. sine four osc." fault ] when
@@ -59,73 +75,92 @@
     dup size #i32 8 >= [ "Use up to 8 modulations per layer." fault ] when
     [ ] dest rpush driver 'wave get rpush driver 'hz get rpush amount rpush rpush
     'mods swap set leave )
-  #c "Shortcuts take a rate in Hz and a depth."
+  #c "Vary gain with a sine wave. Give a rate in Hz and a depth from 0 to 1."
   tremolo ( swap sine swap osc swap 'gain mod )
+  #c "Move the sound left and right with a sine wave. Give a rate in Hz and a depth from 0 to 1."
   autopan ( swap sine swap osc swap 'pan mod )
-  #c "Glide from a pitch multiplier back to the note over the sweep in ms."
+  #c "Start at a multiple of the note frequency and glide back to the note."
   bend  ( 'bend swap set )
+  #c "Set how many milliseconds a pitch bend takes to reach the note."
   sweep ( 'sweep swap set )
-  #c "Add scale steps above the note, keeping thirds and sevenths in key."
+  #c "Move up by scale steps. Two steps add a third and four add a fifth."
   above ( 'degree swap set )
+  #c "Turn a number of scale steps above the current note into a frequency ratio."
   interval ( strike-note zero get #u8 49 - >u32 swap over +
              dup seven / twelve * swap seven % degrees swap get +
              >f64 swap degrees swap get >f64 - #f64 12 / #f64 2 swap ^ )
-  #c "Filter from the initial cutoff to a target in Hz."
+  #c "Set the destination of a filter sweep in Hz. Set its duration with glide."
   toward    ( 'target swap set )
+  #c "Set the duration of a filter sweep in milliseconds."
   glide     ( 'glide swap set )
+  #c "Set the filter’s Q. Raise it to emphasize frequencies around the cutoff."
   resonance ( 'q swap set )
+  #c "Attenuate frequencies above the given cutoff in Hz."
   lowpass  ( 'cutoff swap set 'filter 'lowpass set )
+  #c "Attenuate frequencies below the given cutoff in Hz."
   highpass ( 'cutoff swap set 'filter 'highpass set )
+  #c "Pass a band around the given frequency in Hz. Raise resonance to narrow it."
   bandpass ( 'cutoff swap set 'filter 'bandpass set )
 } enter
 
 #c "Peak gain, then attack, hold and total duration in milliseconds."
 {
-  #c "Place a layer in stereo, feed the room, or delay it by a number of steps."
+  #c "Place the direct sound from −1 on the left through 0 in the center to 1 on the right."
   pan    ( 'pan swap set )
+  #c "Send a copy to the stereo reverb. Choose a level from 0 to 1."
   room   ( 'room swap set )
+  #c "Delay a layer by a number of straight sixteenths. Fractional steps work too."
   behind ( 'delay swap set )
   #c "Override the signal path. Try [ 'gain 'pan 'room ] route for wet sound only."
   route  ( 'route swap set )
+  #c "Set the peak gain of a layer. The layers of one instrument share a total of 0.5."
   gain   ( 'level swap set )
+  #c "Set the rise time to peak gain in milliseconds."
   attack ( 'attack swap set )
+  #c "Keep a fixed envelope at peak gain for this many milliseconds after the attack."
   hold   ( 'hold swap set )
-  #c "The last of ms and adsr selects the envelope, including on presets."
+  #c "Set a fixed duration in milliseconds, including attack and hold. This replaces any ADSR."
   ms ( 'duration swap set dup 'release has [
          'release dissoc 'decay dissoc 'sustain-level dissoc 'gate dissoc
        ] when )
-  #c "Give attack and decay in ms, a sustain fraction, then release in ms.
-      Gate holds the key down for a fraction of the written note."
+  #c "Give attack and decay in ms, sustain level from 0 to 1, then release in ms after note-off."
   adsr ( { } swap 'release swap set swap 'sustain-level swap set
              swap 'decay swap set swap 'attack swap set + )
+  #c "Start ADSR release after a fraction of the written note. Use #f64 0.5 gate for half its length."
   gate ( 'gate swap set )
-  #c "Extend accented hits by N ms. Sustain adds N steps to the hold."
+  #c "Extend the fixed duration of an accented X by this many milliseconds."
   accent  ( 'accent swap set )
+  #c "Extend the hold and fixed duration by this many sixteenths. Use adsr for a sustain level."
   sustain ( 'sustain swap set )
-  #c "Limit the ringing tail to N steps."
+  #c "Cap the fixed duration in sixteenths before adding sustain and accents."
   tail ( 'tail swap set )
 } enter
 
 #c "Fill missing layer settings and turn milliseconds into seconds."
 {
-  #c "A bare wave plays a short note. Six default layers fit the gain budget."
+  #c "Fallback settings for a bare wave, including 320 ms duration and 0.08 peak gain."
   layer-defaults {
     'level #f64 0.08 'duration #f64 320
     'filter 'none 'cutoff #f64 1000 'pitch #f64 1 'bend #f64 1 'sweep #f64 45
     'pan #f64 0 'room #f64 0 'delay #f64 0 'glide #f64 160 'q #f64 0.7
     'attack #f64 3 'hold #f64 0 'sustain #f64 0 'tail #f64 0 'accent #f64 0
   }
+  #c "Read a numeric setting from the current layer as a double."
   layer-number ( source-layer swap get >f64 )
+  #c "Read a layer setting in milliseconds and convert it to seconds."
   layer-seconds ( layer-number #f64 1000 / )
+  #c "Find the layer frequency after a fixed oscillator, pitch multiplier and scale transposition."
   layer-hz ( source-layer 'hz strike-hz get-or >f64
              dup #f64 0 > over #f64 inf < & !
                [ "Use a positive finite oscillator frequency in Hz." fault ] when
              'pitch layer-number *
              source-layer 'degree has [ source-layer 'degree get interval * ] when )
+  #c "Scale peak gain for soft drum hits and unstressed words."
   layer-gain ( 'level layer-number strike-note "x" = [ #f64 0.74 * ] when
                source-layer 'lyrics has [ word-weight * ] when )
-  #c "Start with one value. Append a shape, end time in seconds and new value."
+  #c "Start an automation curve at time zero with the given value."
   begin-curve ( [ 'set #f64 0 ] swap rpush [ ] swap rpush )
+  #c "Append a curve segment. Give its shape, end time in seconds and target value."
   ramp ( [ ] swap lpush swap lpush swap lpush rpush )
   #c "Given two frequencies and a duration key, only sweep when they differ."
   frequency-curve (
@@ -134,17 +169,24 @@
           swap 'target >sym swap set enter
       begin-curve 'exponential seconds target ramp leave
     ] if )
+  #c "Build the pitch bend from the starting multiplier back to the note frequency."
   pitch-curve ( layer-hz dup 'bend layer-number * swap 'sweep frequency-curve )
+  #c "Build the filter sweep from the initial cutoff to the target in Hz."
   cutoff-curve ( 'cutoff layer-number source-layer 'target over2 get-or >f64
                  'glide frequency-curve )
 } enter
 
 #c "An envelope follows the tempo and rings longer on an accent."
 {
+  #c "Keep the smaller of two values."
   shorter ( over over > [ swap ] when drop )
+  #c "Keep the larger of two values."
   longer  ( over over < [ swap ] when drop )
+  #c "Convert the extra hold from sustain to seconds at this tempo."
   step-hold ( 'sustain layer-number strike-step * )
+  #c "Add the fixed hold and the tempo-dependent extension, in seconds."
   total-hold ( 'hold layer-seconds step-hold + )
+  #c "Calculate a fixed envelope’s duration including hold, sustain, tail and accent."
   layer-length (
     'duration layer-seconds
     'tail layer-number dup #f64 0 >
@@ -153,8 +195,7 @@
     #c "Leave at least one millisecond to fade after the hold."
     hold-end #f64 0.001 + longer
     strike-note "X" = [ 'accent layer-seconds + ] when )
-  #c "Swell on the vowel, then taper through the final consonants.
-      Legato fits the envelope to a fraction of the available note."
+  #c "Swell on the vowel, taper on the final consonants and shorten the envelope to fit legato."
   sung-gain (
     layer-length source-layer 'legato has [
       'legato layer-number spans syllable layer-length get-or * shorter
@@ -169,11 +210,13 @@
     'linear length #f64 0 ramp leave leave )
   #c "A standalone strike has one step. The sequencer supplies the actual span."
   note-seconds ( strike-step )
+  #c "Convert an ADSR time to seconds with a minimum ramp of 1 ms."
   adsr-time (
     layer-seconds dup #f64 0 >= over #f64 inf < & !
       [ "Use nonnegative finite ADSR times in milliseconds." fault ] when
     #c "Keep a short ramp even for an instant change."
     #f64 0.001 longer )
+  #c "Build an ADSR curve. A note that ends mid-ramp releases from the level reached so far."
   adsr-gain (
     { } 'attack-end >sym 'attack adsr-time set
         'decay-length >sym 'decay adsr-time set
@@ -198,9 +241,8 @@
         gate-end decay-end > [ 'set gate-end steady ramp ] when
       ] if
     ] if
-    'linear gate-end 'release adsr-time +
-    dup #f64 4.000000000001 > [ "Keep the gated note plus release within 4 seconds." fault ] when
-    #f64 4 shorter #f64 0 ramp leave leave )
+    'linear gate-end 'release adsr-time + #f64 0 ramp leave leave )
+  #c "Choose the layer’s amplitude envelope and return its timed gain changes."
   gain-curve (
     { } 'peak >sym layer-gain set
         'attack-end >sym 'attack layer-seconds set
@@ -217,9 +259,7 @@
 
 #c "Route each layer from its source to the speakers and the room."
 {
-  #c "Name each stage, its Web Audio node and the control it follows.
-      Try 'pitch on the filter to make its cutoff follow the oscillator.
-      A fourth field sends a copy to a bus and leaves the direct path intact."
+  #c "List each stage, its Web Audio node and its control. A fourth field sends a copy to a bus."
   layer-nodes [
     [ 'tone   'oscillator 'pitch ]
     [ 'noise  'buffer     'offset ]
@@ -229,8 +269,9 @@
     [ 'room   'gain       'room 'reverb ]
     [ 'out    'connect    'clip ]
   ]
-  #c "Process in order. Send to the room before panning the direct sound."
+  #c "Test whether any oscillator targets the named parameter on this layer."
   modulated? ( #f source-layer 'mods [ ] get-or [ zero get over2 = | ] each nip )
+  #c "Build the default route, sending to the room before panning the direct sound."
   signal-path (
     [ ] source-layer 'filter get 'none = ! [ 'filter rpush ] when
     'gain rpush
@@ -242,17 +283,19 @@
     envelope #t [ over size #i32 0 > over & ] [
       drop rpop two get #f64 0 =
     ] while nip )
+  #c "Use a custom route or the default stages. Omit audio processing for a silent envelope."
   layer-route (
     [ [ silent? ] [ [ ] ]
       [ source-layer 'route has ] [ source-layer 'route get ]
       [ signal-path ]
     ] cond )
+  #c "Read the source duration in seconds from the last point of the gain curve."
   source-length ( envelope rpop nip one get )
   #c "Give each layer and velocity a repeatable starting point, including in the preview."
   noise-offset (
     strike-note zero get >u32 eight << + 'cutoff layer-number >u32 draw
     >f64 #f64 4294967296 / source-layer 'noise-at rot get-or )
-  #c "Keep a running sum of peak gains before velocity."
+  #c "Compile a layer’s curves, routing and modulation while checking the combined gain."
   strike-layer (
     layer-defaults swap +
     { } swap 'source-layer >sym swap set enter
@@ -289,6 +332,7 @@
 
 #c "Give strike a patch, frequency, note character and step length in seconds."
 {
+  #c "Compile one hit from a patch, frequency in Hz, note character and step length in seconds."
   strike (
     { } swap 'strike-step >sym swap set
         swap 'strike-note >sym swap set
@@ -309,7 +353,9 @@
            #u32 1050 #u32 1600 #u32 2600 #u32 3800
            #u32 700 #u32 580 #u32 480 #u32 440
            #u32 1200 #u32 2100 #u32 3200 #u32 4600 ] cycle )
+  #c "Pan a layer through three stereo positions, moving once per bar."
   wander ( [ #f64 -0.48 #f64 0.18 #f64 0.48 #f64 -0.18 ] cycle pan )
+  #c "Scale gain for an echo, including each value of a patterned gain."
   echo-gain (
     { } swap 'ratio >sym swap set enter
     dup 'level layer-defaults 'level get get-or dup map? [
@@ -321,42 +367,48 @@
            #u32 1700 lowpass dup rot swap mix swap
            #f64 0.48 echo-gain six behind #f64 0.62 pan
            #u32 920 lowpass mix )
+  #c "Give a layer a soft attack, a long ringing tail and stereo reverb."
   bloom ( #f64 0.42 room #u32 110 attack #u32 360 hold #u32 2150 ms )
-  #c "Ready to play. Each instrument returns one layer you can still edit."
+  #c "Start a ringing bell with a 2.01 FM ratio and a 510 ms release."
   fm-bell ( sine #f64 2.01 #f64 1.5 fm #f64 0.1 gain #f64 0.42 room
             #u32 8 #u32 280 #f64 0.28 #u32 510 adsr )
+  #c "Start a supersaw pad with a moving low-pass filter, slow autopan and reverb."
   drift-pad ( supersaw #u32 850 lowpass #u32 4 resonance
               triangle #f64 0.39 osc #u32 690 'cutoff mod
               #f64 0.27 #f64 0.68 autopan #f64 0.12 gain #f64 0.48 room
               #u32 270 #u32 410 #f64 0.73 #u32 850 adsr )
+  #c "Start a resonant burst of noise. Use short notes and noise-at to scatter grains."
   grain ( noise #u32 2100 bandpass #u32 12 resonance #f64 0.14 gain #f64 0.6 room
           #u32 14 #u32 26 #f64 0.44 #u32 48 adsr )
 } enter
 
 #c "Master effects · soft clipping and the decay of the stereo room."
 {
-  #c "Each bus names its effect and where it goes. Try sending clip
-      to reverb and reverb to speakers to put the entire mix in the room."
+  #c "List each bus, its effect and its destination. By default reverb feeds the soft clipper."
   master-nodes [
     [ 'clip   'shaper    'speakers ]
     [ 'reverb 'convolver 'clip ]
   ]
+  #c "Combine the master buses and layer stages into one Web Audio routing table."
   audio-graph ( master-nodes layer-nodes + )
   #c "Leave the middle of the waveform unchanged. Round peaks above 0.75."
   soften ( dup #f64 0.75 > [
              #f64 0.75 - #f64 8 * #f64 2.718281828459045 swap ^
              dup #f64 1 - swap #f64 1 + / #f64 0.25 * #f64 0.75 +
            ] when )
+  #c "Map the unit interval to the soft clipper’s symmetric input and round both peaks."
   transfer ( #f64 2 * #f64 1 -
              dup #f64 0 < [ #f64 -1 * soften #f64 -1 * ] [ soften ] if )
   #c "A short gap before the first reflections, then a cubic fade."
   reflections ( dup #f64 0.0075 <
                 [ drop #f64 0 ] [ #f64 1 swap - #f64 3 ^ ] if )
+  #c "Sample a quotation at 129 evenly spaced positions from 0 through 1."
   curve-points (
     { } swap 'curve-word >sym swap set enter
     [ ] [ dup size #i32 128 <= ] [
       dup size >f64 #f64 128 / curve-word eval rpush
     ] while leave )
+  #c "Build the soft clipping curve and the decay envelope for two seconds of stereo reverb."
   master ( [ ] [ transfer ] curve-points rpush
                #f64 2 rpush [ reflections ] curve-points rpush )
 } enter

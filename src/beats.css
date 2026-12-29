@@ -187,24 +187,39 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 .strip i.soft { background: color-mix(in srgb, var(--voice) 75%, #111); }
 .strip i.current { outline: 2px solid white; outline-offset: -2px; }
 .strip i.current:not(.on) { background: #666; }
-.strip.events { display: flex; height: 1.85em; gap: 0; }
+.strip.events { display: flex; min-height: max(1.85em, calc(1.15em * var(--lanes))); gap: 0; }
 .strip.events i { flex: 1; background: #303030; border-right: 1px solid #151515; box-sizing: border-box; }
 .strip.events i.beat { background: #414141; }
-.strip .onset { position: absolute; inset-block: 0; display: flex; flex-direction: column; container-type: inline-size; }
+.strip .onset {
+  position: absolute;
+  height: calc(100% / var(--lanes));
+  top: calc(100% * var(--lane) / var(--lanes));
+  container-type: inline-size;
+}
 .strip .onset span {
-  font-size: min(1em, 160cqi);
+  position: absolute;
+  inset: 0 min(1px, 10%) 1px 0;
   display: grid;
   place-content: center;
+  font-size: min(1em, 130cqi);
+  line-height: 1;
   background: var(--voice);
   color: #171717;
-  margin-right: 1px;
-  min-height: 0;
   overflow: hidden;
-  flex: 1;
 }
 .strip .onset span.soft { background: color-mix(in srgb, var(--voice) 75%, #111); }
-.strip .onset span:not(:only-child) { font-size: min(.75em, 160cqi); }
-.strip .onset.sounding { outline: 2px solid white; outline-offset: -2px; }
+.strip .onset.held span { border-left: 3px double #151515; }
+.strip .onset.continues span { border-right: 3px double #151515; right: 0; }
+.strip .onset.sounding span { outline: 2px solid white; outline-offset: -2px; }
+.strip.events i.current::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-left: 2px solid #fff;
+  background: #fff3;
+  pointer-events: none;
+}
 
 .phrase .editor :is(pre, textarea) {
   padding: .25em .25em;
@@ -323,6 +338,22 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
   display: block;
 }
 .spectrum { bottom: 0; height: 65%; background: #101013; cursor: crosshair; }
+.signal[data-duration]:not([data-cursor])::after {
+  content: attr(data-duration);
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #ddd;
+  background: #101013dd;
+  font-size: .78em;
+  padding-inline: .3em;
+  pointer-events: none;
+}
+.signal.late[data-duration]:not([data-cursor])::after { left: 0; right: auto; }
 .signal[data-cursor]::after {
   content: attr(data-cursor);
   position: absolute;
