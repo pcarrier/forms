@@ -75,7 +75,8 @@
   layer-seconds ( layer-number #f64 1000 / )
   layer-hz ( strike-hz 'pitch layer-number *
              source-layer 'degree has [ source-layer 'degree get interval * ] when )
-  layer-gain ( 'level layer-number strike-note "x" = [ #f64 0.74 * ] when )
+  layer-gain ( 'level layer-number strike-note "x" = [ #f64 0.74 * ] when
+               source-layer 'lyrics has [ word-weight * ] when )
   #c "Start with one value. Append a shape, end time in seconds and new value."
   begin-curve ( [ 'set #f64 0 ] swap rpush [ ] swap rpush )
   ramp ( [ ] swap lpush swap lpush swap lpush rpush )
@@ -105,15 +106,31 @@
     #c "Leave at least one millisecond to fade after the hold."
     hold-end #f64 0.001 + longer
     strike-note "X" = [ 'accent layer-seconds + ] when )
+  #c "Swell on the vowel, then taper through the final consonants.
+      Legato fits the envelope to a fraction of the available note."
+  sung-gain (
+    layer-length source-layer 'legato has [
+      'legato layer-number spans syllable layer-length get-or * shorter
+    ] when
+    { } swap 'length >sym swap set enter
+    { } 'scale-time >sym length layer-length / set enter
+    'linear attack-end scale-time * peak #f64 0.78 * ramp
+    hold-end attack-end > [
+      'linear attack-end total-hold #f64 0.34 * + scale-time * peak ramp
+      'linear hold-end scale-time * peak #f64 0.82 * ramp
+    ] when
+    'linear length #f64 0 ramp leave leave )
   gain-curve (
     { } 'peak >sym layer-gain set
         'attack-end >sym 'attack layer-seconds set
         'hold-end >sym 'attack layer-seconds total-hold + set enter
-    #f64 0 begin-curve peak #f64 0.0001 > [
-      'linear attack-end peak ramp
-      hold-end attack-end > [ 'set hold-end peak ramp ] when
-      'exponential layer-length #f64 0.0001 ramp
-    ] [ 'set layer-length #f64 0 ramp ] if leave )
+    #f64 0 begin-curve
+    [ [ peak #f64 0.0001 <= ] [ 'set layer-length #f64 0 ramp ]
+      [ source-layer 'lyrics has ] [ sung-gain ]
+      [ 'linear attack-end peak ramp
+        hold-end attack-end > [ 'set hold-end peak ramp ] when
+        'exponential layer-length #f64 0.0001 ramp ]
+    ] cond leave )
 } enter
 
 #c "Route each layer from its source to the speakers and the room."
@@ -168,7 +185,9 @@
         'delay layer-number strike-step * rpush 'q layer-number rpush
         envelope rpush pitch-curve rpush cutoff-curve rpush
         source-length rpush layer-route rpush
-        source-layer 'wave get 'noise = [ over2 size >u32 noise-offset rpush ] when
+        [ [ source-layer 'vocal has ] [ #f64 0 rpush voice-plan rpush ]
+          [ source-layer 'wave get 'noise = ] [ over2 size >u32 noise-offset rpush ]
+        ] cond
     leave leave )
 } enter
 

@@ -47,14 +47,16 @@ function buffers(context: BaseAudioContext, master: Master) {
 
 type Ramp = "setValueAtTime" | "linearRampToValueAtTime" | "exponentialRampToValueAtTime";
 type AudioCommand =
-  | [0, string, "shaper" | "convolver" | "buffer"]
-  | [0, string, "oscillator", OscillatorType] | [0, string, "biquad", BiquadFilterType, number]
-  | [0, string, "stereo" | "gain", number] | [1, string, string]
+  | [0, string, "shaper" | "convolver" | "buffer"] | [0, string, "curve", number[]]
+  | [0, string, "oscillator", OscillatorType] | [0, string, "biquad", BiquadFilterType, number, number?]
+  | [0, string, "stereo" | "gain", number] | [0, string, "tap", string, number, number, number, number]
+  | [1, string, string, ("gain" | "detune")?]
   | [2, string, "frequency" | "gain", Ramp, number, number]
   | [3, string, number, number?] | [4, string, number];
+export type Tap = (id: string, node: AudioNode, options: AnalyserOptions) => void;
 export type AudioCommands = (word: string, input: object) => AudioCommand[];
 
-export function createSynth(context: BaseAudioContext, destination: AudioNode, master: Master, audio: AudioCommands) {
+export function createSynth(context: BaseAudioContext, destination: AudioNode, master: Master, audio: AudioCommands, tap?: Tap) {
   const { noise, impulse } = buffers(context, master);
   const nodes: Record<string, AudioNode> = { speakers: destination };
   const graph = master.graph;
@@ -67,15 +69,24 @@ export function createSynth(context: BaseAudioContext, destination: AudioNode, m
         case 0:
           switch (cmd[2]) {
             case "shaper": nodes[id] = new WaveShaperNode(context, { curve: master.transfer }); break;
+            case "curve": nodes[id] = new WaveShaperNode(context, { curve: cmd[3] }); break;
             case "convolver": nodes[id] = new ConvolverNode(context, { buffer: impulse }); break;
             case "buffer": nodes[id] = new AudioBufferSourceNode(context, { buffer: noise, loop: true }); break;
             case "oscillator": nodes[id] = new OscillatorNode(context, { type: cmd[3] }); break;
-            case "biquad": nodes[id] = new BiquadFilterNode(context, { type: cmd[3], Q: cmd[4] }); break;
+            case "biquad": nodes[id] = new BiquadFilterNode(context, { type: cmd[3], Q: cmd[4], frequency: cmd[5] }); break;
+            case "tap": tap?.(cmd[3], nodes[id], {
+              fftSize: cmd[4], minDecibels: cmd[5], maxDecibels: cmd[6], smoothingTimeConstant: cmd[7],
+            }); break;
             case "stereo": nodes[id] = new StereoPannerNode(context, { pan: cmd[3] }); break;
             case "gain": nodes[id] = new GainNode(context, { gain: cmd[3] }); break;
           }
           break;
-        case 1: nodes[id].connect(nodes[cmd[2]]); break;
+        case 1: {
+          const target = nodes[cmd[2]];
+          if (cmd[3]) nodes[id].connect((target as GainNode & OscillatorNode)[cmd[3]]);
+          else nodes[id].connect(target);
+          break;
+        }
         case 2: (nodes[id] as GainNode & OscillatorNode)[cmd[2]][cmd[3]](cmd[4], at + cmd[5]); break;
         case 3: (nodes[id] as AudioBufferSourceNode | OscillatorNode).start(at + cmd[2], cmd[3]); break;
         case 4: (nodes[id] as AudioScheduledSourceNode).stop(at + cmd[2]); break;
@@ -95,7 +106,7 @@ export function createSynth(context: BaseAudioContext, destination: AudioNode, m
 
 // Render the same instrument and master chain as playback, with no audio output.
 // Read the browser's FFT at render-quantum boundaries, centered on the note.
-export async function spectrogram(plot: Plot, master: Master, color: string, audio: AudioCommands) {
+export async function spectrogram(plot: Plot, master: Master, color: string, audio: AudioCommands, peaks?: Uint8Array) {
   const { low, high, rate, size, bins, bands } = plot.spectrum;
   const { frames, width, start, stride } = plot.scan;
   const height = bands.length - 1;
@@ -121,6 +132,7 @@ export async function spectrogram(plot: Plot, master: Master, color: string, aud
 
   function column(x: number) {
     analyser.getByteFrequencyData(spectrum);
+    if (peaks) for (let k = 0; k < peaks.length; k++) peaks[k] = Math.max(peaks[k], spectrum[k]);
     for (let y = 0; y < height; y++) {
       const { k, mix } = bands[y];
       // Interpolate narrow bands in the bass and keep peaks in wider bands.

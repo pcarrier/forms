@@ -1,4 +1,5 @@
-#u32 120 bpm A minor
+[ tempo 60 180 1 bpm ] #u32 120 slider
+tempo bpm A minor
 
 #c "Try four-on-the-floor or seven rotating-arp."
 

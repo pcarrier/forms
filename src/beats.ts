@@ -3,16 +3,17 @@ import { player as createPlayer } from "./beats/player";
 import { updateVocabulary } from "./beats/editor";
 import { createWorkspace, musicSession } from "./beats/session";
 import type { Frame } from "./beats/score";
-import { notebook as notebookView, clearNotebook, highlight, rows, displayError } from "./beats/notebook";
+import { notebook as notebookView, clearNotebook, highlight, rows, displayError, type View } from "./beats/notebook";
 import { source } from "./sources";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const status = get<HTMLOutputElement>("status");
 const buttons = [...document.querySelectorAll<HTMLButtonElement>("#presets button")];
 const music = (name: string) => source("/sources/src/beats/" + name + ".stor");
-const [vm, controller, reader, stork, notebook, library, sound, perform, plots, ...examples] = await Promise.all([
-  createVM(), music("workspace"), music("score"), source("/stork.stor"), music("notebook"), music("library"), music("sound"),
-  music("perform"), music("plots"), ...buttons.map(button => music(button.textContent!)),
+const [vm, controller, reader, stork, controls, notebook, library, sound, perform, plots, lyrics, ...examples] = await Promise.all([
+  createVM(), music("workspace"), music("score"), source("/stork.stor"), source("/sources/src/plot/sliders.stor"),
+  music("notebook"), music("library"), music("sound"),
+  music("perform"), music("plots"), music("lyrics"), ...buttons.map(button => music(button.textContent!)),
 ]).catch(error => {
   status.value = error.message;
   status.className = "error";
@@ -22,13 +23,14 @@ const [vm, controller, reader, stork, notebook, library, sound, perform, plots, 
 const blocks = (text: string) => text.trim().split(/\n\n+/);
 const setup = [
   stork.trim(),
-  notebook.trim(), ...blocks(library), ...blocks(sound), perform.trim(), ...blocks(plots),
+  controls.trim() + "\n" + notebook.trim(), ...blocks(library), ...blocks(sound), perform.trim(), ...blocks(plots), ...blocks(lyrics),
 ];
 const pieces = Object.fromEntries(examples.map((text, i) => [buttons[i].textContent!, blocks(text)]));
 const workspace = createWorkspace(vm, controller, setup, pieces);
 const render = musicSession(stork, reader, dispatch);
-const player = createPlayer(workspace.audio, now => dispatch("tick", { now }), highlight, workspace.call("player-settings"));
-const { addPhrase, display } = notebookView(workspace.call, workspace.audio);
+const { addPhrase, display, meters, tap, stopMeters, sliders } = notebookView(workspace.call, workspace.audio,
+  (key, value) => dispatch("slider", { key, value }));
+const player = createPlayer(workspace.audio, now => dispatch("tick", { now }), highlight, workspace.call("player-settings"), tap);
 
 type Row = [index: number, name: string, text: string, folded: boolean];
 type Command =
@@ -36,6 +38,7 @@ type Command =
   | ["status", string, string] | ["text", string, string] | ["enabled", string, boolean] | ["playing", boolean]
   | ["render", number, number, boolean, string] | ["present"] | ["queue"] | ["advance", boolean] | ["hits", [number, number][]]
   | ["paint", ...number[]] | ["inspect", number] | ["error", number, string]
+  | ["meters", ...View[]] | ["hidden", string, boolean] | ["sliders", [number, View[]][]]
   | ["start"] | ["stop"] | ["volume", number] | ["share", [string, string][]];
 
 function append(index: number, name: string, text = "", folded = false) {
@@ -82,6 +85,9 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
         status.className = cmd[2];
         break;
       case "text": get(cmd[1]).textContent = cmd[2]; break;
+      case "hidden": get(cmd[1]).hidden = cmd[2]; break;
+      case "meters": meters(...cmd.slice(1) as View[]); break;
+      case "sliders": sliders(cmd[1]); break;
       case "enabled": get(cmd[1]).disabled = !cmd[2]; break;
       case "playing": get("play").classList.toggle("playing", cmd[1]); break;
       case "render": render(cmd[1], cmd[2], cmd[3], cmd[4]); break;
@@ -112,6 +118,7 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
         }
         break;
       case "stop":
+        stopMeters();
         player.stop();
         queued = undefined;
         break;
@@ -144,8 +151,10 @@ document.addEventListener("keydown", event => {
 
 function navigate() {
   const params = new URLSearchParams(location.hash.slice(1));
+  const supplied = Object.fromEntries([...params].filter(([key, value]) => key.startsWith("v.") && Number.isFinite(+value))
+    .map(([key, value]) => [key.slice(2), Number(value)]));
   dispatch("navigate", {
-    requested: params.get("preset") ?? "", params: Object.fromEntries(params), hash: location.hash,
+    requested: params.get("preset") ?? "", params: Object.fromEntries(params), hash: location.hash, supplied,
   });
 }
 window.addEventListener("hashchange", navigate);

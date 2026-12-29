@@ -110,12 +110,12 @@ test("Form beats and Form shapes publish their STOR files once", () => {
   const html = files.get("beats.html").source;
   const presets = html.match(/<div id="presets"[^>]*>(.*?)<\/div>/s)[1];
   const buttons = [...presets.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(match => match[1]);
-  expect(buttons).toEqual(["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "blank"]);
+  expect(buttons).toEqual(["techno", "voices", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "blank"]);
   expect([...html.matchAll(/href="([^"]+\.stor)"/g)].map(match => match[1]))
     .toEqual(["/sources/src/beats/workspace.stor", "/sources/src/beats/score.stor"]);
   expect(html).not.toContain("definition-links");
 
-  const programs = ["workspace", "score", "notebook", "library", "sound", "perform", "plots", ...buttons]
+  const programs = ["workspace", "score", "notebook", "library", "sound", "perform", "plots", "lyrics", ...buttons]
     .map(name => `src/beats/${name}.stor`);
   expect([...files.keys()].filter(file => file.endsWith(".stor")).sort())
     .toEqual([...programs, ...plotPrograms].map(path => `sources/${path}`).sort());
