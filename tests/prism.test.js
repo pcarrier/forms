@@ -33,12 +33,13 @@ function start() {
 test("the standalone module matches STORM for a sequence of commands", async () => {
   expect(WebAssembly.Module.imports(game)).toEqual([]);
   const { state, send } = start();
-  for (const command of [7, 5, 3, 0, 1, 4, 10, 5]) {
+  for (const command of [7, 5, 3, 0, 1, 4, 10, 5, 6, 11, 6]) {
+    const elapsed = command === 11 ? 12 : 996;
     const cells = Array.from(state, n => "#u32 " + n).join(" ");
-    const inputs = `{ state [ ${cells} ] command #u32 ${command} elapsed #u32 996 seed #u32 123 } enter`;
+    const inputs = `{ state [ ${cells} ] command #u32 ${command} elapsed #u32 ${elapsed} seed #u32 123 } enter`;
     const { status, error, data } = await interpret(inputs + "\n" + source + " leave", 20_000_000);
     expect(status, error).toBe("HALT");
-    send(command, 996);
+    send(command, elapsed);
     expect(Array.from(state.slice(0, 112))).toEqual(data.map(([, value]) => Number(value)));
   }
 });
@@ -171,8 +172,7 @@ test("lock delay waits 500 ms and pause freezes gravity", () => {
   expect(state[79]).toBe(0);
 });
 
-
-test("the selected start level sets gravity and changes only while ready", () => {
+test("the selected start level sets gravity and cannot change during play or after game over", () => {
   const { state, send } = start();
   send(11, 7);
   expect(state[80]).toBe(7);
@@ -185,4 +185,55 @@ test("the selected start level sets gravity and changes only while ready", () =>
   expect(state[82]).toBe(origin + 16);
   send(11, 12);
   expect(state[80]).toBe(7);
+  state[77] = 3;
+  send(11, 12);
+  expect(state[80]).toBe(7);
+});
+
+test("a paused jump changes only the level and restarts the gravity timer", () => {
+  const { state, send } = start();
+  send(11, 3);
+  send(5);
+  const queue = state.slice(48, 53);
+  send(6);
+  expect(state.slice(48, 53)).toEqual(queue);
+  send(6);
+  send(0, 500);
+  send(6);
+  expect(state[77]).toBe(2);
+  expect(state[87]).toBe(500);
+  const paused = state.slice(0, 99);
+  for (const level of [2, 3, 20]) {
+    send(11, level);
+    expect(state.slice(0, 99)).toEqual(paused);
+  }
+  send(11, 19);
+  paused[80] = 19;
+  paused[87] = 0;
+  expect(state.slice(0, 99)).toEqual(paused);
+  send(6);
+  send(0, 1);
+  expect(state[82]).toBe(paused[82] + 16);
+});
+
+test("clears preserve the start level and advance a jumped level across ten rows", () => {
+  const { state, send, place, occupy } = start();
+  send(11, 7);
+  occupy(39, [0, 1, 2, 7, 8, 9]);
+  occupy(38, [0]);
+  place(1, 0, 645);
+  send(5);
+  expect(state[79]).toBe(1);
+  expect(state[80]).toBe(7);
+  state[79] = 8;
+  send(6);
+  send(11, 12);
+  expect(state[79]).toBe(8);
+  expect(state[80]).toBe(12);
+  send(6);
+  for (const row of [36, 37, 38, 39]) occupy(row, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  place(1, 1, 608);
+  send(5);
+  expect(state[79]).toBe(12);
+  expect(state[80]).toBe(13);
 });

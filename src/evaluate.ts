@@ -1,5 +1,5 @@
 import type { VM } from "../wat/runtime.js";
-import { unpack } from "./sap";
+import { unpack } from "./sap.ts";
 
 export { unpack };
 

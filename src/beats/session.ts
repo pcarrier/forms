@@ -1,25 +1,6 @@
-import { createController } from "../evaluate";
 import { createEvaluator } from "../worker-client";
-import type { VM } from "../../wat/runtime.js";
 import type { Frame, Marker, Pattern } from "./score";
-
-const audioWords = ["audio-node", "audio-connect", "audio-ramp", "audio-start", "audio-stop"];
-
-export function createWorkspace(vm: VM, workspace: string, setup: string[], pieces: Record<string, string[]>) {
-  vm.bindCommands(audioWords);
-  const run = createController(vm, setup[0], workspace);
-  run("init-editor", { setup, pieces });
-  const call = <T>(word: string, input: object = {}): T => run("editor-input " + word + " leave", input);
-  return {
-    call,
-    event<T>(event: string, input: object = {}): T {
-      return run("handle", { event, ...input });
-    },
-    audio<T>(word: string, input: object): T {
-      return run("editor-input " + word + " leave", input, true);
-    },
-  };
-}
+export { createWorkspace } from "./workspace";
 
 // Replies use execution order. Resolve every reference with the slots of
 // the original request, even if a block was inserted while it was running.

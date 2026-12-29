@@ -1,5 +1,5 @@
 import type { VM } from "../../wat/runtime.js";
-import { unpack } from "../sap";
+import { unpack } from "../sap.ts";
 import type { Master, Patch } from "../synth";
 
 export const barStepLimit = 1_000_000;

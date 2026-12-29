@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { brotliCompressSync, constants } from "node:zlib";
 import { defineConfig, type Connect } from "vite";
 import react from "@vitejs/plugin-react";
+import { soundtrack } from "./src/prism/soundtrack.ts";
 import { highlightReference } from "./src/home.ts";
 
 const sourcePath = (file: string) => `sources/${file}`;
@@ -154,6 +155,12 @@ export default defineConfig(() => {
   };
   const presets = ["blank", "jam", "voices", "drone", "techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit"];
   const music = (name: string) => `src/beats/${name}.stor`;
+  const scoreFiles = ["src/plot/sliders.stor", ...["workspace", "score", "notebook", "library", "sound",
+    "perform", "plots", "lyrics"].map(music)];
+  async function buildMusic() {
+    const track = await soundtrack(readFileSync("wasm/storm.wasm"), path => readFileSync("src/" + path, "utf8"));
+    writeFileSync("wasm/prism-music.json", JSON.stringify(track));
+  }
   const shapes = ["series.stor", "pen.stor", "sliders.stor", "workspace.stor"];
   const studios = ["picture", "text", "yourself"];
   const studioRuntime = { Browser: ["src/evaluate.ts", "src/sap.ts", "wat/runtime.js"], VM: vm };
@@ -196,10 +203,12 @@ export default defineConfig(() => {
       main: {
         Form: ["src/prism/game.stor", "src/prism/shader.stor", "src/prism/vertex.stor",
           "src/prism/horizon.stor", "src/prism/fragment.stor"],
+        Music: ["src/prism/music.stor", "src/prism/music.ts", "src/beats/audio.ts"],
         Page: ["prism.html", "src/prism.ts", "src/prism/webgpu.ts", "src/prism/webgl.ts", "src/prism.css", ...shared],
       },
       runtime: {},
       build: {
+        Beats: ["src/prism/soundtrack.ts", "src/beats/workspace.ts", "src/beats/score.ts", "src/evaluate.ts", "src/sap.ts", ...scoreFiles],
         Game: ["src/prism/build.mjs", "/stork.stor", "wat/runtime.js"],
         ...typedBuild, VM: vm, Wasm: compilerSources,
       },
@@ -231,9 +240,9 @@ export default defineConfig(() => {
           ...["notebook", "library", "sound", "perform", "plots", "lyrics", "blocks", "reference"].map(music)],
         Presets: presets.map(music),
         Page: ["beats.html", "src/beats.css", ...editors],
-        Editor: ["src/beats.ts", "src/beats/workspace.stor",
+        Editor: ["src/beats.ts", "src/beats/workspace.stor", "src/beats/workspace.ts",
           "src/beats/notebook.ts", "src/beats/pulse.ts", "src/beats/session.ts"],
-        Audio: ["src/beats/score.stor", "src/beats/score.ts", "src/beats/player.ts", "src/synth.ts",
+        Audio: ["src/beats/score.stor", "src/beats/score.ts", "src/beats/player.ts", "src/synth.ts", "src/beats/audio.ts",
           "src/beats/band.ts", "src/beats/band.stor"],
       },
       runtime: { ...programRuntime, Compiler: compiler },
@@ -322,12 +331,17 @@ export default defineConfig(() => {
       { name: "html-routes", configureServer: routes, configurePreviewServer: routes },
       {
         name: "form-compiler",
-        buildStart() {
+        async buildStart() {
           execFileSync(process.execPath, ["compiler/build.mjs"], { stdio: "inherit" });
           execFileSync(process.execPath, ["compiler/compile.mjs", "public/life.stor", "wasm/life.wasm"], { stdio: "inherit" });
           execFileSync(process.execPath, ["src/prism/build.mjs"], { stdio: "inherit" });
+          await buildMusic();
         },
-        handleHotUpdate({ file }) {
+        async handleHotUpdate({ file }) {
+          if (["src/prism/music.stor", "src/stork.stor", ...scoreFiles].some(path => file.endsWith("/" + path))) {
+            await buildMusic();
+          }
+          if (file.endsWith("/src/prism/music.stor")) return;
           if (file.includes("/src/prism/") && file.endsWith(".stor")) {
             execFileSync(process.execPath, ["src/prism/build.mjs"], { stdio: "inherit" });
           }

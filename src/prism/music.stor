@@ -1,0 +1,68 @@
+#c "Prism · three eight-bar themes and a return to the first"
+#u32 120 bpm A minor
+{
+  section ( bar eight / four % )
+  bridge? ( section two = )
+} enter
+[ "16371645" "37163745" "41754167" "16371645" ] section get progression
+
+#c "A short pulse on the downbeat, then a kick just ahead of beat three."
+[ "X.....x.X......." "X.......X..x...."
+  "x..............." "X.....x.X...x..." ] section get
+"X.......x......." eight fill kick
+
+bridge? [ "........x......." ] [ "....x.......x..." ] if
+"....x.......X.x." eight fill snare
+
+bridge? [ "......x." twice ] [ "..x." four-times ] if
+"..x...x...x.x..." four fill hat
+
+#c "The bass rocks between the root and fifth."
+[ "1.....5.1...5..." "1...5...1..3..5."
+  "1.......5......." "1..15...1...5..." ] section get
+"1.....5.1......." eight fill harmony bass
+
+#c "Answer the melody with short, broken chords."
+[ "..1.......1....." "1.....1.....1..."
+  "..1...1...1...1." "..1...1...1....." ] section get
+"..1.......1....." eight fill harmony chord
+
+#c "Fall a third, climb back up, then stretch the tune over the quieter bridge."
+[ [ section one = ] [
+    [ "..3.5.7...5.3..." "..2.4.7...8.7..." "..3.5.8...7.5..." "6...5...3......."
+      "..3.5.7...8.7..." "7...4...2......." "..4.6.8...6.4..." "5.........2.3..." ]
+  ]
+  [ bridge? ] [
+    [ "1.....4.....6..." "5.........3....." "2.....4.....7..." "5..............."
+      "1.....4.....6..." "5.........3.1..." "6...5...3...1..." "2.........3.4..." ]
+  ]
+  [ [ "5..3..2.1...3..." "6..5..3...1....." "3..2..3.5...7..." "4..2..4...2....."
+      "5..3..2.1...3..." "6..5..3...1.3..." "4..3..4.6...5..." "2.....3.2......." ] ]
+] cond cycle
+"2...5...7...2..." #u32 32 fill pluck
+
+triangle #u32 62 pitch #f64 3.6 bend #u32 35 sweep
+         #f64 0.18 gain #u32 24 hold #u32 145 ms 'kick patch!
+
+noise #u32 2700 bandpass #f64 0.085 gain
+      #u32 14 hold #u32 91 ms 'snare patch!
+
+noise #u32 6800 highpass #f64 0.042 gain
+      #u32 39 ms #f64 0.18 pan 'hat patch!
+
+triangle #f64 0.16 gain bridge? [ three ] [ #f64 1.5 ] if
+         sustain #u32 39 ms 'bass patch!
+
+layers
+  square #u32 1450 lowpass #f64 0.027 gain #u32 43 hold #u32 61 ms mix
+  square two above #u32 1450 lowpass #f64 0.025 gain #f64 0.5 behind
+         #u32 43 hold #u32 61 ms #f64 -0.26 pan mix
+  triangle four above #f64 0.04 gain one behind
+           #u32 65 hold #u32 106 ms #f64 0.26 pan mix
+'chord patch!
+
+layers
+  square #u32 2200 lowpass #f64 0.045 gain four attack
+         bridge? [ #f64 1.55 ] [ #f64 1.08 ] if sustain #u32 44 ms mix
+  triangle #f64 0.5 pitch #f64 0.046 gain #u32 74 hold #u32 206 ms mix
+'pluck patch!

@@ -205,7 +205,7 @@
         kind-scratch fetch over level get * score swap add
       ] when
     ] [
-      removed fetch lines swap add b2b fetch slot put
+      b2b fetch slot put
       combo fetch #u32 50 * over level get * score swap add
       combo #u32 1 add
       removed fetch #u32 4 = over spin get #u32 0 > | [ #u32 1 ] [ #u32 0 ] if angle put
@@ -228,7 +228,9 @@
       ] when
       kind-scratch fetch over level get * score swap add
       angle fetch #u32 1 = [ b2b #u32 1 set ] [ b2b #u32 0 set ] if
-      lines fetch #u32 10 / #u32 1 + level put
+      #c "Each ten-row boundary advances the current level, including a manual jump."
+      lines fetch #u32 10 % over removed get + #u32 10 / level swap add
+      removed fetch lines swap add
     ] if
     removed fetch #u32 4 = over slot get #u32 1 = & [ angle #u32 1 set ] [ angle #u32 0 set ] if
     removed fetch #u32 0 > over kind-scratch get #u32 1 = & [
@@ -325,7 +327,7 @@
     clock elapsed add
     burst fetch elapsed > [ burst fetch elapsed - burst put ] [ burst #u32 0 set ] if )
   play (
-    command pulse = [ tick ] when commit #u32 0 set
+    command pulse = [ tick ] when
     command left = command right = | [ slide ] [
       command clockwise = command counterclockwise = | [ rotate ] [
         command hold = over hold-used get #u32 0 = & [ swap-hold ] [
@@ -356,8 +358,15 @@
     random seed set shuffle refill refill refill refill refill spawn-next
     cleared #u32 0 set burst #u32 0 set render )
   control (
+    #c "A pause or level change immediately after a lock must not lock another piece."
+    commit #u32 0 set
     command select-level = [
-      status fetch ready = [ level elapsed set ] when
+      status fetch ready = elapsed #u32 0 > & elapsed #u32 15 <= & [
+        level elapsed set
+      ] when
+      status fetch paused = over level get elapsed < & elapsed #u32 19 <= & [
+        level elapsed set clock #u32 0 set
+      ] when
     ] [
       command toggle = [
       status fetch playing = [ status paused set ] [ status playing set ] if

@@ -1,7 +1,8 @@
 import createVM from "../wat/runtime.js";
 import { player as createPlayer } from "./beats/player";
 import { setPrelude, updateVocabulary } from "./editor";
-import { createWorkspace, musicSession, noteTrail } from "./beats/session";
+import { musicSession, noteTrail } from "./beats/session";
+import { blocks, createWorkspace, prelude } from "./beats/workspace";
 import type { Frame } from "./beats/score";
 import { notebook as notebookView, clearNotebook, guide, setBar, highlight, rows, displayError, type View } from "./beats/notebook";
 import { source } from "./sources";
@@ -32,11 +33,7 @@ function updateAddress() {
   address.update();
 }
 const stage = get("stage") ? await (await import("./concert")).concert(stork, controls, updateAddress) : undefined;
-const blocks = (text: string) => text.trim().split(/\n\n+/);
-const setup = [
-  stork.trim(),
-  controls.trim() + "\n" + notebook.trim(), ...blocks(library), ...blocks(sound), perform.trim(), ...blocks(plots), ...blocks(lyrics),
-];
+const setup = prelude(stork, controls, notebook, library, sound, perform, plots, lyrics);
 const pieces = Object.fromEntries(examples.map((text, i) => [names[i], blocks(text)]));
 setPrelude(stork);
 const workspace = createWorkspace(vm, controller, setup, pieces);
