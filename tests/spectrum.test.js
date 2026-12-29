@@ -24,20 +24,41 @@ test("Concert reads every FFT bin after the scalar signals and clamps both ends"
   expect(() => run(vm, pixel)).toThrow(/spectrum/);
 });
 
-test("Spectrum maps all 128 bins from left to right on wide and tall frames", async () => {
-  const { vm } = await runtime();
+function spectrum(vm) {
   const setup = [compiler, source("../plot/sliders"), source("controls")].join("\n");
   const preset = source("../concert/spectrum");
   const { program: pixels } = prepare(vm, setup, `{ 'code ${JSON.stringify(preset)} } prepare`);
+  return library + "\n" + pixels;
+}
+
+test("Spectrum fades through the bottom lamp to a dark grid at silence", async () => {
+  const { vm } = await runtime();
+  const program = spectrum(vm);
+  // At the default gain and row count, each lamp takes about 8.53 FFT units.
+  const column = level => run(vm, {
+    program, width: 1, height: 100, signals: scalars.concat(Array(128).fill(level / 255)),
+  });
+  const two = column(18), one = column(9), silent = column(0);
+  // The baseline is at pixel 71. Sample the first two lamps above it.
+  const brightness = (frame, y) => frame.slice(y * 4, y * 4 + 3).reduce((a, b) => a + b);
+  expect(brightness(two, 66)).toBeGreaterThan(300);
+  expect(brightness(one, 66)).toBe(brightness(silent, 66));
+  expect(brightness(one, 69)).toBeGreaterThan(brightness(two, 69));
+  expect(column(8)).toEqual(silent);
+  // Include the reflection, ignoring the alpha channel.
+  expect(Math.max(...silent.filter((_, i) => i % 4 !== 3))).toBeLessThan(20);
+});
+
+test("Spectrum maps all 128 bins from left to right on wide and tall frames", async () => {
+  const { vm } = await runtime();
+  const program = spectrum(vm);
 
   // Seven binary patterns give each bin a unique signature. Read a lamp
   // halfway up the frame, above the rippling reflection.
   for (const [width, height] of [[384, 41], [128, 161]]) {
     for (let bit = 1; bit < 128; bit *= 2) {
       const levels = Array.from({ length: 128 }, (_, i) => Number(!!(i & bit)));
-      const frame = run(vm, {
-        program: library + "\n" + pixels, width, height, signals: scalars.concat(levels),
-      });
+      const frame = run(vm, { program, width, height, signals: scalars.concat(levels) });
       const lamps = levels.map((_, i) => {
         const col = Math.floor((i + 0.5) * width / 128);
         const offset = (Math.floor(height / 2) * width + col) * 4;

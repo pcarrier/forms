@@ -23,8 +23,8 @@ over fract #f64 0.8 > over fract #f64 0.79 > | [
   floor swap floor bands #f64 1 - /
   spectrum gain * rows * floor over -
 
-  #c "A bright cap sits one lamp above each level."
-  dup #f64 -1 = [ drop #f64 2.4 ] [
+  #c "Brighten the highest lit lamp. Silence leaves the whole column dark."
+  dup #f64 1 = [ drop #f64 2.4 ] [
     #f64 0 > [ #f64 1.2 ] [ #f64 0.064 ] if
   ] if
   rot dup #f64 0 < [ #f64 0.78 * #f64 0.5 + * ] [ drop ] if
