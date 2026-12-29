@@ -539,16 +539,17 @@
 (func $advance (param $slot i32) (param $steps i32)
   (local $stop i64)
   local.get $slot if return end
+  global.get $status i32.const 1 i32.eq if return end
+  i32.const 0 global.set $status
   global.get $step local.get $steps i64.extend_i32_u i64.add local.set $stop
   local.get $steps i32.const 0 i32.lt_s if i64.const -1 local.set $stop end
   block $end loop $more
-    global.get $status i32.const 1 i32.eq if return end
     global.get $stream call $len i32.eqz br_if $end
     global.get $step local.get $stop i64.ge_u if return end
     call $checkHeap
-    i32.const 0 global.set $status
     global.get $stream call $takeFirst local.get $stop call $eval
-    global.get $status i32.const 3 i32.eq if return end
+    ;; A fault, explicit halt or yield ends this batch, even with steps left.
+    global.get $status if return end
     br $more
   end end
   i32.const 2 global.set $status)
@@ -664,6 +665,8 @@
   global.get $status i32.const 1 i32.ne if
     i32.const 0 i32.const 0 local.get $code local.get $len call $recv
     i32.const 0 local.get $steps call $advance
+    ;; A synchronous call owns its stream. A halt returns from the call.
+    global.get $status i32.const 2 i32.eq if global.get $stream i32.const 0 call $setLen end
   end
   call $checkHeap
   local.get $drain if

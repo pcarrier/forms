@@ -7,9 +7,9 @@ type Program = { id: number; program: string; mode: "plot" } |
   { id: number; program: string; mode: "beats"; count: number; inspecting: boolean };
 
 let ready = createVM().then(vm => {
-  const { debug, refresh } = inspector(vm, count => {
+  const { debug, refresh } = inspector(vm, (count, finished) => {
     // A finished result stays inspectable until a step replays its exact input.
-    if (halted && lastProgram) load(lastProgram);
+    if (finished && lastProgram) load(lastProgram);
     play(count);
   });
 

@@ -19,6 +19,10 @@ function App({ worker }: { worker: Worker }) {
   const logsEl = useRef<HTMLDivElement>(null);
 
   window.$ui = (state) => {
+    // A deliberate halt may leave a tail for the next Run or Step.
+    if (batchPending.current && state[0] === Type.Vec && state[1][1] === "HALT" && canAdvance(state)) {
+      setRunning(false);
+    }
     batchPending.current = false;
     setStorm(state);
   };

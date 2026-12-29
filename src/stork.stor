@@ -28,19 +28,19 @@
   F64Kind #u8 48  F32Kind #u8 49  F16Kind #u8 50
   
   #c "Kind tests"
-  tag? ( kind Tag = )
+  tag? ( kind TagKind = )
   undef? ( #u = )  null? ( #n = )  bool? ( kind BoolKind = )
   sym? ( kind SymKind = )  str? ( kind StrKind = )  bin? ( kind BinKind = )
   vec? ( kind VecKind = )  map? ( kind MapKind = )
-  container? ( kind #u8 3 >> 3 #u8 1 = )
-  num? ( kind #u8 3 >> 3 #u8 2 > )
-  u? ( kind #u8 4 >> 4 #u8 1 = )
-  i? ( kind #u8 4 >> 4 #u8 2 = )
-  f? ( kind #u8 4 >> 4 #u8 3 = )
+  container? ( kind #u8 3 >> #u8 1 = )
+  num? ( kind U64Kind >= )
+  u? ( kind #u8 4 >> #u8 1 = )
+  i? ( kind #u8 4 >> #u8 2 = )
+  f? ( kind #u8 4 >> #u8 3 = )
 
   #c "Code in and out"
   >immediate ( CodeTag tag )
-  immediate> ( kind 0 = [ untag swap drop ] [ halt ] if )
+  immediate> ( untag )
 
   #c "Stack manipulation"
   dup %36

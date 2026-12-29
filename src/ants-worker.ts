@@ -21,7 +21,7 @@ onmessage = async ({ data }) => {
       vm.advance(0, count);
     } else if (data.debug !== "refresh") return;
     const state = JSON.parse(vm.displayVM(0)!);
-    finished = state[1][1] === "HALT";
+    finished = state[1][1] === "HALT" && state[7].length === 1;
     if (state[5] === null) state[5] = contexts;
     else contexts = state[5];
     self.postMessage({ debug: state });

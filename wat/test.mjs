@@ -103,6 +103,37 @@ test("FizzBuzz picks the first matching cond clause and falls back to the number
   assert.deepEqual(await evaluate(example("fizzbuzz")), expected.map(value => [9, value]));
 });
 
+test("STORK kind predicates classify every kind, including unsigned numbers and symbols", async () => {
+  const samples = [
+    ["#7 #n", "tag?"], ["%36", "tag?"], ["#u"], ["#n"], ["#f"],
+    ["word", "container?"], ["'text", "container?"], ["#b 'bytes", "container?"],
+    ["[ ]", "container?"], ["{ }", "container?"],
+    ...[8, 16, 32, 64].map(bits => [`#u${bits} 1`, "num?", "u?"]),
+    ...[8, 16, 32, 64].map(bits => [`#i${bits} 1`, "num?", "i?"]),
+    ...[16, 32, 64].map(bits => [`#f${bits} 1`, "num?", "f?"]),
+  ];
+  const values = samples.map(([value]) => value).join(" ");
+  for (const word of ["tag?", "container?", "num?", "u?", "i?", "f?"]) {
+    const expected = samples.map(([, ...words]) => [3, words.includes(word)]);
+    assert.deepEqual(await evaluate(`[ ${values} ] [ ${word} ] map`), [[11, ...expected]], word);
+  }
+});
+
+test("immediate> removes one tag without executing its contents", async () => {
+  assert.deepEqual(await evaluate(`
+    'before literal %36 immediate> [ drop ] >immediate immediate>
+    #7 #8 'nested immediate>
+  `), [[9, "before"], [19, "36"], [11, [8, "drop"]], [0, "8", [9, "nested"]]]);
+
+  const vm = await runtime();
+  vm.bootstrap();
+  vm.recv("[ drop ] immediate>");
+  vm.advance();
+  const [, status, , , error] = vm.snapshot();
+  assert.equal(status[1], "FAULT");
+  assert.equal(error[1], "kind mismatch");
+});
+
 test("symbol caches follow the current scope and survive collection", async () => {
   const vm = await runtime();
   vm.recv("{ x 'outer word ( x ) } %8 word word");
@@ -591,6 +622,31 @@ test("single stepping a warmed word exposes the original quotation and primitive
   assert.deepEqual(vm.snapshot()[7], [11, [0, "6", [19, "66"]]]);
   vm.advance();
   assert.deepEqual(vm.snapshot()[6], [11, [19, "12"]]);
+});
+
+test("halt stops the current advance and keeps the remaining instructions for resume", async () => {
+  for (const steps of [2, 100, -1]) {
+    const vm = await runtime();
+    vm.bootstrap();
+    vm.recv("'before %0 'middle halt 'after");
+    vm.advance(steps);
+    assert.equal(vm.vm.status(), 2);
+    assert.deepEqual(vm.snapshot()[6], [11, [9, "before"]]);
+    assert.deepEqual(vm.snapshot()[7], [11, [9, "middle"], [8, "halt"], [9, "after"]]);
+    vm.advance();
+    assert.equal(vm.vm.status(), 2);
+    assert.deepEqual(vm.snapshot()[7], [11, [9, "after"]]);
+    vm.advance();
+    assert.deepEqual(vm.snapshot()[6], [11, [9, "before"], [9, "middle"], [9, "after"]]);
+  }
+});
+
+test("halt ends a synchronous call without carrying code into the next call", async () => {
+  const { vm } = await runtime();
+  assert.deepEqual(JSON.parse(vm.runJSON("%0 'skipped", "1", 100)), [[9, "HALT"], [1], [11, [32, "1"]]]);
+  assert.deepEqual(JSON.parse(vm.runJSON("", "2", 0)), [[9, "RUNNING"], [1], [11]]);
+  vm.advance(0, -1);
+  assert.deepEqual(JSON.parse(vm.result(0)), [[9, "HALT"], [1], [11, [32, "2"]]]);
 });
 
 test("runJSON keeps code and data separate and reuses the loaded vocabulary", async () => {
