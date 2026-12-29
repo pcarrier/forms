@@ -121,7 +121,7 @@ function compareMusic(actual, expected, label) {
 test("Beats matches block previews and Web Audio commands", async () => {
   const [nim, wat] = await pair();
   const read = name => readFileSync("src/beats/" + name + ".stor", "utf8").trim();
-  for (const name of ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "blank"]) {
+  for (const name of ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "blank"]) {
     const blocks = ["library", "sound", "perform", "plots", name].flatMap(n => read(n).split(/\n\n+/));
     const code = blocks.map(code => JSON.stringify("[ " + code + " ]")).join("\n");
     for (const bar of [0, 1, 7, 15, 23, 31]) {

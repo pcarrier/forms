@@ -1,3 +1,4 @@
+import { attachDebugger } from "./debug";
 import Worker from "./worker.ts?worker";
 
 // Keep script requests in order with the VM's snapshots or canvas frames.
@@ -6,7 +7,7 @@ export function createWorker(receive: (packet: string) => void, allowJS: () => b
   worker.onmessage = ({ data }: MessageEvent<string | { js: string }>) => {
     if (typeof data === "string") return receive(data);
     // The user can disable evaluation while a request is queued.
-    if (!allowJS()) return;
+    if (!("js" in data) || !allowJS()) return;
     const script = document.createElement("script");
     script.textContent = data.js;
     document.head.append(script);
@@ -36,6 +37,7 @@ async function start() {
   const worker = createWorker(onFrame, () => true);
   const inputs: Input[] = [];
   let busy = true;
+  let debugging = false;
   let timer = 0;
   let deadline = 0;
 
@@ -57,6 +59,7 @@ async function start() {
   }
 
   function stop(error?: string) {
+    detach();
     worker.terminate();
     document.removeEventListener("stor-input", onInput);
     if (error) fail(error);
@@ -70,6 +73,7 @@ async function start() {
     }
     if (status === "HALT") return stop();
     busy = false;
+    if (debugging && !inputs.length) return;
     // Zero delay resumes immediately, independent of the display refresh rate.
     if (inputs.length || frame.delay === 0) resume();
     else if (frame.delay > 0) {
@@ -83,6 +87,11 @@ async function start() {
   worker.onerror = (event) => stop(event.message);
   document.addEventListener("stor-input", onInput);
   worker.postMessage({ sources });
+  const detach = attachDebugger(worker, "life", open => {
+    debugging = open;
+    clearTimeout(timer);
+    if (!open) resume();
+  });
 }
 
 function fail(error: unknown) {

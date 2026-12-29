@@ -10,30 +10,35 @@ export function program([stork, notebook, ...blocks]: string[], bar: number, ins
     " blocks [ " + sources + " ] } %8\n" + notebook;
 }
 
-export type Plot = { label: string; lines: string[] };
+export type Plot = {
+  voice: string; viewBox: string; title: string; lines: string[];
+  patch: Patch; duration: number;
+  spectrum: { low: number; high: number; bins: number[] };
+};
+export type Pattern = {
+  voice: string; notes: string; live: boolean; title: string; label: string; cells: [string, string][];
+};
 export type Score = {
   bpm: number;
   seconds: number[];
   steps: Patch[][];
-  shapes: Map<string, Plot>;
-  marks: Map<string, [string, string]>;
   next: number;
   master: Master;
 };
-export type Result = { text: string; patterns: [string, string, boolean][]; patch?: string };
+export type Result = { text: string; patterns: Pattern[]; plot?: Plot };
 export type Frame = { score: Score; results: Result[]; words: string[] };
 
 export class Fault extends Error {
   constructor(public index: number, message: string) { super(message); }
 }
 
-function vector(data: Sap, limit = Infinity) {
+export function vector(data: Sap, limit = Infinity) {
   if (data?.[0] !== Type.Vec || data.length > limit + 1) throw Error("Invalid vector.");
   const [, ...items] = data;
   return items;
 }
 
-function string(data: Sap) {
+export function string(data: Sap) {
   if (data?.[0] !== Type.Str) throw Error("Expected a string.");
   return data[1];
 }
@@ -75,12 +80,31 @@ function automation(data: Sap, parameter: "gain" | "pitch" | "cutoff"): Curve {
   return points;
 }
 
+function readRoute(data: Sap, filter: string) {
+  const route: Patch[number]["route"] = [];
+  for (const item of vector(data, 5)) {
+    const stage = choice(item, ["filter", "gain", "room", "pan", "out"]);
+    if (route.includes(stage)) throw Error("Use each stage at most once.");
+    if (stage === "filter" && filter === "none") throw Error("Choose a filter for this route.");
+    if ((stage === "room" || stage === "out") && !route.includes("gain")) {
+      throw Error("Route through gain before sending to room or out.");
+    }
+    route.push(stage);
+  }
+  const last = route[route.length - 1];
+  if (route.length && last !== "room" && last !== "out") throw Error("End the route with room or out.");
+  return route;
+}
+
 function readPatch(data: Sap): Patch {
   return vector(data, 6).map(layer => {
-    const [source, mode, pan, room, delay, q, gain, pitch, cutoff] = vector(layer, 9);
+    const [source, mode, pan, room, delay, q, gain, pitch, cutoff, length, path] = vector(layer, 11);
+    const filter = choice(mode, ["none", "lowpass", "highpass", "bandpass"]);
+    const duration = scalar(length, 0, 4);
+    if (!duration) throw Error("Source duration must be positive.");
     return {
       wave: choice(source, ["sine", "triangle", "square", "sawtooth", "noise"]),
-      filter: choice(mode, ["none", "lowpass", "highpass", "bandpass"]),
+      filter, duration, route: readRoute(path, filter),
       pan: scalar(pan, -1, 1), room: scalar(room, 0, 1),
       delay: scalar(delay, 0, 3), resonance: scalar(q, 0, 20),
       gain: automation(gain, "gain"), pitch: automation(pitch, "pitch"), cutoff: automation(cutoff, "cutoff"),
@@ -94,50 +118,62 @@ function samples(data: Sap) {
   return values;
 }
 
+function readPattern(data: Sap, length: number): Pattern {
+  const [name, pattern, active, title, label, ticks] = vector(data);
+  const notes = string(pattern), live = active?.[0] === Type.Bool && active[1];
+  const cells = vector(ticks, 64).map((tick): [string, string] => {
+    const [glyph, style] = vector(tick);
+    return [string(glyph), choice(style, ["", "on", "on soft", "beat", "beat on", "beat on soft"])];
+  });
+  if (!cells.length || cells.length !== [...notes].length || (live && cells.length !== length)) {
+    throw Error("The pattern and playhead lengths disagree.");
+  }
+  return { voice: string(name), notes, live, title: string(title), label: string(label), cells };
+}
+
+function readPlot(data: Sap): Plot | undefined {
+  const [name, box, title, lines, sound, span, settings] = vector(data);
+  if (!name) return;
+  const [floor, ceiling, edges] = vector(settings);
+  const low = scalar(floor, -160, 0), high = scalar(ceiling, -160, 0);
+  const bins = vector(edges, 257).map(edge => scalar(edge, 0, 1024));
+  if (low >= high || bins.length < 2 || bins.some((v, i) => i > 0 && v <= bins[i - 1])) {
+    throw Error("Use increasing decibel limits and frequency bins.");
+  }
+  return {
+    voice: string(name), viewBox: string(box), title: string(title), lines: vector(lines, 6).map(string),
+    patch: readPatch(sound), duration: scalar(span, 0, 7), spectrum: { low, high, bins },
+  };
+}
+
 // Only bounded, inert drawing and audio data can cross the browser boundary.
 export function readFrame(stack: Sap, count: number, inspecting = false): Frame {
   let index = 1;
   try {
-    const [outputs, plan, legend, vocabulary] = vector(stack);
+    const [outputs, plan, vocabulary] = vector(stack);
+    const [tempo, duration, events, cursor, effects] = vector(plan);
+    const seconds = inspecting ? [] : vector(duration, 64).map(step => scalar(step, 0.03, 1));
     const results: Result[] = [{ text: "", patterns: [] }, { text: "", patterns: [] }];
     for (const output of vector(outputs, count - 2)) {
       index = results.length;
-      const [caption, strips, patch] = vector(output);
-      const patterns: [string, string, boolean][] = [];
-      for (const strip of vector(strips, 16)) {
-        const [voice, pattern, live] = vector(strip);
-        const notes = string(pattern);
-        if ([...notes].length !== 16) throw Error("Expected 16 steps.");
-        patterns.push([string(voice), notes, live?.[0] === Type.Bool && live[1]]);
-      }
-      results.push({ text: string(caption), patterns, patch: string(patch) });
+      const [caption, strips, plot] = vector(output);
+      const patterns = vector(strips, 16).map(strip => readPattern(strip, seconds.length));
+      results.push({ text: string(caption), patterns, plot: readPlot(plot) });
     }
     if (results.length !== count) throw Error("Incomplete notebook result.");
     const words = vector(vocabulary).map(string);
-    const marks: Score["marks"] = new Map();
-    for (const mark of vector(legend, 256)) {
-      const [symbol, glyph, style] = vector(mark);
-      marks.set(string(symbol), [string(glyph), choice(style, ["", "on", "on soft"])]);
-    }
-    const shapes = new Map<string, Plot>();
     if (inspecting) {
       const master = { transfer: [], seconds: 0, reflections: [] };
-      return { results, words, score: { bpm: 0, seconds: [], steps: [], shapes, marks, next: 0, master } };
+      return { results, words, score: { bpm: 0, seconds, steps: [], next: 0, master } };
     }
-    const [tempo, duration, events, previews, cursor, effects] = vector(plan);
     const [transfer, length, reflections] = vector(effects);
     const master = { transfer: samples(transfer), seconds: scalar(length, 0.01, 4), reflections: samples(reflections) };
     const bpm = scalar(tempo, 1, 500), next = scalar(cursor, 0, 0xffffffff);
-    const seconds = vector(duration, 16).map(step => scalar(step, 0.03, 1));
-    for (const preview of vector(previews, 16)) {
-      const [name, label, lines] = vector(preview);
-      shapes.set(string(name), { label: string(label), lines: vector(lines, 6).map(string) });
-    }
-    const steps = vector(events, 16).map(step => vector(step, 16).map(readPatch));
-    if (cursor[0] !== Type.U32 || seconds.length !== 16 || steps.length !== 16) {
+    const steps = vector(events, 64).map(step => vector(step, 16).map(readPatch));
+    if (cursor[0] !== Type.U32 || !steps.length || seconds.length !== steps.length) {
       throw Error("Expected a complete bar.");
     }
-    return { results, words, score: { bpm, seconds, steps, shapes, marks, next, master } };
+    return { results, words, score: { bpm, seconds, steps, next, master } };
   } catch (error) {
     throw new Fault(Math.min(index, count - 1), (error as Error).message);
   }

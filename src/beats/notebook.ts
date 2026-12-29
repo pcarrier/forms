@@ -1,11 +1,12 @@
-import type { Score, Result, Plot } from "./score";
+import { binHz, spectrogram, type Master } from "../synth";
+import type { Pattern, Result, Plot } from "./score";
 import { editor } from "./editor";
 
 const score = document.getElementById("score")!;
 export const rows: { input: HTMLTextAreaElement; result: HTMLOutputElement; box: HTMLElement; repaint: () => void }[] = [];
 let step = -1;
 
-export function addPhrase(index: number, text: string, run: () => void, definition: boolean, file?: HTMLAnchorElement) {
+export function addPhrase(index: number, text: string, run: () => void, definition: boolean) {
   const name = "Block " + (score.childElementCount + 1);
   const box = document.createElement("div");
   box.className = "phrase";
@@ -35,9 +36,7 @@ export function addPhrase(index: number, text: string, run: () => void, definiti
   input.addEventListener("input", size);
   // Folding a phrase changes neither its scope nor its execution order.
   const label = () => input.value.match(/^#c "([^"\n]+)"/)?.[1];
-  if (definition && (label() || file)) {
-    const header = document.createElement("div");
-    header.className = "definition";
+  if (definition) {
     const fold = document.createElement("button");
     fold.className = "fold";
     fold.textContent = label() || "Code";
@@ -49,12 +48,7 @@ export function addPhrase(index: number, text: string, run: () => void, definiti
     };
     fold.onclick = () => expand(!!container.hidden);
     input.addEventListener("input", () => { fold.textContent = label() || "Code"; });
-    header.append(fold);
-    if (file) {
-      file.target = "_blank";
-      header.append(file);
-    }
-    container.before(header);
+    container.before(fold);
     expand(!label());
   } else size();
   return input;
@@ -84,49 +78,84 @@ export function highlight(position: number) {
   }
 }
 
-function patternStrip(marks: Score["marks"], voice: string, pattern: string, live: boolean) {
+function patternStrip({ voice, live, title, label, cells }: Pattern) {
   const strip = document.createElement("span");
   strip.className = "strip " + voice;
   strip.dataset.voice = voice;
   strip.classList.toggle("preview", !live);
   strip.setAttribute("role", "img");
-  strip.setAttribute("aria-label", voice + " " + pattern);
-  strip.title = voice + " · " + pattern + (live ? "" : " · preview");
-  for (const [i, value] of [...pattern].entries()) {
+  strip.setAttribute("aria-label", label);
+  strip.title = title;
+  for (const [i, [glyph, style]] of cells.entries()) {
     const tick = document.createElement("i");
-    const mark = marks.get(value);
-    if (mark) [tick.textContent, tick.className] = mark;
+    tick.textContent = glyph;
+    tick.className = style;
     if (live && i === step) tick.classList.add("current");
     strip.append(tick);
   }
   return strip;
 }
 
-function drawPatch(voice: string, plot: Plot) {
+// Reuse a rendered note across bars when only the rhythm changes.
+const spectra = new Map<string, Promise<ImageData>>();
+function drawPatch(plot: Plot, master: Master) {
+  const panel = document.createElement("span");
+  panel.className = "signal " + plot.voice;
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 240 30");
-  svg.setAttribute("class", "shape " + voice);
+  svg.setAttribute("viewBox", plot.viewBox);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("class", "shape " + plot.voice);
   svg.setAttribute("role", "img");
   const title = document.createElementNS(ns, "title");
-  title.textContent = voice + " · " + plot.label;
+  title.textContent = plot.title;
   svg.append(title);
   for (const points of plot.lines) {
     const line = document.createElementNS(ns, "polyline");
     line.setAttribute("points", points);
     svg.append(line);
   }
-  return svg;
+  const canvas = document.createElement("canvas");
+  canvas.className = "spectrum";
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", plot.title + " · spectrogram, frequency increases upward");
+  canvas.onpointermove = event => {
+    const { bins } = plot.spectrum;
+    const row = Math.round((1 - event.offsetY / canvas.clientHeight) * (bins.length - 1));
+    const ms = Math.round(event.offsetX / canvas.clientWidth * plot.duration * 1000);
+    panel.dataset.cursor = ms + " ms · " + Math.round(bins[row] * binHz) + " Hz";
+  };
+  canvas.onpointerleave = () => { delete panel.dataset.cursor; };
+  panel.append(svg, canvas);
+  const key = JSON.stringify([plot.voice, plot.patch, plot.duration, plot.spectrum, master]);
+  queueMicrotask(async () => {
+    if (!panel.isConnected) return;
+    if (!spectra.has(key)) {
+      if (spectra.size >= 24) spectra.delete(spectra.keys().next().value!);
+      const color = getComputedStyle(panel).getPropertyValue("--voice").trim() || "#eee";
+      spectra.set(key, spectrogram(plot, master, color));
+    }
+    try {
+      const image = await spectra.get(key)!;
+      if (!panel.isConnected) return;
+      canvas.width = image.width;
+      canvas.height = image.height;
+      canvas.getContext("2d")!.putImageData(image, 0, 0);
+    } catch {
+      spectra.delete(key);
+      canvas.replaceWith("Spectrogram unavailable");
+    }
+  });
+  return panel;
 }
 
-export function display(index: number, data: Result, score: Score) {
+export function display(index: number, data: Result, master: Master) {
   const el = rows[index].result;
   el.replaceChildren();
   el.classList.remove("error");
   if (data.text) el.append(data.text);
-  for (const pattern of data.patterns) el.append(patternStrip(score.marks, ...pattern));
-  const shape = score.shapes.get(data.patch ?? "");
-  if (data.patch && shape?.lines.length) el.append(drawPatch(data.patch, shape));
+  for (const pattern of data.patterns) el.append(patternStrip(pattern));
+  if (data.plot?.lines.length) el.append(drawPatch(data.plot, master));
 }
 
 export function displayError(index: number, message: string) {
@@ -137,8 +166,7 @@ export function displayError(index: number, message: string) {
   row.box.querySelector<HTMLButtonElement>('.fold[aria-expanded="false"]')?.click();
 }
 
-export async function source(link: HTMLAnchorElement) {
-  const path = link.getAttribute("href")!;
+export async function source(path: string) {
   const response = await fetch(path);
   if (!response.ok) throw Error("Could not load " + path);
   return response.text();
@@ -151,7 +179,7 @@ for (const block of document.querySelectorAll<HTMLDetailsElement>(".sources div 
     if (!block.open || code.textContent) return;
     code.textContent = "loading…";
     try {
-      code.textContent = await source(block.querySelector("a")!);
+      code.textContent = await source(block.querySelector("a")!.pathname);
     } catch {
       code.textContent = "Could not load this source. Open the file with ↗.";
     }

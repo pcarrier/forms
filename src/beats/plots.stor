@@ -1,4 +1,4 @@
-#c "Fit all layers to a shared 240 × 30 envelope plot."
+#c "Envelope size and spectrogram frequency bands."
 {
   pixel ( #f64 0.5 + >u32 >str )
   plot-span (
@@ -16,7 +16,22 @@
   plot-point (
     #f64 56 * #f64 29 swap - pixel
     swap plot-delay + plot-end / #f64 240 * pixel "," + swap + )
+  #c "Map quiet to loud in dB and low to high in Hz."
+  spectrum-db [ #f64 -95 #f64 -25 ]
+  low-hz #f64 40
+  high-hz #f64 16000
+  spectrum-rows #i32 128
+  #c "Convert a logarithmic row edge to a fractional FFT bin at 44,100 Hz."
+  spectrum-bin (
+    >f64 spectrum-rows >f64 / high-hz low-hz / swap ^ low-hz *
+    #f64 2048 * #f64 44100 / )
+  spectrum-settings (
+    spectrum-db [ ] [ dup size spectrum-rows <= ] [
+      dup size spectrum-bin rpush
+    ] while rpush )
 } enter
+#c "Share the same row boundaries across every instrument in the bar."
+{ } 'spectrum >sym spectrum-settings set enter
 
 #c "Trace the same gain curve the speakers play."
 {
@@ -55,8 +70,9 @@
   plot (
     { } swap 'plot-layers >sym swap set enter
     { } 'plot-end >sym plot-span set enter
-    [ ] plot-title rpush [ ]
+    [ "0 0 240 30" ] instrument " · " + plot-title + rpush [ ]
     [ dup size plot-layers size < ] [
       plot-layers over size get plot-line rpush
-    ] while rpush leave leave )
+    ] while rpush
+    plot-layers rpush plot-end rpush spectrum rpush leave leave )
 } enter

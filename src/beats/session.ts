@@ -1,37 +1,53 @@
+import { attachDebugger } from "../debug";
 import VM from "../worker.ts?worker";
 import type { Sap } from "../sap";
-import { Fault, program, readFrame, type Frame } from "./score";
+import { Fault, program, readFrame, vector, type Frame } from "./score";
 
 type Reply = { id: number; stack?: Sap; error?: string };
 
-let worker: Worker | undefined;
-let serial = 0;
-const pending = new Map<number, (reply: Reply) => void>();
+// Opening or copying a link must not overwrite the music VM's stacks.
+function session(music: boolean) {
+  let worker: Worker | undefined;
+  let detach: (() => void) | undefined;
+  let serial = 0;
+  const pending = new Map<number, (reply: Reply) => void>();
 
-function evaluate(program: string) {
-  if (!worker) {
-    worker = new VM();
-    worker.onmessage = ({ data }: MessageEvent<Reply>) => pending.get(data.id)?.(data);
-    worker.onerror = restart;
-  }
-  const id = ++serial;
-  return new Promise<Reply>(resolve => {
-    const timeout = setTimeout(restart, 5000);
-    pending.set(id, reply => {
-      clearTimeout(timeout);
-      pending.delete(id);
-      resolve(reply);
+  return function evaluate(program: string | string[]) {
+    if (!worker) {
+      worker = new VM();
+      worker.onmessage = ({ data }: MessageEvent<Reply>) => pending.get(data.id)?.(data);
+      worker.onerror = restart;
+      if (music) detach = attachDebugger(worker, "beats");
+    }
+    const id = ++serial;
+    return new Promise<Reply>(resolve => {
+      const timeout = setTimeout(restart, 5000);
+      pending.set(id, reply => {
+        clearTimeout(timeout);
+        pending.delete(id);
+        resolve(reply);
+      });
+      worker!.postMessage({ id, program });
     });
-    worker!.postMessage({ id, program });
-  });
+  };
+
+  function restart() {
+    detach?.();
+    worker?.terminate();
+    worker = undefined;
+    for (const [id, resolve] of pending) {
+      resolve({ id, error: "The VM stopped. Run again to retry." });
+    }
+  }
 }
 
-function restart() {
-  worker?.terminate();
-  worker = undefined;
-  for (const [id, resolve] of pending) {
-    resolve({ id, error: "The VM stopped. Run again to retry." });
-  }
+const evaluate = session(true);
+const editor = session(false);
+
+export async function arrange(parts: string[]) {
+  const { stack, error } = await editor(parts);
+  if (error || !stack) throw Error(error || "Missing editor result.");
+  return vector(vector(stack, 1)[0], 64);
 }
 
 export async function render(lines: string[], bar: number, inspecting = false): Promise<Frame> {

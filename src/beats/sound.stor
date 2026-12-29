@@ -36,6 +36,8 @@
   pan    ( 'pan swap set )
   room   ( 'room swap set )
   behind ( 'delay swap set )
+  #c "Override the signal path. Try [ 'gain 'pan 'room ] route for wet sound only."
+  route  ( 'route swap set )
   gain   ( 'level swap set )
   attack ( 'attack swap set )
   hold   ( 'hold swap set )
@@ -99,8 +101,26 @@
     ] [ 'set layer-length #f64 0 ramp ] if leave )
 } enter
 
-#c "Compile one layer. Keep a running sum of peak gains before velocity."
+#c "Route each layer from its source to the speakers and the room."
 {
+  #c "Process in order. Send to the room before panning the direct sound."
+  signal-path (
+    [ ] source-layer 'filter get 'none = ! [ 'filter rpush ] when
+    'gain rpush
+    'room layer-number #f64 0 = ! [ 'room rpush ] when
+    'pan layer-number #f64 0 = ! [ 'pan rpush ] when
+    'out rpush )
+  #c "Keep silent envelopes in the plot without starting a source."
+  silent? (
+    envelope #t [ over size #i32 0 > over & ] [
+      drop rpop two get #f64 0 =
+    ] while nip )
+  layer-route (
+    silent? [ [ ] ] [
+      source-layer 'route has [ source-layer 'route get ] [ signal-path ] if
+    ] if )
+  source-length ( envelope rpop nip one get )
+  #c "Keep a running sum of peak gains before velocity."
   strike-layer (
     layer-defaults swap +
     { } swap 'source-layer >sym swap set enter
@@ -110,11 +130,13 @@
     + dup #f64 0.5 > [ "Keep combined gain at or below 0.5." fault ] when
     'attack layer-seconds 'hold layer-seconds + 'duration layer-seconds >=
       [ "Duration must exceed attack plus hold." fault ] when
+    { } 'envelope >sym gain-curve set enter
     [ ] source-layer 'wave get rpush source-layer 'filter get rpush
         'pan layer-number rpush 'room layer-number rpush
         'delay layer-number strike-step * rpush 'q layer-number rpush
-        gain-curve rpush pitch-curve rpush cutoff-curve rpush
-    leave )
+        envelope rpush pitch-curve rpush cutoff-curve rpush
+        source-length rpush layer-route rpush
+    leave leave )
 } enter
 
 #c "Give strike a patch, frequency, note character and step length in seconds."

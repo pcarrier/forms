@@ -43,6 +43,14 @@ The homepage links to three independent pages.
   Each block shows its output beside the code, with a moving playhead for
   musical patterns. On narrow screens the output sits below the block.
 
+Open **Interactive VM debugger** at the bottom of `/life` or `/beats` to
+inspect the running page’s VM. Expand entries in **Contexts**, **Data**
+and **Stream**. Set an instruction count and press **step** to advance.
+On `/life`, opening the debugger holds the simulation between frames.
+Press **run** to advance to the next frame or close the debugger to
+resume normal timing. On `/beats`, the debugger shows the most recent
+bar. **Step** replays a finished bar from the start. **Run** finishes it.
+
 The site uses the existing PragmataPro 0.830 fonts by default. To use
 PragmataPro 0.904 locally, put the licensed `PragmataPro{R,B,I,Z}_liga_0904.woff2`
 files in `public/fonts/` before starting Vite. These files stay out of Git.
@@ -104,26 +112,44 @@ last good loop playing. **Copy link** stores edits in the URL fragment.
 Choose a piece to edit its tempo, scale, progression and sections. The
 next seven blocks play the individual parts. Each pattern has its own
 playhead. The seven instrument blocks below them show the layers that make
-each sound, with their envelopes plotted beside the code.
+each sound. Compare the gain envelope with the spectrogram beside it.
+The browser renders a sample of each instrument offline, so you can see
+how its frequencies change over time even with playback stopped. Move the
+pointer over a spectrogram to read the time in milliseconds and frequency
+in hertz.
 
 Choose **blank** for a silent score with seven starter instruments.
-Replace the second block with these lines for a swinging groove.
+Keep the first block in A minor. Replace the second block with these
+lines for a groove in 7/8 grouped as 2 + 2 + 3.
 
 ```text
-#u32 57 swing
+seven eight meter #u32 57 swing
 "1164" progression
-four-on-the-floor four backbeat five shimmer
-three roots seven rotating-arp
+"X...X...X....." kick
+"..x.X" hat
+"1.....5.1...5." harmony bass
+"3...5.....8..." pluck
+#u32 20 loop
 ```
+
+Each step is a sixteenth note. The default 4/4 bar has 16 steps.
+`seven eight meter` gives 14. A bar can hold 1 to 64 steps. Any nonempty
+pattern repeats continuously across bar lines. Here the five-step hat
+pattern starts on a different step of its phrase each bar. It lines up
+with the four-bar progression again after 20 bars. Use any positive bar
+count with `loop`, or leave it out to keep the bar counter advancing.
 
 Swing sets the first sixteenth's share of each pair as a percentage.
 Use `#u32 50 swing` for straight time and `#u32 67 swing` for a triplet feel.
-The bar length stays constant.
+The bar length stays constant. With an odd number of steps, as in
+`five sixteen meter`, the last sixteenth stays straight.
 
+A period is a rest, `x` plays a drum and `X` accents it. Bass, chord and
+pluck use scale degrees 1 through 8. In A minor, `"1164" progression`
+gives A, A, F, D, one root per bar. Only parts that use `harmony` follow
+those roots. Here the bass moves while the pluck keeps its original notes.
 Try `D dorian`, `E phrygian` or `A "2122122" scale` for custom semitone steps.
-The progression gives one root per bar. Each bar has 16 steps. A period is
-a rest, `x` plays a drum and `X` accents it. Bass and pluck use scale degrees
-1 through 8. Add a block for `'hat mute`, `'pluck three '8 hit`, or a new
+Add a block for `'hat mute`, `'pluck three '8 hit`, or a new
 definition such as `{ spiral ( seven rotating-arp ) } enter spiral`.
 
 Each piece uses seven voices and its own set of patches.
@@ -145,10 +171,16 @@ Each piece uses seven voices and its own set of patches.
 - [Chiptune](src/beats/chiptune.stor) plays four notes in one sixteenth. The
   six stages include a quiet interlude and a boss fight that turns the
   coin sound into a descending blast.
+- **Orbit** shifts the accents in 7/8 from 2 + 2 + 3 to 3 + 2 + 2. An
+  eleven-bar reed melody plays over independent five-step percussion and
+  nine-step string patterns. All three line up again after 495 bars.
 
 In the sound blocks, `two above` adds a diatonic third, `three behind` delays a layer by
 three steps and `echoes` mixes two progressively softer stereo repeats.
-Add `four loop` in a block to repeat the first four bars.
+Edit a layer’s signal path in STOR with `route`. In the **blank** pluck
+block, insert `#f64 0.4 room [ 'gain 'pan 'room ] route` before `mix`
+to hear only the reverb. Add `'out` after `'room` inside the brackets
+to hear the direct sound too.
 
 Each bar runs in STORM from the editable [stork](src/stork.stor) and
 [notebook evaluator](src/beats/notebook.stor) onward. The evaluator gives
@@ -171,9 +203,8 @@ bindings.
 
 Expand the blocks below the instruments to edit the words used by the music.
 These definitions run first. The editor highlights words the program defines,
-including your own. The ↗ links beside presets and definitions open the
-original Form files the notebook runs. **Sources** shows the page, editor
-and audio code. Expand **Runtime** for the worker and VM.
+including your own. **Sources** shows the page, editor and audio code.
+Expand **Runtime** for the worker and VM.
 
 ### How Life advances
 

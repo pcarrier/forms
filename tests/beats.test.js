@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
-import { program, readFrame } from "../src/beats/score";
+import { program, readFrame, string, vector } from "../src/beats/score";
 
 const source = name => readFileSync("src/beats/" + name + ".stor", "utf8").trim();
 const parts = name => source(name).split(/\n\n+/);
@@ -26,10 +26,41 @@ async function render() {
     const [, status, , , error, , stack] = vm.snapshot();
     if (status[1] !== "HALT") throw Error(error[1] || "instruction limit");
     const { score, results, words } = readFrame(stack, lines.length, inspecting);
-    const patterns = Object.fromEntries(results.flatMap(result => result.patterns));
-    return { ...patterns, score, results, words };
+    const patterns = Object.fromEntries(results.flatMap(result => result.patterns).map(p => [p.voice, p.notes]));
+    const plots = Object.fromEntries(results.filter(r => r.plot).map(r => [r.plot.voice, r.plot]));
+    return { ...patterns, score, results, words, plots };
   };
 }
+
+test("the notebook orders blocks and round-trips sparse edits with a legacy lead", async () => {
+  const vm = await runtime();
+  const piece = parts("techno"), setup = prelude.length;
+  const texts = items => "[ " + items.map(item => JSON.stringify(item)).join(" ") + " ]";
+  function workspace(action, fields, ...bindings) {
+    vm.recv("[ [ ] [ ] [ ] ] %12", 1);
+    vm.advance(2);
+    vm.recv(stork);
+    for (const binding of bindings) vm.recv(`{ ${binding} } enter`);
+    vm.recv(`{ setup-count #u32 ${setup} action [ ${action} ] ${fields} } enter`);
+    vm.recv(source("notebook"));
+    vm.advance(500000);
+    const [, status, , , error, , stack] = vm.snapshot();
+    expect(status[1], error[1]).toBe("HALT");
+    return vector(vector(stack, 1)[0], 64);
+  }
+  const order = workspace("layout", `piece-count #u32 ${piece.length}`).map(i => Number(i[1]));
+  expect(order).toHaveLength(64);
+  expect(order.slice(0, piece.length + 1)).toEqual([...piece.map((_, i) => setup + i), 0]);
+
+  const base = "base " + texts([...prelude, ...piece]);
+  const restore = pairs => workspace("restore", `preset "techno" params { ${pairs} }`, base).map(string);
+  const lines = restore(`"7" "lead" "p${piece.length + 1}" "extra"`);
+  expect(lines[setup + 9]).toBe("lead");
+  expect(lines.slice(setup + piece.length)).toEqual(["", "extra"]);
+  const edits = workspace("edits", "", base, "lines " + texts(lines)).map(pair => vector(pair, 2).map(string));
+  expect(edits).toEqual([["p9", "lead"], [`p${piece.length}`, ""], [`p${piece.length + 1}`, "extra"]]);
+  expect(restore(edits.flat().map(item => JSON.stringify(item)).join(" "))).toEqual(lines);
+});
 
 test("techno evolves across 48 bars and brings the drum fills back on time", async () => {
   const run = await render(), code = source("techno");
@@ -63,17 +94,17 @@ test("each piece exposes seven independent patterns and seven matching instrumen
   const run = await render();
   const voices = ["kick", "snare", "hat", "air", "bass", "chord", "pluck"];
   const sounds = new Set();
-  for (const name of ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune"]) {
-    const { score, results } = run(source(name));
+  for (const name of ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit"]) {
+    const { plots, results } = run(source(name));
     const music = results.slice(prelude.length);
     expect(music).toHaveLength(17);
-    expect(music.slice(3, 10).map(row => row.patterns.map(([voice]) => voice)))
+    expect(music.slice(3, 10).map(row => row.patterns.map(pattern => pattern.voice)))
       .toEqual(voices.map(voice => [voice]));
-    expect(music.slice(10).map(row => row.patch)).toEqual(voices);
-    expect(score.shapes.size).toBe(7);
-    sounds.add(JSON.stringify([...score.shapes]));
+    expect(music.slice(10).map(row => row.plot.voice)).toEqual(voices);
+    expect(Object.keys(plots)).toHaveLength(7);
+    sounds.add(JSON.stringify(plots));
   }
-  expect(sounds.size).toBe(7);
+  expect(sounds.size).toBe(8);
   expect(run(source("blank")).score.steps.flat()).toEqual([]);
   expect(run(source("blank"), 0, ["four-on-the-floor"]).score.steps.flat()).toHaveLength(4);
   expect(run(techno, 0, ["seven rotating-arp"]).pluck.replaceAll(".", "")).toHaveLength(7);
@@ -113,10 +144,10 @@ test("replacing a part or an instrument affects only that voice", async () => {
   for (const voice of ["snare", "hat", "air", "bass", "chord", "pluck"]) {
     expect(changed[voice]).toBe(original[voice]);
   }
-  expect(changed.score.shapes).toEqual(original.score.shapes);
+  expect(changed.plots).toEqual(original.plots);
   edit[10] = parts("bossa")[10];
   const patched = run(edit.join("\n\n"));
-  expect(patched.score.shapes.get("kick")).not.toEqual(changed.score.shapes.get("kick"));
+  expect(patched.plots.kick).not.toEqual(changed.plots.kick);
   expect(patched.score.steps[0]).toEqual(changed.score.steps[0]);
   expect(patched.score.steps[2]).not.toEqual(changed.score.steps[2]);
 });
@@ -143,7 +174,7 @@ test("the editable STORM evaluator captures values, definitions and inline outpu
   expect(run(techno).words).not.toContain("square-it");
   expect(bar.results[prelude.length].text).toBe("134 bpm · A B C D E F G A");
   expect(bar.results[prelude.length + 1].text).toBe("A A [F] D");
-  expect(bar.results.filter(r => r.patch)).toHaveLength(7);
+  expect(bar.results.filter(r => r.plot)).toHaveLength(7);
   expect(run(techno, 2, ["bar"], true).score.steps.flat()).toEqual([]);
 });
 
@@ -183,7 +214,7 @@ test("STORM compiles oscillators, filters, envelopes and accents", async () => {
 
 test("failed edits are isolated from later bars and browser bindings stay off", async () => {
   const run = await render();
-  expect(() => run('"." kick')).toThrow("16 steps");
+  expect(() => run('"" kick')).toThrow("nonempty");
   expect(() => run("zero bpm")).toThrow("bpm");
   expect(() => run('"bad" js')).toThrow(/JavaScript/);
   expect(() => run('"/" fetch')).toThrow(/fetch/);
@@ -220,14 +251,14 @@ test("the notebook computes loops, active tracks, standalone strips and envelope
   const run = await render();
   const bar = run(techno, 3, ["four loop", "'hat mute", '"13" five euclid']);
   expect(bar.score.next).toBe(0);
-  expect(bar.score.marks.get("x")).toEqual(["x", "on soft"]);
-  expect(bar.score.marks.get(".")).toEqual(["", ""]);
   expect(run(techno, 4).score.next).toBe(5);
-  const hats = bar.results.flatMap(r => r.patterns).filter(([voice]) => voice === "hat");
-  expect(hats.map(([, , live]) => live)).toEqual([false, true]);
-  expect(bar.results.at(-1).patterns[0]).toEqual(["pattern", expect.any(String), false]);
-  const { label, lines } = bar.score.shapes.get("kick");
-  expect(label).toBe("sine + triangle + noise · 340 ms");
+  const hats = bar.results.flatMap(r => r.patterns).filter(p => p.voice === "hat");
+  expect(hats.map(p => p.live)).toEqual([false, true]);
+  expect(hats[0].cells).toContainEqual(["x", "on soft"]);
+  expect(hats[1].cells[1]).toEqual(["", ""]);
+  expect(bar.results.at(-1).patterns[0]).toMatchObject({ voice: "pattern", live: false });
+  const { title, lines } = bar.plots.kick;
+  expect(title).toBe("kick · sine + triangle + noise · 340 ms");
   expect(lines).toHaveLength(3);
   expect(lines[0]).toMatch(/^0,29 [\d, ]+ 240,29$/);
 });
@@ -253,11 +284,11 @@ test("an edited gain curve drives both the sound and its inline plot", async () 
     'set #f64 0.1 #f64 0.1 ramp
     'linear #f64 0.2 #f64 0 ramp
   ) } enter`;
-  const { score } = run(techno, 0, [edit]);
+  const { score, plots } = run(techno, 0, [edit]);
   expect(score.steps[0][0][0].gain).toEqual([
     point("set", 0, 0), point("linear", 0.02, 0.2), point("set", 0.1, 0.1), point("linear", 0.2, 0),
   ]);
-  expect(score.shapes.get("kick").lines[0]).toBe("0,29 24,18 120,18 120,23 240,29");
+  expect(plots.kick.lines[0]).toBe("0,29 24,18 120,18 120,23 240,29");
 });
 
 test("replacing the sound compiler cannot bypass Web Audio limits", async () => {
@@ -268,4 +299,102 @@ test("replacing the sound compiler cannot bypass Web Audio limits", async () => 
   expect(() => run(techno, 0, [ramp("'set #f64 3 #f64 200 ramp")])).toThrow("number");
   expect(() => run(techno, 0, ["{ gain-curve ( #f64 0 begin-curve 'linear #f64 1 #f64 1 ramp ) } enter"]))
     .toThrow("0.5");
+});
+
+test("STORM orders inserts and sends, and leaves silent layers visible in the plot", async () => {
+  const run = await render();
+  const code = `"X..." four-times kick
+    'kick-sound layers
+      sine #u32 850 lowpass #f64 0.2 gain #u32 240 ms
+        #f64 -0.6 pan #f64 0.3 room mix
+      noise zero gain #u32 120 ms mix set 'patch 'kick set`;
+  const { score, plots } = run(code);
+  const [tone, silent] = score.steps[0][0];
+  expect(tone.route).toEqual(["filter", "gain", "room", "pan", "out"]);
+  expect(tone.duration).toBe(tone.gain.at(-1).seconds);
+  expect(silent.route).toEqual([]);
+  expect(plots.kick.lines[1]).toBe("0,29 120,29");
+  const wet = code.replace("room mix", "room [ 'gain 'pan 'room ] route mix");
+  expect(run(wet).score.steps[0][0][0].route).toEqual(["gain", "pan", "room"]);
+});
+
+test("shared edits cannot bypass gain, duplicate stages or keep a source alive indefinitely", async () => {
+  const run = await render();
+  const code = `"X..." four-times kick 'kick-sound layers sine #f64 0.2 gain #u32 240 ms mix set`;
+  const route = path => run(code, 0, ["{ signal-path ( [ " + path + " ] ) } enter"]);
+  expect(() => route("'out")).toThrow("through gain");
+  expect(() => route("'room 'gain 'out")).toThrow("through gain");
+  expect(() => route("'gain 'pan 'pan 'out")).toThrow("at most once");
+  expect(() => route("'filter 'gain 'out")).toThrow("Choose a filter");
+  expect(() => route("'gain 'unknown 'out")).toThrow("Expected one of");
+  expect(() => run(code, 0, ["{ source-length ( #f64 5 ) } enter"])).toThrow("0 to 4");
+});
+
+test("meter sets the grid, pulse and bar duration with swing, including an odd last step", async () => {
+  const run = await render();
+  for (const [meter, steps, pulse] of [
+    ["three four", 12, 4], ["seven eight", 14, 2], ["five sixteen", 5, 1],
+    ["five four", 20, 4], ["one sixteen", 1, 1], ["sixteen four", 64, 4],
+  ]) {
+    const { score, results, hat } = run(meter + ' meter #u32 67 swing "x.." hat', 1, starter);
+    expect(score.steps).toHaveLength(steps);
+    expect(hat).toBe("x..".repeat(50).slice(steps, steps * 2));
+    expect(score.seconds.reduce((a, b) => a + b)).toBeCloseTo(steps * 15 / 120);
+    if (steps % 2) expect(score.seconds.at(-1)).toBe(15 / 120);
+    const strip = results[prelude.length].patterns[0];
+    for (const [i, [, style]] of strip.cells.entries()) {
+      expect(style.includes("beat")).toBe(i % pulse === 0);
+      expect(score.steps[i]).toHaveLength(hat[i] === "." ? 0 : 1);
+    }
+  }
+  expect(() => run("zero four meter")).toThrow("meter");
+  expect(() => run("five three meter")).toThrow("denominator");
+  expect(() => run("five zero meter")).toThrow("denominator");
+  expect(() => run("seven eight meter 'hat fifteen 'X hit")).toThrow("outside");
+});
+
+test("independent patterns run across bar lines, including a phrase longer than the bar", async () => {
+  const run = await render();
+  const code = 'A minor seven eight meter "X.." kick "1..3.5..7.8....4.2" bass "x" five euclid hat';
+  const bars = Array.from({ length: 7 }, (_, i) => run(code, i, starter));
+  for (const [voice, phrase] of [["kick", "X.."], ["bass", "1..3.5..7.8....4.2"]]) {
+    expect(bars.map(b => b[voice]).join("")).toBe(phrase.repeat(40).slice(0, 98));
+  }
+  expect(bars.every(b => b.hat.replaceAll(".", "").length === 5)).toBe(true);
+  expect(run(techno, 31, ["seven eight meter"]).score.steps).toHaveLength(14);
+  expect(run("seven eight meter", 0, ["'hat fourteen 'X hit", ...starter]).hat).toBe(".".repeat(13) + "X");
+  expect(() => run('one four meter "X...q" kick')).toThrow("drums");
+});
+
+test("Orbit cycles an eleven-bar melody over five- and nine-step patterns in 7/8", async () => {
+  const run = await render(), code = source("orbit");
+  const first = run(code);
+  expect(first.score.steps).toHaveLength(14);
+  expect(run(code, 11).pluck).toBe(first.pluck);
+  expect(run(code, 11).air).not.toBe(first.air);
+  expect(run(code, 55).chord).not.toBe(first.chord);
+  expect(run(code, 495).score.steps).toEqual(first.score.steps);
+});
+
+test("spectrograms use the played patches and span the envelope including delayed layers", async () => {
+  const run = await render();
+  const { plots, score } = run(source("dub") + audition);
+  for (const [i, voice] of ["kick", "snare", "hat", "bass", "pluck", "chord", "air"].entries()) {
+    const { patch, duration } = plots[voice];
+    expect(patch).toEqual(score.steps[0][i]);
+    expect(duration).toBe(Math.max(...patch.map(layer => layer.delay + layer.gain.at(-1).seconds)));
+  }
+  expect(run(source("dub"), 0, ["hush"]).plots.pluck.patch).toEqual(plots.pluck.patch);
+});
+
+test("STORM shares 128 logarithmic frequency bands from 40 Hz to 16 kHz", async () => {
+  const run = await render();
+  const { plots } = run(techno);
+  const { low, high, bins } = plots.kick.spectrum;
+  expect([low, high]).toEqual([-95, -25]);
+  expect(bins).toHaveLength(129);
+  for (const [i, bin] of bins.entries()) {
+    expect(bin).toBeCloseTo(40 * 400 ** (i / 128) * 2048 / 44100, 10);
+  }
+  for (const plot of Object.values(plots)) expect(plot.spectrum).toEqual(plots.kick.spectrum);
 });

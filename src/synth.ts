@@ -1,3 +1,5 @@
+import type { Plot } from "./beats/score";
+
 export type Curve = { mode: "set" | "linear" | "exponential"; seconds: number; value: number }[];
 export type Patch = {
   wave: OscillatorType | "noise";
@@ -5,6 +7,8 @@ export type Patch = {
   pan: number;
   room: number;
   delay: number;
+  duration: number;
+  route: ("filter" | "gain" | "room" | "pan" | "out")[];
   resonance: number;
   gain: Curve;
   pitch: Curve;
@@ -46,48 +50,117 @@ export function createSynth(context: BaseAudioContext, destination: AudioNode, m
     }
   }
 
+  // Inserts replace the current signal. Sends tap it at this point in the route.
+  function connect(signal: AudioNode, layer: Patch[number], time: number) {
+    for (const stage of layer.route) {
+      switch (stage) {
+        case "filter": {
+          const filter = context.createBiquadFilter();
+          filter.type = layer.filter as BiquadFilterType;
+          automate(filter.frequency, layer.cutoff, time, true);
+          filter.Q.value = layer.resonance;
+          signal = signal.connect(filter);
+          break;
+        }
+        case "gain": {
+          const gain = context.createGain();
+          automate(gain.gain, layer.gain, time);
+          signal = signal.connect(gain);
+          break;
+        }
+        case "pan": {
+          const stereo = context.createStereoPanner();
+          stereo.pan.value = layer.pan;
+          signal = signal.connect(stereo);
+          break;
+        }
+        case "room": {
+          const send = context.createGain();
+          send.gain.value = layer.room;
+          signal.connect(send).connect(room);
+          break;
+        }
+        case "out":
+          signal.connect(mix);
+      }
+    }
+  }
+
   return (patch: Patch, onset: number) => {
     for (const layer of patch) {
-      if (layer.gain.every(point => point.value === 0)) continue;
+      if (!layer.route.length) continue;
       const time = onset + layer.delay;
-      const end = time + layer.gain[layer.gain.length - 1].seconds;
-      const gain = context.createGain();
-      automate(gain.gain, layer.gain, time);
-      if (layer.pan) {
-        const stereo = context.createStereoPanner();
-        stereo.pan.value = layer.pan;
-        gain.connect(stereo).connect(mix);
-      } else gain.connect(mix);
-      if (layer.room) {
-        const send = context.createGain();
-        send.gain.value = layer.room;
-        gain.connect(send).connect(room);
-      }
-
-      let input: AudioNode = gain;
-      if (layer.filter !== "none") {
-        const filter = context.createBiquadFilter();
-        filter.type = layer.filter;
-        automate(filter.frequency, layer.cutoff, time, true);
-        filter.Q.value = layer.resonance;
-        filter.connect(gain);
-        input = filter;
-      }
+      const end = time + layer.duration;
       if (layer.wave === "noise") {
         const source = context.createBufferSource();
         source.buffer = noise;
         source.loop = true;
-        source.connect(input);
+        connect(source, layer, time);
         source.start(time, Math.random() * noise.duration);
         source.stop(end);
       } else {
         const osc = context.createOscillator();
         osc.type = layer.wave;
         automate(osc.frequency, layer.pitch, time, true);
-        osc.connect(input);
+        connect(osc, layer, time);
         osc.start(time);
         osc.stop(end);
       }
     }
   };
+}
+
+const rate = 44100, size = 2048;
+export const binHz = rate / size;
+
+// Render the same instrument and master chain as playback, with no audio output.
+// Read the browser's FFT at render-quantum boundaries, centered on the note.
+export async function spectrogram(plot: Plot, master: Master, color: string) {
+  const { low, high, bins } = plot.spectrum;
+  const frames = Math.max(1, Math.ceil(plot.duration * rate));
+  const hop = 128 * Math.ceil(frames / (128 * 320));
+  const width = Math.ceil(frames / hop), height = bins.length - 1;
+  const context = new OfflineAudioContext(1, frames + size, rate);
+  const analyser = context.createAnalyser();
+  analyser.fftSize = size;
+  analyser.smoothingTimeConstant = 0;
+  analyser.minDecibels = -160;
+  analyser.maxDecibels = high;
+  analyser.minDecibels = low;
+  analyser.connect(context.destination);
+  createSynth(context, analyser, master)(plot.patch, 0);
+
+  const palette = document.createElement("canvas").getContext("2d")!;
+  const gradient = palette.createLinearGradient(0, 0, 256, 0);
+  gradient.addColorStop(0, "#101013");
+  gradient.addColorStop(0.25, "#28233e");
+  gradient.addColorStop(0.75, color);
+  gradient.addColorStop(1, "#fff");
+  palette.fillStyle = gradient;
+  palette.fillRect(0, 0, 256, 1);
+  const colors = new Uint32Array(palette.getImageData(0, 0, 256, 1).data.buffer);
+  const result = new ImageData(width, height);
+  const pixels = new Uint32Array(result.data.buffer);
+  const spectrum = new Uint8Array(analyser.frequencyBinCount);
+
+  function column(x: number) {
+    analyser.getByteFrequencyData(spectrum);
+    for (let y = 0; y < height; y++) {
+      const start = bins[y], end = bins[y + 1];
+      // Interpolate narrow bands in the bass and keep peaks in wider bands.
+      const k = Math.floor(start);
+      let value = spectrum[k] + (start - k) * ((spectrum[k + 1] ?? spectrum[k]) - spectrum[k]);
+      for (let i = k + 1; i < end; i++) value = Math.max(value, spectrum[i]);
+      pixels[(height - 1 - y) * width + x] = colors[Math.round(value)];
+    }
+  }
+  // Avoid rounding down into the previous quantum when converting to seconds.
+  const pauses = Array.from({ length: width }, (_, x) =>
+    context.suspend((size / 2 + x * hop + 0.5) / rate).then(() => {
+      column(x);
+      return context.resume();
+    })
+  );
+  await Promise.all([context.startRendering(), ...pauses]);
+  return result;
 }

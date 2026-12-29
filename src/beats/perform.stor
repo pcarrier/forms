@@ -15,14 +15,14 @@
   #c "Take each step from the front, add this voice and return it to the back."
   play-pattern ( { } 'sounds >sym strikes set enter
                  swap voice sounds preview-key get set swap
-                 zero [ dup sixteen < ] [
+                 zero [ dup bar-steps < ] [
                    swap lpop over2 pattern swap get
                    dup #u8 46 = [ drop ] [ sounds swap get rpush ] if
                    rpush swap one +
                  ] while drop leave )
   schedule ( { } swap 'base-hz >sym swap set
                  swap 'voice >sym swap set enter
-             { } 'pattern >sym score voice rest get-or set
+             { } 'pattern >sym score voice rest get-or continuous set
                  'patch >sym score voice "-sound" + #u get-or set enter
              pattern rest = ! [
                patch undef? [ "Define " voice + "-sound before playing." + fault ] when
@@ -30,15 +30,17 @@
              ] when
              patch undef? [ swap voice [ ] set swap ] [ play-pattern ] if
              leave leave )
-  #c "Each long/short pair lasts exactly two steps. Echoes keep the straight pulse."
+  #c "Swing whole pairs. A lone last sixteenth keeps its straight duration."
   timing ( step-seconds #f64 2 * dup
            score 'swing #u32 50 get-or >f64 #f64 100 / *
-           swap over - [ ] swap lpush swap lpush four-times twice )
+           swap over - [ ] swap lpush swap lpush
+           [ ] [ dup size >u32 one + bar-steps < ] [ over + ] while nip
+           bar-steps two % one = [ step-seconds rpush ] when )
   perform ( { } swap 'score >sym swap set enter
             { } 'step-seconds >sym #f64 15 score 'bpm #u32 120 get-or >f64 / set
                 'degrees >sym score 'scale [ #u32 9 #u32 11 #u32 12 #u32 14 #u32 16 #u32 17 #u32 19 #u32 21 ] get-or set enter
-            #c "Start with an empty preview map and sixteen empty steps."
-            { } [ [ ] ] four-times four-times
+            #c "Make an empty preview map and one empty vector per step."
+            { } [ ] [ dup size >u32 bar-steps < ] [ [ ] rpush ] while
             { 'kick #f64 1 'snare #f64 1 'hat #f64 1
               'bass #f64 55 'pluck #f64 440 'chord #f64 220 'air #f64 1 } [ schedule ] each-kv
             score rot 'shapes swap set swap 'events swap set
