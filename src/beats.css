@@ -1,6 +1,6 @@
 @import "./editor.css";
 
-html.beats { max-width: none; padding-inline: clamp(8px, 1.5vw, 2em); color-scheme: dark; }
+html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 .beats body { margin: 0 auto 2em; }
 .beats h1 { margin: .5em 0 .8em; }
 .beats .heading h2 { font-size: 1.25em; margin: 0; }
