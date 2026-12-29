@@ -26,6 +26,7 @@ export function editor(input: HTMLTextAreaElement) {
       content.append(input.value.slice(start, token.index));
       const span = document.createElement("span");
       span.className = token[1] ? "comment" : token[2] ? "literal" : token[3] ? "number" : "word";
+      if (token[4]?.endsWith("?")) span.classList.add("question");
       span.textContent = token[0];
       content.append(span);
       start = token.index! + token[0].length;

@@ -9,7 +9,7 @@ The STORM VM is written in WebAssembly Text (WAT). The build assembles
 it with Binaryen. Run `pnpm build` for the static site in `dist/` and
 `pnpm preview` to serve it locally. Restart the dev server after editing WAT.
 
-The homepage links to three independent pages.
+The homepage links to four independent pages.
 
 - `/toy` opens the interactive VM with examples, stepping and stack inspection.
   Select **rule90** and submit to grow a Sierpiński triangle in the
@@ -42,6 +42,11 @@ The homepage links to three independent pages.
   [Form library](src/beats/library.stor). Press **play** to hear the score.
   Each block shows its output beside the code, with a moving playhead for
   musical patterns. On narrow screens the output sits below the block.
+- `/ants` runs a colony of 220 ants with one editable
+  [Form program](public/forage.stor). Drop food, draw walls or move the nest.
+  Yellow crumbs travel home along the glowing pheromone trails. Choose
+  **Inspect** and click an ant to pause the colony and step through its
+  next decision in the VM. Escape closes the inspector.
 
 Open **Interactive VM debugger** at the bottom of `/life` or `/beats` to
 inspect the running page’s VM. Expand entries in **Contexts**, **Data**
@@ -50,6 +55,24 @@ On `/life`, opening the debugger holds the simulation between frames.
 Press **run** to advance to the next frame or close the debugger to
 resume normal timing. On `/beats`, the debugger shows the most recent
 bar. **Step** replays a finished bar from the start. **Run** finishes it.
+
+### Teaching the ants to forage
+
+Replace the program with `left leave-trail forward` and press **Apply**
+or Ctrl/Command + Enter. Each ant now draws a glowing circle. Restore the
+starter code and try setting curiosity to 100% to send more ants exploring.
+Memory controls how long ants keep their heading. Evaporation controls
+how quickly trails fade. **Copy link** starts a fresh colony with the
+current map, settings and applied program.
+
+The [simulation](src/ants/world.ts) gives each ant five boolean inputs
+on each tick. The VM [evaluates the program](src/ants/policy.ts) for all
+32 combinations when you apply an edit. Each decision leaves a sequence
+of actions on the stack. The simulation looks up those actions for each
+ant and executes them in order. A failed edit leaves the previous program
+running. The inspector replays the selected ant’s inputs in a separate VM.
+
+### Running Life
 
 [The page](life.html) loads [life.stor](public/life.stor) as a single program.
 

@@ -59,6 +59,16 @@ test("Life links only to original sources", () => {
     .map((match) => match[1])).toEqual(["/life.stor"]);
 });
 
+test("the homepage opens Form Ants with links to its program, simulation and debugger", () => {
+  expect(files.get("index.html").source).toContain('href="/ants"');
+  const page = files.get("ants.html").source;
+  const section = page.match(/<details class="sources">(.*?)<\/details>/s)[1];
+  expect(checkLinks(section)).toEqual(expect.arrayContaining([
+    "stork.stor", "forage.stor", "sources/ants.html", "sources/src/ants/policy.ts",
+    "sources/src/ants/world.ts", "sources/src/ants-worker.ts", "sources/src/debugger.tsx",
+  ]));
+});
+
 test("Beats keeps the presets without linking to STOR files", () => {
   const html = files.get("beats.html").source;
   const presets = html.match(/<div id="presets"[^>]*>(.*?)<\/div>/s)[1];
@@ -81,10 +91,10 @@ test("Beats shows the page, editor and audio sources and folds the runtime", () 
   const section = sources(files.get("beats.html").source);
   const runtime = section.match(/<details class="runtime">\s*<summary>Runtime<\/summary>.*<\/details>/s)[0];
   const visible = checkLinks(section.replace(runtime, ""));
-  expect(visible).toHaveLength(10);
+  expect(visible).toHaveLength(11);
   expect(visible.sort()).toEqual([
     ...readdirSync("src/beats").filter(file => file.endsWith(".ts")).map(file => `sources/src/beats/${file}`),
-    "sources/beats.html", "sources/src/beats.css", "sources/src/style.css",
+    "sources/beats.html", "sources/src/beats.css", "sources/src/editor.css", "sources/src/style.css",
     "sources/src/beats.ts", "sources/src/synth.ts",
   ].sort());
   expect(checkLinks(runtime)).toEqual([
@@ -101,6 +111,8 @@ test("the browser loads Form files without embedding copies in JavaScript", () =
   expect(code).not.toContain("halt %0  noop %1");
   expect(code).not.toContain("four-on-the-floor (");
   expect(code).not.toContain("layer-defaults {");
+  expect(code).not.toContain("homeward leave-trail");
+  expect(code).toContain("/forage.stor");
   expect(code).toContain("/stork.stor");
 });
 
