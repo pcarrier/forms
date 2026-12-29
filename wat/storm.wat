@@ -231,6 +231,14 @@
     global.get $data call $len i32.const 2 i32.sub call $slot local.tee $a
     local.get $a i64.load align=4 i64.const 32 i64.rotl i64.store align=4 return
   end
+  ;; Rotate the three stored references: a b c becomes b c a.
+  local.get $op i32.const 50 i32.eq if
+    i32.const 3 call $need i32.eqz if return end
+    global.get $data call $len i32.const 3 i32.sub call $slot local.tee $a
+    i32.load local.set $b
+    local.get $a local.get $a i64.load offset=4 align=4 i64.store align=4
+    local.get $a local.get $b i32.store offset=8 return
+  end
   local.get $op i32.const 49 i32.eq if
     call $pop call $integer call $peek call $share call $pushResult return
   end

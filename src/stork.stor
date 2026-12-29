@@ -47,10 +47,7 @@
   nip ( swap drop )
   over ( #u8 1 pick )
   over2 ( #u8 2 pick )
-  rot ( [ ] swap rpush swap rpush swap rpush
-        dup #u8 1 get swap
-        dup #u8 2 get swap
-        #u8 0 get swap )
+  rot %50
 
   #c Scopes
   locally ( #u8 1 read ( { } enter eval leave #u8 1 discard-stream ) )
