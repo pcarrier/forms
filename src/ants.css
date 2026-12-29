@@ -1,0 +1,169 @@
+@import "./editor.css";
+
+html.ants {
+  color-scheme: dark;
+  background: #1c1d1e;
+  color: #d3d4d5;
+  max-width: 1152px;
+  margin: 0 auto;
+  font-size: 15px;
+  --line: #404143;
+  --soft: #adafb2;
+  --yellow: #ffed50;
+  --mint: #65e9c5;
+}
+.ants body { margin: 0 20px 2em; }
+.ants :where(header, header a, .row, button, .toolbar, #tools, .playback, .stats, .stats label) {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+}
+.ants :is(.row, .toolbar) { justify-content: space-between; }
+.ants header { gap: 1.15em; padding: 1.4em 0; border-bottom: 1px solid var(--line); }
+.ants header img { width: 2em; }
+.ants a { color: var(--yellow); }
+.ants a:hover, .ants summary:hover { text-decoration: underline; }
+.ants header a { font-size: 1.1em; }
+.ants h1 { font-size: 1.75em; line-height: 1.1; border-left: 1px solid #636466; padding-left: .65em; margin: 0; }
+.ants h2 { font-size: 1.24em; margin: 0; }
+.ants p { color: var(--soft); margin: .55em 0 .85em; line-height: 1.45; text-align: left; }
+.ants button {
+  background: transparent;
+  cursor: pointer;
+  border: 1px solid #565759;
+  justify-content: center;
+  color: #e8e8e8;
+  padding: 0 .72em;
+  min-height: 2.25em;
+  border-radius: 4px;
+}
+.ants button:hover:enabled { color: white; background: #303133; border-color: #9c9c9c; }
+.ants button:disabled { opacity: .5; cursor: default; }
+.ants button:active:enabled { transform: translateY(1px); }
+.ants :focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.ants svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+#share { margin-left: auto; min-width: 8.5em; }
+.ants main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21em;
+  gap: 2em;
+  margin: 1.4em 0;
+}
+.ants .colony { min-width: 0; }
+.ants .toolbar { flex-wrap: wrap; margin-bottom: .85em; }
+#tools { gap: .2em; }
+#tools button { padding: 0 .6em; border-color: transparent; }
+#tools button[aria-pressed=true] {
+  background: #38372c;
+  border-color: var(--yellow);
+  color: var(--yellow);
+}
+.ants .food { color: #ffdc47; }
+.ants .nest { color: #ff8565; }
+.ants .playback { gap: .4em; }
+#pause { width: 6.6em; }
+#step, #reset { width: 2.35em; padding: 0; }
+.ants canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  background: #0c0f13;
+  outline: 1px solid var(--line);
+  cursor: crosshair;
+  touch-action: none;
+}
+.ants canvas:focus-visible { outline-color: white; }
+.ants .stats {
+  padding: .8em 0;
+  gap: 1.4em;
+  border-bottom: 1px solid var(--line);
+}
+.ants .stats label { margin-left: auto; color: var(--mint); cursor: pointer; }
+#trails { accent-color: var(--mint); margin: 0; cursor: pointer; }
+#population { color: white; }
+#hint { font-size: .95em; margin-top: .8em; }
+.ants aside { min-width: 0; padding-top: .3em; }
+#status { font-size: .95em; }
+#status.live { color: var(--mint); }
+#status.live::before { content: ""; display: inline-block; width: .5em; height: .5em; background: currentColor; border-radius: 50%; margin-right: .4em; vertical-align: .08em; }
+#status.dirty { color: var(--yellow); }
+#error, #status.error { color: #ffa090; overflow-wrap: anywhere; }
+.ants .editor { background: #101113; border: 1px solid var(--line); border-radius: 4px; }
+.ants .editor :is(pre, textarea) { line-height: 1.6; font-size: 15px; }
+.ants .editor .word { color: var(--mint); }
+.ants .editor .question { color: var(--yellow); }
+.ants .editor pre { color: #ecece9; }
+.ants .submit { margin: .8em 0 1em; }
+#apply { color: #171717; font-weight: bold; background: var(--yellow); border-color: var(--yellow); gap: 1em; }
+#apply:hover { background: #fff87b; }
+#apply kbd { font-size: .88em; color: #575026; }
+#restore, #defaults { padding: 0; border: none; color: #cbccce; min-height: 1.8em; }
+#restore:hover, #defaults:hover { background: none; text-decoration: underline; color: white; }
+.ants summary { cursor: pointer; text-align: left; color: var(--yellow); }
+.ants code { color: white; }
+.ants dl { display: grid; grid-template-columns: max-content 1fr; gap: .3em .8em; }
+.ants dt { color: var(--mint); text-align: left; }
+.ants dd { margin: 0; }
+.ants .settings { margin-top: 1.35em; border-top: 1px solid var(--line); padding-top: 1.1em; }
+.ants .settings label {
+  display: grid;
+  grid-template-columns: 12ch 1fr 4ch;
+  align-items: center;
+  text-align: left;
+  gap: 1em;
+  margin-top: .95em;
+}
+.ants .settings input { width: 100%; margin: 0; accent-color: var(--yellow); cursor: pointer; }
+.ants .settings output { color: white; text-align: right; }
+.ants .sources { border-top: 1px solid var(--line); padding-top: 1.1em; }
+.ants .sources div { text-align: left; margin-top: .5em; }
+.ants .sources span { display: inline-block; min-width: 16ch; text-align: left; }
+.ants .sources a { margin-right: .5em; }
+#inspector { padding-top: 1em; border-top: 1px solid var(--line); margin: 1em auto; }
+#senses { display: flex; flex-wrap: wrap; gap: 1em; margin-top: 1em; }
+#senses i { color: var(--soft); font-style: normal; }
+#senses b, #decision { color: var(--mint); }
+#machine { min-height: 20em; }
+#machine p { text-align: center; }
+@media (max-width: 1030px) {
+  .ants main { gap: 1.2em; grid-template-columns: minmax(0, 1fr) 19.5em; }
+  #tools button { padding-inline: .4em; }
+  .ants .editor :is(pre, textarea) { font-size: 15px; padding-inline: .7em; }
+}
+@media (max-width: 975px) {
+  .ants main { grid-template-columns: 100%; gap: .7em; }
+  .ants aside { border-top: 1px solid var(--line); padding-top: 1.1em; }
+  .ants .editor :is(pre, textarea) { font-size: 16px; line-height: 1.5; }
+}
+@media (max-width: 710px) {
+  html.ants { font-size: 14px; }
+  .ants body { margin-inline: 12px; }
+  .ants header { gap: .7em; padding-block: 1em; }
+  .ants header img { width: 1.55em; }
+  .ants h1 { font-size: 1.4em; padding-left: .5em; }
+  .ants main { margin-top: 1em; }
+  #share { min-width: 0; padding: 0 .45em; }
+  #tools { width: 100%; justify-content: space-between; }
+  #tools button { flex-direction: column; padding: .35em .6em; gap: .25em; }
+  .ants .toolbar { display: contents; }
+  .ants .colony { display: flex; flex-direction: column; gap: .7em; }
+  .ants canvas { order: 1; }
+  .ants .stats { order: 2; justify-content: space-between; gap: .2em; padding: 0 0 .7em; }
+  .ants .stats label { margin-left: 0; font-size: .95em; gap: .3em; }
+  .ants .playback { order: 3; }
+  .ants .playback button { min-height: 2.7em; }
+  #step, #reset { width: 3em; }
+  #hint { order: 4; margin: 0; }
+  #inspector { order: 5; width: 100%; }
+}
+@media (max-width: 420px) {
+  .ants .stats { font-size: .9em; }
+  .ants .stats span b { display: block; font-size: 1.15em; }
+  .ants header { font-size: .92em; }
+  #tools button { padding-inline: .35em; }
+}
+@media (max-width: 375px) {
+  #share svg { display: none; }
+  .ants header { font-size: .86em; }
+  .ants .editor :is(pre, textarea) { padding-inline: .45em; font-size: 15px; }
+}

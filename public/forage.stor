@@ -1,0 +1,10 @@
+carrying? [
+  homeward leave-trail
+] [
+  smell-food? [ toward-food ] [
+    curious? [ wander ] [
+      follow-trail
+    ] if
+  ] if
+] if
+forward

@@ -44,7 +44,7 @@ function routes(server: { middlewares: Connect.Server }) {
     } else if (path.endsWith(".cbor")) {
       res.setHeader("Content-Type", "application/cbor+form");
     }
-    req.url = req.url?.replace(/^\/(life|toy|beats)\/?(?=\?|$)/, "/$1.html");
+    req.url = req.url?.replace(/^\/(life|toy|beats|ants)\/?(?=\?|$)/, "/$1.html");
     next();
   });
 }
@@ -63,7 +63,7 @@ export default defineConfig(() => {
   const programs = ["notebook", "library", "sound", "perform", "plots", ...presets]
     .map(name => `src/beats/${name}.stor`);
   const beatsSources = {
-    Page: ["beats.html", "src/beats.css", "src/style.css"],
+    Page: ["beats.html", "src/beats.css", "src/editor.css", "src/style.css"],
     Editor: ["src/beats.ts", "src/beats/notebook.ts", "src/beats/editor.ts", "src/beats/session.ts"],
     Audio: ["src/beats/score.ts", "src/beats/player.ts", "src/synth.ts"],
   };
@@ -72,12 +72,19 @@ export default defineConfig(() => {
     Debugger: debuggerFiles,
     VM: vm,
   };
-  const files = [lifeSources, beatsSources, beatsRuntime].flatMap(groups => Object.values(groups).flat());
+  const antsSources = {
+    Colony: ["src/ants/world.ts", "src/ants/draw.ts", "src/ants/share.ts"],
+    Page: ["ants.html", "src/ants.ts", "src/ants.css", "src/beats/editor.ts", "src/editor.css", "src/style.css"],
+    Interpreter: ["src/ants/policy.ts", "src/ants-worker.ts", "src/sap.ts", "wat/runtime.js"],
+    Debugger: debuggerFiles.slice(1),
+    VM: vm,
+  };
+  const files = [lifeSources, beatsSources, beatsRuntime, antsSources].flatMap(groups => Object.values(groups).flat());
   const sources = new Map([...files, ...programs].map(file => [sourcePath(file), file]));
   return {
     assetsInclude: ["**/*.stor"],
     build: {
-      rolldownOptions: { input: ["index.html", "life.html", "toy.html", "beats.html", "demo.html"] },
+      rolldownOptions: { input: ["index.html", "life.html", "toy.html", "beats.html", "ants.html", "demo.html"] },
     },
     plugins: [
       { name: "html-routes", configureServer: routes, configurePreviewServer: routes },
@@ -103,6 +110,7 @@ export default defineConfig(() => {
               .replace("<!-- wasm brotli -->", moduleSize(brotliSize(wasm), "with Brotli at quality 11"));
           }
           if (path === "/life.html") return html.replace("<!-- life sources -->", sourceRows(lifeSources));
+          if (path === "/ants.html") return html.replace("<!-- ants sources -->", sourceRows(antsSources));
           if (path !== "/beats.html") return;
           const buttons = presets.map(name => `<button>${name}</button>`);
           return html.replace("<!-- beats presets -->", buttons.join("\n            "))

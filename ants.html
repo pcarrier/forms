@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en" class="ants">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Form Ants · formic.id</title>
+    <meta name="description" content="Teach an ant colony to forage. Draw walls, drop food and edit a live Form program." />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/ants.css" />
+  </head>
+  <body>
+    <header>
+      <a href="/"><img src="/favicon.svg" alt="" />formic.id</a>
+      <h1>Form Ants</h1>
+      <button id="share" disabled title="Share the program, settings and current map">
+        <svg viewBox="0 0 20 20"><path d="M8 6l2-2a4.25 4.25 0 0 1 6 6l-2 2M12 14l-2 2a4.25 4.25 0 0 1-6-6l2-2M7 13l6-6"/></svg>
+        <span>Copy link</span>
+      </button>
+    </header>
+    <main>
+      <section aria-label="Ant colony" class="colony">
+        <div class="toolbar">
+          <div id="tools" role="group" aria-label="Map tools">
+            <button data-tool="food" aria-pressed="true" title="Drop food">
+              <svg viewBox="0 0 20 20" class="food"><path fill="currentColor" stroke="none" d="M10 1l4 4-4 4-4-4zM5 9l4 4-4 4-4-4zM15 9l4 4-4 4-4-4z"/></svg>Food
+            </button>
+            <button data-tool="wall" aria-pressed="false" title="Draw a wall">
+              <svg viewBox="0 0 20 20"><path d="M2 4h16v12H2zM2 10h16M10 4v6M6 10v6m8-6v6"/></svg>Wall
+            </button>
+            <button data-tool="erase" aria-pressed="false" title="Erase walls, food and trails">
+              <svg viewBox="0 0 20 20"><path d="M2 12l10-10 6 6-9 9H7zM6 8l6 6m-3 3h9"/></svg>Erase
+            </button>
+            <button data-tool="nest" aria-pressed="false" title="Move the nest">
+              <svg viewBox="0 0 20 20" class="nest"><circle cx="10" cy="10" r="8"/><circle cx="10" cy="10" r="4"/></svg>Nest
+            </button>
+            <button data-tool="inspect" aria-pressed="false" title="Inspect the nearest ant">
+              <svg viewBox="0 0 20 20"><circle cx="8" cy="8" r="6"/><path d="M12.5 12.5L18 18"/></svg>Inspect
+            </button>
+          </div>
+          <div class="playback" role="group" aria-label="Simulation controls">
+            <button id="pause" disabled>
+              <svg viewBox="0 0 20 20"><path fill="currentColor" stroke="none" d="M4 3h4v14H4zm8 0h4v14h-4z"/></svg>
+              <span>Pause</span>
+            </button>
+            <button id="step" title="Advance one tick" aria-label="Advance one tick" disabled>
+              <svg viewBox="0 0 20 20"><path fill="currentColor" stroke="none" d="M3 3l10 7L3 17zm11 0h2v14h-2z"/></svg>
+            </button>
+            <button id="reset" title="Restart the map with the current program" aria-label="Restart map">
+              <svg viewBox="0 0 20 20"><path d="M3 4v5h5M3 9a7 7 0 1 1 1.4 5"/></svg>
+            </button>
+          </div>
+        </div>
+        <canvas tabindex="0" width="1536" height="1024" aria-label="Colony map" aria-describedby="hint">
+          Use the arrow keys to move the brush and Space to use it.
+        </canvas>
+        <div class="stats">
+          <span><b id="population"></b> ants</span>
+          <span><b id="carrying" class="food"></b> carrying</span>
+          <span><b id="delivered" class="nest"></b> delivered</span>
+          <label><input id="trails" type="checkbox" checked /> Show trails</label>
+        </div>
+        <p id="hint"></p>
+        <section id="inspector" class="debugger" hidden>
+          <div class="row">
+            <h2 id="ant"></h2>
+            <button id="close">Close inspector</button>
+          </div>
+          <div id="senses"></div>
+          <p>Next actions <b id="decision"></b></p>
+          <div id="machine"></div>
+        </section>
+      </section>
+      <aside>
+        <section aria-labelledby="program">
+          <div class="row">
+            <h2 id="program">Ant program</h2>
+            <output id="status" role="status">Loading…</output>
+          </div>
+          <p>One Form program controls all 220 ants.</p>
+          <div class="editor">
+            <textarea id="code" rows="10" aria-label="Ant program" wrap="off" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
+          </div>
+          <div class="row submit">
+            <button id="apply" title="Apply program (Ctrl or ⌘ + Enter)">Apply <kbd>Ctrl ↵</kbd></button>
+            <button id="restore">Restore code</button>
+          </div>
+          <p id="error" role="alert" hidden></p>
+          <details class="guide">
+            <summary>Form word guide</summary>
+            <p>Each question leaves a boolean on the stack. <code>if</code> runs the first block for true and the second for false.</p>
+            <p>Try <code>left leave-trail forward</code> as the whole program to draw glowing circles.</p>
+            <dl>
+              <dt>carrying?</dt><dd>Holding a crumb</dd>
+              <dt>smell-food?</dt><dd>Food nearby</dd>
+              <dt>trail?</dt><dd>Senses a trail</dd>
+              <dt>blocked?</dt><dd>Obstacle ahead</dd>
+              <dt>curious?</dt><dd>Chance to explore</dd>
+            </dl>
+            <p>Leave actions on the stack in the order you want them executed.</p>
+            <dl>
+              <dt>homeward</dt><dd>Turn toward the nest</dd>
+              <dt>leave-trail</dt><dd>Drop pheromones</dd>
+              <dt>toward-food</dt><dd>Turn toward nearby food</dd>
+              <dt>follow-trail</dt><dd>Track a scent or explore</dd>
+              <dt>wander</dt><dd>Choose a new heading</dd>
+              <dt>left / right</dt><dd>Turn in place</dd>
+              <dt>forward</dt><dd>Take a step</dd>
+            </dl>
+          </details>
+        </section>
+        <section class="settings" aria-labelledby="behavior">
+          <div class="row">
+            <h2 id="behavior">Behavior</h2>
+            <button id="defaults">Reset</button>
+          </div>
+          <label title="How quickly pheromone trails fade">Evaporation
+            <input id="evaporation" type="range" min="0" max="100" />
+            <output for="evaporation"></output>
+          </label>
+          <label title="Chance of exploring instead of following a trail">Curiosity
+            <input id="curiosity" type="range" min="0" max="100" />
+            <output for="curiosity"></output>
+          </label>
+          <label title="How long ants remember their direction of travel">Memory
+            <input id="memory" type="range" min="0" max="100" />
+            <output for="memory"></output>
+          </label>
+        </section>
+      </aside>
+    </main>
+    <details class="sources">
+      <summary>Sources</summary>
+      <div><span>Form ·</span> <a href="/stork.stor">stork.stor</a> <a href="/forage.stor">forage.stor</a></div>
+      <!-- ants sources -->
+    </details>
+    <script type="module" src="/src/ants.ts"></script>
+  </body>
+</html>

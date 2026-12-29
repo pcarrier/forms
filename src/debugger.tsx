@@ -2,16 +2,18 @@ import { createRoot } from "react-dom/client";
 import { Type, type Sap } from "./sap";
 import STORM from "./storm";
 
-type Mode = "life" | "beats";
+const help = {
+  life: "Life waits between frames while the debugger is open. Run advances one frame.",
+  beats: "Step restarts a finished bar. Run finishes the current bar.",
+  ants: "Step through this ant’s next decision. Run finishes it. Step again to replay it.",
+};
 
-export function mount(container: HTMLElement, worker: Worker, mode: Mode) {
+export function mount(container: HTMLElement, worker: Worker, mode: keyof typeof help) {
   const root = createRoot(container);
   function render(state: Sap) {
     root.render(
       <>
-        <p>{mode === "life"
-          ? "Life waits between frames while the debugger is open. Run advances one frame."
-          : "Step restarts a finished bar. Run finishes the current bar."}</p>
+        <p>{help[mode]}</p>
         <form onSubmit={event => {
           event.preventDefault();
           const count = Number(new FormData(event.currentTarget).get("count"));

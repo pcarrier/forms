@@ -1,3 +1,5 @@
+@import "./editor.css";
+
 html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 .beats body { margin: 0 auto 2em; }
 .beats h1 { margin: .5em 0 .8em; }
@@ -116,27 +118,6 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 .strip i.current:not(.on) { background: #666; }
 .strip + .strip { margin-top: 4px; }
 
-.editor { position: relative; background: #151515; min-width: 0; }
-.editor textarea, .editor pre {
-  font: inherit;
-  font-variant-ligatures: none;
-  box-sizing: border-box;
-  line-height: 1.45;
-  tab-size: 2;
-  width: 100%;
-  margin: 0;
-  border: 0;
-  padding: .75em 1em;
-  text-align: left;
-  white-space: pre;
-}
-.editor textarea {
-  display: block;
-  background: transparent;
-  resize: vertical;
-  color: #eee;
-  position: relative;
-}
 .phrase .editor :is(pre, textarea) {
   padding: .25em .25em;
   resize: none;
@@ -144,17 +125,6 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
   overflow-wrap: anywhere;
   word-break: normal;
   overflow: hidden;
-}
-.editor pre { position: absolute; inset: 0; overflow: hidden; background: none; color: #ddd; }
-.editor pre + textarea { color: transparent; caret-color: #fff; }
-.editor textarea::selection { background: #a0bcff5c; }
-.editor .comment { color: #a2a2a2; }
-.editor .literal { color: #a2e8ca; }
-.editor .number { color: #ffbd84; }
-.editor .word { color: #ffed50; }
-@media (forced-colors: active) {
-  .editor pre { display: none; }
-  .editor pre + textarea { color: CanvasText; }
 }
 @media (max-width: 720px) {
   .phrase { grid-template-columns: 2em minmax(0, 1fr); }
