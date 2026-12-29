@@ -1,4 +1,5 @@
-import { CELL, type Point, type World } from "./world";
+import { CELL, type Point } from "./model";
+import type { Snapshot } from "./world";
 
 type Context = CanvasRenderingContext2D;
 const tau = 2 * Math.PI;
@@ -123,7 +124,7 @@ export function renderer(canvas: HTMLCanvasElement) {
   const ground: HTMLCanvasElement[][] = [];
   const sprites = [sprite(1, false), sprite(-1, false), sprite(1, true), sprite(-1, true)];
   let grid: Context, glow: Context, image: ImageData;
-  return function draw(world: World, showTrails: boolean, selected: number, cursor?: Point & { radius: number }) {
+  return function draw(world: Snapshot, showTrails: boolean, selected: number, cursor?: Point & { radius: number }) {
     const { width, height, walls } = world.layout;
     const cols = width / CELL, rows = height / CELL;
     if (!grid || grid.canvas.width !== cols || grid.canvas.height !== rows) {

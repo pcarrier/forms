@@ -4,7 +4,7 @@ import { decode, encode } from "../src/ants/share";
 import { MAX_SOURCE } from "../src/ants/policy";
 import {
   CELL, DEFAULT_COUNT, WIDTH, HEIGHT, MAX_FOOD, MAX_PILES, defaultLayout, defaults, limits,
-} from "../src/ants/world";
+} from "../src/ants/model";
 
 const forage = "forward";
 

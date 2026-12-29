@@ -118,6 +118,26 @@
   local.get $ctx call $kind i32.const 12 i32.eq if local.get $ctx i32.load offset=20 call $bump end)
 (func $invalidate
   i32.const -1 call $bump)
+
+;; Form pointers are 8-byte aligned. In the cache only, use bit 0 to mark
+;; a quotation pointer and bit 1 to mark an opcode shifted left by two.
+;; eval, if and when must stay in $eval to expand the selected Form.
+(func $cacheEntry (param $x i32) (result i32)
+  (local $v i32)
+  local.get $x call $kind i32.eqz if
+    local.get $x call $tagNumber i64.const 6 i64.eq if
+      local.get $x call $child local.tee $v call $kind i32.const 11 i32.eq if
+        local.get $v i32.const 1 i32.or return
+      end
+      local.get $v call $kind i32.const 19 i32.eq if
+        local.get $v i32.load offset=8 local.tee $v i32.const 2 i32.ne
+        local.get $v i32.const 39 i32.sub i32.const 1 i32.gt_u i32.and if
+          local.get $v i32.const 2 i32.shl i32.const 2 i32.or return
+        end
+      end
+    end
+  end
+  local.get $x)
 (func $lookup (param $symbol i32) (result i32)
   (local $i i32) (local $ctx i32) (local $x i32) (local $h i32)
   local.get $symbol call $hash local.set $h
@@ -129,7 +149,7 @@
     local.get $ctx i32.load offset=20 local.get $h i32.shr_u i32.and if
       local.get $ctx local.get $symbol local.get $h call $mfind local.tee $x if
         local.get $symbol local.get $h call $epochAddr i32.load i32.store offset=12
-        local.get $symbol local.get $x i32.store offset=20
+        local.get $symbol local.get $x call $cacheEntry i32.store offset=20
         local.get $x return
       end
     end
@@ -317,6 +337,11 @@
 (func $dispatchOther (param $op i32)
   (local $a i32) (local $b i32) (local $c i32) (local $n i32)
   local.get $op i32.const 128 i32.ge_u if
+    global.get $fieldCount if
+      local.get $op i32.const 146 i32.le_u if
+        local.get $op i32.const 128 i32.sub call $field return
+      end
+    end
     global.get $hasCanvas local.get $op i32.const 133 i32.le_u i32.and
     if local.get $op call $canvas return end
     global.get $hasFetch local.get $op i32.const 128 i32.eq i32.and if
@@ -454,9 +479,19 @@
   loop $again
     call $tick
     local.get $v call $kind local.tee $k i32.const 8 i32.eq if
-      ;; Cache hits avoid a call and a loop through the contexts.
+      ;; At the step boundary, bypass the cache to expose the original
+      ;; tagged Form in the stream. Otherwise dispatch a hit directly.
       local.get $v i32.load offset=12 local.tee $k local.get $k call $epochAddr i32.load i32.eq
-      if local.get $v i32.load offset=20 local.set $v
+      global.get $step local.get $stop i64.lt_u i32.and if
+        local.get $v i32.load offset=20 local.tee $v i32.const 2 i32.and if
+          call $tick
+          local.get $v i32.const 2 i32.shr_u global.set $primitive
+          global.get $primitive call $dispatch return
+        end
+        local.get $v i32.const 1 i32.and if
+          call $tick
+          local.get $v i32.const -2 i32.and call $prepend return
+        end
       else local.get $v call $lookup local.tee $v i32.eqz if return end end
       ;; Leave the result of a lookup visible when single-stepping.
       global.get $step local.get $stop i64.ge_u if
@@ -523,15 +558,19 @@
   i32.const 0 global.set $allowJS
   i32.const 0 global.set $hasCanvas
   i32.const 0 global.set $hasFetch
+  i32.const 0 global.set $fieldCount
   call $vec global.set $data
   call $vec global.set $stream
   call $vec global.set $contexts
   call $invalidate call $resetIO)
+(func (export "status") (result i32) global.get $status)
 (func (export "deFault") (param $slot i32)
   local.get $slot i32.eqz if i32.const 0 global.set $status i32.const 0 global.set $faultMsg end)
 (func (export "enableJavaScript") (param $enabled i32)
   local.get $enabled global.set $allowJS)
-;; A worker runs either the playground or an embedded canvas program.
+;; Fetch, canvas and numeric fields each own the same host opcode range.
+(func $hostBound (result i32)
+  global.get $hasFetch global.get $hasCanvas i32.or global.get $fieldCount i32.or)
 ;; The first host word in each VM gets code 128.
 (func $bind (param $ctx i32) (param $name i32)
   (local $key i32)
@@ -540,7 +579,7 @@
   local.get $ctx call $len i32.const 128 i32.add call $opcode call $mset)
 (func (export "enableFetch")
   (local $ctx i32)
-  global.get $hasFetch global.get $hasCanvas i32.or if return end
+  call $hostBound if return end
   call $map local.tee $ctx (@ref "fetch") call $bind
   global.get $contexts local.get $ctx call $vunshift
   i32.const 1 global.set $hasFetch call $invalidate)
@@ -567,7 +606,7 @@
   call $checkHeap call $snapshot)
 (func (export "enableCanvas")
   (local $ctx i32)
-  global.get $hasCanvas global.get $hasFetch i32.or if return end
+  call $hostBound if return end
   call $setupCanvas
   call $map local.set $ctx
   local.get $ctx (@ref "canvas-size") call $bind

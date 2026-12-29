@@ -57,6 +57,9 @@ export default async function createVM(bytes, post = js => self.postMessage({ js
   const read = (p, n) => decoder.decode(new Uint8Array(vm.memory.buffer, p, n));
   const host = {
     pow: Math.pow,
+    sin: Math.sin,
+    cos: Math.cos,
+    atan2: Math.atan2,
     postScript: (p, n) => post(read(p, n)),
     parseFloat: (p, n) => parseFloatText(read(p, n)),
     formatFloat(value, ptr, bits) {
@@ -88,6 +91,12 @@ export default async function createVM(bytes, post = js => self.postMessage({ js
     enableJavaScript: vm.enableJavaScript,
     enableFetch: vm.enableFetch,
     enableCanvas: vm.enableCanvas,
+    enableFields(count) {
+      if (!Number.isInteger(count) || count < 1 || count > 2 ** 25) throw RangeError("Invalid field size");
+      vm.enableFields(count);
+    },
+    fields: () => new Float64Array(vm.memory.buffer, 65536, vm.fieldCount()),
+    status: vm.status,
     recv: (slot, mode, text) => vm.recv(slot, mode, ...write(text)),
     advance: (slot, steps) => readForm(vm.advance(slot, steps)),
     displayVM: slot => readForm(vm.displayVM(slot)),

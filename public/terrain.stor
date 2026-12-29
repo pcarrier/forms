@@ -1,0 +1,204 @@
+#c "Edit the map between ticks. Points use the same adjacent x and y fields as ants."
+{
+  terrain-xy ( dup x@ swap y@ )
+  terrain-round ( #f64 0.5 + floor )
+
+  brush-food #f64 0   brush-wall #f64 1
+  brush-erase #f64 2  brush-nest #f64 3
+  brush-origin #f64 80
+  brush-tool-slot #f64 82   brush-tool ( brush-tool-slot at@ )
+  brush-radius-slot #f64 83 brush-radius ( brush-radius-slot at@ )
+  brush-amount #f64 84
+
+  #c "tool x y --"
+  brush-set (
+    brush-origin y! brush-origin x! brush-tool-slot at!
+    [
+      [ brush-tool brush-food = ]  [ food-radius ]
+      [ brush-tool brush-wall = ]  [ wall-radius ]
+      [ brush-tool brush-erase = ] [ erase-radius ]
+      [ nest-radius ]
+    ] cond brush-radius-slot at!
+  )
+  brush-xy ( brush-origin terrain-xy )
+  brush-clamp ( swap terrain-round brush-radius max swap brush-radius - min )
+  brush-place (
+    brush-origin x@ width brush-clamp brush-origin x!
+    brush-origin y@ height brush-clamp brush-origin y!
+  )
+
+  #c "x y radius -- index of first pile in range, or piles when none"
+  brush-query #f64 85  brush-range #f64 87
+  brush-find (
+    square brush-range at! brush-query y! brush-query x!
+    zero [
+      dup piles < [
+        dup pile-base terrain-xy brush-query terrain-xy distance2 brush-range at@ >=
+      ] [ #f ] if
+    ] [ one + ] while
+  )
+  #c "Replenish an existing pile or start a new one. Return whether to clear space."
+  brush-add (
+    brush-xy nest-x nest-y distance2 nest-radius food-radius + square < [ #f ] [
+      brush-xy food-radius two * brush-find
+      [
+        [ dup piles < ] [
+          pile-base dup amount@ brush-amount at@ + max-food min swap amount! #t
+        ]
+        [ piles max-piles < ] [
+          pile-base brush-origin x@ over x! brush-origin y@ over y!
+          brush-amount at@ swap amount! piles one + piles-slot at! #t
+        ]
+        [ drop #f ]
+      ] cond
+    ] if
+  )
+  brush-remove (
+    zero [ dup piles < ] [
+      dup pile-base dup terrain-xy brush-xy distance2
+      brush-tool brush-nest = [ nest-radius food-radius + square < ] [ brush-radius square <= ] if
+      [ zero swap amount! ] [ drop ] if
+      one +
+    ] while drop compact-food
+  )
+
+  #c "Never paint a wall across the entrance to the nest or a food pile."
+  brush-allowed? (
+    dup point-x swap point-y
+    brush-query y! brush-query x!
+    brush-query terrain-xy nest-x nest-y distance2 nest-radius square >=
+    [ brush-query terrain-xy food-radius brush-find piles = ] [ #f ] if
+  )
+  brush-dot (
+    dup point-x over point-y brush-xy distance2 brush-radius square <= [
+      brush-tool brush-wall = [
+        dup brush-allowed? [ one over walls + at! zero over trail + at! ] when
+      ] [
+        zero over walls + at!
+        brush-tool brush-erase = [ zero over trail + at! ] when
+      ] if
+    ] when drop
+  )
+  brush-left #f64 88  brush-right #f64 89  brush-bottom #f64 90
+  brush-start ( brush-radius - cell-size / floor zero max )
+  brush-end ( one - swap brush-radius + min cell-size / floor )
+  brush-draw (
+    brush-origin x@ brush-start brush-left at!
+    brush-origin x@ width brush-end brush-right at!
+    brush-origin y@ height brush-end brush-bottom at!
+    brush-origin y@ brush-start
+    [ dup brush-bottom at@ <= ] [
+      brush-left at@ [ dup brush-right at@ <= ] [
+        over cols * over + brush-dot one +
+      ] while drop one +
+    ] while drop
+  )
+
+  #c "When a stroke or resize traps an ant, search a 7 by 7 neighborhood."
+  terrain-best #f64 91  terrain-best-distance #f64 93  terrain-candidate #f64 94
+  terrain-free (
+    dup terrain-xy blocked? [
+      nest-x terrain-best x! nest-y terrain-best y!
+      dup terrain-xy nest-x nest-y distance2 terrain-best-distance at!
+      #f64 -12 [ dup #f64 12 <= ] [
+        over x@ over + terrain-candidate x!
+        #f64 -12 [ dup #f64 12 <= ] [
+          over2 y@ over + terrain-candidate y!
+          terrain-candidate terrain-xy blocked? ! [
+            over2 terrain-xy terrain-candidate terrain-xy distance2
+            dup terrain-best-distance at@ < [
+              terrain-best-distance at!
+              terrain-candidate terrain-xy terrain-best y! terrain-best x!
+            ] [ drop ] if
+          ] when
+          cell-size +
+        ] while drop cell-size +
+      ] while drop
+      terrain-best x@ over x! terrain-best y@ over y!
+    ] when drop
+  )
+  terrain-free-ants (
+    zero [ dup population < ] [ dup ant-base terrain-free one + ] while drop
+  )
+
+  #c "tool x y amount --"
+  paint (
+    brush-amount at! brush-set
+    [
+      [ brush-tool brush-food = ] [ brush-place brush-add ]
+      [ brush-tool brush-nest = ] [
+        brush-place brush-xy nest-y-slot at! nest-x-slot at! brush-remove #t
+      ]
+      [ brush-tool brush-erase = ] [ brush-remove #t ]
+      [ #t ]
+    ] cond [
+      brush-draw zero route-slot at!
+      brush-tool brush-wall = [ terrain-free-ants ] when
+    ] when
+  )
+
+  #c "Interpolate a wall or eraser stroke. Relocate trapped ants once per stroke."
+  stroke-start #f64 100  stroke-end #f64 102  stroke-steps #f64 104
+  stroke-at ( over - over2 * + )
+  stroke (
+    stroke-end y! stroke-end x!
+    stroke-start y! stroke-start x!
+    stroke-start terrain-xy brush-set
+    stroke-start terrain-xy stroke-end terrain-xy distance2 sqrt
+    brush-radius / ceil one max stroke-steps at!
+    zero [ dup stroke-steps at@ <= ] [
+      dup stroke-steps at@ /
+      stroke-start x@ stroke-end x@ stroke-at brush-origin x!
+      stroke-start y@ stroke-end y@ stroke-at brush-origin y!
+      drop
+      brush-tool brush-erase = [ brush-remove ] when
+      brush-draw one +
+    ] while drop
+    zero route-slot at!
+    brush-tool brush-wall = [ terrain-free-ants ] when
+  )
+
+  #c "Use a separate grid for resampling so unread source cells stay intact."
+  terrain-size #f64 96  terrain-scale #f64 98
+  terrain-cols ( terrain-size x@ cell-size / )
+  terrain-rows ( terrain-size y@ cell-size / )
+  terrain-resample (
+    dup cols rows scratch terrain-cols terrain-rows resample!
+    scratch swap terrain-cols terrain-rows * copy!
+  )
+  terrain-scale-x ( terrain-scale x@ * terrain-round width one - min )
+  terrain-scale-y ( terrain-scale y@ * terrain-round height one - min )
+
+  #c "new-width new-height --"
+  resize (
+    terrain-size y! terrain-size x!
+    terrain-size x@ width = terrain-size y@ height = & ! [
+      terrain-size x@ width / terrain-scale x!
+      terrain-size y@ height / terrain-scale y!
+      walls terrain-resample trail terrain-resample
+      terrain-size x@ width-slot at! terrain-size y@ height-slot at!
+      walls trail cells mask!
+      zero route-slot at!
+
+      #c "Keep landmarks on whole pixels and reopen their entrances."
+      nest-x terrain-scale-x nest-x-slot at!
+      nest-y terrain-scale-y nest-y-slot at!
+      brush-nest nest-x nest-y brush-set brush-draw
+      zero [ dup piles < ] [
+        dup pile-base
+        dup x@ terrain-scale-x over x!
+        dup y@ terrain-scale-y over y!
+        brush-food swap terrain-xy brush-set brush-draw
+        one +
+      ] while drop
+
+      #c "Retain subpixel positions and the cargo each ant was carrying."
+      zero [ dup population < ] [
+        dup ant-base
+        dup x@ terrain-scale x@ * over x!
+        dup y@ terrain-scale y@ * over y!
+        terrain-free one +
+      ] while drop
+    ] when
+  )
+} enter

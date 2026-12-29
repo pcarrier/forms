@@ -3,7 +3,7 @@ import { MAX_SOURCE } from "./policy";
 import {
   CELL, DEFAULT_COUNT, HEIGHT, MAX_FOOD, MAX_PILES, WIDTH,
   defaultLayout, defaults, limits, type Layout, type Settings,
-} from "./world";
+} from "./model";
 
 export type Colony = { source: string; settings: Settings; layout: Layout; count: number; speed: number };
 
