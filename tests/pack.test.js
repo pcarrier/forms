@@ -121,6 +121,7 @@ test("packed opcodes reproduce every picture at default and extreme slider setti
       const compiled = compileShader(worker, shader, code, vars);
       expect(compiled, preset).toBeDefined();
       const { source, ops } = compiled;
+      expect(source, preset).not.toMatch(/\b(?:isinf|isnan)\s*\(/);
       // Slider edits only change uniforms, so WebGL can reuse the linked program.
       linkedSource ??= source;
       expect(source, preset).toBe(linkedSource);
