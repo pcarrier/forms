@@ -24,15 +24,30 @@ function brotliSize(wasm: Buffer) {
   return best;
 }
 
-function sourceRows(groups: Record<string, string[]>, expandable = false) {
+type SourceGroups = Record<string, string[]>;
+type SourcePage = { main: SourceGroups; runtime: SourceGroups };
+
+function sourceRows(groups: SourceGroups) {
   return Object.entries(groups).map(([label, files]) => {
     const links = files.map(file => {
-      const path = "/" + sourcePath(file), name = basename(file);
-      if (!expandable) return `<a href="${path}">${name}</a>`;
+      const path = file.startsWith("/") ? file : "/" + sourcePath(file);
+      const name = basename(file);
       return `<details><summary>${name}<a href="${path}" aria-label="Open ${name}" target="_blank">↗</a></summary><pre></pre></details>`;
     });
-    return `<div><span>${label} ·</span> ${links.join(" ")}</div>`;
+    return `<div class="source-group"><h3>${label}</h3><div>${links.join("")}</div></div>`;
   }).join("\n      ");
+}
+
+function sourceSection({ main, runtime }: SourcePage) {
+  return `<section class="sources" aria-labelledby="sources">
+      <h2 id="sources">Sources</h2>
+      <p>Expand a file to preview it. Use ↗ to open it.</p>
+      ${sourceRows(main)}
+      <details class="runtime">
+        <summary>Runtime</summary>
+        ${sourceRows(runtime)}
+      </details>
+    </section>`;
 }
 
 // Match xmit's source headers and extensionless HTML routes in development and preview.
@@ -53,42 +68,65 @@ export default defineConfig(() => {
   const browser = ["src/worker.ts", "wat/runtime.js"];
   const vm = ["wat/storm.wat", "wat/form.wat", "wat/heap.wat", "wat/numeric.wat", "wat/stor.wat", "wat/snapshot.wat"];
   const debuggerFiles = ["src/debug.ts", "src/debugger.tsx", "src/storm.tsx", "src/sap-view.tsx"];
-  const lifeSources = {
-    Page: ["life.html", "src/style.css"],
-    Browser: ["src/stor.ts", "src/sap.ts", ...browser],
-    Debugger: debuggerFiles,
-    VM: [...vm, "wat/canvas.wat"],
-  };
-  const presets = ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "blank"];
-  const programs = ["notebook", "library", "sound", "perform", "plots", ...presets]
-    .map(name => `src/beats/${name}.stor`);
-  const beatsSources = {
-    Page: ["beats.html", "src/beats.css", "src/editor.css", "src/style.css"],
-    Editor: ["src/beats.ts", "src/beats/workspace.stor",
-      "src/beats/notebook.ts", "src/beats/editor.ts", "src/beats/session.ts"],
-    Audio: ["src/beats/score.stor", "src/beats/score.ts", "src/beats/player.ts", "src/synth.ts"],
-  };
+  const shared = ["src/style.css", "src/sources.ts"];
   const programRuntime = {
     Browser: ["src/evaluate.ts", "src/sap.ts", ...browser],
     Debugger: debuggerFiles,
     VM: vm,
   };
-  const antsSources = {
-    Colony: ["src/ants-simulation.ts", "src/ants/world.ts", "src/ants/model.ts",
-      "src/ants/clock.ts", "src/ants/draw.ts", "src/ants/share.ts"],
-    Page: ["ants.html", "src/ants.ts", "src/ants.css", "src/beats/editor.ts", "src/editor.css", "src/style.css"],
-    Interpreter: ["src/ants/policy.ts", "src/ants-worker.ts", "src/sap.ts", "wat/runtime.js"],
-    Debugger: debuggerFiles.slice(1),
-    VM: [...vm, "wat/field.wat", "wat/grid.wat"],
+  const presets = ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "blank"];
+  const programs = ["notebook", "library", "sound", "perform", "plots", ...presets]
+    .map(name => `src/beats/${name}.stor`);
+  const pages: Record<string, SourcePage> = {
+    "/life.html": {
+      main: {
+        Form: ["/stork.stor", "/life.stor"],
+        Page: ["life.html", ...shared],
+      },
+      runtime: {
+        Browser: ["src/stor.ts", "src/sap.ts", ...browser],
+        Debugger: debuggerFiles,
+        VM: [...vm, "wat/canvas.wat"],
+      },
+    },
+    "/beats.html": {
+      main: {
+        Page: ["beats.html", "src/beats.css", "src/editor.css", ...shared],
+        Editor: ["src/beats.ts", "src/beats/workspace.stor",
+          "src/beats/notebook.ts", "src/beats/editor.ts", "src/beats/session.ts"],
+        Audio: ["src/beats/score.stor", "src/beats/score.ts", "src/beats/player.ts", "src/synth.ts"],
+      },
+      runtime: programRuntime,
+    },
+    "/ants.html": {
+      main: {
+        Simulation: ["/colony.stor", "/terrain.stor", "/stork.stor"],
+        Programs: ["/forage.stor", "/couriers.stor", "/orbits.stor", "/lace.stor", "/weave.stor"],
+        Colony: ["src/ants-simulation.ts", "src/ants/world.ts", "src/ants/model.ts",
+          "src/ants/clock.ts", "src/ants/draw.ts", "src/ants/share.ts"],
+        Page: ["ants.html", "src/ants.ts", "src/ants.css", "src/beats/editor.ts", "src/editor.css", ...shared],
+      },
+      runtime: {
+        Interpreter: ["src/ants/policy.ts", "src/ants-worker.ts", "src/sap.ts", "wat/runtime.js"],
+        Debugger: debuggerFiles.slice(1),
+        VM: [...vm, "wat/field.wat", "wat/grid.wat"],
+      },
+    },
+    "/plot.html": {
+      main: {
+        Form: ["/stork.stor"],
+        Plotter: ["src/plot/pen.stor", "src/plot/sliders.stor", "src/plot/workspace.stor"],
+        Sketches: ["vortex", "bloom", "shell", "orbit", "canopy", "dragon"].map(name => "src/plot/" + name + ".stor"),
+        Page: ["plot.html", "src/plot.ts", "src/plot.css", "src/beats/editor.ts", "src/editor.css", ...shared],
+      },
+      runtime: programRuntime,
+    },
   };
-  const plotSources = {
-    Plotter: ["src/plot/pen.stor", "src/plot/sliders.stor", "src/plot/workspace.stor"],
-    Sketches: ["vortex", "bloom", "shell", "orbit", "canopy", "dragon"].map(name => "src/plot/" + name + ".stor"),
-    Page: ["plot.html", "src/plot.ts", "src/plot.css", "src/beats/editor.ts", "src/editor.css", "src/style.css"],
-    ...programRuntime,
-  };
-  const files = [lifeSources, beatsSources, programRuntime, antsSources, plotSources].flatMap(groups => Object.values(groups).flat());
-  const sources = new Map([...files, ...programs].map(file => [sourcePath(file), file]));
+  // Absolute URLs already point at files served from public/.
+  const files = Object.values(pages).flatMap(({ main, runtime }) =>
+    [...Object.values(main), ...Object.values(runtime)].flat());
+  const sources = new Map([...files, ...programs].filter(file => !file.startsWith("/"))
+    .map(file => [sourcePath(file), file]));
   return {
     assetsInclude: ["**/*.stor"],
     build: {
@@ -117,14 +155,12 @@ export default defineConfig(() => {
             return html.replace("<!-- wasm size -->", moduleSize(wasm.length, "uncompressed"))
               .replace("<!-- wasm brotli -->", moduleSize(brotliSize(wasm), "with Brotli at quality 11"));
           }
-          if (path === "/life.html") return html.replace("<!-- life sources -->", sourceRows(lifeSources));
-          if (path === "/ants.html") return html.replace("<!-- ants sources -->", sourceRows(antsSources));
-          if (path === "/plot.html") return html.replace("<!-- plot sources -->", sourceRows(plotSources));
-          if (path !== "/beats.html") return;
-          const buttons = presets.map(name => `<button>${name}</button>`);
-          return html.replace("<!-- beats presets -->", buttons.join("\n            "))
-            .replace("<!-- beats sources -->", sourceRows(beatsSources, true))
-            .replace("<!-- beats runtime -->", sourceRows(programRuntime, true));
+          if (!pages[path]) return;
+          if (path === "/beats.html") {
+            const buttons = presets.map(name => `<button>${name}</button>`);
+            html = html.replace("<!-- beats presets -->", buttons.join("\n            "));
+          }
+          return html.replace("<!-- sources -->", sourceSection(pages[path]));
         },
       },
       react(),

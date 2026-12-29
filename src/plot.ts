@@ -1,6 +1,7 @@
 import createVM from "../wat/runtime.js";
 import { createController, createEvaluator, unpack } from "./evaluate";
 import { editor, updateVocabulary } from "./beats/editor";
+import { source } from "./sources";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const art = document.querySelector<SVGSVGElement>("#art")!;
@@ -13,9 +14,8 @@ const evaluate = createEvaluator("plot");
 // Run exactly the programs linked in Sources.
 const links = document.querySelectorAll<HTMLAnchorElement>('.sources a[href$=".stor"]');
 const [vm, entries] = await Promise.all([createVM(), Promise.all([...links].map(async link => {
-  const response = await fetch(link.href);
-  if (!response.ok) throw Error("Could not load " + link.pathname);
-  return [link.textContent!.slice(0, -5), (await response.text()).trim()] as const;
+  const name = link.pathname.slice(link.pathname.lastIndexOf("/") + 1, -".stor".length);
+  return [name, (await source(link.pathname)).trim()] as const;
 }))]).catch(problem => {
   status.textContent = "Load failed";
   error.textContent = problem.message;
