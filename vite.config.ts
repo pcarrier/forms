@@ -64,7 +64,8 @@ export default defineConfig(() => {
     .map(name => `src/beats/${name}.stor`);
   const beatsSources = {
     Page: ["beats.html", "src/beats.css", "src/editor.css", "src/style.css"],
-    Editor: ["src/beats.ts", "src/beats/notebook.ts", "src/beats/editor.ts", "src/beats/session.ts"],
+    Editor: ["src/beats.ts", "src/beats/workspace.stor",
+      "src/beats/notebook.ts", "src/beats/editor.ts", "src/beats/session.ts"],
     Audio: ["src/beats/score.ts", "src/beats/player.ts", "src/synth.ts"],
   };
   const beatsRuntime = {

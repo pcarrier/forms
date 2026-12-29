@@ -8,6 +8,21 @@
   saw      ( 'sawtooth tone )
   square   ( 'square tone )
   noise    { 'wave 'noise 'attack #u32 1 }
+  #c "Start a noise layer at a fraction of the tape. Try noise #f64 0.25 noise-at."
+  noise-at ( 'noise-at swap set )
+  #c "Seed each table by its length. Each random word supplies four signed 16-bit samples."
+  noise-sample ( swap over >i16 rpush swap sixteen >> )
+  noise-table (
+    { } swap 'length >sym swap set enter
+    [ ] zero length draw >u64
+    [ over size length < ] [
+      xorshift64* rot swap noise-sample noise-sample noise-sample >i16 rpush swap
+    ] while drop
+    [ dup size length > ] [ rpop drop ] while leave )
+  #c "XOR the tables as they loop. Coprime lengths give 6,319,667 samples before a repeat."
+  noise-tables ( [ #i32 43 #i32 47 #i32 53 #i32 59 ] [ noise-table ] map )
+  #c "Four seconds of tape. Read separate stretches for the tape and the room's two channels."
+  noise-plan ( [ #f64 4 [ #u32 0 #u32 2097152 #u32 4194304 ] ] noise-tables rpush )
 } enter
 
 #c "Pitch multiplies the note frequency. Drums start from 1 Hz."
@@ -121,6 +136,10 @@
       [ signal-path ]
     ] cond )
   source-length ( envelope rpop nip one get )
+  #c "Give each layer and velocity a repeatable starting point, including in the preview."
+  noise-offset (
+    strike-note zero get >u32 eight << + 'cutoff layer-number >u32 draw
+    >f64 #f64 4294967296 / source-layer 'noise-at rot get-or )
   #c "Keep a running sum of peak gains before velocity."
   strike-layer (
     layer-defaults swap +
@@ -137,6 +156,7 @@
         'delay layer-number strike-step * rpush 'q layer-number rpush
         envelope rpush pitch-curve rpush cutoff-curve rpush
         source-length rpush layer-route rpush
+        source-layer 'wave get 'noise = [ over2 size >u32 noise-offset rpush ] when
     leave leave )
 } enter
 

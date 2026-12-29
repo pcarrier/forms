@@ -1,15 +1,6 @@
 import { Type, type Sap } from "../sap";
 import type { Curve, Master, Patch } from "../synth";
 
-// The worker receives a complete STORM program, including the editable
-// bootstrap and notebook evaluator. Blocks are data until the evaluator
-// reads them, so even syntax errors have a block number.
-export function program([stork, notebook, ...blocks]: string[], bar: number, inspecting = false) {
-  const sources = blocks.map(code => JSON.stringify("[ " + code + " ]")).join("\n");
-  return stork + "\n{ bar #u32 " + bar + " inspecting " + (inspecting ? "#t" : "#f") +
-    " blocks [ " + sources + " ] } %8\n" + notebook;
-}
-
 export type Plot = {
   voice: string; viewBox: string; title: string; lines: string[];
   patch: Patch; duration: number;
@@ -103,12 +94,13 @@ function readRoute(data: Sap, filter: string) {
 
 function readPatch(data: Sap): Patch {
   return vector(data, 6).map(layer => {
-    const [source, mode, pan, room, delay, q, gain, pitch, cutoff, length, path] = vector(layer, 11);
+    const [source, mode, pan, room, delay, q, gain, pitch, cutoff, length, path, offset] = vector(layer, 12);
     const filter = choice(mode, ["none", "lowpass", "highpass", "bandpass"]);
     const duration = scalar(length, 0, 4);
     if (!duration) throw Error("Source duration must be positive.");
     return {
       wave: choice(source, ["sine", "triangle", "square", "sawtooth", "noise"]),
+      offset: offset ? scalar(offset, 0, 1) : 0,
       filter, duration, route: readRoute(path, filter),
       pan: scalar(pan, -1, 1), room: scalar(room, 0, 1),
       delay: scalar(delay, 0, 3), resonance: scalar(q, 0, 20),
@@ -140,6 +132,16 @@ function integer(data: Sap, min: number, max: number) {
   const value = scalar(data, min, max);
   if (!Number.isInteger(value)) throw Error("Expected an integer.");
   return value;
+}
+
+function readNoise(plan: Sap) {
+  const [length, starts, samples] = vector(plan, 3);
+  const offsets = vector(starts, 3).map(item => integer(item, 0, 0xffffffff));
+  const tables = vector(samples, 8).map(table => vector(table, 256).map(n => integer(n, -32768, 32767)));
+  if (offsets.length !== 3 || !tables.length || tables.some(table => !table.length)) {
+    throw Error("Provide three noise offsets and nonempty sample tables.");
+  }
+  return { seconds: scalar(length, 0.01, 4), offsets, tables };
 }
 
 function readSpectrum(settings: Sap) {
@@ -178,15 +180,8 @@ function readPlot(data: Sap, scale: () => Plot["spectrum"]): Plot | undefined {
 }
 
 function readClock(data?: Sap) {
-  const values = data ? vector(data, 64) : [];
-  // Shared links can replace the whole scheduler with an older duration vector.
-  if (values[0]?.[0] !== Type.Vec) {
-    const seconds = values.map(step => scalar(step, 0.03, 1));
-    const offsets = [0];
-    for (const step of seconds) offsets.push(offsets[offsets.length - 1] + step);
-    return { seconds, clock: { offsets, start: 0.025, ahead: 0.09, repeat: 0.035 } };
-  }
-  const [edges, lead, horizon, deadline] = values;
+  if (!data) return { seconds: [], clock: { offsets: [0], start: 0, ahead: 0, repeat: 0 } };
+  const [edges, lead, horizon, deadline] = vector(data, 4);
   const offsets = vector(edges, 65).map(edge => scalar(edge, 0, 64));
   const seconds = offsets.slice(1).map((end, i) => end - offsets[i]);
   // Subtracting two offset timestamps can lose a few low bits at the limits.
@@ -217,11 +212,14 @@ export function readFrame(stack: Sap, count: number, inspecting = false): Frame 
     if (results.length !== count) throw Error("Incomplete notebook result.");
     const words = vector(vocabulary).map(string);
     if (inspecting) {
-      const master = { transfer: [], seconds: 0, reflections: [] };
+      const master = { transfer: [], seconds: 0, reflections: [], noise: { seconds: 0, offsets: [], tables: [] } };
       return { results, words, score: { bpm: 0, seconds, clock, steps: [], next: 0, master } };
     }
-    const [transfer, length, reflections] = vector(effects);
-    const master = { transfer: samples(transfer), seconds: scalar(length, 0.01, 4), reflections: samples(reflections) };
+    const [transfer, length, reflections, noise] = vector(effects);
+    const master = {
+      transfer: samples(transfer), seconds: scalar(length, 0.01, 4),
+      reflections: samples(reflections), noise: readNoise(noise),
+    };
     const bpm = scalar(tempo, 1, 500), next = scalar(cursor, 0, 0xffffffff);
     const steps = vector(events, 64).map(step => vector(step, 16).map(readPatch));
     if (cursor[0] !== Type.U32 || !steps.length || seconds.length !== steps.length) {
