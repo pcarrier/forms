@@ -1,28 +1,31 @@
-#c "Flare · a wall of spotlights in the haze"
-[ beams 3 19 1 ] #f64 8 slider
-[ spread 0 1.6 0.05 ] #f64 0.6 slider
-[ sweep 0 1.5 0.05 ] #f64 0.55 slider
-[ haze 0 3 0.1 ] #f64 0.9 slider
+#c "Flare · twin fans of laser light cut through the fog"
+[ beams 3 19 1 ] #f64 9 slider
+[ spread 0 1.6 0.05 ] #f64 0.4 slider
+[ sweep 0 1.5 0.05 ] #f64 0.5 slider
+[ haze 0 3 0.1 ] #f64 0.8 slider
+[ speed 0 3 0.05 ] #f64 1 slider
 
-#c "One rack of lights banks left while the other banks right."
-y #f64 0.67 + dup abs
-dup spread snare #f64 0.045 * + * #f64 1 + x swap / beams * #f64 0.5 *
-over t #f64 0.84 * cos sweep * *
+#c "Pan the projectors independently. Measure angle in units of fan width."
+t speed *
+spread #f64 0.1 +
+x #f64 0.88 + y #f64 1.12 + atan2
+over2 #f64 1.8 * low + sin sweep * #f64 0.55 + - over /
+dup beams * sin sq #f64 33 * #f64 1 + #f64 1.27 swap /
+haze #f64 0.155 * + swap sq sq #f64 1 + /
+
+#f64 0.88 x - y #f64 1.12 + atan2
+#u8 3 pick #f64 2.1 * mid + cos sweep * #f64 0.55 + - rot /
+dup beams * sin sq #f64 33 * #f64 1 + #f64 1.27 swap /
+haze #f64 0.155 * + swap sq sq #f64 1 + /
+
+#c "Smoke drifts across the stage, brightest at the footlights."
 over over + rot rot -
+x #f64 7 * #u8 3 pick + sin y #f64 8 * + #u8 3 pick - cos #f64 0.38 *
+#f64 0.91 + y #f64 0.28 * -
+dup rot * rot rot * swap
 
-#c "Narrow cores broaden as they pass through the smoke."
-#f64 6.283185 * wave sq sq sq
-hat #f64 0.52 * #f64 0.74 + *
-swap #f64 6.283185 * wave sq sq sq
-kick #f64 0.7 * #f64 0.8 + *
-rot drop rot
-
-#c "Tint the beams and their reflections."
-dup #f64 0 < [ dup #f64 120 * sin #f64 0.26 * swap #f64 6 * + #f64 0.85 - ] when
-sq haze * #f64 1 + #f64 1.5 swap /
-x #f64 6 * y #f64 8 * + t + cos
-x #f64 15 * y #f64 3 * - t - sin +
-#f64 0.13 * #f64 0.95 + *
-over #f64 1.15 * #u8 3 pick #f64 0.9 * + over *
-over2 #f64 0.57 * #u8 4 pick #f64 0.12 * + over2 *
-#u8 3 roll #f64 0.035 * #u8 4 roll + #u8 3 roll *
+#c "Cycle the two lamps through opposite colors."
+rot y + kick #f64 0.55 * +
+dup cos over2 * #u8 3 pick +
+over #f64 2.094 - cos #u8 3 pick * #u8 4 pick +
+rot #f64 2.094 + cos #u8 3 roll * #u8 3 roll +

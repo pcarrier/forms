@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
 import { compile } from "../src/picture/gpu";
-import { signalNames } from "../src/picture/signals";
+import { signalCount, signalNames } from "../src/picture/signals";
 import { prepare, run } from "../src/studio-run";
 
 const source = name => readFileSync(`src/${name}.stor`, "utf8");
@@ -42,19 +42,25 @@ test("signals follow the slider scope and stay out of ordinary pictures", async 
   }
 });
 
-test.each(["bloom", "scope", "tide", "prism", "orbit", "flare"])(
-  "%s compiles for both GPUs and responds to sound with the clock held still", async name => {
+test.each(["bloom", "scope", "tide", "prism", "orbit", "flare", "wormhole", "liquid", "spectrum"])(
+  "%s compiles for both GPUs and responds independently to time and sound", async name => {
     const { vm } = await runtime();
     const draft = source("concert/" + name);
     const { code, program, vars, controls } = prepare(vm, setup, `{ 'code ${JSON.stringify(draft)} } prepare`);
-    expect(controls.length).toBeGreaterThan(0);
+    expect(controls.map(row => row[0])).toContain("speed");
     const gl = compile(vm, compiler, code, vars, false, true);
     const gpu = compile(vm, compiler, code, vars, true, true);
     expect(gl.source).toContain(" = music[");
     expect(gpu.ops).toEqual(gl.ops);
-    const frame = level => run(vm, {
-      program: library + "\n" + program, width: 16, height: 12, time: 750,
-      signals: signalNames.map((_, i) => i < 2 ? 0 : level),
+    const frame = (level, time, source = program) => run(vm, {
+      program: library + "\n" + source, width: 48, height: 30, time,
+      signals: Array.from({ length: signalCount }, (_, i) => i < 2 ? 0 : level),
     });
-    expect(frame(1)).not.toEqual(frame(0));
+    const lit = frame(0.65, 750);
+    expect(lit).not.toEqual(frame(0, 750));
+    expect(lit).not.toEqual(frame(0.65, 1200));
+
+    const still = prepare(vm, setup, `{ 'code ${JSON.stringify(draft)} 'values { 'speed #f64 0 } } prepare`);
+    expect(frame(0.65, 750, still.program)).toEqual(frame(0.65, 1200, still.program));
+    expect(frame(0.65, 750, still.program)).not.toEqual(frame(0, 750, still.program));
   });

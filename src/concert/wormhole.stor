@@ -1,0 +1,26 @@
+#c "Wormhole · race through a twisting wire tunnel on a river of light"
+[ ribs 4 48 1 ] #f64 16 slider
+[ rings 1 12 0.25 ] #f64 4 slider
+[ bend 0 1 0.05 ] #f64 0.6 slider
+[ spin -3 3 0.1 ] #f64 0.9 slider
+[ speed 0 3 0.05 ] #f64 1 slider
+
+#c "Steer the vanishing point around a figure eight."
+t speed *
+x over sin bend * -
+y over2 #f64 1.7 * sin bend * #f64 0.6 * +
+dup over2 atan2 rot sq rot sq + sqrt
+
+#c "Project rings in perspective. A kick punches us forward."
+dup #f64 0.14 + #f64 1 swap /
+rot over #f64 0.64 * #u8 4 pick sin * + #u8 3 pick spin * +
+ribs * #f64 0.5 * sin
+over rings * #f64 3.14159 * #u8 4 pick #f64 8 * +
+kick #f64 1.35 * + sin
+
+#c "The grid glows hottest where the wires cross."
+over over * #f64 0 > [ #f64 0.21 ] [ #f64 0.016 ] if
+swap sq #f64 88 * #f64 1 + #f64 1.36 swap / +
+swap sq #f64 72 * #f64 1 + #f64 1.1 swap / +
+rot sq dup #f64 0.057 + / * snare #f64 0.48 * #f64 1 + *
+swap #f64 3.7 * rot #f64 2.3 * + bass #f64 1.1 * + neon

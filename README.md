@@ -23,8 +23,8 @@ it using the links above.
   [Plasma](src/picture/plasma.stor), press **Play** and adjust the rings.
 - `/beats` is a live coding notebook with a prefilled, editable
   [Form library](src/beats/library.stor). Use **Load example…** or add a block.
-  Each block shows its output beside the code, with a moving playhead for
-  musical patterns. On narrow screens the output sits below the block.
+  The playhead follows the music in the code. Each pattern shows the current
+  and next bars above the block controls, stacked on narrow screens.
 - `/plot` draws fourteen editable Form sketches with a programmable pen.
   In [Vortex](src/plot/vortex.stor), change the angle from 91° to 90°
   to unwind the pinwheel into a square spiral. Press **Trace** to watch
@@ -354,8 +354,18 @@ each three-cell neighborhood to select one bit of the rule.
 
 [Form a concert](https://formic.id/concert) opens with a silent starter kit and
 [Bloom](src/concert/bloom.stor). Choose **Load example…** and select
-[Jam](https://formic.id/concert#preset=jam). Press **play** and try **Scope**,
-**Tide**, **Prism**, **Orbit** or **Flare** while the music plays.
+[Jam](https://formic.id/concert#preset=jam). Press **play** to watch the kick
+open the petals. Try [Wormhole](https://formic.id/concert#preset=jam&light.preset=wormhole)
+for a twisting wire tunnel or [Liquid](https://formic.id/concert#preset=jam&light.preset=liquid)
+for flowing ribbons of color. Switch to **Scope**, **Tide**, **Prism**, **Orbit**
+or **Flare** while the music plays. Each shader has a **speed** slider.
+Set it to zero so only the sound moves the picture.
+
+[Spectrum](https://formic.id/concert#preset=jam&light.preset=spectrum) mirrors a
+live spectrum analyzer across the screen. The center columns show the bass.
+Moving toward either edge takes you up through the treble. Adjust **gain**
+to fit the meter to the mix and **ripple** to distort its reflection.
+
 Choose **fullscreen** or press F outside the editor to fill the screen.
 To bring your own piece over from Beats, choose **Open in Form a concert**.
 **Copy link** saves the score, shader, sliders, renderer and resolution
@@ -363,9 +373,9 @@ in the URL fragment.
 
 Open **Edit shader** and replace the program with `kick bass hat`.
 Each kick flashes red, the bass adds green and the hi-hat adds blue.
-Try `low mid high` to follow the sound of the whole mix. The
-[stage](src/concert/stage.stor) calculates three kinds of signals
-from the audio clock, scheduled notes and a spectrum analyser.
+Try `low mid high` to follow the sound of the whole mix. Concert exposes
+the [stage](src/concert/stage.stor) clock, note triggers and frequency data
+to the shader.
 
 - `phase` runs from 0 to 1 over the bar. `beat` counts quarter notes
   within it, including fractions. `t` counts seconds since playback began.
@@ -373,6 +383,11 @@ from the audio clock, scheduled notes and a spectrum analyser.
   each hit and fade to 0 at different rates.
 - `low`, `mid` and `high` give peak levels from 0 to 1 in three bands
   spanning 0–220 Hz, 220 Hz–2 kHz and 2–12 kHz.
+- `spectrum` reads one of the first 128 bins of the 512-point FFT and
+  returns a level from 0 to 1. Its input runs from 0 to 1, clamped at
+  the ends. At a 48 kHz sample rate each bin spans 93.75 Hz. Try
+  `#f64 0.01 spectrum #f64 0.1 spectrum #f64 0.5 spectrum` to drive red,
+  green and blue from three frequencies.
 
 Concert uses the same renderer order as Picture. It tries WebGPU, then
 WebGL 2, then WebAssembly. All three default to one sample per device

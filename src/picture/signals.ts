@@ -5,3 +5,5 @@ export const signalNames = [
   "hat", "air", "bass", "chord",
   "pluck", "low", "mid", "high",
 ] as const;
+export const spectrumSize = 128;
+export const signalCount = signalNames.length + spectrumSize;

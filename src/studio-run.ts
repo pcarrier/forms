@@ -1,7 +1,7 @@
 import type { VM } from "../wat/runtime.js";
 import { Type, unpack } from "./sap";
 import type { Slider } from "./slider";
-import { signalNames } from "./picture/signals";
+import { signalNames, spectrumSize } from "./picture/signals";
 
 export type Job = {
   program: string; width?: number; height?: number; time?: number; signals?: number[];
@@ -50,7 +50,13 @@ export function run(vm: VM, { program, width = 0, height = width * 3 / 4, time =
       pixels[j + 3] = 255;
       return i < width * height;
     },
-    ...(signals && Object.fromEntries(signalNames.map((name, j) => [name, () => signals[j]]))),
+    ...(signals && {
+      ...Object.fromEntries(signalNames.map((name, j) => [name, () => signals[j]])),
+      spectrum(x: number) {
+        const bin = Math.max(0, Math.min(spectrumSize - 1, Math.floor(x * spectrumSize)));
+        return signals[signalNames.length + bin] ?? 0;
+      },
+    }),
   });
   vm.recv(0, 0, program);
   // A native frame can exceed the signed 32-bit limit of one advance.

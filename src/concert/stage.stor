@@ -4,6 +4,7 @@
   examples {
     'bloom "Bloom" 'scope "Scope" 'tide "Tide"
     'prism "Prism" 'orbit "Orbit" 'flare "Flare"
+    'wormhole "Wormhole" 'liquid "Liquid" 'spectrum "Spectrum"
   }
   #c "The browser hands us the last second of scheduled steps, including
       the lookahead. Listen only to events that have actually arrived.

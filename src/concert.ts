@@ -5,7 +5,7 @@ import { source } from "./sources";
 import { slider, type Slider } from "./slider";
 import { draw, type Job } from "./studio-run";
 import StudioWorker from "./studio-worker.ts?worker";
-import { signalNames } from "./picture/signals";
+import { signalCount, signalNames, spectrumSize } from "./picture/signals";
 import { watchPixels } from "./picture/viewer";
 import type { Score } from "./beats/score";
 
@@ -31,7 +31,7 @@ export async function concert(stork: string, sliders: string) {
   const [words, menu] = run<[string[], [string, string][]]>("init", Object.fromEntries(files));
   const scope = editorWords(stork, pixels);
   for (const word of words) scope.set(word, "picture");
-  for (const word of signalNames) scope.set(word, "music");
+  for (const word of [...signalNames, "spectrum"]) scope.set(word, "music");
   const paint = editor(code, undefined, scope);
   for (const [key, title] of menu) {
     const button = document.createElement("button");
@@ -48,11 +48,12 @@ export async function concert(stork: string, sliders: string) {
   const history: Step[] = [];
   let epoch: number | undefined;
   function sample() {
-    if (!analyser) return { signals: signalNames.map(() => 0), time: 0 };
+    if (!analyser) return { signals: Array<number>(signalCount).fill(0), time: 0 };
     const context = analyser.context as AudioContext;
     const now = context.getOutputTimestamp?.().contextTime ?? context.currentTime;
     analyser.getByteFrequencyData(bins);
     const signals = run<number[]>("signals", { history, now, rate: context.sampleRate, bins: Array.from(bins) });
+    for (let i = 0; i < spectrumSize; i++) signals.push(bins[i] / 255);
     return { signals, time: Math.max(0, now - (epoch ?? now)) * 1000 };
   }
 

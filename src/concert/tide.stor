@@ -1,35 +1,34 @@
-#c "Tide · a paper sea under a copper moon"
+#c "Tide · ride a neon swell into the sunset"
 [ swell 0 0.45 0.01 ] #f64 0.19 slider
 [ chop 1 11 0.5 ] #f64 4 slider
 [ crests 2 22 1 ] #f64 9 slider
-[ moon 0.1 0.7 0.01 ] #f64 0.33 slider
+[ moon 0.1 0.7 0.01 ] #f64 0.42 slider
+[ speed 0 3 0.05 ] #f64 1 slider
 
-#c "A rolling swell and a smaller ripple cross in opposite directions."
-y x chop * y #f64 2 * + t #f64 0.6 * - sin
-swell low #f64 0.12 * + * +
-x #f64 9 * y #f64 6 * - t + cos
-mid #f64 0.06 * #f64 0.045 + * +
-dup #f64 0.14 > [
-  drop
-  x #f64 0.38 + sq y #f64 0.47 - sq +
-  dup moon kick #f64 0.04 * + sq < [
-    drop #f64 1 y #f64 0.65 * #f64 0.18 + #f64 0.23
+#c "The sun and its reflection drift together."
+t speed * dup #f64 0.74 * sin #f64 0.53 * x -
+y #f64 0 > [
+  sq swap sin #f64 0.11 * y #f64 0.34 - + sq +
+  dup moon kick #f64 0.075 * + sq <
+  y #f64 10 * t speed * - fract y #f64 0.42 + < & [
+    drop #f64 1 y #f64 1.28 high + * #f64 0.36 y #f64 0.28 * -
   ] [
-    sqrt #f64 12 * t #f64 0.2 * - fract #f64 0.06 *
-    #f64 1 y #f64 0.12 * -
-    #f64 0.84 y #f64 0.17 * - rot +
-    #f64 0.55 y #f64 0.21 * +
+    #f64 4 * y + #f64 0.48 + #f64 0.84 swap /
+    dup #f64 0.12 * #f64 0.53 y #f64 0.32 * -
   ] if
 ] [
-  #c "Cut out the whitecaps and darken each successive band."
-  #f64 0.14 swap - crests *
-  dup fract high #f64 0.12 * #f64 0.11 + < [
-    drop #f64 0.92 #f64 0.97 #f64 0.85
-  ] [
-    dup floor crests / #f64 1.17 swap -
-    swap fract #f64 0.24 * -
-    dup sq #f64 0.09 *
-    over #f64 0.71 * #f64 0.07 +
-    rot #f64 0.49 * #f64 0.22 +
-  ] if
+  #c "Project the grid into the distance. Bass bends the crests."
+  #f64 3 #f64 0.34 y - /
+  #f64 0.04 #f64 1.04 over2 x * chop * #u8 5 pick + cos - /
+
+  over x chop * + #u8 4 pick - sin
+  swell low #f64 0.15 * + * #f64 10 *
+  rot crests * + #u8 3 roll #f64 9 * - cos
+  #f64 1.12 swap - #f64 0.16 swap / +
+
+  #c "Mix pink reflections into electric blue."
+  #f64 1 rot sq #f64 3 * #f64 0.9 + /
+  over over *
+  over2 #f64 0.37 *
+  #u8 3 roll #u8 3 roll #f64 1.54 swap - * #f64 0.1 +
 ] if

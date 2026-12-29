@@ -5,6 +5,11 @@
   angle ( y x atan2 )
   wave ( cos #f64 0.5 * #f64 0.5 + )
   prism ( dup wave over #f64 2.094 - wave rot #f64 2.094 + wave )
+  #c "Brightness and hue in radians. Hot edges burn through to white."
+  neon (
+    dup wave over2 * rot rot
+    dup #f64 2.094 - wave over2 * rot rot
+    #f64 2.094 + wave * )
   dusk (
     dup wave
     over #f64 1.25 - wave sq

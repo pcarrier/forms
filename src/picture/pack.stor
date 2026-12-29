@@ -189,6 +189,14 @@
     ops source leave )
   validate ( #n check-program drop )
   validated-pack ( pack validate )
+  #c "The 128 FFT bins follow the three vec4s of scalar signals.
+      Clamp before converting so truncation selects the lower bin."
+  sample-spectrum (
+    unary
+    wgsl [ "{ let bin = i32(" ] [ "{ int bin = int(" ] if
+    "clamp(" + top + " * 128.0, 0.0, 127.0));" + line
+    top wgsl [ "frame." ] [ "" ] if "music[3 + bin / 4][bin % 4]" + assign
+    "}" line )
   #c "Concert inputs follow rgb (%138) in the host dictionary. Bind each
       name to a fixed component of the frame uniform, never its current value."
   bind-signals (
@@ -200,6 +208,10 @@
         [ assign ] + set
       swap inputs i get >sym id >immediate set swap leave
     ] each-index
+    inputs size #i32 0 > [
+      #u8 151 [ sample-spectrum ] set
+      swap 'spectrum >sym literal %151 set swap
+    ] when
     { } swap 'effects >sym swap set swap 'words >sym swap set leave enter )
   compile-wgsl ( { wgsl #t } enter compile-shader leave )
   compile-shader (

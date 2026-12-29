@@ -1,32 +1,37 @@
-#c "Orbit · comets chase the bar"
+#c "Orbit · a comet ballet in a shifting gravity well"
 [ comets 3 14 1 ] #f64 7 slider
 [ tilt 0.3 1 0.05 ] #f64 0.6 slider
-[ trail 6 48 1 ] #f64 16 slider
+[ trail 6 48 1 ] #f64 9 slider
 [ gap 0 6.25 0.05 ] #f64 2.4 slider
+[ speed 0 3 0.05 ] #f64 1 slider
 
-#c "Tilt the orbits and let the kick expand the central star."
-x tilt * y atan2
-x tilt * sq y sq + sqrt
-#f64 0.15 - kick #f64 0.04 * -
-dup #f64 0 < [
-  swap drop #f64 5.26 * #f64 1 + sq
-  #f64 1 #f64 1 over2 #f64 0.38 * - rot #f64 1 swap -
+#c "Move the center as the orbits twist. The kick sends them outward."
+t speed *
+dup cos #f64 0.16 * x tilt * +
+over sin #f64 0.15 * y +
+over over atan2 rot sq rot sq + sqrt
+over over + #f64 3 * #u8 3 pick + sin #f64 0.19 *
+#f64 1 kick #f64 0.12 * - + *
+dup #f64 1 < [
+  #c "Each lane has its own angular velocity."
+  comets * dup floor swap fract #f64 0.5 - sq
+  over gap * #u8 3 roll -
+  over2 cos #f64 2.3 + #u8 4 pick * +
+  #c "The head occupies a sixteenth of a turn. Stretch the tail over the rest."
+  #f64 6.283185 / fract #f64 0.0625 -
+  dup #f64 0 < [ #f64 15 * ] when
+  trail * sq
+
+  #c "A narrow filament inside a broader halo."
+  #f64 2 over2 #f64 35 * over2 + #f64 0.2 + /
+  over2 #f64 4500 * rot + #f64 5 + #f64 11 swap / +
+  swap #f64 0.25 swap - *
+
+  #c "Each comet listens to a different frequency band for its color."
+  swap dup #f64 0.045 * spectrum + #f64 1.7 * rot -
+  dup cos #f64 1 + over2 * rot rot
+  dup #f64 2.1 - cos #f64 1 + over2 * rot rot
+  #f64 2.1 + cos #f64 1.2 + *
 ] [
-  comets * #f64 1.25 *
-  dup floor dup comets < [
-    #c "The tail fades more slowly than the head."
-    swap fract #f64 0.5 - sq
-    rot over2 gap * - t #f64 0.19 * + #f64 6.283185 / phase +
-    #f64 0.05 + fract #f64 0.05 -
-    dup #f64 0 < [ #f64 19 * ] when
-    trail * sq
-    over #f64 500 * #f64 1 + #f64 0.29 swap /
-    rot #f64 48 * rot + #f64 0.3 + #f64 0.91 swap / +
-    swap #f64 1.2 * mid +
-    dup wave over2 * rot rot
-    dup #f64 2 - wave over2 * rot rot
-    #f64 2 + wave #f64 0.22 + *
-  ] [
-    drop drop drop #f64 0 dup dup
-  ] if
+  drop drop drop #f64 0 dup dup
 ] if

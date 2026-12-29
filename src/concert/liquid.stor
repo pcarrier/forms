@@ -1,0 +1,26 @@
+#c "Liquid · molten rainbow ribbons chase their own reflections"
+[ folds 1 10 0.25 ] #f64 3.75 slider
+[ warp 0 6 0.1 ] #f64 2.6 slider
+[ oil 0 8 0.25 ] #f64 4 slider
+[ sheen 0 3 0.05 ] #f64 1.65 slider
+[ hue 0 6 0.1 ] #f64 3.1 slider
+[ speed 0 3 0.05 ] #f64 1 slider
+
+#c "Make two currents. Use the first as the coordinates of the second."
+t speed *
+x folds * over +
+y #f64 2 * over2 #f64 1.4 * - sin warp bass + * + sin
+y folds * over2 -
+x #f64 2.7 * #u8 3 pick + cos warp * + over #f64 1.7 * + sin
+
+#c "Curl both streams around a moving pocket of bass."
+swap #f64 1.3 * over2 #f64 1.6 * + sin +
+x over2 #f64 0.73 * cos - sq
+y #u8 3 pick sin #f64 0.5 * + sq + sqrt
+#f64 5 * over2 #f64 2 * - kick #f64 0.9 * + sin #f64 0.65 * +
+
+#c "Thin-film colors follow the contours. Pick out the steepest glints."
+oil * over #f64 1.4 * +
+dup wave dup sq sq sq sq sheen high + * +
+over #f64 0.55 * sin #f64 0.35 * #f64 0.81 + * #f64 0.04 +
+swap #f64 0.5 * rot #f64 1.9 * - hue + chord + neon

@@ -1,8 +1,8 @@
-import { signalNames } from "./signals";
+import { signalCount } from "./signals";
 
 // The STORM compiler in pack.stor enforces these limits before emitting GPU code.
 export const maxOps = 160, maxDepth = 16, maxSteps = 512;
-const musicSize = signalNames.length / 4;
+const musicSize = signalCount / 4;
 
 export const vertex = `#version 300 es
 void main() {

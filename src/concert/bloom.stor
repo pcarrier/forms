@@ -1,28 +1,29 @@
-#c "Bloom · the kick opens a spiral of petals"
+#c "Bloom · the bass winds up a neon flower and the kick sends petals flying"
 [ petals 3 21 1 ] #f64 9 slider
-[ curl -14 14 0.25 ] #f64 5.25 slider
-[ rings 4 28 0.5 ] #f64 18 slider
+[ curl -14 14 0.25 ] #f64 6 slider
+[ rings 4 28 0.5 ] #f64 16 slider
 [ hue 0 6 0.1 ] #f64 0.6 slider
+[ speed 0 3 0.05 ] #f64 1 slider
 
-#c "Turn the leaves, then tuck the next tier between them."
-r angle petals * over curl * + t #f64 0.75 * +
-bass #f64 0.4 * + wave
-dup sqrt #f64 3.8 *
-over2 #f64 0.17 + log rings * -
-t #f64 1.4 * + kick #f64 0.95 * + wave
+#c "Use log radius to nest a smaller flower in the heart of every bloom."
+t speed *
+r #f64 0.055 + log
+kick #f64 0.17 * - low #f64 0.08 * -
 
-#c "Give each leaf a bright rim and a translucent center."
-dup sq sq sq #f64 0.72 *
-over #f64 0.44 - sq #f64 450 * #f64 1 + #f64 0.32 swap / +
-swap #f64 0.36 * +
-over #f64 0.7 * #f64 0.36 + *
-pluck #f64 0.22 * #f64 1 + *
-#f64 0.04 +
-over2 sq sq #f64 0.72 * #f64 1 + /
+#c "Reverse the spiral while the flower keeps turning."
+angle petals *
+over curl * #u8 3 pick #f64 0.87 * #f64 0.9 + sin * +
+over2 #f64 3.6 * - bass #f64 1.3 * + wave
+dup sqrt #f64 5.2 * over2 rings * -
+#u8 3 pick #f64 6.2 * + snare #f64 1.1 * + wave
 
-#c "Shift the color from warm gold to violet to blue."
-swap #f64 1.1 * rot #f64 5.2 * - hue +
-chord #f64 0.45 * +
-dup #f64 0.2 + wave over2 * #f64 1.6 * rot rot
-dup #f64 1.8 - wave over2 * #f64 1.12 * rot rot
-#f64 2 + wave #f64 0.18 + * #f64 1.35 *
+#c "Light the rim and trace a fine second contour inside it."
+dup sq sq sq #f64 1.7 *
+over #f64 0.48 - sq #f64 750 * #f64 1 + #f64 0.74 swap / +
+swap #f64 0.22 * +
+over #f64 0.84 * #f64 0.38 + *
+pluck #f64 0.7 * #f64 1 + * #f64 0.035 +
+
+#c "Send color running back toward the center."
+swap #f64 2.5 * rot #f64 4.7 * -
+rot #f64 1.55 * - hue + chord #f64 0.8 * + neon
