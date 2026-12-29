@@ -51,10 +51,6 @@ Press **run** to advance to the next frame or close the debugger to
 resume normal timing. On `/beats`, the debugger shows the most recent
 bar. **Step** replays a finished bar from the start. **Run** finishes it.
 
-The site uses the existing PragmataPro 0.830 fonts by default. To use
-PragmataPro 0.904 locally, put the licensed `PragmataPro{R,B,I,Z}_liga_0904.woff2`
-files in `public/fonts/` before starting Vite. These files stay out of Git.
-
 [The page](life.html) loads [life.stor](public/life.stor) as a single program.
 
 ```html

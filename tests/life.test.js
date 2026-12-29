@@ -81,10 +81,10 @@ test("Beats shows the page, editor and audio sources and folds the runtime", () 
   const section = sources(files.get("beats.html").source);
   const runtime = section.match(/<details class="runtime">\s*<summary>Runtime<\/summary>.*<\/details>/s)[0];
   const visible = checkLinks(section.replace(runtime, ""));
-  expect(visible).toHaveLength(11);
+  expect(visible).toHaveLength(10);
   expect(visible.sort()).toEqual([
     ...readdirSync("src/beats").filter(file => file.endsWith(".ts")).map(file => `sources/src/beats/${file}`),
-    "sources/beats.html", "sources/src/beats.css", "sources/src/style.css", "sources/src/fonts.css",
+    "sources/beats.html", "sources/src/beats.css", "sources/src/style.css",
     "sources/src/beats.ts", "sources/src/synth.ts",
   ].sort());
   expect(checkLinks(runtime)).toEqual([
