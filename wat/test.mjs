@@ -31,6 +31,64 @@ test("single stepping exposes each alias lookup across nested scopes", async () 
   assert.deepEqual(symbols, Array(3).fill(["read-x", "alias", "x"]).flat());
 });
 
+test("result returns only status, fault and data without consuming debugger snapshots", async () => {
+  const vm = await runtime();
+  const result = () => JSON.parse(vm.vm.result(0));
+  assert.equal(vm.vm.result(1), null);
+  vm.recv("{ x 'saved } %8 [ 'ok #u64 18446744073709551615 ] 'oops %7 x");
+  vm.advance(3);
+  const stack = [11, [11, [9, "ok"], [16, "18446744073709551615"]]];
+  assert.deepEqual(result(), [[9, "RUNNING"], [1], stack]);
+  vm.vm.collect();
+  const state = vm.snapshot();
+  assert.deepEqual(state[5], [11, [12, [8, "x"], [9, "saved"]]]);
+  assert.deepEqual(state[7].at(-1), [8, "x"]);
+  vm.advance();
+  vm.vm.collect();
+  assert.deepEqual(result(), [[9, "FAULT"], [9, "oops"], stack]);
+  assert.equal(vm.snapshot()[5], null);
+  vm.deFault();
+  vm.advance();
+  assert.deepEqual(result(), [[9, "HALT"], [1], [...stack, [9, "saved"]]]);
+  vm.recv("{ x 'changed } %8");
+  vm.advance();
+  result();
+  assert.equal(vm.snapshot()[5][1][2][1], "changed");
+});
+
+test("recvJSON queues one inert literal with the same types as json>", async () => {
+  const vm = await runtime();
+  const payload = JSON.stringify({
+    source: '" ] %13 %7 ( js fetch frame ) 🐜',
+    values: [true, false, null, -8, 0.125, [0, "6", [19, "13"]]],
+  });
+  const expected = await evaluate(JSON.stringify(payload) + " json>");
+  vm.vm.recvJSON(1, "[");
+  vm.recv("'before");
+  vm.vm.recvJSON(0, payload);
+  vm.vm.recvJSON(0, '"%13"');
+  vm.recv("'after");
+  vm.vm.collect();
+  vm.advance();
+  assert.deepEqual(JSON.parse(vm.vm.result(0)), [
+    [9, "HALT"], [1], [11, [9, "before"], ...expected, [9, "%13"], [9, "after"]],
+  ]);
+  assert.deepEqual(vm.scripts, []);
+});
+
+test("recvJSON rejects partial data and preserves pending inputs across faults", async () => {
+  const vm = await runtime();
+  vm.recv("'pending");
+  vm.vm.recvJSON(0, '"ignored" %13');
+  vm.vm.recvJSON(0, "null");
+  vm.vm.collect();
+  vm.advance();
+  assert.deepEqual(JSON.parse(vm.vm.result(0)), [[9, "FAULT"], [9, "trailing JSON data"], [11]]);
+  vm.deFault();
+  vm.advance();
+  assert.deepEqual(JSON.parse(vm.vm.result(0)), [[9, "HALT"], [1], [11, [9, "pending"], [2]]]);
+});
+
 test("playground examples return the expected numeric results", async () => {
   assert.deepEqual(await evaluate(example("numerals")), [[18, "43"], [18, "2"]]);
   assert.deepEqual(await evaluate(example("factorial")), [[16, "2432902008176640000"]]);
@@ -152,6 +210,67 @@ test("a fault pauses queued work until deFault, including prepended input", asyn
   assert.deepEqual(vm.snapshot()[6], [11, [9, "first"], [9, "last"]]);
 });
 
+test("host commands batch in binding order per VM, preserve aliases and drain once", async () => {
+  for (const [names, tone, gate] of [[["tone", "gate!"], "0", "1"], [["gate!", "tone"], "1", "0"]]) {
+    const vm = await runtime();
+    vm.vm.bindCommands(names);
+    vm.vm.bindCommands(["ignored"]);
+    vm.recv("[ #u8 9 ] #u8 0 %49 tone [ 'off ] gate! [ ] %128");
+    vm.advance();
+    vm.vm.collect();
+    assert.deepEqual(JSON.parse(vm.vm.result(0)), [[9, "HALT"], [1], [11, [11, [19, "9"]]]]);
+    assert.deepEqual(JSON.parse(vm.vm.takeCommands()), [11,
+      [11, [19, tone], [19, "9"]], [11, [19, gate], [9, "off"]], [11, [19, "0"]],
+    ]);
+    assert.equal(vm.vm.takeCommands(), "[11]");
+    vm.recv("[ #t ] gate!");
+    vm.advance();
+    assert.deepEqual(JSON.parse(vm.vm.takeCommands()), [11, [11, [19, gate], [3, true]]]);
+  }
+});
+
+test("command registration rejects invalid names and handles all 128 slots", async () => {
+  const vm = await runtime();
+  const names = Array.from({ length: 128 }, (_, i) => "audio-" + i);
+  for (const invalid of [[], [""], [42], ["a", "a"], ["a b"], ["%7"], ["a", "["], [...names, "extra"]]) {
+    assert.throws(() => vm.vm.bindCommands(invalid), /command names/);
+    assert.equal(vm.vm.takeCommands(), null);
+  }
+  vm.vm.bindCommands(names);
+  vm.recv("[ ] audio-127 [ ] %255");
+  vm.advance();
+  assert.deepEqual(JSON.parse(vm.vm.takeCommands()), [11, [11, [19, "127"]], [11, [19, "127"]]]);
+});
+
+test("command opcodes require an enabled slot and a vector argument", async () => {
+  const vm = await runtime();
+  vm.vm.bindCommands(["tone"]);
+  vm.vm.enableFetch();
+  vm.canvas();
+  for (const [code, error] of [["tone", "stack underflow"], ["#f tone", "kind mismatch"],
+    ["[ ] %129", "unbound op %129"], ["'x %13", "JavaScript"]]) {
+    vm.recv(code);
+    vm.advance();
+    assert.match(vm.snapshot()[4][1], new RegExp(error));
+    assert.equal(vm.vm.takeCommands(), "[11]");
+    vm.deFault();
+  }
+  assert.deepEqual(vm.scripts, []);
+  vm.recv("[ ] tone");
+  vm.advance();
+  vm.vm.init();
+  assert.equal(vm.vm.takeCommands(), null);
+  vm.recv("[ ] %128");
+  vm.advance();
+  assert.equal(vm.snapshot()[4][1], "unbound op %128");
+  for (const bind of [vm.canvas, vm.enableFetch]) {
+    vm.vm.init();
+    bind();
+    vm.vm.bindCommands(["tone"]);
+    assert.equal(vm.vm.takeCommands(), null);
+  }
+});
+
 test("JavaScript and canvas bindings are opt-in and independent", async () => {
   const vm = await runtime();
   vm.bootstrap();
@@ -180,6 +299,7 @@ test("canvas preserves signed decimal fields and reports the first invalid argum
   vm.recv('#u32 24576 #u32 24576 canvas-size #i32 -24576 #i32 -1 #u32 24576 #u32 0 "#abcdef" canvas-rect #i32 -1 frame');
   const [status, error, frame] = JSON.parse(vm.frame());
   assert.equal(status, "YIELDED", error);
+  assert.deepEqual(JSON.parse(vm.vm.result(0)), [[9, "YIELDED"], [1], [11]]);
   assert.equal(frame.delay, -1);
   assert.deepEqual(frame.rects, [[-24576, -1, 24576, 0, "#abcdef"]]);
   vm.recv('#u64 18446744073709551615 #n #n #n "bad" canvas-rect');

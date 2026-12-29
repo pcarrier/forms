@@ -66,7 +66,7 @@ export default defineConfig(() => {
     Page: ["beats.html", "src/beats.css", "src/editor.css", "src/style.css"],
     Editor: ["src/beats.ts", "src/beats/workspace.stor",
       "src/beats/notebook.ts", "src/beats/editor.ts", "src/beats/session.ts"],
-    Audio: ["src/beats/score.ts", "src/beats/player.ts", "src/synth.ts"],
+    Audio: ["src/beats/score.stor", "src/beats/score.ts", "src/beats/player.ts", "src/synth.ts"],
   };
   const programRuntime = {
     Browser: ["src/evaluate.ts", "src/sap.ts", ...browser],

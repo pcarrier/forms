@@ -1,80 +1,48 @@
-import { createSynth } from "../synth";
-import type { Score } from "./score";
+import { createSynth, type AudioCommands, type Master, type Patch } from "../synth";
 
-type Cursor = [start: number, step: number];
-type Batch = [hits: [step: number, at: number][], resume: Cursor, boundary: Cursor | null, repeat: boolean];
-
-export class Player {
-  private ctx?: AudioContext;
-  private master?: GainNode;
-  private bus?: GainNode;
-  private timer = 0;
-  private volume = 1;
-  private readonly settings;
-
-  constructor(
-    private readonly schedule: (data: object) => Batch,
-    [poll, smooth, fade, release]: [number, number, number, number],
-  ) {
-    this.settings = { poll, smooth, fade, release };
+// The workspace owns the cursor, deadlines and score changes. This adapter
+// holds the browser objects that survive between clock ticks.
+export function player(audio: AudioCommands, tick: (now: number) => void, highlight: (step: number) => void,
+    [poll, smooth, fade, release]: [number, number, number, number]) {
+  let ctx: AudioContext, master: GainNode, bus: GainNode | undefined;
+  let timer = 0, volume = 1;
+  let sound: ReturnType<typeof createSynth>;
+  const clock = () => tick(ctx.currentTime);
+  function connect(plan: Master) {
+    sound = createSynth(ctx, bus!, plan, audio);
   }
-
-  setVolume(level: number) {
-    this.volume = level;
-    if (this.master) this.master.gain.setTargetAtTime(level, this.master.context.currentTime, this.settings.smooth);
-  }
-
-  get playing() {
-    return !!this.bus;
-  }
-
-  play(score: Score, nextBar: () => Score | undefined, highlight: (step: number) => void) {
-    const ctx = this.ctx ??= new AudioContext();
-    if (!this.master) {
-      this.master = ctx.createGain();
-      this.master.gain.value = this.volume;
-      this.master.connect(ctx.destination);
-    }
-    void ctx.resume();
-    const bus = this.bus = ctx.createGain();
-    bus.connect(this.master);
-    let profile = JSON.stringify(score.master);
-    let sound = createSynth(ctx, bus, score.master);
-    let cursor: Cursor | null = null;
-    const poll = () => {
-      const now = ctx.currentTime;
-      while (true) {
-        const [hits, resume, boundary, repeat] = this.schedule({ ...score.clock, cursor, now });
-        cursor = resume;
-        for (const [step, at] of hits) {
-          for (const patch of score.steps[step]) sound(patch, at);
-          window.setTimeout(() => {
-            if (this.bus === bus) highlight(step);
-          }, (at - ctx.currentTime) * 1000);
-        }
-        if (!boundary) return;
-        const ready = nextBar();
-        if (!ready && !repeat) return;
-        cursor = boundary;
-        if (!ready) continue;
-        score = ready;
-        const next = JSON.stringify(score.master);
-        if (profile !== next) {
-          profile = next;
-          sound = createSynth(ctx, bus, score.master);
-        }
+  return {
+    connect,
+    setVolume(level: number) {
+      volume = level;
+      master?.gain.setTargetAtTime(level, ctx.currentTime, smooth);
+    },
+    play(plan: Master) {
+      if (!ctx) {
+        ctx = new AudioContext();
+        master = new GainNode(ctx, { gain: volume });
+        master.connect(ctx.destination);
       }
-    };
-    poll();
-    this.timer = window.setInterval(poll, this.settings.poll);
-  }
-
-  stop() {
-    clearInterval(this.timer);
-    const bus = this.bus;
-    this.bus = undefined;
-    if (!bus) return;
-    bus.gain.setTargetAtTime(0, bus.context.currentTime, this.settings.fade);
-    window.setTimeout(() => bus.disconnect(), this.settings.release);
-  }
+      void ctx.resume();
+      bus = ctx.createGain();
+      bus.connect(master);
+      connect(plan);
+      clock();
+      timer = window.setInterval(clock, poll);
+    },
+    hit(patches: Patch[], step: number, at: number) {
+      const session = bus;
+      sound(patches, at);
+      window.setTimeout(() => { if (bus === session) highlight(step); }, (at - ctx.currentTime) * 1000);
+    },
+    stop() {
+      clearInterval(timer);
+      const old = bus;
+      bus = undefined;
+      if (!old) return;
+      old.gain.setTargetAtTime(0, ctx.currentTime, fade);
+      window.setTimeout(() => old.disconnect(), release);
+      highlight(-1);
+    },
+  };
 }

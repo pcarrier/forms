@@ -106,7 +106,7 @@
       [ ] over 'bpm #u32 120 get-or rpush
           over 'seconds get playback-clock rpush
           over 'events get rpush
-          over next-bar rpush master noise-plan rpush rpush spectrum rpush
+          over next-bar rpush master noise-plan rpush audio-graph rpush rpush spectrum rpush
           dup transport rpush nip
     ] if vocabulary )
 } enter

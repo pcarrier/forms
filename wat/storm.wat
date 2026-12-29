@@ -10,6 +10,8 @@
 (global $allowJS (mut i32) (i32.const 0))
 (global $hasCanvas (mut i32) (i32.const 0))
 (global $hasFetch (mut i32) (i32.const 0))
+(global $commandCount (mut i32) (i32.const 0))
+(global $commands (mut i32) (i32.const 0))
 (global $request (mut i32) (i32.const 0))
 
 (func $fault (param $s i32)
@@ -349,6 +351,15 @@
       call $pop call $sap global.set $request
       i32.const 3 global.set $status return
     end
+    local.get $op i32.const 128 i32.sub local.tee $n global.get $commandCount i32.lt_u if
+      ;; Preserve aliases of the argument vector when prefixing its command index.
+      call $pop local.tee $a i32.const 11 call $is if
+        local.get $a call $edit local.tee $a
+        i32.const 19 local.get $n i64.extend_i32_u call $num call $vunshift
+        global.get $commands local.get $a call $venqueue
+      end
+      return
+    end
   end
   local.get $op i32.eqz if i32.const 2 global.set $status return end
   local.get $op i32.const 1 i32.eq if return end
@@ -556,6 +567,8 @@
   i32.const 0 global.set $primitive
   i64.const 0 global.set $step
   i32.const 0 global.set $allowJS
+  i32.const 0 global.set $commands
+  i32.const 0 global.set $commandCount
   i32.const 0 global.set $hasCanvas
   i32.const 0 global.set $hasFetch
   i32.const 0 global.set $fieldCount
@@ -568,15 +581,37 @@
   local.get $slot i32.eqz if i32.const 0 global.set $status i32.const 0 global.set $faultMsg end)
 (func (export "enableJavaScript") (param $enabled i32)
   local.get $enabled global.set $allowJS)
-;; Fetch, canvas and numeric fields each own the same host opcode range.
+;; Fetch, canvas, numeric fields and batched commands share the host opcode range.
 (func $hostBound (result i32)
-  global.get $hasFetch global.get $hasCanvas i32.or global.get $fieldCount i32.or)
+  global.get $hasFetch global.get $hasCanvas i32.or
+  global.get $fieldCount i32.or global.get $commandCount i32.or)
 ;; The first host word in each VM gets code 128.
+(func $bindKey (param $ctx i32) (param $key i32)
+  local.get $ctx local.get $key
+  local.get $ctx call $len i32.const 128 i32.add call $opcode call $mset)
 (func $bind (param $ctx i32) (param $name i32)
   (local $key i32)
   i32.const 8 call $empty local.tee $key local.get $name call $writeLiteral
-  local.get $ctx local.get $key
-  local.get $ctx call $len i32.const 128 i32.add call $opcode call $mset)
+  local.get $ctx local.get $key call $bindKey)
+(func (export "bindCommands") (param $p i32) (param $n i32)
+  (local $ctx i32) (local $names i32) (local $i i32)
+  call $hostBound if return end
+  ;; The host supplies a JSON array of 1..128 distinct word names.
+  local.get $p local.get $n call $json local.set $names
+  global.get $status i32.const 1 i32.eq if return end
+  call $map local.set $ctx
+  loop $next
+    local.get $ctx local.get $names local.get $i call $vget call $sym call $bindKey
+    local.get $i i32.const 1 i32.add local.tee $i local.get $names call $len i32.lt_u br_if $next
+  end
+  local.get $i global.set $commandCount
+  call $vec global.set $commands
+  global.get $contexts local.get $ctx call $vunshift call $invalidate)
+(func (export "takeCommands") (result i32)
+  global.get $commands i32.eqz if i32.const 0 return end
+  call $checkHeap
+  global.get $commands call $sap
+  global.get $commands i32.const 0 call $setLen)
 (func (export "enableFetch")
   (local $ctx i32)
   call $hostBound if return end
@@ -601,9 +636,23 @@
   local.get $previous global.set $status
   local.get $mode if local.get $forms call $prepend
   else global.get $stream local.get $forms call $vextend end)
+;; Queue a single literal. JSON cannot introduce symbols, tags or opcodes.
+;; As with recv, a successful read leaves any earlier fault in place.
+(func (export "recvJSON") (param $slot i32) (param $p i32) (param $n i32)
+  (local $input i32) (local $previous i32)
+  local.get $slot if return end
+  global.get $status local.set $previous
+  i32.const 0 global.set $status
+  local.get $p local.get $n call $json local.set $input
+  global.get $status i32.const 1 i32.eq if return end
+  local.get $previous global.set $status
+  global.get $stream local.get $input call $venqueue)
 (func (export "displayVM") (param $slot i32) (result i32)
   local.get $slot if i32.const 0 return end
   call $checkHeap call $snapshot)
+(func (export "result") (param $slot i32) (result i32)
+  local.get $slot if i32.const 0 return end
+  call $checkHeap call $result)
 (func (export "enableCanvas")
   (local $ctx i32)
   call $hostBound if return end

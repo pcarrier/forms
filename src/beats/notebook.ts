@@ -1,68 +1,29 @@
-import { spectrogram, type Master } from "../synth";
-import type { Pattern, Result, Plot } from "./score";
+import { spectrogram, type AudioCommands, type Master } from "../synth";
+import type { Result, Plot } from "./score";
 import { editor } from "./editor";
 
 const score = document.getElementById("score")!;
-export const rows: { input: HTMLTextAreaElement; result: HTMLOutputElement; box: HTMLElement; repaint: () => void }[] = [];
+type Row = { input: HTMLTextAreaElement; result: HTMLOutputElement; box: HTMLElement; repaint: () => void; stamp?: string };
+export const rows: Row[] = [];
 let step = -1;
 
-export function addPhrase(index: number, name: string, text: string, run: () => void, definition: boolean) {
-  const box = document.createElement("div");
-  box.className = "phrase";
-  const button = document.createElement("button");
-  button.className = "eval";
-  button.textContent = "▶";
-  button.title = "Run block (Ctrl + Enter)";
-  button.setAttribute("aria-label", "Run " + name);
-  button.onclick = run;
-  const container = document.createElement("div");
-  container.className = "editor";
-  const input = document.createElement("textarea");
-  input.setAttribute("aria-label", name);
-  input.setAttribute("autocorrect", "off");
-  input.autocapitalize = "off";
-  input.spellcheck = false;
-  input.rows = 1;
-  container.append(input);
-  const result = document.createElement("output");
-  result.className = "result";
-  result.setAttribute("aria-live", "off");
-  box.append(button, container, result);
-  score.append(box);
-  input.value = text;
-  rows[index] = { input, result, box, repaint: editor(input) };
-  const size = () => resizeInput(input);
-  input.addEventListener("input", size);
-  // Folding a phrase changes neither its scope nor its execution order.
-  const label = () => input.value.match(/^#c "([^"\n]+)"/)?.[1];
-  if (definition) {
-    const fold = document.createElement("button");
-    fold.className = "fold";
-    fold.textContent = label() || "Code";
-    const expand = (open: boolean) => {
-      box.classList.toggle("expanded", open);
-      container.hidden = !open;
-      fold.setAttribute("aria-expanded", String(open));
-      if (open) size();
-    };
-    fold.onclick = () => expand(!!container.hidden);
-    input.addEventListener("input", () => { fold.textContent = label() || "Code"; });
-    container.before(fold);
-    expand(!label());
-  } else size();
-  return input;
+// Only the trusted workspace builds views. User text is appended as text nodes.
+type View = [tag: string, attrs: string[], ...children: (View | string)[]];
+function element([tag, attrs, ...children]: View, svg = false): Element {
+  svg ||= tag === "svg";
+  const el = svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  for (let i = 0; i < attrs.length; i += 2) el.setAttribute(attrs[i], attrs[i + 1]);
+  for (const child of children) el.append(typeof child === "string" ? child : element(child, svg));
+  return el;
 }
 
-function resizeInput(input: HTMLTextAreaElement) {
+function resize(input: HTMLTextAreaElement) {
   input.style.height = "auto";
   input.style.height = input.scrollHeight + "px";
 }
-
-function resize() {
-  for (const { input } of rows) if (input.offsetWidth) resizeInput(input);
-}
-window.addEventListener("resize", resize);
-document.fonts.ready.then(resize);
+const resizeAll = () => rows.forEach(({ input }) => { if (input.offsetWidth) resize(input); });
+window.addEventListener("resize", resizeAll);
+document.fonts.ready.then(resizeAll);
 
 export function clearNotebook() {
   score.replaceChildren();
@@ -73,101 +34,100 @@ export function highlight(position: number) {
   step = position;
   for (const strip of score.querySelectorAll(".strip:not(.preview)")) {
     strip.querySelector(".current")?.classList.remove("current");
-    if (step >= 0) strip.children[step]?.classList.add("current");
+    strip.children[step]?.classList.add("current");
   }
 }
 
-function patternStrip({ voice, live, title, label, cells }: Pattern) {
-  const strip = document.createElement("span");
-  strip.className = "strip " + voice;
-  strip.dataset.voice = voice;
-  strip.classList.toggle("preview", !live);
-  strip.setAttribute("role", "img");
-  strip.setAttribute("aria-label", label);
-  strip.title = title;
-  for (const [i, [glyph, style]] of cells.entries()) {
-    const tick = document.createElement("i");
-    tick.textContent = glyph;
-    tick.className = style;
-    if (live && i === step) tick.classList.add("current");
-    strip.append(tick);
-  }
-  return strip;
-}
+export function notebook(call: <T>(word: string, data?: object) => T, audio: AudioCommands) {
+  const view = (word: string, fields: object) => element(call<View>(word, fields)) as HTMLElement;
+  const firstLine = (s: string) => s.split(/\r?\n/, 1)[0];
 
-type Cursor = (point: {
-  x: number; y: number; width: number; height: number; duration: number; bands: number;
-}) => [time: string, row: number];
+  function addPhrase(index: number, name: string, text: string, run: () => void, definition: boolean) {
+    const box = view("block-view", { name, definition, firstLine: firstLine(text) });
+    const input = box.querySelector("textarea")!;
+    const container = input.parentElement!;
+    const fold = box.querySelector<HTMLButtonElement>(".fold");
+    box.querySelector<HTMLButtonElement>(".eval")!.onclick = run;
+    input.value = text;
+    score.append(box);
 
-// Reuse a rendered note across bars when only the rhythm changes.
-const spectra = new Map<string, Promise<ImageData>>();
-function drawPatch(plot: Plot, master: Master, cursor: Cursor) {
-  const panel = document.createElement("span");
-  panel.className = "signal " + plot.voice;
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", plot.viewBox);
-  svg.setAttribute("preserveAspectRatio", "none");
-  svg.setAttribute("class", "shape " + plot.voice);
-  svg.setAttribute("role", "img");
-  const title = document.createElementNS(ns, "title");
-  title.textContent = plot.title;
-  svg.append(title);
-  for (const points of plot.lines) {
-    const line = document.createElementNS(ns, "polyline");
-    line.setAttribute("points", points);
-    svg.append(line);
-  }
-  const canvas = document.createElement("canvas");
-  canvas.className = "spectrum";
-  canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", plot.title + " · spectrogram, frequency increases upward");
-  canvas.onpointermove = event => {
-    const { left, top, width, height } = canvas.getBoundingClientRect();
-    if (!width || !height) return;
-    const { bands } = plot.spectrum;
-    const [time, row] = cursor({
-      x: event.clientX - left, y: event.clientY - top, width, height,
-      duration: plot.duration, bands: bands.length,
-    });
-    panel.dataset.cursor = time + bands[row].label;
-  };
-  canvas.onpointerleave = () => { delete panel.dataset.cursor; };
-  panel.append(svg, canvas);
-  const key = JSON.stringify([plot.voice, plot.patch, plot.duration, plot.spectrum, plot.scan, master]);
-  queueMicrotask(async () => {
-    if (!panel.isConnected) return;
-    if (!spectra.has(key)) {
-      if (spectra.size >= 24) spectra.delete(spectra.keys().next().value!);
-      const color = getComputedStyle(panel).getPropertyValue("--voice").trim() || "#eee";
-      spectra.set(key, spectrogram(plot, master, color));
+    // Keep native selection and undo while folding. Highlight hidden code on demand.
+    let paint: (() => void) | undefined;
+    function repaint() {
+      if (container.hidden) return;
+      if (paint) paint();
+      else paint = editor(input);
     }
-    try {
-      const image = await spectra.get(key)!;
+    rows[index] = { input, result: box.querySelector("output")!, box, repaint };
+    const show = () => { repaint(); resize(input); };
+    if (fold) fold.onclick = () => {
+      const open = !!container.hidden;
+      box.classList.toggle("expanded", open);
+      container.hidden = !open;
+      fold.setAttribute("aria-expanded", String(open));
+      fold.textContent = call("fold-text", { open, firstLine: firstLine(input.value) });
+      if (open) show();
+    };
+    input.addEventListener("input", () => resize(input));
+    if (!container.hidden) show();
+    return input;
+  }
+
+  const [limit, fallback, unavailable] = call<[number, string, string]>("preview-settings");
+  const spectra = new Map<string, Promise<ImageData>>();
+  function signal(plot: Plot, master: Master, key: string) {
+    const { voice, title, viewBox, lines } = plot;
+    const panel = view("signal-view", { voice, title, viewBox, lines });
+    const canvas = panel.querySelector("canvas")!;
+    canvas.onpointermove = event => {
+      const { left, top, width, height } = canvas.getBoundingClientRect();
+      if (!width || !height) return;
+      const { bands } = plot.spectrum;
+      const [time, row] = call<[string, number]>("spectrogram-cursor", {
+        x: event.clientX - left, y: event.clientY - top, width, height,
+        duration: plot.duration, bands: bands.length,
+      });
+      panel.dataset.cursor = time + bands[row].label;
+    };
+    canvas.onpointerleave = () => { delete panel.dataset.cursor; };
+    queueMicrotask(async () => {
       if (!panel.isConnected) return;
-      canvas.width = image.width;
-      canvas.height = image.height;
-      canvas.getContext("2d")!.putImageData(image, 0, 0);
-    } catch {
-      spectra.delete(key);
-      canvas.replaceWith("Spectrogram unavailable");
-    }
-  });
-  return panel;
-}
+      if (!spectra.has(key)) {
+        if (spectra.size >= limit) spectra.delete(spectra.keys().next().value!);
+        const color = getComputedStyle(panel).getPropertyValue("--voice").trim() || fallback;
+        spectra.set(key, spectrogram(plot, master, color, audio));
+      }
+      try {
+        const image = await spectra.get(key)!;
+        if (!panel.isConnected) return;
+        canvas.width = image.width;
+        canvas.height = image.height;
+        canvas.getContext("2d")!.putImageData(image, 0, 0);
+      } catch {
+        spectra.delete(key);
+        canvas.replaceWith(unavailable);
+      }
+    });
+    return panel;
+  }
 
-export function display(index: number, data: Result, master: Master, cursor: Cursor) {
-  const el = rows[index].result;
-  el.replaceChildren();
-  el.classList.remove("error");
-  if (data.text) el.append(data.text);
-  for (const pattern of data.patterns) el.append(patternStrip(pattern));
-  if (data.plot?.lines.length) el.append(drawPatch(data.plot, master, cursor));
+  function display(index: number, data: Result, master: Master) {
+    const row = rows[index];
+    const stamp = JSON.stringify([data, data.plot && master]);
+    if (row.stamp === stamp) return;
+    row.stamp = stamp;
+    const { text, patterns, plot } = data;
+    row.result.classList.remove("error");
+    row.result.replaceChildren(...(text ? [text] : []), ...patterns.map(p => view("strip-view", { ...p, step })));
+    if (plot?.lines.length) row.result.append(signal(plot, master, stamp));
+  }
+  return { addPhrase, display };
 }
 
 export function displayError(index: number, message: string) {
   const row = rows[index];
   if (!row) return;
+  row.stamp = undefined;
   row.result.classList.add("error");
   row.result.textContent = message;
   row.box.querySelector<HTMLButtonElement>('.fold[aria-expanded="false"]')?.click();

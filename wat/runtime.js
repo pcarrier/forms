@@ -98,8 +98,24 @@ export default async function createVM(bytes, post = js => self.postMessage({ js
     fields: () => new Float64Array(vm.memory.buffer, 65536, vm.fieldCount()),
     status: vm.status,
     recv: (slot, mode, text) => vm.recv(slot, mode, ...write(text)),
+    recvJSON: (slot, text) => vm.recvJSON(slot, ...write(text)),
     advance: (slot, steps) => readForm(vm.advance(slot, steps)),
     displayVM: slot => readForm(vm.displayVM(slot)),
+    result: slot => readForm(vm.result(slot)),
+    bindCommands(names) {
+      if (!Array.isArray(names) || !names.length || names.length > 128) {
+        throw RangeError("Expected 1 to 128 command names");
+      }
+      const words = new Set();
+      for (const name of names) {
+        if (typeof name !== "string" || !name || /[\s\p{Cc}\p{Cs}%#"'\\()[\]{}]/u.test(name) || words.has(name)) {
+          throw TypeError("Expected distinct command names without STOR delimiters");
+        }
+        words.add(name);
+      }
+      vm.bindCommands(...write(JSON.stringify([...words])));
+    },
+    takeCommands: () => readForm(vm.takeCommands()),
     canvasInput: text => vm.canvasInput(...write(text)),
     stepFrame: count => readForm(vm.stepFrame(count)),
     nextFrame: () => readForm(vm.nextFrame()),

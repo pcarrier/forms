@@ -1,9 +1,10 @@
 #c "The editor is a separate STORM machine. Drafts are always plain text here."
 {
-  arguments ( { } swap json> [ swap >sym swap set ] each-kv )
+  arguments ( { } swap [ swap >sym swap set ] each-kv )
   editor-input ( arguments enter )
   #c "Keep definitions first for evaluation. Put the music first on the page."
   max-blocks #u32 64
+  count ( lines size >u32 )
   setup-count ( setup size >u32 )
   piece-count ( pieces preset get size >u32 )
   base ( setup pieces preset get + )
@@ -17,9 +18,9 @@
     ] cond )
   block-name ( "Block " swap #u32 1 + >str + )
   layout (
-    [ ] content size >u32 [
+    [ ] count [
       [ ] i slot-at rpush i block-name rpush
-          content i slot-at get rpush i slot-at setup-count < rpush rpush
+          lines i slot-at get rpush i slot-at setup-count < rpush rpush
     ] each-index )
   block-key ( i setup-count < [ "d" i ] [ "p" i setup-count - ] if >str + )
   #c "Use the same sparse edits for URL fragments and for unsaved drafts."
@@ -82,7 +83,7 @@
   handle ( arguments [ [ ] handlers event get eval ] with-state )
   init-editor (
     editor-input
-    { preset "" link #u pages { } drafts { } count #u32 0
+    { preset "" link #u pages { } drafts { } lines [ ] position #n
       active [ ] owner "" candidate [ ] cursor #i64 0
       playing #f current { } queued #u serial #i64 0
       writing #u preparing #u watching #u focus #u problem #u } enter )
@@ -90,17 +91,23 @@
   ready? ( current size #i32 0 > )
   target ( playing [ current 'next get ] [ cursor ] if )
   controls (
-    [ "controls" ] playing [ "stop" ] [ "play" ] if rpush
-      playing ready? selected? & | rpush
-      playing ! current 'prev cursor get-or cursor = ! & rpush
-      playing ! ready? & rpush count max-blocks < rpush
-      current 'bar "" get-or rpush current 'tempo "" get-or rpush rpush )
+    [ "text" "play" ] playing [ "stop" ] [ "play" ] if rpush rpush
+    [ "playing" ] playing rpush rpush
+    [ "enabled" "play" ] playing ready? selected? & | rpush rpush
+    [ "enabled" "prev" ] playing ! current 'prev cursor get-or cursor = ! & rpush rpush
+    [ "enabled" "next" ] playing ! ready? & rpush rpush
+    [ "enabled" "add" ] count max-blocks < rpush rpush
+    [ "text" "bar" ] current 'bar "" get-or rpush rpush
+    [ "text" "tempo" ] current 'tempo "" get-or rpush rpush )
   status ( [ ] swap lpush swap lpush "status" lpush rpush )
   normal ( problem undef? focus undef? & [
     playing [ "live" ] [ "ready" ] if "" status
   ] when )
   paint ( current 'preset #u get-or preset = [
-    [ "paint" ] problem rpush focus rpush rpush
+    [ "paint" ] count [
+      i >i64 current 'rows count >i64 get-or < i >i64 problem = ! & i >i64 focus = ! &
+        [ i rpush ] when
+    ] each-index rpush
   ] when )
   dirty? ( dup lines swap get swap active swap "" get-or = ! )
   dirty ( [ "dirty" ] lines size >u32 [ i dirty? rpush ] each-index rpush )
@@ -181,14 +188,11 @@
   open-piece (
     'preset put clear-view #u 'problem put
     playing ! [ #i64 0 'cursor put ] when
-    drafts preset rot get-or restore
-    dup size >u32 'count put
-    { } over 'content >sym swap set enter
-    [ "page" ] preset rpush layout rpush leave
-    rot swap rpush
-    "loading…" "" status controls swap submit )
+    drafts preset rot get-or restore 'lines put
+    [ "page" ] preset rpush layout rpush rpush
+    "loading…" "" status controls lines submit )
   silence (
-    #f 'playing put #u 'queued put #u 'preparing put #i64 0 'cursor put
+    #f 'playing put #n 'position put #u 'queued put #u 'preparing put #i64 0 'cursor put
     [ "stop" ] rpush )
   open-link (
     link undef? ! [
@@ -211,13 +215,14 @@
   add-block (
     count max-blocks < [
       [ "add" ] count rpush count block-name rpush rpush
-      count #u32 1 + 'count put controls
+      lines "" rpush 'lines put controls
     ] when )
   #c "Only advance once a complete, validated bar is available."
   boundary (
     playing queued undef? ! & [
+      [ "advance" ] queued 'master #u get-or current 'master #u get-or = ! rpush rpush
       target 'cursor put queued 'current put #u 'queued put
-      [ "advance" ] rpush paint controls normal prepare
+      paint controls normal prepare
     ] when )
   play (
     playing [ silence controls replay ] [
@@ -239,8 +244,8 @@
     'reset [ drafts preset dissoc 'drafts put { } preset open-piece ]
     'add [ add-block ]
     'share [ [ "share" ] edits 'preset preset set >vec rpush rpush ]
-    'input [ dismiss [ "changed" ] index rpush
-             value active index "" get-or = ! rpush rpush ]
+    'input [ lines index value set 'lines put dismiss
+             [ "changed" ] index rpush index dirty? rpush rpush ]
     'dismiss [ dismiss ]
     'block [ run-block ]
     'run [ lines submit ]
@@ -250,7 +255,7 @@
     'audio-error [ silence controls "Audio unavailable in this browser." "error" status ]
     'prev [ current 'prev get 'cursor put replay ]
     'next [ current 'next get 'cursor put replay ]
-    'boundary [ boundary ]
+    'tick [ playing [ poll ] when ]
     'resolved [ resolved ]
     'rejected [ rejected ]
   }
@@ -282,6 +287,21 @@
       pending onset now >f64 - repeat >f64 <= rpush
     ] [ #n rpush #f rpush ] if
     leave leave )
+
+  #c "The browser reports just its current time. Queue any remaining hits
+      before switching scores. If a render misses its deadline, loop the
+      last good bar until a new one is ready."
+  poll (
+    current 'clock get arguments 'cursor >sym position set enter schedule leave
+    { } swap 'batch >sym swap set [
+      batch #u8 0 get size #i32 0 > [
+        [ "hits" ] batch #u8 0 get rpush rpush
+      ] when
+      batch #u8 1 get 'position put
+      batch #u8 2 get null? ! queued undef? ! batch #u8 3 get | & [
+        batch #u8 2 get 'position put boundary poll
+      ] when
+    ] with-state )
 } enter
 
 #c "Read time and frequency at the pointer, even just outside the image."
@@ -297,4 +317,119 @@
   spectrogram-cursor (
     [ ] x width pixel-fraction duration >f64 * #f64 1000 * nearest >str " ms · " + rpush
         #f64 1 y height pixel-fraction - bands >f64 #f64 1 - * nearest rpush )
+} enter
+
+#c "A view is a tag, a flat list of attributes and its children. Only
+    these templates choose the tags and attributes. Score text stays text."
+{
+  fold-text ( open [ "collapse" ] [ firstLine ] if )
+  block-view (
+    { } 'closed >sym definition set enter
+    [ "div" [ "class" "phrase" ] ]
+    [ "button" ] [ "class" "eval" "title" "Run block (Ctrl + Enter)" "aria-label" ]
+        "Run " name + rpush rpush "▶" rpush rpush
+    definition [
+      [ "button" ] [ "class" "fold" "aria-expanded" "false" "aria-label" ]
+          "Toggle " name + rpush rpush firstLine rpush rpush
+    ] when
+    [ "div" ] [ "class" "editor" ] closed [ [ "hidden" "" ] + ] when rpush
+        [ "textarea" ] [ "autocorrect" "off" "autocapitalize" "off" "spellcheck" "false"
+                         "rows" "1" "aria-label" ] name rpush rpush rpush rpush
+    [ "output" [ "class" "result" "aria-live" "off" ] ] rpush leave )
+
+  #c "The playhead follows only strips that still own an instrument."
+  strip-view (
+    [ "span" ] [ "role" "img" "class" ] "strip " voice + live ! [ " preview" + ] when rpush
+        "data-voice" rpush voice rpush "aria-label" rpush label rpush
+        "title" rpush title rpush rpush
+    cells size >u32 [
+      [ "i" ] [ "class" ] cells i get #u8 1 get
+          live i >i64 step = & [ " current" + ] when rpush rpush
+          cells i get #u8 0 get rpush rpush
+    ] each-index )
+
+  #c "Maximum cached spectrograms, fallback color and offline rendering error."
+  preview-settings [ #u8 24 "#eee" "Spectrogram unavailable" ]
+  #c "Draw the envelope above the time-aligned spectrogram."
+  signal-view (
+    [ "span" ] [ "class" ] "signal " voice + rpush rpush
+    [ "svg" ] [ "role" "img" "preserveAspectRatio" "none" "viewBox" ]
+        viewBox rpush "class" rpush "shape " voice + rpush rpush
+        [ "title" [ ] ] title rpush rpush
+        lines size >u32 [
+          [ "polyline" ] [ "points" ] lines i get rpush rpush rpush
+        ] each-index rpush
+    [ "canvas" ] [ "class" "spectrum" "role" "img" "aria-label" ]
+        title " · spectrogram, frequency increases upward" + rpush rpush rpush )
+} enter
+
+#c "Audio commands are issued by the workspace, never by the editable score."
+{
+  wire ( [ ] swap lpush swap lpush audio-connect )
+  #c "Make both buses before connecting either, so the room and clipper
+      can appear in either order. The speakers already exist."
+  audio-buses (
+    #u32 2 [ graph i get rpop drop audio-node ] each-index
+    #u32 2 [ graph i get dup #u8 0 get swap #u8 2 get wire ] each-index )
+  ramp-methods {
+    'set 'setValueAtTime
+    'linear 'linearRampToValueAtTime
+    'exponential 'exponentialRampToValueAtTime
+  }
+  audible (
+    dup #f64 1 < [ drop #f64 1 ] when
+    dup upper-hz > [ drop upper-hz ] when )
+  #c "Give automate a node, its parameter and the curve to follow.
+      All times in a batch are relative to the same step."
+  automate (
+    rot rot [ ] swap lpush swap lpush
+    { } swap 'target >sym swap set enter
+    [ dup size #i32 0 > ] [
+      lpop { } swap 'point >sym swap set enter
+      target ramp-methods point 'mode get get rpush
+          point 'value get >f64 target #u8 1 get 'frequency = [ audible ] when rpush
+          delay point 'seconds get >f64 + rpush audio-ramp leave
+    ] while drop leave )
+  #c "An insert replaces the signal. A send taps it and keeps the signal."
+  audio-stage (
+    { } swap 'stage >sym swap set enter
+    { } 'kind >sym nodes stage get #u8 0 get set
+        'control >sym nodes stage get #u8 1 get set enter
+    kind 'connect = [ dup control wire ] [
+      [ ] stage rpush kind rpush
+      [ [ kind 'biquad = ] [
+          layer 'filter get rpush layer 'resonance get rpush audio-node
+          stage 'frequency layer control get automate ]
+        [ control 'gain = ] [
+          #f64 1 rpush audio-node stage 'gain layer control get automate ]
+        [ layer control get rpush audio-node ]
+      ] cond
+      dup stage wire
+      nodes stage get #u8 2 has [
+        stage nodes stage get #u8 2 get wire
+      ] [ drop stage ] if
+    ] if leave leave )
+  audio-layer (
+    { } swap 'layer >sym swap set enter
+    layer 'route get size #i32 0 > [
+      { } 'wave >sym layer 'wave get set 'delay >sym layer 'delay get >f64 set enter
+      wave 'noise = [
+        [ 'source ] nodes 'noise get #u8 0 get rpush audio-node
+      ] [
+        [ 'source ] nodes 'tone get #u8 0 get rpush wave rpush audio-node
+        'source 'frequency layer nodes 'tone get #u8 1 get get automate
+      ] if
+      'source layer 'route get
+      [ dup size #i32 0 > ] [ lpop rot swap audio-stage swap ] while drop drop
+      [ 'source ] delay rpush wave 'noise = [
+        layer nodes 'noise get #u8 1 get get >f64 tape-seconds >f64 * rpush
+      ] when audio-start
+      [ 'source ] delay layer 'duration get >f64 + rpush audio-stop leave
+    ] when leave )
+  audio-step (
+    { } graph size >u32 [ graph i get lpop swap set ] each-index
+    { } swap 'nodes >sym swap set 'upper-hz >sym rate >f64 #f64 0.49 * set enter
+    patches size >u32 [
+      patches i get [ dup size #i32 0 > ] [ lpop audio-layer ] while drop
+    ] each-index leave )
 } enter

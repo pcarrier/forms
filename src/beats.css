@@ -150,10 +150,15 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
   background: none;
   border: none;
   color: #bbb;
-  padding: .2em;
+  padding: .25em;
+  min-width: 0;
+  min-height: 1.95em;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  tab-size: 2;
 }
-.beats .fold::before { content: "+ "; color: #ff0; }
-.beats .fold[aria-expanded=true]::before { content: "− "; }
+.beats .fold[aria-expanded=true] { color: #ff0; justify-self: end; }
 .beats .fold:hover { color: #fff; }
 .phrase.expanded .editor { grid-column: 2 / -1; grid-row: 2; }
 .phrase .result:has(.signal) {
