@@ -44,7 +44,7 @@ function routes(server: { middlewares: Connect.Server }) {
     } else if (path.endsWith(".cbor")) {
       res.setHeader("Content-Type", "application/cbor+form");
     }
-    req.url = req.url?.replace(/^\/(life|toy|beats|ants)\/?(?=\?|$)/, "/$1.html");
+    req.url = req.url?.replace(/^\/(life|toy|beats|ants|plot)\/?(?=\?|$)/, "/$1.html");
     next();
   });
 }
@@ -68,8 +68,8 @@ export default defineConfig(() => {
       "src/beats/notebook.ts", "src/beats/editor.ts", "src/beats/session.ts"],
     Audio: ["src/beats/score.ts", "src/beats/player.ts", "src/synth.ts"],
   };
-  const beatsRuntime = {
-    Browser: ["src/sap.ts", ...browser],
+  const programRuntime = {
+    Browser: ["src/evaluate.ts", "src/sap.ts", ...browser],
     Debugger: debuggerFiles,
     VM: vm,
   };
@@ -81,12 +81,18 @@ export default defineConfig(() => {
     Debugger: debuggerFiles.slice(1),
     VM: [...vm, "wat/field.wat", "wat/grid.wat"],
   };
-  const files = [lifeSources, beatsSources, beatsRuntime, antsSources].flatMap(groups => Object.values(groups).flat());
+  const plotSources = {
+    Plotter: ["src/plot/pen.stor", "src/plot/sliders.stor", "src/plot/workspace.stor"],
+    Sketches: ["vortex", "bloom", "shell", "orbit", "canopy", "dragon"].map(name => "src/plot/" + name + ".stor"),
+    Page: ["plot.html", "src/plot.ts", "src/plot.css", "src/beats/editor.ts", "src/editor.css", "src/style.css"],
+    ...programRuntime,
+  };
+  const files = [lifeSources, beatsSources, programRuntime, antsSources, plotSources].flatMap(groups => Object.values(groups).flat());
   const sources = new Map([...files, ...programs].map(file => [sourcePath(file), file]));
   return {
     assetsInclude: ["**/*.stor"],
     build: {
-      rolldownOptions: { input: ["index.html", "life.html", "toy.html", "beats.html", "ants.html", "demo.html"] },
+      rolldownOptions: { input: ["index.html", "life.html", "toy.html", "beats.html", "ants.html", "plot.html", "demo.html"] },
     },
     plugins: [
       { name: "html-routes", configureServer: routes, configurePreviewServer: routes },
@@ -113,11 +119,12 @@ export default defineConfig(() => {
           }
           if (path === "/life.html") return html.replace("<!-- life sources -->", sourceRows(lifeSources));
           if (path === "/ants.html") return html.replace("<!-- ants sources -->", sourceRows(antsSources));
+          if (path === "/plot.html") return html.replace("<!-- plot sources -->", sourceRows(plotSources));
           if (path !== "/beats.html") return;
           const buttons = presets.map(name => `<button>${name}</button>`);
           return html.replace("<!-- beats presets -->", buttons.join("\n            "))
             .replace("<!-- beats sources -->", sourceRows(beatsSources, true))
-            .replace("<!-- beats runtime -->", sourceRows(beatsRuntime, true));
+            .replace("<!-- beats runtime -->", sourceRows(programRuntime, true));
         },
       },
       react(),

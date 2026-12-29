@@ -1,0 +1,10 @@
+[ angle 0 15 0.1 "°" ] #f64 3.8 slider
+[ squares 1 300 1 ] #u32 145 slider
+[ offset -30 60 1 ] #i32 8 slider
+
+squares [
+  [ i jump
+    i >i32 offset + #u32 4 polygon
+  ] branch
+  angle turn
+] repeat

@@ -1,0 +1,17 @@
+[ angle 0 180 0.5 "°" ] #f64 90 slider
+[ folds 0 11 1 ] #u32 10 slider
+
+def fold (
+  folds #u32 0 = [
+    drop #u8 1 forward
+  ] [
+    { } swap 'bend >sym swap set
+    'folds >sym folds #u32 1 - set
+    enter
+      angle fold
+      bend turn
+      #f64 0 angle - fold
+    leave
+  ] if
+)
+angle fold

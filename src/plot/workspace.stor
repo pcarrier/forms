@@ -1,0 +1,170 @@
+#c "Only the worker evaluates the sketches. This VM handles the editor,
+    example settings, shared links and the clock for tracing the drawing."
+{
+  inks {
+    'Sunset [ "#fff776" "#ff8945" "#ff4496" ]
+    'Lagoon [ "#b6ffab" "#50efd4" "#4a8bff" ]
+    'Iris   [ "#72eaff" "#a78aff" "#ff78c6" ]
+    'Citrus [ "#fff8ac" "#ccfc65" "#4fe6a6" ]
+    'Ember  [ "#ffa0d0" "#ff697b" "#ffb53b" ]
+    'Chalk  [ "#ffffff" "#ffffff" "#ffffff" ]
+  }
+  examples {
+    'vortex { 'name "Vortex" 'ink 'Sunset
+              'hint "Try 90° for a square spiral. Then nudge the angle by a tenth of a degree." }
+    'bloom  { 'name "Bloom" 'ink 'Iris
+              'hint "Set sides to 5 to weave the petals out of pentagons." }
+    'shell  { 'name "Shell" 'ink 'Lagoon
+              'hint "Try a negative offset to curl the innermost squares the other way." }
+    'orbit  { 'name "Orbit" 'ink 'Ember
+              'hint "Set the angle to 90° for four arms or 120° for three." }
+    'canopy { 'name "Canopy" 'ink 'Citrus
+              'hint "Each level doubles the branches. Set right to 0.8 to lengthen the right branches." }
+    'dragon { 'name "Dragon" 'ink 'Iris
+              'hint "Count the folds. Each one doubles the number of lines." }
+  }
+  words [ "forward" "jump" "turn" "branch" "polygon" "repeat" "i" "slider"
+          "def" "if" "when" "enter" "leave" "grow" "fold" "ring" ]
+  #c "Assemble source for a separate, bounded VM. No browser bindings."
+  compile (
+    { } swap 'settings >sym swap set enter
+    { } '~values~ >sym settings 'values get set
+        '~bindings~ >sym settings 'bindings get set >stor
+    prelude swap + " enter\n" + settings 'code get + "\n~sliders~" + leave )
+  original ( dup examples swap get swap files swap get 'code swap set
+             'values { } set 'bindings { } set )
+  gallery (
+    [ ] [ "inks" ] inks >vec rpush rpush
+    examples [
+      drop { } swap 'key >sym swap set enter
+      [ "sample" ] key rpush examples key get 'name get rpush
+          inks examples key get 'ink get get #u8 1 get rpush
+          key original compile rpush rpush leave
+    ] each-kv )
+  init (
+    json> dup 'stork get "\n" + over 'sliders get + "\n" + over 'pen get + "\n" +
+    { } swap 'prelude >sym swap set swap 'files >sym swap set enter
+    { serial #i64 0 busy #f preset "" drafts { } playing #f
+      visible #i64 0 total #i64 0 } enter gallery )
+  state ( <contexts #u8 0 get )
+  put ( >sym state swap rot set leave enter )
+  arg ( input swap get )
+  field ( draft swap get )
+  update ( draft rot rot set 'draft put )
+  handle ( json> 'input put [ ] handlers 'event arg get eval )
+} enter
+
+{
+  #c "Trace the whole drawing in six seconds. Keep the same view box
+      while tracing, seeking or pausing a partly drawn path."
+  trace ( [ "trace" ] visible rpush total rpush playing rpush rpush )
+  pause ( #f 'playing put trace )
+  now ( 'time arg >f64 )
+  toggle (
+    playing [ pause ] [
+      visible total = [ #i64 0 'visible put ] when
+      now visible >f64 total >f64 / #f64 6000 * - 'epoch put
+      #t 'playing put trace
+    ] if )
+  frame (
+    playing [
+      now epoch - #f64 0 larger #f64 6000 / total >f64 * >i64
+      dup total >= [ drop total #f 'playing put ] when
+      'visible put trace
+    ] when )
+  #c "Keep just one worker request in flight. If a slider has moved
+      since the last submission, skip its reply and send the newest edit."
+  submit (
+    'code field size #i32 4096 > [
+      [ "error" "Use up to 4 KiB of Form code." ] rpush
+    ] [
+      #t 'busy put [ "render" ] serial rpush draft compile rpush rpush
+    ] if )
+  redraw (
+    playing [ pause ] when
+    serial #i64 1 + 'serial put
+    [ "pending" ] rpush busy ! [ submit ] when )
+  #c "Only keep overrides for declarations that survived the edit.
+      Skip rebuilding unchanged sliders while the pointer is down."
+  accept-controls (
+    input 'controls [ ] get-or { } swap 'rows >sym swap set enter
+    { } { } rows size >u32 [
+      { } 'name >sym rows i get #u8 0 get set
+          'signature >sym rows i get #u8 6 get set enter
+      name signature set
+      'values field name has 'bindings field name signature get-or signature = & [
+        swap name rows i get #u8 5 get set swap
+      ] when leave
+    ] each-index
+    leave
+    dup 'bindings field = ! refresh | 'refresh put
+    'bindings swap update 'values swap update
+    refresh [
+      [ "words" ] words input 'controls [ ] get-or [ #u8 0 get ] map + rpush rpush
+      [ "sliders" ] input 'controls [ ] get-or rpush rpush #f 'refresh put
+    ] when )
+  resolved (
+    #f 'busy put
+    'id arg serial = [
+      'error arg "" = [
+        accept-controls
+        'length arg dup 'total put 'visible put
+        [ "draw" ] preset rpush rpush trace
+      ] [ [ "error" ] 'error arg rpush rpush ] if
+    ] [ submit ] if )
+  paint ( [ "ink" ] 'ink field rpush inks 'ink field get rpush rpush )
+  open (
+    'draft put
+    [ "page" ] preset rpush 'code field rpush 'hint field rpush rpush
+    #t 'refresh put paint redraw )
+  choose (
+    drafts preset draft set 'drafts put
+    'key arg 'preset put drafts preset preset original get-or open )
+  navigate (
+    input 'preset "vortex" get-or
+    examples over has ! [ drop "vortex" ] when 'preset put
+    preset original 'draft put
+    'values input 'values { } get-or update
+    inks input 'ink "" get-or has [ 'ink 'ink arg update ] when
+    input 'code has [ 'code 'code arg update ] when
+    draft open )
+  share (
+    { } 'preset preset set 'ink 'ink field set
+    'values field [ >str swap "v." swap + swap set ] each-kv
+    'code field files preset get = ! [ 'code 'code field set ] when
+    >vec [ "share" ] swap rpush rpush )
+  handlers {
+    'navigate [ navigate ]
+    'choose [ choose ]
+    'reset [ preset original open ]
+    'ink [ 'ink 'key arg update paint ]
+    'edit [ 'code 'code arg update #t 'refresh put redraw ]
+    'slider [ 'values 'values field 'key arg 'value arg set update redraw ]
+    'resolved [ resolved ]
+    'share [ share ]
+    'toggle [ toggle ]
+    'seek [ 'value arg 'visible put pause ]
+    'frame [ frame ]
+  }
+} enter
+
+#c "Fit the SVG around the browser's measured path. A single horizontal
+    or vertical stroke still needs a nonzero view box and ink gradient."
+{
+  larger ( over over < [ nip ] [ drop ] if )
+  fit (
+    json> { } swap 'box >sym swap set enter
+    { } 'w >sym box 'width get >f64 set 'h >sym box 'height get >f64 set
+        'small >sym box 'small get set enter
+    { } 'cx >sym box 'x get >f64 w #f64 2 / + set
+        'cy >sym box 'y get >f64 h #f64 2 / + set
+        'ratio >sym small [ #f64 1 ] [ #f64 4 #f64 3 / ] if set enter
+    { } 'span >sym w ratio / h larger #f64 1 larger #f64 1.12 * set enter
+    [ ] cx span ratio * #f64 2 / - >str " " +
+        cy span #f64 2 / - >str + " " + span ratio * >str + " " + span >str + rpush
+        span small [ #f64 0.012 ] [ #f64 0.0027 ] if * rpush
+        span #f64 0.008 * rpush
+        cx span #f64 0.25 * - rpush cy span #f64 0.44 * - rpush
+        cx span #f64 0.25 * + rpush cy span #f64 0.44 * + rpush
+    leave leave leave leave )
+} enter

@@ -1,0 +1,57 @@
+#c "A slider is a quotation of data followed by a typed default.
+    [ name min max step optional-unit ] default slider
+    Bare numbers inside the quotation are symbols. Read them as decimals
+    without evaluating them. The default chooses the type of the binding."
+{
+  ~sliders~ [ ]  ~values~ { }  ~bindings~ { }
+  number-at ( spec swap get >str >f64 )
+  integral? ( dup >i64 >f64 = )
+  in-range? ( dup low >= swap high <= & )
+  on-step? (
+    low - tick / dup #f64 0.5 + >i64 >f64 -
+    dup #f64 -1e-7 >= swap #f64 1e-7 <= & )
+  check-slider (
+    key size #i32 0 = [ "Give the slider a name." fault ] when
+    ~sliders~ size >u32 [
+      ~sliders~ i get #u8 0 get key =
+        [ "Duplicate slider " key + fault ] when
+    ] each-index
+    low high < tick #f64 0 > & tick high low - <= &
+    low #f64 -1e15 >= & high #f64 1e15 <= & !
+      [ "Use increasing bounds and a positive step within the range." fault ] when
+    initial kind F64Kind = ! [
+      initial kind U32Kind = initial kind I32Kind = | !
+        [ "Use a #f64, #i32 or #u32 slider default." fault ] when
+      low integral? high integral? & tick integral? &
+      initial kind U32Kind = [
+        low #f64 0 >= high #f64 4294967295 <= &
+      ] [
+        low #f64 -2147483648 >= high #f64 2147483647 <= &
+      ] if & ! [ "Use whole bounds and step within the integer type." fault ] when
+    ] when
+    initial >f64 in-range? initial >f64 on-step? & !
+      [ "Put the default inside the range on a step." fault ] when )
+  #c "Keep manual adjustments across edits, until the declaration changes."
+  chosen (
+    ~values~ key has ~bindings~ key signature get-or signature = & [
+      ~values~ key get >f64
+      dup in-range? over on-step? & ! [ drop initial >f64 ] when
+    ] [ initial >f64 ] if
+    initial kind U32Kind = [ >u32 ] when
+    initial kind I32Kind = [ >i32 ] when )
+  slider (
+    { } swap 'initial >sym swap set swap 'spec >sym swap set enter
+    spec vec? ! [ "Expected a slider declaration in brackets." fault ] when
+    spec size #i32 4 < spec size #i32 5 > |
+      [ "Use [ name min max step ] default slider." fault ] when
+    { } 'key >sym spec #u8 0 get >str set
+        'low >sym #u8 1 number-at set 'high >sym #u8 2 number-at set
+        'tick >sym #u8 3 number-at set 'unit >sym spec #u8 4 "" get-or >str set
+        'signature >sym spec initial rpush >stor set enter
+    check-slider
+    { } 'selected >sym chosen set enter
+    { } key >sym selected set '~sliders~ >sym ~sliders~
+        [ ] key rpush low rpush high rpush tick rpush unit rpush
+            selected rpush signature rpush rpush set
+    leave leave leave enter )
+} enter
