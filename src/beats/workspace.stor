@@ -216,7 +216,7 @@
     'candidate put clear-view next-id 'writing put
     target 'destination put candidate execution destination #f request )
   replay ( selected? [ active ] [ lines ] if submit )
-  #c "The lower strips always come from the next validated score, including
+  #c "The following strips always come from the next validated score, including
       while stopped. Follow the score's own next-bar rule across loops."
   prepare ( next-id 'preparing put active active-order current 'next get #f request )
   changed-blocks (

@@ -123,7 +123,16 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 .phrase .eval { background: transparent; color: #888; border: 0; padding: 0; height: 100%; }
 .phrase .eval:hover, .phrase.dirty .eval { color: #ff0; }
 .phrase.dirty .result { opacity: .6; }
-.phrase .result { text-align: left; overflow-wrap: anywhere; padding-left: .5em; color: #ccc; }
+.phrase .result {
+  display: grid;
+  grid-template-columns: 100%;
+  grid-template-rows: auto repeat(var(--voices, 1), auto) 1fr;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding-left: .5em;
+  color: #ccc;
+}
 .phrase .result.error { opacity: 1; }
 .sliders {
   grid-column: 2;
@@ -187,7 +196,6 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 .strip .onset span.soft { background: color-mix(in srgb, var(--voice) 75%, #111); }
 .strip .onset span:not(:only-child) { font-size: .75em; }
 .strip .onset.sounding { outline: 2px solid white; outline-offset: -2px; }
-.strip + .strip { margin-top: 4px; }
 
 .phrase .editor :is(pre, textarea) {
   padding: .25em .25em;
@@ -244,15 +252,11 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 .phrase.expanded .editor { grid-column: 2 / -1; grid-row: 2; }
 .phrase .result:has(.signal) {
   align-self: stretch;
-  display: flex;
-  flex-direction: column;
   min-height: 6em;
 }
-.result:has(> .signal) > .upcoming:has(.signal) { display: contents; }
-.upcoming > .signal { margin-top: .35em; }
 .signal {
   position: relative;
-  flex: 1;
+  grid-row: -2;
   min-height: 5em;
 }
 .signal :is(svg, canvas) {
@@ -282,28 +286,46 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
   stroke-width: 1.25;
   fill: color-mix(in srgb, var(--voice) 15%, transparent);
 }
+/* Keep the current bar in its usual column. Let its successor use the
+   viewport to the right of the page, with local scrolling on small screens. */
+.phrase .result:has(.upcoming) {
+  --gutter: clamp(0px, 50vw - 31rem - 6px, 23.6em);
+  --bar-gap: 1.1em;
+  margin-right: calc(-1 * var(--gutter));
+  grid-template-columns: repeat(2, calc(100% - var(--gutter)));
+  column-gap: var(--bar-gap);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
 .upcoming {
-  border-top: 1px solid #525252;
-  margin-top: .35em;
-  padding-top: .35em;
+  display: grid;
+  grid-column: 2;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+  min-width: 0;
   text-align: left;
 }
 .upcoming.reserved { visibility: hidden; }
-.result:has(.strip) { overflow: visible clip; }
-.upcoming:has(.strip) { border: 0; margin-top: 4px; padding: 0; }
 .upcoming .strip { opacity: .8; }
 @media (prefers-reduced-motion: no-preference) {
   .strip.arriving { animation: advance-bar 100ms ease-out; }
+  .strip.arriving::before { animation: hold-voice 100ms ease-out; }
 }
 @keyframes advance-bar {
-  from { transform: translateY(calc(100% + 4px)); }
-  to { transform: translateY(0); }
+  from { transform: translateX(calc(100% + var(--bar-gap, 1.1em))); }
+  to { transform: translateX(0); }
+}
+@keyframes hold-voice {
+  from { right: calc(200% + var(--bar-gap, 1.1em) + .8em); }
+  to { right: calc(100% + .8em); }
 }
 .strip.preview { opacity: .55; }
 .strip.pattern { --voice: #fff; }
 
 @media (min-width: 721px) {
-  .strip::before {
+  .phrase .result:has(.strip) { margin-left: -3.8em; padding-left: 4.3em; }
+  .result > .strip::before {
     content: attr(data-voice);
     white-space: nowrap;
     color: var(--voice);

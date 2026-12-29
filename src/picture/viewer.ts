@@ -2,6 +2,26 @@ import { slider, type Slider } from "../slider";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 
+export function watchPixels(image: HTMLCanvasElement, changed: () => void) {
+  // Use the physical content box when available. It accounts for browser
+  // zoom and the rounding of both edges of a fractional CSS grid column.
+  let physical: ResizeObserverSize | undefined;
+  const observer = new ResizeObserver(([entry]) => {
+    physical = entry.devicePixelContentBoxSize?.[0];
+    changed();
+  });
+  observer.observe(image, { box: "devicePixelContentBoxSize" in ResizeObserverEntry.prototype
+    ? "device-pixel-content-box" : "content-box" });
+  return () => {
+    const rect = image.getBoundingClientRect();
+    const pixels = (length: number, actual?: number) => {
+      const ideal = length * devicePixelRatio;
+      return actual && Math.abs(actual - ideal) <= 1 ? actual : Math.round(ideal);
+    };
+    return { width: pixels(rect.width, physical?.inlineSize), height: pixels(rect.height, physical?.blockSize) };
+  };
+}
+
 export function viewer(run: <T>(word: string, data: object) => T,
   menu: [string, string[]][], choose: (key: string) => void,
   change: (event: string, data?: object) => void, resize: () => void) {
@@ -52,29 +72,17 @@ export function viewer(run: <T>(word: string, data: object) => T,
     }
   }
   document.addEventListener("fullscreenchange", () => expand(document.fullscreenElement === view));
-  // Use the physical content box when available. It accounts for browser
-  // zoom and the rounding of both edges of a fractional CSS grid column.
-  let physical: ResizeObserverSize | undefined;
   let latest = { width: 0, height: 0 };
-  function measure() {
-    const rect = image.getBoundingClientRect();
-    const pixels = (length: number, actual?: number) => {
-      const ideal = length * devicePixelRatio;
-      return actual && Math.abs(actual - ideal) <= 1 ? actual : Math.round(ideal);
-    };
-    const [width, height] = run<[number, number]>("dimensions", {
-      width: pixels(rect.width, physical?.inlineSize), height: pixels(rect.height, physical?.blockSize),
-      resolution: resolution.value, aspect: aspect.value, full: expanded,
-    });
-    return { width, height };
-  }
-  const observer = new ResizeObserver(([entry]) => {
-    physical = entry.devicePixelContentBoxSize?.[0];
+  const pixels = watchPixels(image, () => {
     const { width, height } = measure();
     if (latest.width !== width || latest.height !== height) resize();
   });
-  observer.observe(image, { box: "devicePixelContentBoxSize" in ResizeObserverEntry.prototype
-    ? "device-pixel-content-box" : "content-box" });
+  function measure() {
+    const [width, height] = run<[number, number]>("dimensions", {
+      ...pixels(), resolution: resolution.value, aspect: aspect.value, full: expanded,
+    });
+    return { width, height };
+  }
   view.onpointermove = view.onpointerdown = reveal;
   view.addEventListener("focusin", reveal);
   full.onclick = image.ondblclick = toggle;

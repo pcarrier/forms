@@ -9,7 +9,10 @@ seven eight meter tempo bpm A "1312122" scale
 #c "Move the long group to the front for the turn."
 { phrase ( bar eleven % )
   section ( phrase four / )
-  groups ( section one = [ rot rot ] when + + )
+  groups (
+    [ ] swap lpush swap lpush swap lpush
+    section one = [ eight ] [ zero ] if
+    [ ] bar-steps [ over i + bar-steps % rpush ] each-index nip 'groups gather )
   pickup? ( phrase three = phrase seven = | )
 } enter
 [ "Reed call · 2 + 2 + 3" "Turn · 3 + 2 + 2"

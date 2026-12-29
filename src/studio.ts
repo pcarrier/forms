@@ -79,11 +79,20 @@ function submit(job: Job, done: (result: string | Pixels, width: number) => void
     pause();
     problem(message);
   }
-  timeout = window.setTimeout(() => failed("The program took too long."), (job.width ?? 0) > 640 ? 30000 : 8000);
+  const watch = () => window.setTimeout(() => failed("The program took too long."), (job.width ?? 0) > 640 ? 30000 : 8000);
+  timeout = watch();
   worker.onerror = () => failed("The VM stopped. Edit or reset to retry.");
   worker.onmessage = ({ data }) => {
     if (data.error) return failed(data.error);
     clearTimeout(timeout);
+    if (data.progress) {
+      if (dirty) {
+        cancel();
+        return refresh();
+      }
+      timeout = watch();
+      return;
+    }
     busy = false;
     if (dirty) {
       draw(canvas, data.result, data.width);
@@ -152,7 +161,7 @@ function setTime(value: number) {
 }
 function render(value: number, after?: () => void) {
   const job: Job = picture ? { program, ...picture.size(), time: value,
-    picture: { setup, library, compiler: gpu.value === "wasm" ? undefined : compiler, webgpu: gpu.value === "webgpu" } }
+    picture: { setup, library, compiler, renderer: gpu.value } }
     : { program: stork + "\n" + program };
   submit(job, (result, renderedWidth) => {
     if (typeof result === "string") {
@@ -275,7 +284,7 @@ function navigate() {
   const params = new URLSearchParams(location.hash.slice(1));
   if (gpu) {
     gpu.value = params.get("renderer") ?? "";
-    if (!gpu.value) gpu.value = "webgl";
+    if (!gpu.value) gpu.selectedIndex = 0;
   }
   const key = time ? "time" : seed ? "seed" : "generation";
   const n = Number(params.get(key));
@@ -359,7 +368,7 @@ share.onclick = () => {
   if (time) run("parameter", { value: time.valueAsNumber });
   const url = new URL(location.href);
   const params = new URLSearchParams(run<string[][]>("share"));
-  if (gpu && gpu.value !== "webgl") params.set("renderer", gpu.value);
+  if (gpu && gpu.selectedIndex > 0) params.set("renderer", gpu.value);
   picture?.save(params);
   url.hash = params.toString();
   void copy(share, url.href);

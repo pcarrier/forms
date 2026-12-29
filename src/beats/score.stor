@@ -269,7 +269,18 @@
   cell ( #i32 2 list fields [ ] #u8 0 at text rpush #u8 1 at styles choice rpush leave )
   marker (
     #i32 2 list fields [ ] #u8 0 at unit rpush #u8 1 at text rpush leave )
-  decision ( #i32 2 list fields [ ] #u8 0 at text rpush #u8 1 at number rpush leave )
+  #c "A selection is a number. A rearrangement carries input lengths and
+      an index for each output step, including generated rests (-1)."
+  rearrangement (
+    #i32 2 list fields [ ]
+    #u8 0 at #i32 64 list nonempty [ number #i32 0 #i32 2147483647 integer ] collect rpush
+    #u8 1 at #i32 64 list nonempty [
+      number #i32 -1 #i32 2147483647 range
+      dup >i32 swap over >f64 = ! [ "Expected a step index." fault ] when
+    ] collect rpush leave )
+  decision (
+    #i32 2 list fields [ ] #u8 0 at text rpush #u8 1 at
+    dup #u8 0 get #i64 11 = [ rearrangement ] [ number ] if rpush leave )
   pattern (
     #i32 8 list fields
     { } 'live >sym #u8 2 at [ #i64 3 #t ] = set 'notes >sym #u8 1 at text set

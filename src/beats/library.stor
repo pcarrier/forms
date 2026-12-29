@@ -119,8 +119,9 @@
   #c "Repeat a phrase, cycle through a list or fill every Nth bar."
   twice ( dup pattern-value? [ two fast ] [ dup + ] if )
   four-times ( twice twice )
-  at    ( over size >u32 % get )
-  cycle ( bar at )
+  ~wrap~ ( over size >u32 % )
+  at    ( ~wrap~ over vec? [ 'at ~remember~ ] when get )
+  cycle ( bar ~wrap~ 'cycle ~remember~ get )
   every ( bar one + swap % zero = )
   fill  ( every dup >u32 'fill ~remember~ drop [ nip ] [ drop ] if )
   #c "The same bar and seed always give the same answer, even after a jump."
@@ -143,9 +144,11 @@
   lace (
     { } swap 'percent >sym swap set swap 'salt >sym swap set
         swap 'ornaments >sym swap set swap 'line >sym swap set enter
-    [ dup line swap note dup "." = [
-        over salt + percent chance [ drop ornaments over note ] when
-      ] when nip ] steps leave )
+    [ ] line rpush ornaments rpush [ ] bar-steps [
+      i line size >u32 % line over note "." = [
+        i salt + percent chance [ drop line size >u32 i ornaments size >u32 % + ] when
+      ] when rpush
+    ] each-index leave 'lace gather )
   #c "Walk up and down the scale. Reflect at each end instead of jumping an octave."
   walk (
     { } swap 'salt >sym swap set swap 'count >sym swap set
@@ -167,7 +170,16 @@
   chars { #u8 46 "." #u8 120 "x" #u8 88 "X"
           #u8 49 "1" #u8 50 "2" #u8 51 "3" #u8 52 "4"
           #u8 53 "5" #u8 54 "6" #u8 55 "7" #u8 56 "8" }
-  note ( at chars swap get )
+  note ( ~wrap~ get chars swap get )
+  #c "Play and trace the very same indices. Count from zero in the joined
+      input phrases. A -1 generates a rest with no written dot."
+  gather (
+    ~decisions~ vec? [
+      [ ] #u8 3 pick [ size ] map rpush over2 rpush swap ~remember~ drop
+    ] [ drop ] if
+    swap "" swap [ + ] each
+    { } swap '~joined~ >sym swap set enter
+    "" swap [ dup #i32 -1 = [ drop "." ] [ ~joined~ swap get chars swap get ] if + ] each leave )
   #c "Run a quotation for each zero-based step. It returns one character."
   steps ( { } swap 'play >sym swap set enter
           "" zero [ dup bar-steps < ] [
@@ -307,23 +319,27 @@
     dup #u32 100 > [ "Use a percentage from 0 to 100." fault ] when
     [ thin-events ] swap lpush swap lpush swap seq lpush pattern )
   #c "Shift a pattern left by N steps, wrapping at its end."
-  shift ( 'shift ~remember~ over pattern-value? [
+  ~rotate~ (
+    { } swap 'operation >sym swap set swap 'offset >sym swap set
+        swap check-phrase 'line >sym swap set enter
+    [ ] line rpush [ ] bar-steps [ i offset + line size >u32 % rpush ] each-index
+    operation leave gather )
+  shift ( over pattern-value? [
             bar-steps % >f64 bar-steps >f64 / [ rotate-pattern ] swap lpush swap lpush pattern
-          ] [
-            swap check-phrase swap
-            { } swap 'offset >sym swap set swap 'line >sym swap set enter
-            [ offset + line swap note ] steps leave
-          ] if )
+          ] [ 'shift ~rotate~ ] if )
   #c "Spread N pulses evenly over the bar, cycling through the notes."
   euclid ( dup bar-steps > [ drop bar-steps ] when
            swap check-phrase swap
            { } swap 'pulses >sym swap set
                swap 'notes >sym swap set enter
-           [ pulses * dup bar-steps % pulses <
-             [ bar-steps / notes swap note ] [ drop "." ] if
-           ] steps leave )
+           [ ] notes rpush [ ] bar-steps [
+             i pulses * dup bar-steps % pulses <
+               [ bar-steps / notes size >u32 % ] [ drop #i32 -1 ] if rpush
+           ] each-index leave 'euclid gather )
   #c "Keep playing a phrase across bar lines, even at odd lengths."
-  continuous ( dup pattern-value? ! [ dup size >u32 bar-steps = ! [ bar bar-steps * shift ] when ] when )
+  continuous ( dup pattern-value? ! [
+    dup size >u32 bar-steps = ! [ bar bar-steps * 'continuous ~rotate~ ] when
+  ] when )
   #c "One scale degree per bar. Move a melody with the chord roots."
   progression ( dup size #i32 1 < [ "Progression needs degrees 1–8." fault ] when
                 'progression swap set show-progression )

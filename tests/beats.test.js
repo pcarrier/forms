@@ -1277,7 +1277,7 @@ test("removing any block makes room at the limit and a reused slot starts empty"
   expect(command(ws.event("run"), "render")[1]).toBe(64);
 });
 
-test("the lower bar is ready while stopped, follows a loop and becomes the current bar on advance", async () => {
+test("the following bar is ready while stopped, follows a loop and becomes the current bar on advance", async () => {
   const ws = await editor();
   const ready = ws.event("resolved", { id: command(navigate(ws), "render")[0], info });
   const [id, , , program] = command(ready, "render");
@@ -1309,7 +1309,7 @@ test("a broken following bar previews the repeat without replacing the current s
   expect(command(ws.event("tick", { now: 0 }), "hits")).toBeDefined();
 });
 
-test("an accepted edit replaces the lower bar and suspends source pulses only for changed blocks", async () => {
+test("an accepted edit replaces the following bar and suspends source pulses only for changed blocks", async () => {
   const ws = await editor();
   const resolve = (batch, bar) => ws.event("resolved", { id: command(batch, "render")[0], info: { ...info, bar } });
   const ready = resolve(navigate(ws), "bar 0");
@@ -1542,7 +1542,9 @@ test("the air playhead follows the actual branch, phrase and rotation across the
     const branch = bar < 8 || bar >= 20 ? 4 : bar < 12 ? 3 : bar < 16 ? 4 : 1;
     expect(decisions[0]).toEqual(["cond", branch]);
     const phrase = branch === 1 ? decisions[1][1] : branch === 3 ? 2 : 3;
-    const shift = decisions.at(-1)[1];
+    const original = code.slice(choices[phrase], choices[phrase] + 16);
+    const shift = (original + original).indexOf(notes);
+    expect(shift).toBeGreaterThanOrEqual(0);
     if (branch === 1) expect(shift).toBe(bar % 4);
     seen.add(phrase);
     const route = [], steps = sourceSteps(code, patterns, bar, route);
@@ -1590,6 +1592,37 @@ test("the Jungle snare follows both spliced halves, half-time and fills across a
   }
 });
 
+test("the Jungle hat follows repeats, shifted Euclidean hits, lace and fills across all 32 bars", async () => {
+  const run = await render(), piece = source("jungle"), blocks = parts("jungle");
+  const row = blocks.findIndex(s => s.startsWith('#c "Hat · shift'));
+  const code = blocks[row];
+  const [first, euclid, third, base, ornaments, fill] = [...code.matchAll(/"[.xX]+"/g)].map(m => m.index + 1);
+  // Ask Form to play the same decisions with distinct glyphs. This identifies
+  // the original x in XxxxX and even a rest replaced by another rest in lace.
+  const probes = ['"12345" eleven euclid cut shift', '"1.3." four-times "5678" #u32 20 #u32 70 lace'];
+  for (let bar = 0; bar < 32; bar++) {
+    const { results } = run(piece, bar, probes);
+    const { patterns } = results[prelude.length + row];
+    const steps = sourceSteps(code, patterns, bar);
+    const [pulses, lace] = results.slice(-2).map(result => result.patterns[0].notes);
+    for (let i = 0; i < 16; i++) {
+      let at;
+      if (bar % 8 === 7) at = fill + i;
+      else if (bar < 8) at = first + i % 8;
+      else if (bar < 16) {
+        if (pulses[i] === ".") {
+          expect(steps[i]).toEqual([[code.indexOf("euclid"), "euclid".length]]);
+          continue;
+        }
+        at = euclid + Number(pulses[i]) - 1;
+      } else if (bar < 24) at = third + i % 8;
+      else at = (Number(lace[i]) > 4 ? ornaments : base) + i % 4;
+      expect(code[at]).toBe(patterns[0].notes[i]);
+      expect(steps[i], `bar ${bar}, step ${i}`).toEqual([[at, 1]]);
+    }
+  }
+});
+
 test("the Jungle kick and bass track spliced phrases through when, fills and harmony", async () => {
   const run = await render(), piece = source("jungle"), blocks = parts("jungle");
   const rows = ["Kick · splice", "Bass · lock"].map(title => blocks.findIndex(s => s.includes(title)));
@@ -1603,6 +1636,35 @@ test("the Jungle kick and bass track spliced phrases through when, fills and har
       const expected = jungleOffsets(blocks[row], notes, spliced);
       expect(sourceSteps(blocks[row], patterns, bar), `${voice} bar ${bar}: ${notes}`).toEqual(expected);
     }
+  }
+});
+
+test("Orbit's groups move identical phrases with their written positions in 7/8", async () => {
+  const run = await render(), piece = source("orbit"), blocks = parts("orbit");
+  const row = blocks.findIndex(s => s.startsWith('#c "Hat · start'));
+  const code = blocks[row], left = code.indexOf("X.x."), right = code.indexOf("X.x.", left + 1);
+  for (const bar of [0, 4, 8]) {
+    const { patterns } = run(piece, bar).results[prelude.length + row];
+    const steps = sourceSteps(code, patterns, bar);
+    expect(steps).toHaveLength(14);
+    for (let i = 0; i < 8; i++) {
+      expect(steps[(bar === 4 ? 6 : 0) + i]).toEqual([[(i < 4 ? left : right) + i % 4, 1]]);
+    }
+  }
+});
+
+test("selectors inside helpers preserve the chosen literal through swap and concatenation", async () => {
+  const run = await render();
+  const code = '[ "X." "X." ] take "x." swap + kick';
+  const base = '{ take ( two one held ) } enter';
+  const direct = code.replace("take", "two one held");
+  for (const bar of [0, 2, 4, 6]) {
+    const { results } = run([base, direct, code].join("\n\n"), bar, starter);
+    const { patterns } = results[prelude.length + 2];
+    const choice = results[prelude.length + 1].patterns[0].decisions[0][1];
+    const steps = sourceSteps(code, patterns, bar);
+    expect(steps[0]).toEqual([[code.indexOf("x."), 1]]);
+    expect(steps[2]).toEqual([[choice ? code.lastIndexOf("X.") : code.indexOf("X."), 1]]);
   }
 });
 

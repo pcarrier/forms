@@ -56,8 +56,8 @@
         <div class="row engines">
           <label>Renderer
             <select id="gpu">
-              <option value="webgl">WebGL 2</option>
               <option value="webgpu">WebGPU</option>
+              <option value="webgl">WebGL 2</option>
               <option value="wasm">WebAssembly</option>
             </select>
           </label>
@@ -69,10 +69,10 @@
           <pre id="ops"></pre>
           <p>STORM turns stack slots into shader variables, inlines quotations for <code>eval</code> and emits branches for <code>if</code> and <code>when</code>. WebGL 2 compiles GLSL and WebGPU compiles WGSL. Sliders update the values in <code>stream</code> without recompiling the shader.</p>
           <details id="generated" hidden>
-            <summary>Generated <span id="language">GLSL</span></summary>
+            <summary>Generated <span id="language">WGSL</span></summary>
             <pre id="glsl"></pre>
           </details>
-          <p>The compiler accepts up to 160 packed instructions and 16 stack slots. Both GPU renderers use native 32-bit math in one pass. Invalid operations such as division by zero can produce different colors on different GPUs. If WebGPU is unavailable, the browser tries WebGL 2. Programs outside the GPU subset run in WebAssembly. Choose WebAssembly to compare the 64-bit result.</p>
+          <p>The compiler accepts up to 160 packed instructions and 16 stack slots. Both GPU renderers use native 32-bit math in one pass. Invalid operations such as division by zero can produce different colors on different GPUs. The browser tries WebGPU first, then WebGL 2, then WebAssembly. Choose WebAssembly to compare the 64-bit result at the same resolution.</p>
         </details>
       </section>
       <section id="panel" aria-label="Picture controls">

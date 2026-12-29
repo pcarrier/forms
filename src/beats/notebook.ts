@@ -261,8 +261,7 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
     resizeAll();
   }
 
-  // Reserve the bottom row while the worker computes its successor. The
-  // validated bar below moves up without changing the height of the page.
+  // Keep the lane in place while the worker computes the following bar.
   let advancing = false;
   function present(advance = false) {
     advancing = advance;
@@ -306,7 +305,7 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
     const stamp = JSON.stringify([text, patterns]);
     const same = row.stamp === stamp && row.spectrum === spectrum;
     if (same && !(patterns.length && (upcoming || advancing))) return;
-    const lower = row.result.querySelector(".upcoming");
+    const following = row.result.querySelector(".upcoming");
     let panel: HTMLElement = row.result;
     if (upcoming) {
       if (!text && !patterns.length && !plot && !row.result.childElementCount && !row.result.textContent) return;
@@ -327,8 +326,17 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
       panel.append(strip);
     }
     if (plot && spectrum && !(upcoming && row.spectrum === spectrum)) panel.append(signal(plot, master, spectrum, !!upcoming));
-    if (!upcoming && lower) panel.append(lower);
+    if (!upcoming && following) panel.append(following);
     if (upcoming && !text && !patterns.length && !plot) panel.append("—");
+    // Both columns share a caption row, one row per instrument, and a
+    // final row for the spectrogram. Edits can reorder or add instruments.
+    const tracks = new Map<string, number>();
+    for (const strip of row.result.querySelectorAll<HTMLElement>(".strip")) {
+      const voice = strip.dataset.voice!;
+      if (!tracks.has(voice)) tracks.set(voice, tracks.size + 2);
+      strip.style.gridRow = String(tracks.get(voice));
+    }
+    row.result.style.setProperty("--voices", String(Math.max(1, tracks.size)));
     // Results can reclaim the right column after a removal or edit.
     if (!(upcoming && row.patterns?.length) && row.box.classList.contains("expanded") && row.input.offsetWidth) resize(row.input);
   }

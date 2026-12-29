@@ -1,7 +1,9 @@
 import { formTokens } from "../syntax";
-import type { Pattern } from "./score";
+import type { Decision, Pattern } from "./score";
 
-type Part = { start: number; end: number; text: string; items?: Part[]; offsets?: number[]; via?: Part[] };
+// A written character, or the word that generated a rest.
+type Origin = number | Mark;
+type Part = { start: number; end: number; text: string; items?: Part[]; offsets?: Origin[]; via?: Part[] };
 const counts = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen".split(" ");
 
 // Keep the offsets from BEST, including quotes and comments before a pattern.
@@ -38,7 +40,7 @@ type Frames = Mark[][];
 
 // Follow the choices the score actually made. Keep the written positions,
 // including identical alternatives, without running any user code here.
-function selected(input: Part[], decisions: [string, number][], route: Mark[], size: number) {
+function selected(input: Part[], decisions: Decision[], route: Mark[]) {
   const out: Part[] = [];
   let cursor = 0;
   function mark(part: Part) {
@@ -56,22 +58,51 @@ function selected(input: Part[], decisions: [string, number][], route: Mark[], s
     out.push({ ...left, offsets: offsets(left)!.concat(offsets(right)!),
       via: [...left.via ?? [], ...right.via ?? [], ...via] });
   }
+  // Form's gather uses indices in the concatenated inputs. Resolve them
+  // through earlier operations, wrapping repeated literals at their period.
+  function gather(token: Part, sizes: number[], picks: number[]) {
+    const inputs: Origin[][] = [], via = [token];
+    let begin = out.length;
+    while (begin && inputs.length < sizes.length) {
+      const part = out[--begin], phrase = offsets(part);
+      if (phrase) {
+        inputs.unshift(phrase);
+        via.push(...part.via ?? []);
+      } else via.push(part);
+    }
+    if (inputs.length !== sizes.length) return false;
+    const result = picks.map((index): Origin => {
+      if (index >= 0) for (let n = 0; n < sizes.length; n++) {
+        if (index < sizes[n]) return inputs[n][index % inputs[n].length];
+        index -= sizes[n];
+      }
+      return [token.start, token.text.length];
+    });
+    out.splice(begin, out.length - begin, { ...out[begin], offsets: result, via });
+    return true;
+  }
   function follow(items: Part[]) {
     for (const token of items) {
       const op = token.text;
       const decision = decisions[cursor];
       // Form reports the actual index used by a helper ending in get +.
       // Keep offsets from both literals, even if they contain the same notes.
-      if (decision?.[0] === "append:" + op) {
+      if (decision?.[0] === "append:" + op && typeof decision[1] === "number") {
         cursor++;
         const choice = out[out.length - 1]?.items?.[decision[1]];
         if (choice && offsets(choice) && out.length >= 2 && offsets(out[out.length - 2])) {
           append(choice, [out.pop()!, token]);
           continue;
         }
-      } else if (decision && decision[0] === (op === "vary" ? "shift" : op)) {
+      } else if (decision && (decision[0] === op || decision[0] === "select:" + op ||
+          (op === "vary" && decision[0] === "shift") ||
+          (op === "harmony" && decision[0] === "continuous"))) {
         const index = decision[1];
         cursor++;
+        if (Array.isArray(index)) {
+          if (!gather(token, ...index) || op === "harmony") out.push(token);
+          continue;
+        }
         if (op === "cond" || op === "if" || op === "when") {
           const group = out.pop();
           let branch = group;
@@ -80,18 +111,17 @@ function selected(input: Part[], decisions: [string, number][], route: Mark[], s
             mark(group);
             const test = group.items[index - 1];
             if (index % 2 && test?.items) { mark(test); test.items.forEach(mark); }
-          } else if (op === "if") {
-            const yes = out.pop();
-            if (!index) branch = yes;
-          } else if (op === "when") {
-            // A predicate such as section two = consumes its own operands.
-            // Retain the phrase underneath it when the branch doesn't run.
-            if (out[out.length - 1]?.text === "every") out.splice(-2);
-            else {
-              const base = last(item => !!item.offsets);
-              if (base >= 0) out.splice(base + 1);
+          } else {
+            if (op === "if") {
+              const yes = out.pop();
+              if (!index) branch = yes;
             }
-            if (!index) continue;
+            // The predicate consumed its operands, leaving any earlier
+            // phrase available to the selected arm or a later concatenation.
+            const base = last(item => !!offsets(item) || item.text === "rest");
+            if (base >= 0) out.splice(base + 1);
+            else if (out[out.length - 1]?.text === "every") out.splice(-2);
+            if (op === "when" && !index) continue;
           }
           if (branch) {
             mark(token);
@@ -100,21 +130,11 @@ function selected(input: Part[], decisions: [string, number][], route: Mark[], s
             continue;
           }
         }
-        if (["choose", "get", "held"].includes(op)) {
+        if (decision[0] === "select:" + op || ["choose", "get", "held", "at", "cycle"].includes(op)) {
           const n = last(item => !!item.items);
           const choice = out[n]?.items?.[index];
           if (choice) {
             out.push({ ...choice, via: [...out.splice(n), token] });
-            continue;
-          }
-        }
-        if (op === "shift" || op === "vary") {
-          const n = last(item => !!offsets(item));
-          if (n >= 0) {
-            const phrase = offsets(out[n])!;
-            out.splice(n + 1).forEach(mark);
-            mark(token);
-            out[n] = { ...out[n], offsets: Array.from({ length: size }, (_, i) => phrase[(index + i) % phrase.length]) };
             continue;
           }
         }
@@ -134,8 +154,11 @@ function selected(input: Part[], decisions: [string, number][], route: Mark[], s
         mark(branch);
         mark(token);
         follow(branch.items!);
-      } else if (op === "+" && out.length >= 2 && offsets(out[out.length - 1]) && offsets(out[out.length - 2])) {
-        append(out.pop()!);
+      } else if ((op === "+" || op === "swap") && out.length >= 2 &&
+          offsets(out[out.length - 1]) && offsets(out[out.length - 2])) {
+        const right = out.pop()!;
+        if (op === "+") append(right);
+        else out.splice(-1, 0, right);
       } else if (op === "drop") out.pop();
       else out.push(token);
     }
@@ -145,7 +168,7 @@ function selected(input: Part[], decisions: [string, number][], route: Mark[], s
   return out;
 }
 
-function offsets(part: Part) {
+function offsets(part: Part): Origin[] | undefined {
   if (part.offsets) return part.offsets;
   const phrase = literal(part);
   if (phrase) return Array.from(phrase.text, (_, i) => phrase.start + i);
@@ -155,7 +178,7 @@ function offsets(part: Part) {
 // here absorbs floating-point error in the UI only, never in the score.
 export const tickKey = (step: number) => Math.round(step * 1e6) / 1e6;
 function positions(part: Part | undefined, op: string, size: number, bar: number, factor: number, reverse: boolean) {
-  const events: [number, number][] = [];
+  const events: [number, Origin][] = [];
   if (!part || factor < 1) return events;
   if (!op) {
     const phrase = offsets(part);
@@ -198,7 +221,7 @@ export function sourceSteps(source: string, patterns: Pattern[], bar: number, ro
     let path = block;
     let end = path.map(p => p.text).lastIndexOf(voice);
     if (end < 0 && decisions?.length) {
-      path = selected(block, decisions, route, notes.length);
+      path = selected(block, decisions, route);
       end = path.map(p => p.text).lastIndexOf(voice);
     }
     if (end < 0) continue;
@@ -206,7 +229,7 @@ export function sourceSteps(source: string, patterns: Pattern[], bar: number, ro
     let begin = end;
     while (begin && !patterns.some(p => p.voice === path[begin - 1].text)) begin--;
     const phrase = path.slice(begin, end);
-    const tokens = path === block && decisions?.length ? selected(phrase, decisions, route, notes.length) : phrase;
+    const tokens = path === block && decisions?.length ? selected(phrase, decisions, route) : phrase;
     let i = tokens.length - 1;
     let reverse = false, harmony = false, factor = 1;
     while (i >= 0 && ["twice", "four-times", "harmony", "continuous", "rev"].includes(tokens[i].text)) {
@@ -231,7 +254,8 @@ export function sourceSteps(source: string, patterns: Pattern[], bar: number, ro
       ? markers.map(([fraction, glyph]) => [tickKey(fraction * notes.length), glyph])
       : Array.from(notes, (glyph, step) => [step, glyph] as [number, string]).filter(([, glyph]) => glyph !== ".");
     const rounded = (step: number) => grid ? Math.min(notes.length - 1, Math.round(step)) : step;
-    let hits = written.filter(([, at]) => source[at] !== ".");
+    let hits = written.filter((event): event is [number, number] =>
+      typeof event[1] === "number" && source[event[1]] !== ".");
     if (grid) hits = [...new Map(hits.map(([pos, at]) => [rounded(pos), at])).entries()];
     const aligned = written.length && hits.length === played.length && hits.every(([pos, at], j) => {
       const [step, glyph] = played[j];
@@ -241,7 +265,10 @@ export function sourceSteps(source: string, patterns: Pattern[], bar: number, ro
       if (op) route.push([operation.start, op.length]);
       if (decisions?.length || op) route.push([target.start, voice.length]);
       for (const [step, at] of hits) (steps[step] ??= []).push([at, 1]);
-      for (const [pos, at] of written) if (source[at] === ".") (steps[rounded(pos)] ??= []).push([at, 1]);
+      for (const [pos, at] of written) {
+        if (typeof at !== "number") (steps[rounded(pos)] ??= []).push(at);
+        else if (source[at] === ".") (steps[rounded(pos)] ??= []).push([at, 1]);
+      }
     } else {
       for (const [step] of played) (steps[step] ??= []).push([target.start, voice.length]);
     }
@@ -259,6 +286,7 @@ function markers(layer: Element, steps: Frames, route: Mark[]) {
   let base = 0, node = walk.nextNode() as Text | null;
   const targets = Object.values(steps).flat();
   const path = new Set(route.map(([at]) => at));
+  const generated = new Set(targets.filter(([, length]) => length > 1).map(([at]) => at));
   for (const [at, length] of targets.concat(route).sort(([a], [b]) => a - b)) {
     if (spans.has(at)) continue;
     while (node && at >= base + node.length) {
@@ -274,7 +302,7 @@ function markers(layer: Element, steps: Frames, route: Mark[]) {
     span.dataset.note = "";
     if (path.has(at)) span.classList.add("route");
     else if (route.length && length === 1) span.classList.add("chosen");
-    if (target.data === ".") span.classList.add("rest");
+    if (target.data === "." || (path.has(at) && generated.has(at))) span.classList.add("rest");
     target.replaceWith(span);
     span.append(target);
     spans.set(at, span);

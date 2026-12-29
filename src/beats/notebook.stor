@@ -62,9 +62,10 @@
   ~single~ ( over dup bool? [ >u32 'when ~remember~ ] when drop ~body~ )
   ~index~ (
     over2 vec? [ over dup u? swap i? | ] [ #f ] if [ ~remember~ ] [ drop ] if )
-  ~hooks~ { cond [ ~clauses~ ] if [ ~pair~ ] when [ ~single~ ] get [ 'get ~index~ ] eval [ ~body~ ] }
-  #c "A helper can pick a phrase from a list and append it to the preceding
-      one. Read its current binding, so a redefinition takes effect immediately."
+  ~hooks~ { cond [ ~clauses~ ] if [ ~pair~ ] when [ ~single~ ] get [ 'get ~index~ ] eval [ ~body~ ]
+            #c "The built-in selectors already report their own indices."
+            cycle [ ] at [ ] held [ ] choose [ ] }
+  #c "Look up a helper at the call site so local definitions take precedence."
   ~binding~ (
     <contexts [
       dup #u8 0 has [
@@ -72,16 +73,35 @@
       ] [ #f ] if
     ] [ lpop drop ] while
     dup #u8 0 has [ #u8 0 get swap get ] [ drop drop #u ] if )
-  ~joins~ (
+  #c "For a final get or get +, record the index just before the lookup.
+      Other helpers can delegate the whole choice to choose or held. Keep
+      their call-site name when exactly one such selection was made."
+  ~lookup~ (
     dup tag? [ dup tag-number CodeTag = ] [ #f ] if [
-      immediate> dup vec? [ dup size #i32 2 >= ] [ #f ] if [
-        rpop '+ >sym = swap rpop 'get >sym = rot &
-      ] [ #f ] if
-    ] [ #f ] if )
+      immediate> dup vec? [ dup size #i32 1 >= ] [ #f ] if [
+        rpop dup 'get >sym = [ drop "select:" ] [
+          '+ >sym = over size #i32 0 > & [
+            rpop 'get >sym = [ "append:" ] [ #u ] if
+          ] [ #u ] if
+        ] if
+      ] [ #u ] if
+    ] [ #u ] if )
+  ~alias~ (
+    lpop ~decisions~ size #i32 1 - = [
+      ~decisions~ rpop
+      dup #u8 0 get { 'held #t 'choose #t 'cycle #t 'at #t } swap has [
+        rot #u8 0 get >str "select:" swap + #u8 0 swap set rpush ~recording~
+      ] [ drop drop drop ] if
+    ] [ drop ] if )
   ~after-list~ (
-    dup ~binding~ ~joins~ [
-      swap >str "append:" swap + rpush [ ~index~ get + ] + eval
-    ] [ drop [ ] swap lpush eval ] if )
+    dup ~binding~ ~lookup~ dup undef? [
+      drop drop
+      dup ~decisions~ size [ ] swap lpush swap rpush
+      swap [ ] swap lpush dip ~alias~
+    ] [
+      dup "append:" = [ [ ~index~ get + ] ] [ [ ~index~ get ] ] if
+      [ rot >str + rpush ] dip + eval
+    ] if )
   ~phrase-list~ (
     dup size #i32 0 = [ drop #f ] [
       dup size #i32 1 - get dup vec? [ #u8 0 #u get-or str? ] [ drop #f ] if

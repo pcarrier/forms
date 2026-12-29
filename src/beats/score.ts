@@ -11,9 +11,10 @@ export type Plot = {
   spectrum: { low: number; high: number; rate: number; size: number; bins: number[];
     bands: { k: number; mix: number; label: string }[]; palette: [number, string][] };
 };
+export type Decision = [string, number | [sizes: number[], picks: number[]]];
 export type Pattern = {
   markers?: [number, string][];
-  decisions?: [string, number][];
+  decisions?: Decision[];
   voice: string; notes: string; live: boolean; title: string; label: string; cells: [string, string][];
 };
 export type Score = {

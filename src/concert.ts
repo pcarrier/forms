@@ -6,6 +6,7 @@ import { slider, type Slider } from "./slider";
 import { draw, type Job } from "./studio-run";
 import StudioWorker from "./studio-worker.ts?worker";
 import { signalNames } from "./picture/signals";
+import { watchPixels } from "./picture/viewer";
 import type { Score } from "./beats/score";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
@@ -57,7 +58,7 @@ export async function concert(stork: string, sliders: string) {
 
   // One in-flight frame. Controls can change while compiling a pipeline.
   let worker: Worker | undefined, busy = false, animation = 0, timeout = 0;
-  let program = "", revision = 0, rebuild = true;
+  let program = "", revision = 0, rebuild = true, engine = "";
   function wake() {
     if (!animation && !busy && program) animation = requestAnimationFrame(render);
   }
@@ -74,18 +75,27 @@ export async function concert(stork: string, sliders: string) {
   function render() {
     animation = 0;
     if (!program) return;
-    const scale = devicePixelRatio * +resolution.value;
-    const width = Math.max(1, Math.round(canvas.clientWidth * scale));
-    const height = Math.max(1, Math.round(canvas.clientHeight * scale));
+    const native = measure(), scale = +resolution.value;
+    const width = Math.max(1, Math.round(native.width * scale));
+    const height = Math.max(1, Math.round(native.height * scale));
     const request = revision;
     const job: Job = { program, ...sample(), width, height,
-      picture: { library, setup, compiler: gpu.value === "wasm" ? undefined : compiler, webgpu: gpu.value === "webgpu" } };
+      picture: { library, setup, compiler, renderer: gpu.value } };
     worker ??= new StudioWorker();
     busy = true;
-    timeout = window.setTimeout(() => failed("The shader took too long. Edit it or choose another."), 15000);
+    const watch = () => window.setTimeout(() => failed("The shader took too long. Edit it or choose another."), 15000);
+    timeout = watch();
     worker.onerror = () => failed("The shader stopped. Edit it or choose another.");
     worker.onmessage = ({ data }) => {
       clearTimeout(timeout);
+      if (data.progress) {
+        if (request === revision) {
+          timeout = watch();
+          return;
+        }
+        worker?.terminate();
+        worker = undefined;
+      }
       busy = false;
       if (request !== revision) {
         data.result?.close?.();
@@ -93,6 +103,12 @@ export async function concert(stork: string, sliders: string) {
       }
       if (data.error) return failed(data.error);
       draw(canvas, data.result, data.width);
+      const active = data.ops ? data.wgsl ? "WebGPU" : "WebGL 2" : "WASM";
+      if (rebuild || active !== engine) {
+        engine = active;
+        get("generated").hidden = !data.ops;
+        get("glsl").textContent = data.source ?? "";
+      }
       if (rebuild) {
         rebuild = false;
         const rows: Slider[] = data.controls;
@@ -101,10 +117,7 @@ export async function concert(stork: string, sliders: string) {
           program = run<string>("adjust", { [name]: value });
           refresh();
         })));
-        get("generated").hidden = !data.ops;
-        get("glsl").textContent = data.source ?? "";
       }
-      const engine = data.ops ? data.wgsl ? "WebGPU" : "WebGL 2" : "WASM";
       const label = engine + " · " + canvas.width + "×" + canvas.height;
       if (get("engine").textContent !== label) get("engine").textContent = label;
       if (analyser) wake();
@@ -134,23 +147,23 @@ export async function concert(stork: string, sliders: string) {
   }
   code.oninput = () => show("edit", { code: code.value });
   get("reset-picture").onclick = () => show("reset");
-  gpu.onchange = () => { rebuild = true; refresh(); };
+  gpu.onchange = refresh;
   resolution.onchange = refresh;
-  new ResizeObserver(refresh).observe(canvas);
+  const measure = watchPixels(canvas, refresh);
   bindScreen();
   return {
     navigate(params: URLSearchParams) {
       const values = Object.fromEntries([...params].filter(([k, v]) => k.startsWith("light.v.") && Number.isFinite(+v))
         .map(([k, v]) => [k.slice(8), Number(v)]));
       gpu.value = params.get("renderer") ?? "";
-      if (!gpu.value) gpu.value = "webgl";
+      if (!gpu.value) gpu.selectedIndex = 0;
       resolution.value = params.get("resolution") ?? "";
       if (!resolution.value) resolution.value = "1";
       show("navigate", { preset: params.get("light.preset") ?? undefined, code: params.get("light.code") ?? undefined, values });
     },
     share(params: URLSearchParams) {
       for (const [key, value] of run<[string, string][]>("share")) params.set("light." + key, value);
-      if (gpu.value !== "webgl") params.set("renderer", gpu.value);
+      if (gpu.selectedIndex > 0) params.set("renderer", gpu.value);
       if (resolution.value !== "1") params.set("resolution", resolution.value);
     },
     start(bus: GainNode) {

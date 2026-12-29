@@ -5,7 +5,7 @@ import { signalNames } from "./picture/signals";
 
 export type Job = {
   program: string; width?: number; height?: number; time?: number; signals?: number[];
-  picture?: { setup: string; library: string; compiler?: string; webgpu?: boolean };
+  picture?: { setup: string; library: string; compiler?: string; renderer?: string };
 };
 
 // Evaluate the slider header once. Both renderers see identical bindings,
@@ -27,7 +27,8 @@ export const pictureY = (row: number, height: number) => (height - 2 * row - 1) 
 
 // The Form program drives the loop. Concert adds read-only audio inputs
 // after the usual coordinates, math functions and pixel sink.
-export function run(vm: VM, { program, width = 0, height = width * 3 / 4, time = 0, signals }: Job) {
+export function run(vm: VM, { program, width = 0, height = width * 3 / 4, time = 0, signals }: Job,
+  progress?: (pixels: number) => void) {
   vm.init();
   const pixels = new Uint8ClampedArray(width * height * 4);
   let i = 0;
@@ -52,8 +53,16 @@ export function run(vm: VM, { program, width = 0, height = width * 3 / 4, time =
     ...(signals && Object.fromEntries(signalNames.map((name, j) => [name, () => signals[j]]))),
   });
   vm.recv(0, 0, program);
-  // Count full STORK expansions per pixel, including cached roll and pick pairs.
-  vm.advance(0, Math.min(0x7fffffff, 500_000 + width * height * 512));
+  // A native frame can exceed the signed 32-bit limit of one advance.
+  // Renew the worker timeout only while the shader is producing pixels.
+  let budget = 500_000 + width * height * 512;
+  while (budget > 0) {
+    const steps = Math.min(budget, 64_000_000), before = i;
+    vm.advance(0, steps);
+    if (vm.status() !== 0) break;
+    budget -= steps;
+    if (i > before && budget > 0) progress?.(i);
+  }
   const [status, error, stack] = JSON.parse(vm.result(0)!);
   if (status[1] !== "HALT") throw Error(error[1] || "Too many instructions.");
   if (width) {

@@ -137,8 +137,9 @@ types. Try [Eclipse](src/picture/eclipse.stor) for nested branches or
 
 Choose a renderer and open **Inside the shader** to see the packed
 instructions and the [generated shader](src/picture/shader.ts).
-[WebGL 2](src/picture/gpu.ts) uses GLSL by default. [WebGPU](src/picture/webgpu.ts)
-uses WGSL and falls back to WebGL 2 if the device or pipeline is unavailable.
+The browser tries [WebGPU](src/picture/webgpu.ts) with WGSL first, then
+[WebGL 2](src/picture/gpu.ts) with GLSL, then WebAssembly. Choosing WebGL 2
+skips WebGPU. Choosing WebAssembly skips both GPU renderers.
 The active renderer appears beside the selector. Each stack slot becomes
 a local variable. The compiler checks literal U8 depths for `pick` and
 `roll` and emits assignments between those variables. In [`x dup y`](https://formic.id/picture#code=x+dup+y),
@@ -150,7 +151,8 @@ They skip per-pixel domain checks and error readbacks. Division by zero,
 a negative square root or a nonpositive logarithm can produce different
 colors on different GPUs. Select **WebAssembly** for the 64-bit VM.
 It also runs programs outside the GPU subset. The WebAssembly renderer
-allows 500,000 steps plus 512 per pixel, capped at 2³¹ − 1 per frame.
+allows 500,000 steps plus 512 per pixel. The worker runs large frames in
+batches and keeps going while the shader produces pixels.
 The GPU compiler allows 160 packed instructions, 16 stack slots, 16
 nested calls and 512 steps across all the paths it checks.
 
@@ -372,19 +374,20 @@ from the audio clock, scheduled notes and a spectrum analyser.
 - `low`, `mid` and `high` give peak levels from 0 to 1 in three bands
   spanning 0–220 Hz, 220 Hz–2 kHz and 2–12 kHz.
 
-WebGL 2 renders at 100% of the device resolution by default. Choose
-WebGPU to try WGSL. The browser passes changing signals to the compiled
-shader as uniforms. Expand **Compiled shader** to see the generated code.
-If WebGPU is unavailable, the renderer tries WebGL 2. The WASM fallback
-limits the longer edge to 128 pixels to keep up with the music.
+Concert uses the same renderer order as Picture. It tries WebGPU, then
+WebGL 2, then WebAssembly. All three default to one sample per device
+pixel. Lower **Resolution** if a frame takes too long. The browser passes
+changing signals to GPU shaders as uniforms. Expand **Compiled shader**
+to see the generated code.
 
 ### Form beats
 
 Try [Jam](https://formic.id/beats#preset=jam). Press **play** and **expand**
 to watch the notes light up in the code. Replace the first `X` in the kick
-with `[ x x ]` and press Ctrl or Command + Enter. The upper strip shows
-the current bar and the lower strip shows the next one, even when stopped.
-When the bar changes, the lower strip moves up to meet the playhead.
+with `[ x x ]` and press Ctrl or Command + Enter. The current bar stays
+in the main column. The next bar sits to its right, even when stopped,
+and slides left on the downbeat. On a narrow screen, scroll a strip
+sideways to see the rest of the next bar.
 
 In [Chiptune](https://formic.id/beats#preset=chiptune), open **Air** and
 watch the code as you play. The chosen branch and phrase stay marked.
@@ -394,9 +397,20 @@ alternatives. A shift moves the cursor back to the original character.
 In [Jungle](https://formic.id/beats#preset=jungle), the snare uses
 `splice` to append an eight-step ending. The cursor moves from the first
 phrase to that ending, or follows one full-bar fill every eighth bar.
-The editor tracks the selected index inside helpers ending in `get +`.
-When it can’t match a computed pattern to source notes, it flashes
-the voice word on each hit.
+The hat uses `euclid`, `shift` and `lace`. A generated rest pulses on
+`euclid`. When `lace` swaps one rest for another, the cursor moves to
+the dot in the phrase that supplied it.
+
+Source tracking runs automatically in the [notebook](src/beats/notebook.stor).
+The score worker records branch and phrase selections, including choices
+inside helpers. In the [music library](src/beats/library.stor), `gather`
+takes a vector of phrases, a vector of zero-based positions in their
+concatenation and the name of the calling word. It plays and records the
+same positions. Use `#i32 -1` for a generated rest. See
+[Orbit](src/beats/orbit.stor) for a custom word that moves three groups
+of notes around in 7/8. The [editor](src/beats/pulse.ts) maps the recorded
+positions to text once per bar for each expanded block. If it can’t
+match a computed pattern to source notes, it flashes the voice on each hit.
 
 Both pages open on **Blank** unless a shared link specifies a piece.
 Use **Load example…** to switch pieces. The menu keeps each draft
