@@ -1,0 +1,15 @@
+[ depth 1 7 1 ] #u32 5 slider
+[ angle 0 180 0.5 "°" ] #f64 90 slider
+
+def F ( #u8 1 forward )
+def L ( #f64 0 angle - turn )
+def R ( angle turn )
+
+#c "A and B trace mirror images."
+def A (
+  [ ] [ L B F R A F A R F B L ] subdivide
+)
+def B (
+  [ ] [ R A F L B F B L F A R ] subdivide
+)
+A

@@ -1,0 +1,19 @@
+[ depth 0 4 1 ] #u32 3 slider
+[ twist 0 60 1 "°" ] #f64 0 slider
+[ spacing 1 3 0.05 ] #f64 2 slider
+
+#c "One center and six satellites."
+def crystal (
+  [ #u8 1 jump #u8 120 turn
+    #u32 1 #u32 6 polygon
+  ] [
+    [ crystal ] branch
+    #u32 6 [
+      [ #f64 3 depth >f64 ^ spacing * jump
+        twist turn crystal
+      ] branch
+      #u8 60 turn
+    ] repeat
+  ] subdivide
+)
+crystal

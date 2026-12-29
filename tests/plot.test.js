@@ -6,7 +6,10 @@ import { runtime, stork } from "../wat/harness.mjs";
 const source = name => readFileSync("src/plot/" + name + ".stor", "utf8").trim();
 const lines = {
   vortex: [280, 1200], bloom: [45 * 16, 100 * 24], shell: [145 * 4, 300 * 4],
-  orbit: [55 * 24, 80 * 24], canopy: [1023, 2047], dragon: [1024, 2048],
+  orbit: [55 * 24, 80 * 24], canopy: [1023, 2047], dragon: [1024, 2 ** 15],
+  koch: [3 * 4 ** 4, 3 * 4 ** 6], hilbert: [4 ** 5 - 1, 4 ** 7 - 1],
+  levy: [2 ** 11, 2 ** 14], gasket: [3 ** 7, 3 ** 9], gosper: [7 ** 4, 7 ** 5],
+  carpet: [2344, 18728], fern: [2242, 2242], crystal: [6 * 7 ** 3, 6 * 7 ** 4],
 };
 const files = Object.fromEntries([...Object.keys(lines), "pen", "sliders"].map(name => [name, source(name)]));
 const command = (commands, name) => commands.find(([type]) => type === name)?.slice(1);
@@ -32,7 +35,7 @@ async function editor() {
 async function plot(program) {
   const vm = await runtime();
   vm.recv(program);
-  vm.advance(2_000_000);
+  vm.advance(0x7fffffff);
   const [, status, , , error, , stack] = vm.snapshot();
   if (status[1] !== "HALT") throw Error(error[1] || "instruction limit");
   return unpack(stack);
@@ -74,17 +77,39 @@ test("every gallery sample and its largest setting draw within the worker budget
   }
 });
 
+test("subdivide restores depth for siblings and the caller", async () => {
+  const [path, [, y], depth] = await plot(`${stork}\n${files.pen}
+    { depth #u32 3 } enter
+    def split ( [ #u8 1 forward ] [ split split ] subdivide )
+    split depth`);
+  expect(path).toHaveLength(8);
+  expect(y).toBeCloseTo(-8);
+  expect(depth).toBe(3);
+});
+
+test("Dragon draws and shares 15 folds at its default angle", async () => {
+  const { draw, send, share } = await editor();
+  await draw("navigate", { preset: "dragon" });
+  const { path, controls } = await draw("slider", { key: "folds", value: 15 });
+  expect(controls.find(row => row[0] === "folds")[2]).toBe(15);
+  expect(path).toHaveLength(32768);
+  expect(share()).toEqual({ preset: "dragon", ink: "Iris", "v.folds": "15" });
+  send("toggle", { time: 0 });
+  expect(command(send("frame", { time: 3000 }), "trace"))
+    .toEqual([16384, 32768, true, true, "16384 / 32768", "Pause"]);
+});
+
 test("trace takes six seconds, pauses on seek and stops at the last stroke", async () => {
   const { send } = await editor();
   const [id] = command(send("navigate"), "render");
   send("resolved", { id, error: "", length: 280 });
-  expect(send("toggle", { time: 100 })).toEqual([["trace", 0, 280, true]]);
-  expect(send("frame", { time: 3100 })).toEqual([["trace", 140, 280, true]]);
-  expect(send("seek", { value: 70 })).toEqual([["trace", 70, 280, false]]);
+  expect(send("toggle", { time: 100 })).toEqual([["trace", 0, 280, true, false, "0 / 280", "Pause"]]);
+  expect(send("frame", { time: 3100 })).toEqual([["trace", 140, 280, true, true, "140 / 280", "Pause"]]);
+  expect(send("seek", { value: 70 })).toEqual([["trace", 70, 280, false, true, "70 / 280", "Trace"]]);
   expect(send("frame", { time: 9000 })).toEqual([]);
   send("toggle", { time: 9100 });
-  expect(send("frame", { time: 10600 })).toEqual([["trace", 140, 280, true]]);
-  expect(send("frame", { time: 20000 })).toEqual([["trace", 280, 280, false]]);
+  expect(send("frame", { time: 10600 })).toEqual([["trace", 140, 280, true, true, "140 / 280", "Pause"]]);
+  expect(send("frame", { time: 20000 })).toEqual([["trace", 280, 280, false, false, "280 / 280", "Trace"]]);
 });
 
 test("a sketch defines its own typed sliders and shares the drawing with edited values", async () => {
@@ -148,13 +173,13 @@ test("a stale reply runs only the latest draft and failures preserve the last dr
   const [id] = command(send("navigate"), "render");
   send("resolved", { id, error: "", length: 280 });
   const [stale] = command(send("edit", { code: "first" }), "render");
-  expect(send("edit", { code: "second" })).toEqual([["pending"]]);
-  expect(send("edit", { code: "latest" })).toEqual([["pending"]]);
+  expect(send("edit", { code: "second" })).toEqual([["status", "Drawing…", "", true, false]]);
+  expect(send("edit", { code: "latest" })).toEqual([["status", "Drawing…", "", true, false]]);
   const reply = send("resolved", { id: stale, error: "", length: 10 });
   expect(reply).toEqual([["render", expect.any(Number), expect.stringContaining("latest")]]);
-  expect(send("resolved", { id: reply[0][1], error: "broken" })).toEqual([["error", "broken"]]);
+  expect(send("resolved", { id: reply[0][1], error: "broken" })).toEqual([["status", "Check code", "broken", true, false]]);
   const huge = send("edit", { code: "🐜".repeat(1025) });
-  expect(command(huge, "error")[0]).toContain("4 KiB");
+  expect(huge.at(-1)).toEqual(["status", "Check code", "Use up to 4 KiB of Form code.", true, false]);
   expect(command(huge, "render")).toBeUndefined();
-  expect(send("toggle", { time: 0 })).toEqual([["trace", 0, 280, true]]);
+  expect(send("toggle", { time: 0 })).toEqual([["trace", 0, 280, true, false, "0 / 280", "Pause"]]);
 });

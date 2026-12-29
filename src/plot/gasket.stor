@@ -1,0 +1,15 @@
+[ depth 0 8 1 ] #u32 6 slider
+[ twist -60 60 1 "°" ] #f64 0 slider
+
+#c "Grow a triangle at each corner."
+def gasket (
+  [ #u32 1 #u32 3 polygon ] [
+    #u32 3 [
+      [ twist turn gasket ] branch
+      #f64 2 depth >f64 ^ jump
+      #u32 120 turn
+    ] repeat
+  ] subdivide
+)
+#u32 150 turn
+gasket

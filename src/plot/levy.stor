@@ -1,0 +1,13 @@
+[ folds 0 14 1 ] #u32 11 slider
+[ angle 0 90 0.5 "°" ] #f64 45 slider
+
+def L ( #f64 0 angle - turn )
+def R ( angle turn )
+
+#c "Build the code, then run it once."
+[ #u8 1 forward ]
+folds [
+  dup [ R R ] swap + +
+  [ L ] swap + [ L ] +
+] repeat
+eval

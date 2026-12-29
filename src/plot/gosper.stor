@@ -1,0 +1,17 @@
+[ depth 0 5 1 ] #u32 4 slider
+[ angle 0 120 0.1 "°" ] #f64 60 slider
+
+def F ( #u8 1 forward )
+def L ( #f64 0 angle - turn )
+def R ( angle turn )
+
+#c "Seven strokes replace each one."
+def A (
+  [ F ] [ A R B R R B L A L L A A L B R ]
+  subdivide
+)
+def B (
+  [ F ] [ L A R B B R R B R A L L A L B ]
+  subdivide
+)
+A

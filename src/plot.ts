@@ -26,10 +26,10 @@ const run = createController(vm, sources.stork, workspace);
 
 type Slider = [string, number, number, number, string, number, string];
 type Command =
-  | ["words", string[]] | ["inks", [string, string[]][]] | ["sample", string, string, string, string]
+  | ["words", string[]] | ["swatch", string, string] | ["sample", string, string, string, string]
   | ["page", string, string, string] | ["sliders", Slider[]] | ["ink", string, string[]]
-  | ["pending"] | ["render", number, string] | ["draw", string] | ["error", string]
-  | ["trace", number, number, boolean] | ["share", [string, string][]];
+  | ["status", string, string, boolean, boolean] | ["render", number, string] | ["draw", string]
+  | ["trace", number, number, boolean, boolean, string, string] | ["share", [string, string][]];
 
 function send(event: string, data = {}, lines?: string[]) {
   apply(run("handle", { event, ...data }), lines);
@@ -94,16 +94,16 @@ function apply(commands: Command[], lines?: string[]) {
   for (const cmd of commands) {
     switch (cmd[0]) {
       case "words": if (updateVocabulary(cmd[1])) paint(); break;
-      case "inks":
-        for (const [key, colors] of cmd[1]) {
-          const swatch = document.createElement("button");
-          swatch.title = swatch.value = key;
-          swatch.setAttribute("aria-label", key);
-          swatch.style.background = "linear-gradient(125deg," + colors.join(",") + ")";
-          swatch.onclick = () => send("ink", { key });
-          get("inks").append(swatch);
-        }
+      case "swatch": {
+        const [, key, background] = cmd;
+        const swatch = document.createElement("button");
+        swatch.title = swatch.value = key;
+        swatch.setAttribute("aria-label", key);
+        swatch.style.background = background;
+        swatch.onclick = () => send("ink", { key });
+        get("inks").append(swatch);
         break;
+      }
       case "sample": {
         const [, key, name, ink, program] = cmd;
         const template = get<HTMLTemplateElement>("sample");
@@ -132,10 +132,11 @@ function apply(commands: Command[], lines?: string[]) {
         select("inks", cmd[1]);
         art.querySelectorAll("stop").forEach((stop, i) => stop.setAttribute("stop-color", cmd[2][i]));
         break;
-      case "pending":
-        share.disabled = save.disabled = true;
-        status.textContent = "Drawing…";
-        error.textContent = "";
+      case "status":
+        status.textContent = cmd[1];
+        error.textContent = cmd[2];
+        share.disabled = save.disabled = cmd[3];
+        play.disabled = seek.disabled = cmd[4];
         break;
       case "render": {
         const [, id, program] = cmd;
@@ -145,31 +146,26 @@ function apply(commands: Command[], lines?: string[]) {
         );
         break;
       }
-      case "error":
-        status.textContent = "Check code";
-        error.textContent = cmd[1];
-        break;
       case "draw":
         strokes = lines!;
         fit(art, strokes);
         save.value = cmd[1];
-        share.disabled = save.disabled = play.disabled = seek.disabled = false;
-        status.textContent = "Live";
         break;
       case "trace": {
-        const [, n, total, playing] = cmd;
+        const [, n, total, playing, showPen, progress, label] = cmd;
         path.setAttribute("d", strokes.slice(0, n).join(""));
-        pen.style.display = n && n < total ? "" : "none";
-        if (n && n < total) {
-          const point = path.getPointAtLength(path.getTotalLength());
-          pen.setAttribute("cx", String(point.x));
-          pen.setAttribute("cy", String(point.y));
+        pen.style.display = showPen ? "" : "none";
+        if (showPen) {
+          // Each validated stroke ends in Lx y. Avoid measuring the whole path on every frame.
+          const [x, y] = strokes[n - 1].split("L")[1].split(" ");
+          pen.setAttribute("cx", x);
+          pen.setAttribute("cy", y);
         }
         seek.max = String(total);
         seek.value = String(n);
-        get("progress").textContent = n + " / " + total;
-        play.querySelector("span")!.textContent = playing ? "Pause" : "Trace";
-        play.querySelector("path")!.setAttribute("d", playing ? "M3 1h4v14H3zM10 1h4v14h-4z" : "M3 1l11 7-11 7z");
+        get("progress").textContent = progress;
+        play.querySelector("span")!.textContent = label;
+        play.setAttribute("aria-pressed", String(playing));
         cancelAnimationFrame(animation);
         if (playing) animation = requestAnimationFrame(time => send("frame", { time }));
         break;
@@ -210,7 +206,7 @@ save.onclick = () => {
   svg.querySelector("path")!.setAttribute("d", strokes.join(""));
   svg.style.background = "#0e1013";
   const link = document.createElement("a");
-  link.download = save.value + ".svg";
+  link.download = save.value;
   link.href = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }));
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);

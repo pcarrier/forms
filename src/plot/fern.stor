@@ -1,0 +1,30 @@
+[ depth 0 3 1 ] #u32 3 slider
+[ curl -8 8 0.5 "°" ] #f64 1.5 slider
+[ spread 20 90 1 "°" ] #f64 55 slider
+
+#c "Shorter steps toward the tip."
+def step (
+  #f64 1 i >f64 count >f64 /
+  #f64 0.86 * - length *
+)
+def side (
+  i #u32 2 % #u32 0 =
+  [ #f64 1 ] [ #f64 -1 ] if
+)
+
+def frond (
+  { } swap 'length >sym swap set
+      swap 'bend >sym swap set
+      swap 'count >sym swap set enter
+  count [
+    step forward
+    [ ] [
+      [ side spread * turn
+        count #u32 2 / side #f64 -4 *
+        step #f64 0.65 * frond
+      ] branch
+    ] subdivide
+    bend turn
+  ] repeat leave
+)
+#u32 19 curl #f64 1 frond

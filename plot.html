@@ -3,15 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Form Plotter · formic.id</title>
-    <meta name="description" content="Draw with a few lines of Form. Bend a spiral, grow a tree, trace every stroke and save your drawing as an SVG." />
+    <title>Form shapes · formic.id</title>
+    <meta name="description" content="Draw spirals and fractals in Form. Fold a dragon curve, grow a fern or trace a Hilbert curve, then save the drawing as an SVG." />
     <link rel="icon" href="/favicon.svg" />
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/plot.css" />
   </head>
   <body>
     <a href="/">formic.id</a>
-    <h1>Form Plotter</h1>
+    <h1>Form shapes</h1>
     <div id="examples" role="group" aria-label="Example programs"></div>
     <template id="sample">
       <button>
@@ -22,7 +22,7 @@
     <main>
       <section aria-label="Drawing">
         <div class="paper">
-          <svg id="art" xmlns="http://www.w3.org/2000/svg" width="800" height="600" role="img" aria-label="Plotter drawing">
+          <svg id="art" xmlns="http://www.w3.org/2000/svg" width="800" height="600" role="img" aria-label="Drawing made with Form shapes">
             <defs>
               <linearGradient id="ink" gradientUnits="userSpaceOnUse">
                 <stop offset="0"/><stop offset="0.5"/><stop offset="1"/>
@@ -34,7 +34,9 @@
         </div>
         <div class="transport">
           <button id="play" disabled>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1l11 7-11 7z"/></svg>
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 1l11 7-11 7z"/><path d="M3 1h4v14H3zM10 1h4v14h-4z"/>
+            </svg>
             <span>Trace</span>
           </button>
           <input type="range" id="seek" min="0" aria-label="Strokes drawn" disabled />
@@ -76,7 +78,7 @@
           </button>
         </div>
         <details class="guide">
-          <summary>Plotter words</summary>
+          <summary>Pen words</summary>
           <p>Start facing up. Put a number before a word, as in <code>#u32 10 forward</code>.</p>
           <dl>
             <dt>forward</dt><dd>Draw a line this long.</dd>
@@ -84,6 +86,7 @@
             <dt>turn</dt><dd>Rotate clockwise in degrees. Use a negative number to turn left.</dd>
             <dt>repeat</dt><dd>Run a block of code. <code>i</code> counts from zero.</dd>
             <dt>branch</dt><dd>Run a block, then return to the same position and direction.</dd>
+            <dt>subdivide</dt><dd>Run the first block at depth zero. Otherwise run the second with <code>depth</code> reduced by one, then restore it. Use a <code>#u32</code> depth slider.</dd>
             <dt>polygon</dt><dd>Give a side length and number of sides.</dd>
             <dt>slider</dt><dd>Bind a name to an adjustable number.</dd>
           </dl>

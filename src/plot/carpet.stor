@@ -1,0 +1,25 @@
+[ depth 1 5 1 ] #u32 4 slider
+[ opening 0.1 1.5 0.01 ] #f64 1 slider
+
+def cell ( #f64 3 depth >f64 ^ )
+def inset (
+  cell #f64 3 opening - * #f64 2 / jump
+)
+def carpet (
+  [ ] [
+    [ inset #u8 90 turn inset #i32 -90 turn
+      cell opening * #u32 4 polygon
+    ] branch
+    #c "Two cells per edge."
+    depth #u32 0 > [
+      #u32 4 [
+        #u32 2 [
+          [ carpet ] branch cell jump
+        ] repeat
+        cell jump #u8 90 turn
+      ] repeat
+    ] when
+  ] subdivide
+)
+[ cell #u32 4 polygon ] branch
+carpet

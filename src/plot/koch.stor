@@ -1,0 +1,12 @@
+[ depth 0 6 1 ] #u32 4 slider
+[ angle 0 120 0.1 "°" ] #f64 60 slider
+
+def left ( #f64 0 angle - turn )
+def edge (
+  [ #u8 1 forward ] [
+    edge left edge
+    angle dup + turn
+    edge left edge
+  ] subdivide
+)
+#u32 3 [ edge #u32 120 turn ] repeat

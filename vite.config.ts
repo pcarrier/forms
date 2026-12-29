@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { brotliCompressSync, constants } from "node:zlib";
 import { defineConfig, type Connect } from "vite";
@@ -77,6 +77,7 @@ export default defineConfig(() => {
   const presets = ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "blank"];
   const programs = ["notebook", "library", "sound", "perform", "plots", ...presets]
     .map(name => `src/beats/${name}.stor`);
+  const shapes = ["pen.stor", "sliders.stor", "workspace.stor"];
   const pages: Record<string, SourcePage> = {
     "/life.html": {
       main: {
@@ -115,8 +116,9 @@ export default defineConfig(() => {
     "/plot.html": {
       main: {
         Form: ["/stork.stor"],
-        Plotter: ["src/plot/pen.stor", "src/plot/sliders.stor", "src/plot/workspace.stor"],
-        Sketches: ["vortex", "bloom", "shell", "orbit", "canopy", "dragon"].map(name => "src/plot/" + name + ".stor"),
+        Shapes: shapes.map(file => "src/plot/" + file),
+        Sketches: readdirSync("src/plot").filter(file => file.endsWith(".stor") && !shapes.includes(file))
+          .sort().map(file => "src/plot/" + file),
         Page: ["plot.html", "src/plot.ts", "src/plot.css", "src/beats/editor.ts", "src/editor.css", ...shared],
       },
       runtime: programRuntime,

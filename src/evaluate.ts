@@ -51,7 +51,7 @@ export function createEvaluator(mode: "beats" | "plot", reader?: [string, string
       detach = attachDebugger(worker, mode);
     }
     return new Promise<Reply>(resolve => {
-      const timeout = setTimeout(restart, 5000);
+      const timeout = setTimeout(restart, mode === "plot" ? 120_000 : 5000);
       pending.set(id, reply => {
         clearTimeout(timeout);
         pending.delete(id);

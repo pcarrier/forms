@@ -116,7 +116,7 @@ let ready = createVM().then((vm) => {
     const { id, program } = data;
     try {
       lastProgram = program;
-      budget = data.mode === "plot" ? 2000000 : 500000;
+      budget = data.mode === "plot" ? 0x7fffffff : 500_000;
       load(program);
       const { error, stack } = play();
       if (data.mode === "plot") {
@@ -142,7 +142,7 @@ let ready = createVM().then((vm) => {
     });
     if ("reader" in data) { reader = createReader(await createVM(), ...data.reader); return; }
     if ("program" in data) return evaluate(data);
-    // Beats and Plotter supply Stork with the program. Life and the
+    // Form beats and Form shapes supply Stork with the program. Life and the
     // playground use the same plain source linked on the site.
     if (!started) {
       const response = await fetch("/stork.stor");

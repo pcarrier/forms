@@ -23,6 +23,12 @@
   repeat each-index
   turn ( >f64 over #u8 2 get + #u8 2 swap set )
   branch ( { } 'saved >sym #u8 3 pick set enter eval drop saved leave )
+  #c "Run the first quotation at depth zero. Otherwise run the second
+      with depth reduced for all its children, then restore the caller's depth."
+  subdivide (
+    depth #u32 0 = [ drop eval ] [
+      nip { } 'depth >sym depth #u32 1 - set enter eval leave
+    ] if )
   heading ( origin #u8 2 get )
   jump (
     { } swap >f64 'stride >sym swap set swap 'origin >sym swap set enter

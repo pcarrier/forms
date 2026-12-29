@@ -21,10 +21,27 @@
     'canopy { 'name "Canopy" 'ink 'Citrus
               'hint "Each level doubles the branches. Set right to 0.8 to lengthen the right branches." }
     'dragon { 'name "Dragon" 'ink 'Iris
-              'hint "Count the folds. Each one doubles the number of lines." }
+              'hint "Each fold doubles the line count. At 15 folds, trace all 32,768 strokes." }
+    'koch   { 'name "Koch" 'ink 'Lagoon
+              'hint "Start at depth 0 and grow the Koch snowflake. Try 85° to cross the edges." }
+    'hilbert { 'name "Hilbert" 'ink 'Citrus
+               'hint "Trace the path through the square. Nudge the angle from 90° to 91° to tilt each smaller square." }
+    'levy   { 'name "Lévy C" 'ink 'Iris
+              'hint "Each fold doubles the program before eval runs it. Try 60° for a triangular lattice." }
+    'gasket { 'name "Gasket" 'ink 'Sunset
+              'hint "Set twist to 7° to curl the corners of the Sierpiński triangle into pinwheels." }
+    'gosper { 'name "Gosper" 'ink 'Ember
+              'hint "Trace a single line through the hexagons. Each level replaces one stroke with seven." }
+    'carpet { 'name "Carpet" 'ink 'Lagoon
+              'hint "Raise opening to 1.5 to weave the outlines of the Sierpiński carpet together." }
+    'fern   { 'name "Fern" 'ink 'Citrus
+              'hint "Set depth to 0, bend the stem with curl, then grow the leaflets one level at a time." }
+    'crystal { 'name "Crystal" 'ink 'Iris
+               'hint "Set twist to 30° to open gaps between the hexagons. Reduce spacing to overlap them." }
   }
-  words [ "forward" "jump" "turn" "branch" "polygon" "repeat" "i" "slider"
-          "def" "if" "when" "enter" "leave" "grow" "fold" "ring" ]
+  words [ "forward" "jump" "turn" "branch" "polygon" "repeat" "i" "slider" "subdivide"
+          "def" "if" "when" "enter" "leave" "eval" "dup" "swap" "grow" "fold" "ring"
+          "gasket" "crystal" "frond" "carpet" "edge" "L" "R" "F" "A" "B" ]
   #c "Assemble source for a separate, bounded VM. No browser bindings."
   compile (
     { } swap 'settings >sym swap set enter
@@ -33,8 +50,12 @@
     prelude swap + " enter\n" + settings 'code get + "\n~sliders~" + leave )
   original ( dup examples swap get swap files swap get 'code swap set
              'values { } set 'bindings { } set )
+  swatch (
+    { } swap 'colors >sym swap set enter
+    "linear-gradient(125deg," colors #u8 0 get + "," +
+      colors #u8 1 get + "," + colors #u8 2 get + ")" + leave )
   gallery (
-    [ ] [ "inks" ] inks >vec rpush rpush
+    [ ] inks [ swatch [ "swatch" ] rot rpush swap rpush rpush ] each-kv
     examples [
       drop { } swap 'key >sym swap set enter
       [ "sample" ] key rpush examples key get 'name get rpush
@@ -57,7 +78,18 @@
 {
   #c "Trace the whole drawing in six seconds. Keep the same view box
       while tracing, seeking or pausing a partly drawn path."
-  trace ( [ "trace" ] visible rpush total rpush playing rpush rpush )
+  trace (
+    [ "trace" ] visible rpush total rpush playing rpush
+      visible #i64 0 > visible total < & rpush
+      visible >str " / " + total >str + rpush
+      playing [ "Pause" ] [ "Trace" ] if rpush rpush )
+  #c "The previous trace is still available while a new edit is pending
+      or invalid. Only a successful result can be shared or downloaded."
+  status (
+    { } swap 'locked >sym swap set enter
+    [ "status" ] rot rpush swap rpush locked rpush
+      total #i64 0 = rpush rpush leave )
+  problem ( "Check code" swap #t status )
   pause ( #f 'playing put trace )
   now ( 'time arg >f64 )
   toggle (
@@ -76,14 +108,14 @@
       since the last submission, skip its reply and send the newest edit."
   submit (
     'code field size #i32 4096 > [
-      [ "error" "Use up to 4 KiB of Form code." ] rpush
+      "Use up to 4 KiB of Form code." problem
     ] [
       #t 'busy put [ "render" ] serial rpush draft compile rpush rpush
     ] if )
   redraw (
     playing [ pause ] when
     serial #i64 1 + 'serial put
-    [ "pending" ] rpush busy ! [ submit ] when )
+    "Drawing…" "" #t status busy ! [ submit ] when )
   #c "Only keep overrides for declarations that survived the edit.
       Skip rebuilding unchanged sliders while the pointer is down."
   accept-controls (
@@ -109,8 +141,8 @@
       'error arg "" = [
         accept-controls
         'length arg dup 'total put 'visible put
-        [ "draw" ] preset rpush rpush trace
-      ] [ [ "error" ] 'error arg rpush rpush ] if
+        [ "draw" ] preset ".svg" + rpush rpush "Live" "" #f status trace
+      ] [ 'error arg problem ] if
     ] [ submit ] if )
   paint ( [ "ink" ] 'ink field rpush inks 'ink field get rpush rpush )
   open (
@@ -162,7 +194,10 @@
     { } 'span >sym w ratio / h larger #f64 1 larger #f64 1.12 * set enter
     [ ] cx span ratio * #f64 2 / - >str " " +
         cy span #f64 2 / - >str + " " + span ratio * >str + " " + span >str + rpush
-        span small [ #f64 0.012 ] [ #f64 0.0027 ] if * rpush
+        #c "Thin dense paths as their linear resolution increases."
+        span small [ #f64 0.012 ] [
+          #f64 0.0027 total >f64 #f64 8192 / #f64 1 larger #f64 0.5 ^ /
+        ] if * rpush
         span #f64 0.008 * rpush
         cx span #f64 0.25 * - rpush cy span #f64 0.44 * - rpush
         cx span #f64 0.25 * + rpush cy span #f64 0.44 * + rpush

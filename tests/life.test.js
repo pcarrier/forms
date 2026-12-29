@@ -69,10 +69,20 @@ test("Life links only to original sources", () => {
     .map((match) => match[1])).toEqual(["/life.stor"]);
 });
 
-test("the homepage opens Form Ants with links to each program, simulation and debugger", () => {
-  expect(files.get("index.html").source).toContain('href="/ants"');
+test.each([
+  ["beats", "Form beats"],
+  ["ants", "Form an ant colony"],
+  ["plot", "Form shapes"],
+])("/%s uses the same name on the homepage, in the title and in the heading", (route, name) => {
+  expect(files.get("index.html").source).toContain(`<a href="/${route}">${name} →</a>`);
+  const page = files.get(route + ".html").source;
+  expect(page).toContain(`<title>${name} · formic.id</title>`);
+  expect(page).toMatch(/<body>\s*<a href="\/">formic\.id<\/a>\s*<h1>/);
+  expect(page).toContain(`<h1>${name}</h1>`);
+});
+
+test("Form an ant colony links to each program, simulation and debugger", () => {
   const page = files.get("ants.html").source;
-  expect(page).toMatch(/<body>\s*<a href="\/">formic\.id<\/a>\s*<h1>Form Ants<\/h1>/);
   const section = sources(page);
   const presets = [...page.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
   expect(presets).toEqual(["forage", "couriers", "orbits", "lace", "weave"]);
@@ -84,19 +94,18 @@ test("the homepage opens Form Ants with links to each program, simulation and de
   ]));
 });
 
-const plotPrograms = ["pen", "sliders", "workspace", "vortex", "bloom", "shell", "orbit", "canopy", "dragon"]
+const plotPrograms = ["pen", "sliders", "workspace", "bloom", "canopy", "carpet", "crystal", "dragon", "fern",
+  "gasket", "gosper", "hilbert", "koch", "levy", "orbit", "shell", "vortex"]
   .map(name => "src/plot/" + name + ".stor");
 
-test("Form Plotter opens from the homepage and links to the original sketches", () => {
-  expect(files.get("index.html").source).toContain('href="/plot"');
+test("Form shapes links to the original sketches", () => {
   const page = files.get("plot.html").source;
-  expect(page).toMatch(/<body>\s*<a href="\/">formic\.id<\/a>\s*<h1>Form Plotter<\/h1>/);
   const links = checkLinks(sources(page));
   expect(links.filter(path => path.endsWith(".stor"))).toEqual(["stork.stor", ...plotPrograms.map(p => "sources/" + p)]);
   expect(links).toEqual(expect.arrayContaining(["sources/src/evaluate.ts", "sources/src/debugger.tsx", "sources/src/plot.ts"]));
 });
 
-test("Beats and Plotter publish their STOR files once", () => {
+test("Form beats and Form shapes publish their STOR files once", () => {
   const html = files.get("beats.html").source;
   const presets = html.match(/<div id="presets"[^>]*>(.*?)<\/div>/s)[1];
   const buttons = [...presets.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(match => match[1]);

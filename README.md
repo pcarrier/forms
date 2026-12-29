@@ -49,7 +49,7 @@ The homepage links to five independent pages.
   Yellow crumbs travel home along the glowing pheromone trails. Choose
   **Inspect** and click an ant to pause the colony and step through its
   next decision in the VM. Escape closes the inspector.
-- `/plot` draws six editable Form sketches with a programmable pen.
+- `/plot` draws fourteen editable Form sketches with a programmable pen.
   In [Vortex](src/plot/vortex.stor), change the angle from 91° to 90°
   to unwind the pinwheel into a square spiral. Press **Trace** to watch
   the pen or drag the timeline to see any stroke.
@@ -64,7 +64,7 @@ bar. **Step** replays a finished bar from the start. **Run** finishes it.
 On `/plot`, step through the most recent sketch to see SVG strokes accumulate
 on the data stack beside the pen's position and heading.
 
-### Drawing with Form Plotter
+### Form shapes
 
 The sliders are part of the program. Try this in the editor.
 
@@ -89,16 +89,31 @@ a longer line and turns clockwise. Negative angles turn left. In
 [Canopy](src/plot/canopy.stor), `branch` saves the pen, runs a quotation,
 then restores the position and heading while keeping the new strokes.
 
+`subdivide` takes two quotations and reads a `#u32` named `depth`.
+At zero it runs the first quotation. Otherwise it runs the second with
+`depth` reduced by one, restoring the old value when the quotation returns.
+Each recursive call in the same block sees the same depth.
+
+Try [Koch](src/plot/koch.stor) at 85° or give the [Sierpiński triangle](src/plot/gasket.stor)
+a 7° twist. [Carpet](src/plot/carpet.stor) outlines the holes in a square.
+[Crystal](src/plot/crystal.stor) and [Fern](src/plot/fern.stor) combine
+`subdivide` with `branch` to place smaller copies. [Hilbert](src/plot/hilbert.stor)
+and [Gosper](src/plot/gosper.stor) use two mutually recursive words to draw
+one continuous path. [Lévy C](src/plot/levy.stor) builds a quotation by
+doubling it with each fold, then draws the curve with one `eval`.
+[Dragon](src/plot/dragon.stor) reaches 32,768 strokes at 15 folds.
+
 The [pen library](src/plot/pen.stor) calculates rotations and emits SVG
 path segments in a worker with browser bindings disabled. The
 [workspace](src/plot/workspace.stor) keeps a draft per example, fits the
 drawing, controls playback and prepares shared links. Edits run live with
-limits of 4 KiB and two million VM instructions. A failed edit leaves the
+limits of 4 KiB and 2,147,483,647 VM instructions per sketch. The browser
+stops an unresponsive drawing worker after two minutes. A failed edit leaves the
 last drawing visible. **Reset** restores the selected example.
 **Copy link** includes code edits, slider values and ink in the URL fragment.
 **Save SVG** downloads the complete drawing even while tracing.
 
-### Teaching the ants to forage
+### Form an ant colony
 
 Switch examples while the colony runs. [Couriers](public/couriers.stor)
 take two steps per tick. [Orbits](public/orbits.stor) spiral around the
@@ -205,7 +220,7 @@ for arrays of unsigned integers and tag-6 instructions. The bytes
 `[ #u64 30 swap >> #u64 1 & ]`. The renderer runs this quotation for
 each three-cell neighborhood to select one bit of the rule.
 
-### Live coding with Form Beats
+### Form beats
 
 Playback starts on demand at 100% volume. Press **play**, edit a block,
 then press Ctrl or Command + Enter to run it.
