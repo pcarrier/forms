@@ -86,7 +86,7 @@
       </section>
       <details class="guide">
         <summary>How to color a pixel</summary>
-        <p>STORM runs your program once per pixel. Leave three <code>#f64</code> values on the stack, in red, green, blue order. A channel at 0 is dark and 1 is full brightness. Try a simple gradient.</p>
+        <p>STORM compiles your Form program to GLSL when possible. The shader computes a color for each pixel. Leave three <code>#f64</code> values on the stack, in red, green, blue order. A channel at 0 is dark and 1 is full brightness. Try a simple gradient.</p>
         <pre>x wave   y wave   t wave</pre>
         <p>To add a control, put a declaration at the top. Give it a name, minimum, maximum, step and optional unit. The number after <code>#f64</code> sets the default. Use the name anywhere in the shader.</p>
         <pre>[ rings 1 50 1 ] #f64 12 slider

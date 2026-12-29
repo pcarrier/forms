@@ -1,6 +1,9 @@
 # formic.id
 
-[notes](notes.md)
+[Notes](notes.md) · Language reference on formic.id
+([BEST](https://formic.id/#best), [BEAST](https://formic.id/#beast),
+[STOR](https://formic.id/#stor), [STORM](https://formic.id/#storm),
+[STORK](https://formic.id/#stork))
 
 ## Running Form in the browser
 
@@ -53,8 +56,8 @@ The homepage links to nine independent pages.
   In [Vortex](src/plot/vortex.stor), change the angle from 91° to 90°
   to unwind the pinwheel into a square spiral. Press **Trace** to watch
   the pen or drag the timeline to see any stroke.
-- `/picture` runs a Form program at each pixel. Change `dusk` to `sea` in
-  [Plasma](src/picture/plasma.stor), press **Play** and pause to save a PNG.
+- `/picture` compiles Form to a GLSL fragment shader. Change `dusk` to `sea` in
+  [Plasma](src/picture/plasma.stor), press **Play** and adjust the rings.
 - `/text` runs nine editable generators. Follow the calls in
   [Night shift](src/text/night.stor), solve [Alibi](src/text/alibi.stor) or
   draw a [night train map](src/text/metro.stor). The word `link` takes the
@@ -86,29 +89,45 @@ on the data stack beside the pen's position and heading.
 
 ### Form a picture
 
-The origin is in the center. `x` runs from −1 to 1, `y` from −0.75 to
-0.75 and `t` from 0 to 2π over twelve seconds. Each pixel program leaves
-red, green and blue on the stack, with 1 at full brightness.
+Each pixel program leaves three `#f64` values on the stack in red, green,
+blue order. A channel at 0 is dark and 1 is full brightness. The origin is
+in the center. `y` runs from −0.75 at the top to 0.75 at the bottom. In a
+4∶3 frame `x` runs from −1 to 1. Wider frames show more on either side.
+`t` counts seconds and loops at 4π. Negative speeds play backwards.
 
-The WebAssembly VM loads [STORK](src/stork.stor) and the
-[picture library](src/picture/library.stor). A [packer](src/picture/pack.stor)
-written in Form resolves names against those dictionaries and expands
-immediate definitions. It preserves literal quotations with their lengths.
-**Inside the shader** shows the resulting instruction stream.
+Declare a [slider](src/picture/controls.stor) at the top of the program.
+Give it a name, minimum, maximum, step, optional unit and a default of type `#f64`.
 
-The WebGL 2 [fragment shader](src/picture/shader.ts) gives each pixel
-its own data stack and return stack. It runs `eval` (%2), `if` (%39)
-and `when` (%40) by jumping into a quotation and resuming where it left off.
-Try [Eclipse](src/picture/eclipse.stor) for nested branches or
+```stor
+[ rings 1 50 1 ] #f64 12 slider
+r rings * t - prism
+```
+
+In a worker, STORM runs a [compiler written in Form](src/picture/pack.stor).
+It resolves words against [STORK](src/stork.stor), the
+[picture library](src/picture/library.stor) and the slider bindings.
+It expands immediate definitions, inlines quotations for `eval` and emits
+GLSL branches for `if` and `when`. Both paths must leave the same stack
+types. Try [Eclipse](src/picture/eclipse.stor) for nested branches or
 [Loom](src/picture/loom.stor) to see `when` alternate the threads.
 
-The [validator](src/picture/gpu.ts) checks both paths of each branch for
-compatible stack types. It allows 160 instruction slots, 16 values,
-16 nested calls and a budget of 512 steps across the paths it checks.
-The shader uses 32-bit floats. Programs that need more space, unsupported
-primitives or dynamic lookup run in the full WebAssembly VM. Uncheck
-**Use WebGL when possible** to compare the two. Pausing and saving a PNG
-both render at 640 × 480.
+Open **Inside the shader** to see the packed instructions. Expand
+**Generated GLSL** to see the [fragment shader](src/picture/shader.ts) that
+[WebGL 2 compiles](src/picture/gpu.ts). Stack slots become variables.
+In [`x dup y`](https://formic.id/picture#code=x+dup+y), `dup` becomes
+`s1 = s0;`. Slider values travel as uniforms, so dragging a slider reuses
+the compiled shader.
+
+The compiler allows 160 packed instructions, 16 stack slots, 16 nested
+calls and 512 steps across the paths it checks. WebGL uses 32-bit floats.
+Programs that exceed these limits or need unsupported operations run in
+the WebAssembly VM. Uncheck **Use WebGL when possible** to compare the
+64-bit result.
+
+Press **F** for fullscreen. **Auto** framing fills the screen.
+**Resolution** defaults to 100%, one sample per device pixel. Pick a
+smaller percentage or a fixed pixel width to change the resolution of
+both the live picture and its PNG.
 
 ### Form shapes
 
@@ -551,6 +570,11 @@ one JSON value followed by trusted code, run up to the step limit and get
 place of the data stack. Programs and input have separate scratch buffers
 in the first Wasm memory page. Larger inputs use the heap.
 
+An explicit `halt` ends a synchronous `runJSON` call and discards its
+remaining instructions. In the interactive VM, `halt` pauses with the
+remaining stream intact. Press **run** or **step** to resume or use
+`clear-stream` to discard it.
+
 Each instance can bind one host vocabulary until `init()` resets it.
 Fetch, canvas, batched commands and synchronous functions all use
 consecutive opcodes starting at `%128`. For example,
@@ -616,72 +640,78 @@ for 120 ticks and times at least 2,400 ticks using the displayed count.
 
 ## Barely Even Structured Text (BEST)
 
-Spaces are separators outside of double quotes and escape sequences.
+BEST splits bytes into symbols and strings. ASCII whitespace (space and
+bytes 09–0D in hex) separates tokens outside double quotes and escapes.
+An opening apostrophe prefixes a token that ends at whitespace or the end
+of input. Double quotes enclose a token that may span lines.
 
-Strings are prefixed by `'` or delimited by `"`.
+| Quoting | Symbol | String |
+| --- | --- | --- |
+| Bare | `word` | — |
+| Single | `\'word` | `'word` |
+| Double | `\"two words"` | `"two words"` |
 
-The rest is symbols. They can be prefixed by `\'`, or delimited by `\"` and `"`.
+BEST preserves the quoting distinction. In
+[STOR](#simple-textual-object-representation-stor), `[` opens a vector and
+`\'[` is a symbol containing one byte. Once STOR has read a value, `>stor`
+can choose a different spelling for it.
 
-Quoting is preserved by parsers and printers, and meaningful in some circumstances (eg in [STOR](#simple-textual-object-representation-stor), `[` starts a vector but `\'[` does not).
+Inside a token, a backslash introduces an escape.
 
-`\` can be used to escape:
-- `'` single quote
-- `"` double quote
-- ` ` space
-- `\` backslash
-- `n` newline
-- `r` carriage return
-- `t` tab
-- `f` form feed
-- `v` vertical tab
-- `b` backspace
-- `[0-9A-F][0-9A-F]` arbitrary byte in hex
-- `u[0-9A-F][0-9A-F][0-9A-F][0-9A-F]` unicode code point in hex (represented in UTF-8)
+- `\'`, `\"`, `\\` and a backslash followed by a space stand for those
+  literal characters. At the start of a token, `\'` and `\"` introduce
+  quoted symbols as shown above.
+- `\n`, `\r`, `\t`, `\f`, `\v` and `\b` encode newline, carriage return,
+  horizontal tab, form feed, vertical tab and backspace.
+- `\HH` encodes one byte and `\uHHHH` encodes a Unicode code point as
+  UTF-8. Each `H` is a digit from `0` to `9` or `A` to `F`.
 
 ## Simple Textual Object Representation (STOR)
 
-Builds on [BEST](#barely-even-structured-text-best). The [parser](wat/stor.wat)
-limits nesting to 256 levels.
+STOR gives certain unquoted [BEST](#barely-even-structured-text-best)
+symbols special meaning. The [reader and printer](wat/stor.wat) limit
+nesting to 256 levels. Delimiters are separate tokens. Whitespace suffices
+between elements, keys and values.
 
-Treats some symbols specially.
+| Syntax | Meaning |
+| --- | --- |
+| `[ a b ]` | Vector of two symbols. |
+| `( a b )` | Executable vector, short for `#6 [ a b ]`. |
+| `{ a b c d }` | Map with two key/value pairs. Repeated keys keep their first position and last value. |
+| `#u`, `#n`, `#f`, `#t` | Undefined, null, false and true. |
+| `#e` | Elided cycle. STORM rejects program source containing this marker. |
+| `#c form` | Comment. Read and discard one complete form. |
+| `#b "\00\FF"` | Binary containing the two bytes of the string. |
+| `#B "AP8="` | The same bytes encoded in base64url. |
+| `#42 form` | Wrap one form with a CBOR-style tag. The tag is an unsigned 64-bit decimal integer. |
+| `%36` | STORM primitive, short for `#6 #u8 36`. In general, `%i` uses the low byte of the decimal integer `i`. |
 
-- Unquoted `[` starts a vector, a matching unquoted `]` ends it; there is no special separator between elements
-- Unquoted `(` starts an executable vector, a matching unquoted `)` ends it; there is no special separator between elements
-- Unquoted `{` starts a dict, a matching unquoted `}` ends it; there is no special separator between key and value or between pairs
-- Unquoted `#` can be followed by:
-  - `u` undefined
-  - `n` null
-  - `f` false
-  - `t` true
-  - `e` for an elided cycle
-  - `c` comment following (can take any form)
-  - `b` binary following (to indicate arbitrary bytes, distinct from a string)
-  - `B` base64url-encoded binary following
-  - `f64` 64-bit float following
-  - `f32` 32-bit float following
-  - `f16` 16-bit float following
-  - `i64` 64-bit signed integer following
-  - `i32` 32-bit signed integer following
-  - `i16` 16-bit signed integer following
-  - `i8` 8-bit signed integer following
-  - `u64` 64-bit unsigned integer following
-  - `u32` 32-bit unsigned integer following
-  - `u16` 16-bit unsigned integer following
-  - `u8` 8-bit unsigned integer following
-  - `[0-9]*` CBOR-style tag following
-- Unquoted `%i` where `i` is an integer is `#6 %u8 i` (a shorthand for STORM primitives)
+A comment can cover a string, a typed number or an entire nested structure.
+For example, `[ a #c [ b c ] d ]` reads as `[ a d ]`. Everything after the
+discarded form on the same line still counts.
 
-Write numbers in decimal after a type prefix, as in `#u64 0`, `#i32 +299_792_458`,
-`#f32 +3.14` or `#f64 6.626068e-34`. Floats also accept `+inf`, `-inf` and `nan`.
+A bare `42` is a symbol. Write a number in decimal after its type.
+Underscores can follow digits, including in an exponent.
+
+- Unsigned integers use `#u8`, `#u16`, `#u32` or `#u64`, as in `#u64 0`.
+- Signed integers use `#i8`, `#i16`, `#i32` or `#i64`, as in `#i32 +299_792_458`.
+  The VM reads 8- and 16-bit integers at 32 bits and keeps the low bits.
+- Floats use `#f16`, `#f32` or `#f64`, as in `#f32 +3.14` or `#f64 6.626068e-34`.
+  They also accept `+inf`, `-inf` and `nan`. The current VM uses binary32
+  precision for both `#f16` and `#f32` while keeping their kinds distinct.
 
 ## Binary Equal Alternative to Structured Text (BEAST)
 
-Bijection to [BEST](#barely-even-structured-text-best), a subset of [CBOR](https://cbor.io/) data streams where every item is a byte string, sometimes but not always tagged.
+BEAST encodes each [BEST](#barely-even-structured-text-best) token as a
+[CBOR](https://cbor.io/) byte string containing its decoded bytes.
+An optional tag records the token’s kind and quoting.
 
-- Untagged corresponds to a unquoted symbol
-- Tag 7 corresponds to single-quoted symbol
-- Tag 8 corresponds to double-quoted symbol
-- Tag 9 corresponds to a single-quoted string
-- Tag 10 corresponds to a double-quoted string
+- Untagged for a bare symbol
+- Tag 7 for a single-quoted symbol
+- Tag 8 for a double-quoted symbol
+- Tag 9 for a single-quoted string
+- Tag 10 for a double-quoted string
 
-More compact than BEST for large binary-heavy data, primarily intended to avoid writing parsers and printers for yet another language in yet another language.
+This mapping preserves BEST tokens across a round trip. Whitespace between
+tokens and the original spelling of escapes can change. BEAST can save
+space on binary data and lets implementations reuse CBOR libraries.

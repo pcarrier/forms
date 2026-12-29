@@ -1,0 +1,152 @@
+html.home {
+  margin-block: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+}
+
+.home h1 {
+  margin-top: 0;
+}
+
+.home nav h2 {
+  margin: .85em 0 .15em;
+}
+
+.home nav p {
+  margin: 0;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.home footer {
+  margin-bottom: 0;
+}
+
+main {
+  max-width: 76ch;
+  margin: 2.25em auto;
+  padding-inline: .5em;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+main, main * {
+  text-align: left;
+}
+
+main h2 {
+  margin: 1.75em 0 .45em;
+  font-size: 1.2em;
+  text-wrap: balance;
+}
+
+main h3 {
+  margin: 1.2em 0 .25em;
+  font-size: 1em;
+}
+
+main :is(h2, h3) {
+  scroll-margin-top: 1em;
+}
+
+main p {
+  margin: 0 0 .7em;
+}
+
+main .contents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45em 2ch;
+  margin-block: 1.1em;
+}
+
+main code, main th {
+  color: #fff;
+}
+
+main code {
+  white-space: pre-wrap;
+}
+
+main pre {
+  display: block;
+  width: auto;
+  padding: .8em 1em;
+  margin: .85em 0;
+}
+
+main samp {
+  color: #65e9c5;
+}
+
+main pre samp::before {
+  content: "→ ";
+}
+
+main ol {
+  padding-left: 3ch;
+}
+
+main li + li {
+  margin-top: .4em;
+}
+
+main dl {
+  display: grid;
+  grid-template-columns: 19ch 1fr;
+  gap: .55em 1em;
+  margin-block: .8em;
+}
+
+main dt {
+  color: #aaa;
+}
+
+main dd {
+  margin: 0;
+}
+
+main dd samp {
+  display: block;
+}
+
+main table {
+  width: 100%;
+  margin: .9em 0;
+  border-collapse: collapse;
+}
+
+main td, main th {
+  padding: .3em .6em;
+  vertical-align: top;
+}
+
+main details {
+  border-top: 1px solid #444;
+}
+
+main summary {
+  padding: .65em 0;
+  color: #ff0;
+  cursor: pointer;
+}
+
+main summary:hover, a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 34em) {
+  main dl {
+    display: block;
+  }
+
+  main dt {
+    margin-top: .85em;
+  }
+
+  main td, main th {
+    padding: .25em .35em;
+  }
+}
