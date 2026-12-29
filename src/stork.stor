@@ -72,6 +72,14 @@
   #c Convenience
   <cont ( <data [ ] swap rpush <contexts rpush <stream ( lpop drop rpush ) )
   get-or ( over2 over2 has [ drop get ] [ swap drop swap drop ] if )
+
+  #c "Given an unsigned 64-bit state, return the next state and a random word."
+  xor ( over over | rot rot & - )
+  xorshift64* ( dup #u64 0 = [ drop #u64 1 ] when
+                dup #u8 12 >> xor
+                dup #u8 25 << xor
+                dup #u8 27 >> xor
+                dup #u64 2685821657736338717 * )
   
   map ( over size
         [ dup #i32 0 > ] [

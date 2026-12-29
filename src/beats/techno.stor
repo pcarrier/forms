@@ -1,8 +1,11 @@
-#u32 134 bpm A minor
+#u32 134 bpm A minor  #u32 303 seed!
 
-"1164" progression
+bar four < [ "1164" ] [
+  [ "1164" "6134" "1147" "6651" ] four one held
+] if progression
 
-{ section ( bar eight / six % ) } enter
+{ section ( bar eight / six % )
+  pressure ( bar eight % ) } enter
 [ "Drive" "Lift" "Breakdown"
   "Build" "Drop" "Turnaround" ] section get say
 
@@ -12,7 +15,7 @@ section two = section three = |
   [ "X..." four-times "X...X...X......." #u32 48 fill ]
 if kick
 
-#c "Snare · double the roll every two bars."
+#c "Snare · let ghost hits creep into the spaces between claps."
 [ [ "....x..." twice "....x.....x.X.xx" eight fill ]
   [ "....x..." twice "....x.....x.X.xx" four fill ]
   [ rest ]
@@ -21,15 +24,18 @@ if kick
     "XxxxXxxxXx......" eight fill ]
   [ "....x..." twice "....x.....x.X.xx" four fill ]
   [ "....x..." twice "....x.....x.X.xx" eight fill ]
-] section get eval snare
+] section get eval
+section two = ! [
+  "...x...x.....x.x" #u32 20 pressure five * lace
+] when snare
 
-#c "Hat · add a pulse each bar of the breakdown."
+#c "Hat · send the accents backwards against the growing snare roll."
 [ [ "x.X." four-times "x.X.x.XXx.X.xxXx" four fill ]
-  [ "x.X." four-times "x.X.x.XXx.X.xxXx" two fill ]
+  [ "Xxx" eight four four roll + euclid pressure shift ]
   [ "x" bar eight % one + euclid ]
-  [ "..X...x." twice ]
-  [ "x.Xx" four-times ]
-  [ "..X...x." twice ]
+  [ "xX" five pressure + euclid pressure shift ]
+  [ "x.X." four-times "...x" #u32 40 #u32 70 lace ]
+  [ "..X...x." twice ".x.x" #u32 60 #u32 18 lace ]
 ] section get eval hat
 
 #c "Air · crash on the downbeat of the drop."
@@ -43,25 +49,25 @@ if kick
   [ "............x..." ]
 ] section get eval air
 
-#c "Bass · vary the last two beats."
+#c "Bass · hold the pickup for two bars and improvise the answer."
 section two = section three = |
   [ rest ]
-  [ "..1." twice
-    [ "..1...51" "..1..3.5"
-      ".51...3." "..1.5.7." ] cycle + ]
+  [ [ "..1...1." ".51...1." "..1..31." ] two five held
+    [ "..1...51" "..1..3.5" ".51...3." "..1.5.7." ] six choose + ]
 if harmony bass
 
 #c "Chord · stabs get closer through the build."
 [ [ [ "...1.......1...." "......1......1.." ] cycle ]
-  [ "1" three euclid one shift ]
+  [ "1" three euclid seven vary ]
   [ "1..............." ]
   [ "1" bar eight % two / one + euclid ]
   [ [ "..1...1....1..1." "...1...1..1...1." ] cycle ]
   [ "......1........." ]
 ] section get eval harmony chord
 
-#c "Pluck · rotate five notes one step per bar."
-[ "13585" "15387" "38553" ] cycle
+#c "Pluck · walk from a chord tone, answering each phrase in a new register."
+[ #u32 1 #u32 3 #u32 5 #u32 8 ] four eight held
+[ #i32 2 #i32 -2 #i32 1 #i32 -1 #i32 2 ] five nine walk
 five euclid bar shift harmony pluck
 
 #c "Kick · warehouse thump"
@@ -130,7 +136,8 @@ set 'patch 'chord set
 
 #c "Pluck · acid pulse"
 'pluck-sound layers
-  saw #f64 0.5 pitch acid lowpass #u32 450 toward
+  saw #f64 0.5 pitch acid lowpass
+    [ #u32 350 #u32 720 #u32 1450 ] two ten held toward
     #u32 88 glide #f64 3.7 resonance #f64 0.067 gain
     #u32 302 ms #f64 0.23 room wander mix
   triangle #f64 1.004 pitch #f64 0.05 gain #u32 235 ms

@@ -94,7 +94,7 @@ with `'status` and `'body`. The body is a string for UTF-8 text or binary
 for `application/cbor+form`. Request errors and unsuccessful HTTP responses
 fault the VM. The body limit is 32 KiB, or 48 KiB after STOR escaping.
 
-The [rule30 example](src/examples.ts) defines a small `cbor>` decoder
+The [rule30 example](src/examples/rule30.stor) defines a small `cbor>` decoder
 for arrays of unsigned integers and tag-6 instructions. The bytes
 `85 18 1e c6 18 33 c6 18 51 01 c6 18 4d` encode
 `[ #u64 30 swap >> #u64 1 & ]`. The renderer runs this quotation for
@@ -153,28 +153,48 @@ Try `D dorian`, `E phrygian` or `A "2122122" scale` for custom semitone steps.
 Add a block for `'hat mute`, `'pluck three '8 hit`, or a new
 definition such as `{ spiral ( seven rotating-arp ) } enter spiral`.
 
-Each piece uses seven voices and its own set of patches.
+Change the number before `seed!` in the first block to hear a new take.
+The [toy PRNG](src/examples/prng.stor) and all eight pieces use the same
+`xorshift64*` from [Stork](src/stork.stor). A choice depends on the seed,
+bar and a decision number. Revisit a bar and you get the same notes. Give
+two parts the same decision number and they can agree on a fill.
 
-- [Techno](src/beats/techno.stor) rotates a Euclidean lead over a resonant
-  bass and chord stabs. Six eight-bar sections take the beat through a
-  breakdown, accelerating snare roll and drop.
-- [Dub](src/beats/dub.stor) alternates offbeat organ sevenths, a bass break
-  and darkening stereo echoes over 16 bars at 82 bpm.
-- [Glass](src/beats/glass.stor) carries a 13-step inharmonic bell pattern
-  across an eight-bar swell of pads and filtered noise. They meet again
-  after 104 bars.
-- [Jungle](src/beats/jungle.stor) chops a 168 bpm break into double cuts,
-  drops into half time and brings back the whistle over detuned Reese bass.
+Try these blocks in **blank** after the tempo and scale.
+
+```text
+#u32 89 seed!
+
+"x.X." [ "x.Xx" "x.X." "xxX." ] five choose + twice hat
+
+[ "1164" "6134" "1147" ] four one held progression
+
+"X..." "......x." two #u32 40 lace kick
+
+three [ #i32 1 #i32 -2 #i32 2 ] five nine walk five euclid harmony pluck
+```
+
+`choose` picks an answer for this bar. `held` keeps a choice for four
+bars here. `lace` fills gaps in the kick with a 40% chance of each pickup.
+`walk` starts on degree three and picks intervals until it has five notes,
+reflecting at the scale boundaries. `euclid` spaces them across the bar.
+
+- [Techno](src/beats/techno.stor) walks from a new chord tone every four
+  bars, rotating the lead against a snare roll that builds into the drop.
+- [Dub](src/beats/dub.stor) trades bass hooks and answers, sometimes
+  cutting the band out to let the tape echoes ring.
+- [Glass](src/beats/glass.stor) moves five hammers around nineteen bells
+  on a 13-step cycle. Extra notes slip in as the pad swells.
+- [Jungle](src/beats/jungle.stor) splices the drum break and sub together
+  at 168 bpm, dropping into half time before bringing back the whistle.
 - [Bossa](src/beats/bossa.stor) pairs a two-bar clave with rolled nylon-string
   sevenths. A flute answers the opening phrase over a walking bass bridge.
 - [Funk](src/beats/funk.stor) sets a swinging horn line against clipped wah
   chords, then clears space for a stop-time bass solo and a shout chorus.
-- [Chiptune](src/beats/chiptune.stor) plays four notes in one sixteenth. The
-  six stages include a quiet interlude and a boss fight that turns the
-  coin sound into a descending blast.
-- **Orbit** shifts the accents in 7/8 from 2 + 2 + 3 to 3 + 2 + 2. An
-  eleven-bar reed melody plays over independent five-step percussion and
-  nine-step string patterns. All three line up again after 495 bars.
+- [Chiptune](src/beats/chiptune.stor) chooses a new five-note ladder for
+  each stage. The end of each level sends the lead on a walk down the scale.
+- [Orbit](src/beats/orbit.stor) shifts the accents in 7/8 from 2 + 2 + 3
+  to 3 + 2 + 2. The reed melody, percussion and strings line up again
+  after 495 bars while the accompaniment keeps changing.
 
 In the sound blocks, `two above` adds a diatonic third, `three behind` delays a layer by
 three steps and `echoes` mixes two progressively softer stereo repeats.
@@ -197,10 +217,16 @@ with `'linear` and running that block to see and hear the difference.
 Each ramp takes a shape, an end time in seconds from the start of the layer
 and a target value. A `'set` holds the previous value until that time.
 
-STORM also computes the master transfer curve, stereo impulse envelope,
-pattern symbols and active tracks. The browser checks the commands before
-scheduling them. The notebook worker has no JavaScript, canvas or fetch
-bindings.
+STORM also computes the step onsets, bar end, scheduling deadlines, master
+transfer curve and stereo impulse envelope. Edit `spectrum-rows`, `low-hz`
+or `palette` to change the spectrogram. The browser validates the plan,
+runs Web Audio and draws the FFT samples. The notebook worker has no
+JavaScript, canvas or fetch bindings.
+
+A separate editor VM uses the shipped notebook to lay out blocks, restore
+links and prepare single-block edits or selections. Drafts are data there,
+so you can still share a program with a syntax error. The music VM runs
+your editable evaluator and stays available to the debugger.
 
 Expand the blocks below the instruments to edit the words used by the music.
 These definitions run first. The editor highlights words the program defines,

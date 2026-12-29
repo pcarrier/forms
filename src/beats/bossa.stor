@@ -1,55 +1,70 @@
-#u32 94 bpm F major
+#u32 94 bpm F major #u32 61 seed!
 
 "1251362545362515" progression
 
-{ section ( bar four / four % ) } enter
+{ section ( bar four / four % )
+  bridge? ( section two = )
+  duet ( two one held )
+} enter
 [ "Question" "Answer" "Bridge" "Turnaround" ]
 section get say
 
 #c "Kick · a light pickup before beats one and three."
-section two =
+bridge?
   [ "x.......X......." ]
   [ "X.....x." twice "X.....x.X......." four fill ]
 if kick
 
-#c "Snare · cross-stick in a two-bar bossa clave."
-[ "X.....x.....X..." "....X.....x....." ] cycle
-"....X.....x..x.." eight fill snare
+#c "Snare · keep the two-bar clave, decorate the last tap."
+"X.....x.....X..."
+[ "....X.....x....." "....X.....x..x.." "....X.....x...x." ]
+two choose two fill snare
 
-#c "Hat · add sixteenths in the bridge."
-section two =
+#c "Hat · turn the shaker over every five bars."
+bridge?
   [ "x.xX" four-times ]
-  [ "x.X." four-times "x.X.x.X.x.X.xxX." four fill ]
+  [ [ "x.X.x.X." "x.X.x.X." "x.X.x.xX" "x.X.x.X." "x.Xxx.X." ] cycle
+    [ "x.X.x.X." "x.X.xxX." "x.X.x.Xx" ] three choose + ]
 if hat
 
-#c "Air · brush into the gaps in the clave."
+#c "Air · leave a breath where the flute picks up."
 [ "..........x....." "..x...........X."
-  "..x.......x....." "..............X." ] cycle air
+  "..x.......x....." "..............X." ] cycle
+four #u32 26 chance [ drop rest ] when
+"..............X." eight fill air
 
-#c "Bass · alternate roots and fifths, then walk."
-section two =
+#c "Bass · walk into the next root from one degree above or below."
+{ approach ( 'progression "1" get-or bar one + at #u8 49 - >u32
+             five #u32 64 chance [ six ] [ one ] if +
+             seven % one + >str ) } enter
+bridge?
   [ [ "1...3...5...6..." "1.......5...2..."
       "1...3...5...7..." "1.......5.....3." ] cycle ]
-  [ [ "1.......5......." "1.....1.5......."
-      "1.......5.....7." "1.....5.8......." ] cycle ]
+  [ [ "1.......5......." "1.....1.5......." "1.....5.8......." ] six choose ]
 if harmony bass
+two every bar-steps two > & [
+  'bass bar-steps one - over2 approach hit
+] when
 
-#c "Chord · a syncopated right hand."
+#c "Chord · a syncopated right hand, sometimes ahead of the beat."
 [ [ "1.....1.....1..." "..1.....1..1...." two fill ]
   [ "1..1......1....." "....1.....1...1." two fill ]
   [ "...1..1.....1..." "..1...1.....1..." two fill ]
   [ "1.....1...1....." "..1.....1.....1." two fill ]
-] section get eval harmony chord
+] section get eval
+seven #u32 25 chance [ one shift ] when harmony chord
 
-#c "Pluck · bring the hook back in a higher register."
-[ "..3...5..6..5..." "4.....3.2...1..."
-  "...2..4...3..2.." "1.........2.3..."
-  "..3...5..7..5..." "6.....5.3...1..."
-  "...2..4...6..5.." "4.....2........."
-  "6..5..4.....3..." "2...4.....5....."
-  "7..6..5.....3..." "1.....3...5.6..."
-  "..4...6..8..6..." "5.....4.2...4..."
-  "3..5..8........." "....7...5.....2." ] cycle pluck
+#c "Flute · each two-bar question and reply shares an ornament."
+[ "..3...5." "4.....3." "...2..4." "1......."
+  "..3...5." "6.....5." "...2..4." "4.....2."
+  "6..5..4." "2...4..." "7..6..5." "1.....3."
+  "..4...6." "5.....4." "3..5..8." "....7..." ] cycle
+two every
+  [ [ "2...1..." "..2.3..." "2.3.2..." ] duet ]
+  [ [ ".6..5..." ".7..5..." "56..5..." ] duet ]
+if +
+[ "1.........2.3..." "4.....2........."
+  "1.....3...5.6..." "....7...5.....2." ] section get four fill pluck
 
 #c "Kick · felt beater on a low drum"
 'kick-sound layers
@@ -104,7 +119,7 @@ set 'patch 'air set
     #u32 53 ms mix
 set 'patch 'bass set
 
-#c "Chord · roll four nylon strings a few ms apart"
+#c "Chord · roll the strings, let the top note drift over seven bars."
 'chord-sound layers
   triangle #f64 0.061 gain #u32 62 hold
     #u32 780 ms #f64 -0.16 pan mix
@@ -114,7 +129,8 @@ set 'patch 'bass set
   triangle four above #f64 0.056 behind
     #f64 0.046 gain #u32 46 hold #u32 630 ms
     #f64 0.14 pan mix
-  sine six above #f64 0.082 behind
+  sine [ #u32 6 #u32 8 #u32 6 #u32 5 #u32 6 #u32 8 #u32 6 ]
+    cycle above #f64 0.082 behind
     #f64 0.042 gain #u32 33 hold #u32 734 ms
     #f64 0.21 pan #f64 0.22 room mix
   noise #u32 1680 bandpass #f64 0.039 gain

@@ -1,42 +1,57 @@
-seven eight meter #u32 112 bpm A "1312122" scale
+seven eight meter #u32 112 bpm A "1312122" scale #u32 211 seed!
 
 "11214172421" progression
 
-#c "Eleven bars in A Phrygian dominant."
-{ section ( bar eleven % four / ) } enter
+#c "Move the long group to the front for the turn."
+{ phrase ( bar eleven % )
+  section ( phrase four / )
+  groups ( section one = [ rot rot ] when + + )
+  pickup? ( phrase three = phrase seven = | )
+} enter
 [ "Reed call · 2 + 2 + 3" "Turn · 3 + 2 + 2"
   "Three-bar reply · 2 + 2 + 3" ] section get say
 
-#c "Kick · mark the first and last groups."
-[ "X.......X...x." "X.........X..." "X...x...X...x." ]
-section get "X.......X....." eleven fill kick
+#c "Kick · vary the soft strokes around the accents."
+"X..." [ "...." "...." "..x." ] one choose
+[ "X...x." "X....." "X....x" ] two choose groups
+"X.......X....." eleven fill kick
 
-#c "Snare · answer the low drum on the rim."
-[ "....X.....x.x." "..x.x.X.....x." "....X..x..X.x." ]
-section get "....X...X..xxx" eleven fill snare
+#c "Snare · a finger roll before the next call."
+[ "...." "...x" ] three choose "X..."
+[ "..x.x." "...x.." "....x." ] four choose groups
+pickup? [ drop "....X.....x.xx" ] when
+"....X...X..xxx" eleven fill snare
 
-#c "Hat · move the long beat to the front."
-section one =
-  [ "X.x.x.X.x.X.x." ] [ "X.x.X.x.X.x.x." ] if
+#c "Hat · the jingles always mark the start of each group."
+"X.x." "X.x." [ "X.x.x." "X...x." "X.x.xx" ] five choose groups
 "X...X...X....." eleven fill hat
 
 #c "Air · five steps against fourteen."
 "..x.X" continuous air
 
-#c "Bass · walk up to the octave in the reply."
-[ "1.....5.1...5." "1...5.8...1..." "1...3...5.7.8." ]
-section get "1.......1....." eleven fill harmony bass
+#c "Bass · walk to the octave in the reply."
+"1..." [ "...." "5..." "..5." ] six choose
+[ "1...5." "1...3." "1....." ] seven choose groups
+section two = [ drop "1...3...5.7.8." ] when
+"1.......1....." eleven fill harmony bass
 
 #c "Chord · a nine-step ostinato on paired strings."
 "1..3.5..." continuous harmony chord
 
-#c "Pluck · the reed leans from B flat into C sharp."
-[ "5...2.3.5...6." "5.3.2...1....."
-  "2...4...6.5.4." "3..21...5....."
-  "6...5.4...2..." "3.2.1........."
-  "........7.6.4." "2.....4.5.6..."
-  "8...6.5.4...5." "6.5.4...2.3.2."
-  "1.......1....." ] bar eleven % get pluck
+#c "Pluck · a grace note just above the next pitch."
+{ call ( [ "5...2.3.5...6." "5.3.2...1....." "2...4...6.5.4."
+           "3..21...5....." "6...5.4...2..." "3.2.1........."
+           "........7.6.4." "2.....4.5.6..." "8...6.5.4...5."
+           "6.5.4...2.3.2." "1.......1....." ] phrase get )
+  neighbour ( dup "." = ! [
+    "23456787" swap zero get #u8 49 - >u32 note
+  ] when )
+  grace ( [ dup thirteen = [ drop "." ]
+            [ one + call swap note neighbour ] if ] steps )
+} enter
+#c "Repeat the ornaments every eleven bars."
+{ } 'bar >sym phrase set enter
+call grace #u32 20 #u32 26 lace leave pluck
 
 #c "Kick · a palm on the middle of a frame drum"
 'kick-sound layers
@@ -52,7 +67,8 @@ set 'patch 'kick set
   triangle #u32 368 pitch #f64 1.29 bend
     #u32 21 sweep #f64 0.108 gain #u32 113 ms
     #u32 92 accent #f64 -0.21 pan #f64 0.18 room mix
-  noise #u32 2450 bandpass #f64 0.154 gain
+  noise [ #u32 2450 #u32 2750 #u32 2160 ] nine choose
+    bandpass #f64 0.154 gain
     one attack #u32 56 ms #f64 -0.23 pan mix
 set 'patch 'snare set
 
@@ -68,7 +84,8 @@ set 'patch 'hat set
 
 #c "Air · two hollow tones from a slit drum"
 'air-sound layers
-  sine #u32 658 pitch #f64 1.12 bend eleven sweep
+  sine [ #u32 658 #u32 740 #u32 880 ]
+    five ten held pitch #f64 1.12 bend eleven sweep
     #f64 0.058 gain #u32 136 ms #u32 143 accent
     #f64 0.52 pan #f64 0.29 room mix
   triangle #u32 989 pitch #f64 0.035 gain
@@ -97,8 +114,11 @@ set 'patch 'chord set
 
 #c "Pluck · a low reed with a breath of air"
 'pluck-sound layers
-  square #f64 0.5 pitch #f64 0.958 bend #u32 58 sweep
-    #u32 680 lowpass #u32 1690 toward #u32 97 glide
+  square #f64 0.5 pitch
+    pickup? [ #f64 1.039 ] [ #f64 0.958 ] if bend #u32 58 sweep
+    #u32 680 lowpass
+    [ #u32 1690 #u32 2180 #u32 1330 ] section get toward
+    #u32 97 glide
     #f64 0.085 gain #u32 28 attack #f64 1.16 sustain
     #u32 410 ms #f64 0.11 pan #f64 0.25 room mix
   sine #f64 1.002 pitch #f64 0.046 gain

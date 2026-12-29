@@ -1,3 +1,4 @@
+import { Type, type Sap } from "./sap";
 import { Player } from "./beats/player";
 import { updateVocabulary } from "./beats/editor";
 import { arrange, render } from "./beats/session";
@@ -19,29 +20,22 @@ const [stork, notebook, library, sound, perform, plots, ...examples] = await Pro
 });
 
 const blocks = (text: string) => text.trim().split(/\n\n+/);
-const presets = new Map(buttons.map((button, i) => [button.textContent!, blocks(examples[i])]));
-// Definitions run first so every editable pattern and instrument can use them.
-const definitions = [
+const setup = [
   '#c "Stork · primitives and control flow"\n' + stork.trim(),
   notebook.trim(), ...blocks(library), ...blocks(sound), perform.trim(), ...blocks(plots),
 ];
-const original = (name: string) => [...definitions, ...presets.get(name)!];
-// The editor runs the shipped evaluator with quoted text, even when a draft
-// contains syntax errors. Send each vector separately to fit the VM input buffer.
-const quote = (text: string) => JSON.stringify(text);
-const texts = (items: string[]) => "[ " + items.map(quote).join(" ") + " ]";
-const workspace = (action: "layout" | "restore" | "edits", fields: string, ...data: string[]) =>
-  arrange([stork, ...data, "{ setup-count #u32 " + definitions.length +
-    " action [ " + action + " ] " + fields + " } enter", notebook]);
-const orders = new Map<number, number[]>();
-for (const piece of presets.values()) {
-  if (!orders.has(piece.length)) {
-    const order = await workspace("layout", "piece-count #u32 " + piece.length);
-    orders.set(piece.length, order.map(index => Number(index[1])));
-  }
+const pieces = Object.fromEntries(examples.map((text, i) => [buttons[i].textContent!, blocks(text)]));
+function workspace(action: "page" | "share" | "revise", inputs: object) {
+  // Send drafts as data. Split at code point boundaries to leave room for
+  // UTF-8 and escapes in each VM input, even when a draft is too big to run.
+  const data = JSON.stringify(action === "revise" ? inputs : { setup, pieces, ...inputs });
+  const chunks = data.match(/.{1,8192}/gsu)!.map((part, i) => JSON.stringify(part) + (i ? " +" : ""));
+  return arrange([stork, ...chunks, "{ action [ editor-input " + action + " ] } enter", notebook]);
 }
+
+let slots: Sap[][] = [];
 let drafts = new Map<string, string[]>();
-let preset = "techno";
+let preset = "";
 let bar = 0;
 let active: string[] = [];
 let activePreset = "";
@@ -50,6 +44,7 @@ let queued: Frame | undefined;
 let revision = 0;
 let inspection: { index: number } | undefined;
 let fault: number | undefined;
+let loading = true;
 
 function message(text: string, style = "") {
   status.value = text;
@@ -59,11 +54,11 @@ function message(text: string, style = "") {
 function controls() {
   play.textContent = player.playing ? "stop" : "play";
   play.classList.toggle("playing", player.playing);
-  play.disabled = !player.playing && (!current || activePreset !== preset);
-  get("prev").disabled = player.playing || !bar;
-  get("next").disabled = player.playing;
-  get("bar").textContent = "bar " + bar;
-  get("tempo").textContent = current ? current.score.bpm + " bpm" : "";
+  play.disabled = loading || (!player.playing && (!current || activePreset !== preset));
+  get("prev").disabled = loading || player.playing || !current?.controls || current.controls.prev === bar;
+  get("next").disabled = loading || player.playing || !current;
+  get("bar").textContent = current?.controls?.bar ?? "";
+  get("tempo").textContent = current?.controls?.tempo ?? "";
 }
 
 function dirty() {
@@ -162,7 +157,7 @@ play.onclick = () => {
   }
 };
 window.addEventListener("pagehide", () => { if (player.playing) stop(); });
-get("prev").onclick = () => { bar = Math.max(0, bar - 1); void replay(); };
+get("prev").onclick = () => { bar = current!.controls!.prev; void replay(); };
 get("next").onclick = () => { bar = current?.score.next ?? 0; void replay(); };
 get("volume").oninput = () => player.setVolume(get<HTMLInputElement>("volume").valueAsNumber / 100);
 
@@ -180,64 +175,85 @@ function clearInspection() {
 async function runPhrase(index: number) {
   const input = rows[index].input;
   const selection = input.value.slice(input.selectionStart, input.selectionEnd).trim();
-  const updated = activePreset === preset ? rows.map((_, i) => active[i] ?? "") : lines();
-  if (selection && index < 2) {
-    message("Run this setup block in full or inspect its words in a new block.");
-    return;
-  }
-  if (!selection) {
-    updated[index] = input.value;
-    return submit(updated);
-  }
-  // Inspect a subexpression in its original scope without touching the loop.
+  const request = selection ? revision : ++revision;
   clearInspection();
-  const request = { index };
-  inspection = request;
+  const view = inspection = { index };
   try {
-    const frame = await render([...updated.slice(0, index), selection], bar, true);
-    if (inspection !== request) return;
+    const updated = (await workspace("revise", {
+      lines: lines(), active: activePreset === preset ? active : [], index, selection,
+    })).map(string);
+    if (request !== revision) return;
+    if (!selection) return submit(updated);
+    if (inspection !== view) return;
+    const frame = await render(updated, bar, true);
+    if (inspection !== view) return;
     display(index, frame.results[index], frame.score.master);
     message("selection · program unchanged");
   } catch (error) {
-    if (inspection === request) displayError(index, (error as Error).message);
+    if (inspection === view) {
+      displayError(index, (error as Error).message);
+      message((error as Error).message, "error");
+    }
   }
 }
 
-function append(text: string, index = rows.length) {
-  const input = addPhrase(index, text, () => runPhrase(index), index < definitions.length);
+function append([slot, name, text, fold] = slots[rows.length]) {
+  const index = Number(slot[1]);
+  const input = addPhrase(index, string(name), text[0] === Type.Undef ? "" : string(text),
+    () => runPhrase(index), fold[1] === true);
   input.oninput = () => {
     clearInspection();
     dirty();
   };
-  get("add").disabled = rows.length >= 64;
+  get("add").disabled = loading || rows.length >= slots.length;
   return input;
 }
 
-function select(name: string) {
-  preset = name;
-  for (const button of buttons) button.setAttribute("aria-pressed", String(button.textContent === preset));
-  clearNotebook();
-  const program = drafts.get(name) ?? original(name);
-  for (const i of orders.get(presets.get(name)!.length)!) {
-    if (i < program.length) append(program[i], i);
-  }
-  if (!player.playing) bar = 0;
+function loadingPage(busy: boolean) {
+  loading = busy;
+  get("score").inert = busy;
+  get("add").disabled = busy || rows.length >= slots.length;
+  for (const id of ["reset", "run", "share"]) get(id).disabled = busy || !rows.length;
   controls();
+}
+
+async function select(name: string, params = new URLSearchParams(), key = link) {
+  const id = ++revision;
+  inspection = undefined;
+  loadingPage(true);
   message("loading…");
+  try {
+    const [selected, layout] = await workspace("page", {
+      requested: name, draft: drafts.get(name) ?? [], params: Object.fromEntries(params),
+    });
+    if (id !== revision) return;
+    link = key;
+    preset = string(selected);
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.textContent === preset));
+    clearNotebook();
+    slots = vector(layout, 64).map(row => vector(row, 4));
+    for (const row of slots) if (row[2][0] !== Type.Undef) append(row);
+    if (!player.playing) bar = 0;
+  } catch (error) {
+    if (id === revision) message((error as Error).message, "error");
+    return;
+  } finally {
+    if (id === revision) loadingPage(false);
+  }
   void runAll();
 }
 for (const button of buttons) button.onclick = () => {
   drafts.set(preset, lines());
-  select(button.textContent!);
+  void select(button.textContent!);
 };
-get("add").onclick = () => append("").focus();
+get("add").onclick = () => append().focus();
 get("reset").onclick = () => {
   drafts.delete(preset);
-  select(preset);
+  void select(preset);
 };
 get("run").onclick = runAll;
 document.addEventListener("keydown", event => {
-  if (event.target instanceof Element && event.target.closest(".debugger")) return;
+  if (loading || event.target instanceof Element && event.target.closest(".debugger")) return;
   if (event.key === "Escape") clearInspection();
   if (event.key !== "Enter") return;
   if (event.altKey) {
@@ -255,10 +271,9 @@ document.addEventListener("keydown", event => {
 // Keep shared edits to the music independent of changes in the library.
 const share = get("share");
 share.onclick = async () => {
-  const params = new URLSearchParams({ preset });
+  const params = new URLSearchParams();
   try {
-    const edits = await workspace("edits", "", "{ base " + texts(original(preset)) + " } enter",
-      "{ lines " + texts(lines()) + " } enter");
+    const edits = await workspace("share", { requested: preset, lines: lines() });
     for (const edit of edits) {
       const [key, value] = vector(edit, 2);
       params.set(string(key), string(value));
@@ -281,13 +296,11 @@ share.onclick = async () => {
 // of drafts per shared program so Back can restore unsubmitted code too.
 const sessions = new Map<string, { preset: string; drafts: typeof drafts }>();
 let link: string | undefined;
-let navigation = 0;
 
-async function openProgram() {
-  const request = ++navigation;
+function openProgram() {
   const params = new URLSearchParams(location.hash.slice(1));
   const name = params.get("preset") ?? "";
-  const key = presets.has(name) ? location.hash : "";
+  const key = buttons.some(button => button.textContent === name) ? location.hash : "";
   if (key === link) return;
   if (link !== undefined) {
     revision++;
@@ -305,22 +318,7 @@ async function openProgram() {
 
   const saved = sessions.get(key);
   drafts = saved?.drafts ?? new Map();
-  if (key && !saved) {
-    const pairs = [...params.entries()].flat().map(quote).join(" ");
-    try {
-      const shared = await workspace("restore", "preset " + quote(name) + " params { " + pairs + " }",
-        "{ base " + texts(original(name)) + " } enter");
-      if (request !== navigation) return;
-      drafts.set(name, shared.map(string));
-    } catch (error) {
-      if (request !== navigation) return;
-      link = key;
-      select(name);
-      return message((error as Error).message, "error");
-    }
-  }
-  link = key;
-  select(saved?.preset ?? (key ? name : "techno"));
+  void select(saved?.preset ?? name, key && !saved ? params : undefined, key);
 }
 window.addEventListener("hashchange", openProgram);
 openProgram();

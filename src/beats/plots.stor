@@ -21,20 +21,44 @@
   low-hz #f64 20
   high-hz #f64 16000
   spectrum-rows #i32 128
-  #c "Convert a logarithmic row edge to a fractional FFT bin at 44,100 Hz."
+  #c "Convert a logarithmic row edge to a fractional FFT bin."
   spectrum-bin (
     >f64 spectrum-rows >f64 / high-hz low-hz / swap ^ low-hz *
-    #f64 2048 * #f64 44100 / )
-  spectrum-settings (
-    spectrum-db [ ] [ dup size spectrum-rows <= ] [
-      dup size spectrum-bin rpush
-    ] while rpush )
+    fft-size >f64 * sample-rate >f64 / )
 } enter
-#c "Share the same row boundaries across every instrument in the bar."
-{ } 'spectrum >sym spectrum-settings set enter
 
-#c "Trace the same gain curve the speakers play."
+#c "Render the spectrogram and trace the gain curve the speakers play."
 {
+  sample-rate #u32 44100
+  fft-size #u32 2048
+  column-limit #u32 320
+  quantum #u32 128
+  palette [ [ #f64 0 "#101013" ] [ #f64 0.25 "#28233e" ]
+            [ #f64 0.75 "voice" ] [ #f64 1 "#fff" ] ]
+  #c "Interpolate between adjacent FFT samples and label the same frequency."
+  band (
+    { } swap 'bin >sym swap set enter
+    [ ] bin >u32 rpush bin bin >u32 >f64 - rpush
+        bin sample-rate >f64 * fft-size >f64 / pixel " Hz" + rpush leave )
+  #c "Share one frequency scale and palette across all the voices."
+  spectrum (
+    spectrum-rows #i32 1 < spectrum-rows #i32 256 > |
+      [ "Use 1 to 256 spectrum rows." fault ] when
+    spectrum-db [ ] [ dup size spectrum-rows <= ] [
+      dup size spectrum-bin band rpush
+    ] while rpush
+    sample-rate rpush fft-size rpush palette rpush )
+  #c "Fit the note in the column budget, stepping by whole audio quanta."
+  round-up ( dup >u32 swap over >f64 > >u32 + )
+  divide-up ( /% zero > >u32 + )
+  scan (
+    sample-rate >f64 * round-up one longer
+    { } swap 'frames >sym swap set enter
+    { } 'hop >sym frames quantum column-limit * divide-up quantum * set enter
+    [ ] frames fft-size + rpush frames hop divide-up rpush
+    #c "Center the first FFT on the onset. Half a sample avoids rounding down."
+        fft-size two / >f64 #f64 0.5 + sample-rate >f64 / rpush
+        hop >f64 sample-rate >f64 / rpush leave leave )
   #c "Sample exponential ramps more often near the louder end."
   exponential-point (
     plot-phase dup plot-length * plot-start + swap
@@ -74,5 +98,5 @@
     [ dup size plot-layers size < ] [
       plot-layers over size get plot-line rpush
     ] while rpush
-    plot-layers rpush plot-end rpush spectrum rpush leave leave )
+    plot-layers rpush plot-end rpush plot-end scan rpush leave leave )
 } enter

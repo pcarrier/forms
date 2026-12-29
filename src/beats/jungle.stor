@@ -1,79 +1,73 @@
-#u32 168 bpm G minor #u32 53 swing
+#u32 168 bpm G minor #u32 53 swing #u32 94 seed!
 
-"11671146" progression
+#c "Borrow a different turnaround every eight bars."
+"1167" [ "1146" "6415" "1374" ] eight one held +
+progression
 
-{ section ( bar eight / four % ) } enter
+#c "Slice the drums and sub at the same point."
+{ section ( bar eight / four % )
+  cut ( two three roll )
+  splice ( cut get + )
+} enter
 [ "Breaks" "Double cuts" "Half time" "Rewind" ]
 section get say
 
-#c "Kick · split the downbeat on the second pass."
-[ [ [ "X.x.......X....." "X......x.X....x." ]
-    cycle ]
-  [ [ ".xX...x...X....." "X..x.....X.X...." ]
-    cycle ]
-  [ "X.............x." rest four fill ]
-  [ [ "X.x....X..x....." "X.....X..x...x.." ]
-    cycle ]
-] section get eval
+#c "Kick · splice a new ending onto each two-beat break."
+[ "X.x....." ".xX...x." "X......." "X.....X." ]
+section get
+[ "..X....." ".X....x." "x..X...." ] splice
+section two = [ drop "X.............x." rest four fill ] when
 "X..x..X........." eight fill
 "X..............." #u32 32 fill kick
 
-#c "Snare · ghost strokes between the backbeats."
+#c "Snare · duck around the kick, then chop the last beat."
 section two =
   [ "........X....x.." "........X.xxXxxx" eight fill ]
-  [ [ "....X..x.x..X..." "....X.x....xX..x"
-      "....X..x...X..x." "....X.x..X...xX." ] cycle
-    "....X..xX.xxX.Xx" eight fill ]
+  [ [ "....X..x" "....X.x." "...xX..." ] three choose
+    [ ".x..X..." "...xX..x" ".X...xX." ] splice
+    [ "....X..xX.xxX.Xx" "....X.x.X..xXX.X"
+      "....X..xX.xXXX.." ] four choose eight fill ]
 if snare
 
-#c "Hat · open the gaps in half time."
+#c "Hat · turn the break inside out over five accents."
 [ [ "x.X.xxX." twice ]
-  [ "x.Xx.xX.xxX.x.Xx" ]
+  [ "XxxxX" eleven euclid cut shift ]
   [ "..X...x." twice ]
-  [ "x.Xx" four-times ]
+  [ "x.X." four-times "...x" #u32 20 #u32 70 lace ]
 ] section get eval
 "x.X.x.X........." eight fill hat
 
-#c "Air · reverse the swish into each fourth bar."
-[ [ "X..............." ] [ rest ]
-  [ "............x..." ] [ rest ] ]
-cycle eval air
+#c "Air · swells start a beat before the next downbeat."
+bar eight % zero = [ "X..............." ] [
+  five #u32 22 chance [ "......x........." ] [ rest ] if
+  "............x..." four fill
+] if air
 
-#c "Bass · answer the sub with octave jumps."
-[ [ [ "1......1..8..5.." "1.....5..1......"
-      "1..1......5....." "1......5....1..." ] cycle ]
-  [ "1..8..1...5..1.." "1.....8..5.1...." two fill ]
-  [ "1..............."
-    "1.......5......." two fill ]
-  [ "1.....1..8...5.." "1..1...5..8..1.." two fill ]
-] section get eval "1.....1........." eight fill
-harmony bass
+#c "Bass · catch the kick, leave space for the snare roll."
+[ "1......1" "1..8..1." "1......." "1.....1." ] section get
+[ "..8..5.." ".1....5." "5..8...." ] splice
+section two = [ drop "1..............." "1.......5......." two fill ] when
+"1.....1........." eight fill harmony bass
 
-#c "Chord · let a wide seventh hang over the edits."
+#c "Chord · a slow pad, then syncopated stabs in the cuts."
 [ [ "1..............." rest two fill ]
-  [ "...1.......1...." "......1........." two fill ]
+  [ [ "...1.......1...." "......1........." ] six choose ]
   [ "1.........1....." ]
   [ "......1........." "1..............." two fill ]
 ] section get eval harmony chord
 
-#c "Pluck · cut the call short, stretch it, rewind."
-[ [ "..8..7.5......3." ".....2..1......."
-    "..8..7.5......3." "....4..2.....4.."
-    "..8..7.5...3.5.." ".....2..1...2.3."
-    "..4..5....6....." "5..3............" ]
-  [ "..8..7.5..8..7.5" ".....2..1......."
-    "..8..7.5......3." "....4..2..4..2.."
-    "..8..7.5......3." "2.2..1..1...2.3."
-    "..4..5....6....." "5..3..1.....3.5." ]
-  [ "5.........3....." "2..............."
-    "1.....3........." "4..........5...."
-    "8.........5....." "3.........2....."
-    "1.....3...5....." "6...........7..." ]
-  [ "...3......5.7..8" "1..2............"
-    "..8..7.5......3." "..4..2...2..4..."
-    "..8..7.5..3....." ".....2..1...2.3."
-    "..4..5....6....." "5..3..1.....3.5." ]
-] section get cycle pluck
+#c "Pluck · stretch or reverse the whistle, answer it every other bar."
+two every [
+  [ ".....2..1......." "....4..2.....4.." ".....2..1...2.3."
+    "2.2..1.....3.5.." ] seven choose
+  "5..3..1........." eight fill
+] [
+  [ [ "..8..7.5" [ "......3." "...3.5.." ".....7.." ] eight choose + ]
+    [ "..8..7.5" twice ]
+    [ [ "8.....5...3....." "5.....3...1....." ] bar two / at ]
+    [ "...3..5...5.7..8" ]
+  ] section get eval
+] if harmony pluck
 
 #c "Kick · tight skin and a clipped beater"
 'kick-sound layers
@@ -117,7 +111,7 @@ set 'patch 'hat set
     #u32 550 ms #u32 840 accent #f64 0.34 room mix
 set 'patch 'air set
 
-#c "Bass · detuned Reese pair over a steady sub"
+#c "Bass · two Reese filters open against each other over five bars."
 'bass-sound layers
   sine #f64 0.15 gain eight attack
     #f64 1.65 sustain #u32 320 ms mix
@@ -127,7 +121,8 @@ set 'patch 'air set
     #u32 145 toward #u32 215 glide #f64 0.052 gain
     #f64 1.25 sustain #u32 370 ms #f64 -0.32 pan mix
   saw #f64 2.024 pitch #u32 180 lowpass
-    #u32 760 toward #u32 245 glide #f64 0.052 gain
+    [ #u32 760 #u32 430 #u32 920 #u32 1390 #u32 580 ] cycle toward
+    #u32 245 glide #f64 0.052 gain
     #f64 1.25 sustain #u32 370 ms #f64 0.32 pan mix
 set 'patch 'bass set
 

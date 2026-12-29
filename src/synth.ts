@@ -110,26 +110,23 @@ export function createSynth(context: BaseAudioContext, destination: AudioNode, m
   };
 }
 
-const rate = 44100, size = 2048;
-
 // Map the first and last CSS pixels to the exact limits. Hit testing can
 // include a fraction of a pixel outside the canvas on either side.
 export function spectrogramCursor(plot: Plot, x: number, y: number, width: number, height: number) {
   const fraction = (p: number, span: number) => p < 1 ? 0 : p >= span - 1 ? 1 : p / span;
-  const { bins } = plot.spectrum;
-  const row = Math.round((1 - fraction(y, height)) * (bins.length - 1));
+  const { bands } = plot.spectrum;
+  const row = Math.round((1 - fraction(y, height)) * (bands.length - 1));
   const ms = Math.round(fraction(x, width) * plot.duration * 1000);
-  return ms + " ms · " + Math.round(bins[row] * rate / size) + " Hz";
+  return ms + " ms · " + bands[row].label;
 }
 
 // Render the same instrument and master chain as playback, with no audio output.
 // Read the browser's FFT at render-quantum boundaries, centered on the note.
 export async function spectrogram(plot: Plot, master: Master, color: string) {
-  const { low, high, bins } = plot.spectrum;
-  const frames = Math.max(1, Math.ceil(plot.duration * rate));
-  const hop = 128 * Math.ceil(frames / (128 * 320));
-  const width = Math.ceil(frames / hop), height = bins.length - 1;
-  const context = new OfflineAudioContext(1, frames + size, rate);
+  const { low, high, rate, size, bins, bands } = plot.spectrum;
+  const { frames, width, start, stride } = plot.scan;
+  const height = bands.length - 1;
+  const context = new OfflineAudioContext(1, frames, rate);
   const analyser = context.createAnalyser();
   analyser.fftSize = size;
   analyser.smoothingTimeConstant = 0;
@@ -141,10 +138,7 @@ export async function spectrogram(plot: Plot, master: Master, color: string) {
 
   const palette = document.createElement("canvas").getContext("2d")!;
   const gradient = palette.createLinearGradient(0, 0, 256, 0);
-  gradient.addColorStop(0, "#101013");
-  gradient.addColorStop(0.25, "#28233e");
-  gradient.addColorStop(0.75, color);
-  gradient.addColorStop(1, "#fff");
+  for (const [at, ink] of plot.spectrum.palette) gradient.addColorStop(at, ink === "voice" ? color : ink);
   palette.fillStyle = gradient;
   palette.fillRect(0, 0, 256, 1);
   const colors = new Uint32Array(palette.getImageData(0, 0, 256, 1).data.buffer);
@@ -155,17 +149,15 @@ export async function spectrogram(plot: Plot, master: Master, color: string) {
   function column(x: number) {
     analyser.getByteFrequencyData(spectrum);
     for (let y = 0; y < height; y++) {
-      const start = bins[y], end = bins[y + 1];
+      const { k, mix } = bands[y];
       // Interpolate narrow bands in the bass and keep peaks in wider bands.
-      const k = Math.floor(start);
-      let value = spectrum[k] + (start - k) * ((spectrum[k + 1] ?? spectrum[k]) - spectrum[k]);
-      for (let i = k + 1; i < end; i++) value = Math.max(value, spectrum[i]);
+      let value = spectrum[k] + mix * ((spectrum[k + 1] ?? spectrum[k]) - spectrum[k]);
+      for (let i = k + 1; i < bins[y + 1]; i++) value = Math.max(value, spectrum[i]);
       pixels[(height - 1 - y) * width + x] = colors[Math.round(value)];
     }
   }
-  // Avoid rounding down into the previous quantum when converting to seconds.
   const pauses = Array.from({ length: width }, (_, x) =>
-    context.suspend((size / 2 + x * hop + 0.5) / rate).then(() => {
+    context.suspend(start + x * stride).then(() => {
       column(x);
       return context.resume();
     })

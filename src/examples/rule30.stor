@@ -1,0 +1,18 @@
+#c "Rule 30 uses the same renderer, with the rule itself fetched as CBOR."
+#c "Decode a CBOR array of small unsigned integers and tag-6 instructions."
+{ byte ( dup size #i32 0 = [ "truncated CBOR" fault ] when lpop )
+  uint ( dup #u8 24 > [ "unsupported CBOR value" fault ] when
+         dup #u8 24 = [ drop byte ] when )
+  item ( byte dup #u8 198 =
+         [ drop byte uint >immediate ] [ uint >u64 ] if )
+  cbor> ( >vec byte #u8 128 - uint >i32 swap [ ] swap
+          #c "Stack holds length, decoded items, unread bytes."
+          [ dup size #i32 0 > ] [ item rot swap rpush swap ] while
+          drop swap over size = ! [ "invalid CBOR array length" fault ] when ) }
+enter
+  #c seed #u64 1   #c rows #u8 16
+  #c "The binary program decodes to [ #u64 30 swap >> #u64 1 & ]."
+  { 'url '/rule30.cbor 'headers { 'accept 'application/cbor+form } }
+  fetch 'body get cbor>
+  '/automaton.stor fetch 'body get stor> eval
+leave

@@ -1,0 +1,7 @@
+{ u64-factorial ( #u64 1
+                  [ over #u64 1 > ]
+                  [ over * swap #u64 1 - swap ] while
+                  swap drop ) }
+enter
+  #u64 20 u64-factorial
+leave
