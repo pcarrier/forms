@@ -1,4 +1,5 @@
 import { Player } from "./beats/player";
+import { updateVocabulary } from "./beats/editor";
 import { render } from "./beats/session";
 import { Fault, type Frame } from "./beats/score";
 import { addPhrase, clearNotebook, display, highlight, rows, displayError, source } from "./beats/notebook";
@@ -7,23 +8,26 @@ const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.
 const play = get("play");
 const status = get<HTMLOutputElement>("status");
 const player = new Player();
-const music = (name: string) => source("/sources/src/beats/" + name + ".stor");
 const links = [...document.querySelectorAll<HTMLButtonElement>("#presets button")];
-const [stork, notebook, library, sound, perform, plots, ...examples] = await Promise.all([
-  source("/stork.stor"), music("notebook"), music("library"), music("sound"),
-  music("perform"), music("plots"), ...links.map(button => music(button.textContent!)),
-]).catch(error => {
+const files = [...get<HTMLTemplateElement>("definition-links").content.querySelectorAll("a")];
+const examples = [...document.querySelectorAll<HTMLAnchorElement>("#presets a")];
+const code = await Promise.all([...files, ...examples].map(source)).catch(error => {
   message(error.message, "error");
   throw error;
 });
 
 const blocks = (text: string) => text.trim().split(/\n\n+/);
-const presets = new Map(links.map((button, i) => [button.textContent!, blocks(examples[i])]));
+const presets = new Map(links.map((button, i) => [button.textContent!, blocks(code[files.length + i])]));
 // Definitions run first so every editable pattern and instrument can use them.
-const definitions = [
-  '#c "Stork · primitives and control flow"\n' + stork.trim(),
-  notebook.trim(), ...blocks(library), ...blocks(sound), perform.trim(), ...blocks(plots),
-];
+const definitions: string[] = [];
+const definitionLinks = new Map<number, HTMLAnchorElement>();
+files.forEach((file, i) => {
+  definitionLinks.set(definitions.length, file);
+  const text = code[i].trim();
+  if (i === 0) definitions.push('#c "Stork · primitives and control flow"\n' + text);
+  else if (file.hasAttribute("data-split")) definitions.push(...blocks(text));
+  else definitions.push(text);
+});
 const original = (name: string) => [...definitions, ...presets.get(name)!];
 let drafts = new Map<string, string[]>();
 let preset = "techno";
@@ -56,6 +60,7 @@ function dirty() {
 }
 
 function paint(frame: Frame) {
+  if (updateVocabulary(frame.words)) rows.forEach(row => row.repaint());
   frame.results.forEach((result, index) => {
     if (index !== inspection?.index && index !== fault) display(index, result, frame.score);
   });
@@ -191,7 +196,7 @@ async function runPhrase(index: number) {
 }
 
 function append(text: string, index = rows.length) {
-  const input = addPhrase(index, text, () => runPhrase(index), index < definitions.length);
+  const input = addPhrase(index, text, () => runPhrase(index), index < definitions.length, definitionLinks.get(index));
   input.oninput = () => {
     clearInspection();
     dirty();

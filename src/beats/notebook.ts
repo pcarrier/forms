@@ -2,10 +2,10 @@ import type { Score, Result, Plot } from "./score";
 import { editor } from "./editor";
 
 const score = document.getElementById("score")!;
-export const rows: { input: HTMLTextAreaElement; result: HTMLOutputElement; box: HTMLElement }[] = [];
+export const rows: { input: HTMLTextAreaElement; result: HTMLOutputElement; box: HTMLElement; repaint: () => void }[] = [];
 let step = -1;
 
-export function addPhrase(index: number, text: string, run: () => void, definition: boolean) {
+export function addPhrase(index: number, text: string, run: () => void, definition: boolean, file?: HTMLAnchorElement) {
   const name = "Block " + (score.childElementCount + 1);
   const box = document.createElement("div");
   box.className = "phrase";
@@ -29,16 +29,18 @@ export function addPhrase(index: number, text: string, run: () => void, definiti
   result.setAttribute("aria-live", "off");
   box.append(button, container, result);
   score.append(box);
-  rows[index] = { input, result, box };
-  editor(input)(text);
+  input.value = text;
+  rows[index] = { input, result, box, repaint: editor(input) };
   const size = () => resizeInput(input);
   input.addEventListener("input", size);
   // Folding a phrase changes neither its scope nor its execution order.
   const label = () => input.value.match(/^#c "([^"\n]+)"/)?.[1];
-  if (definition && label()) {
+  if (definition && (label() || file)) {
+    const header = document.createElement("div");
+    header.className = "definition";
     const fold = document.createElement("button");
     fold.className = "fold";
-    fold.textContent = label()!;
+    fold.textContent = label() || "Code";
     const expand = (open: boolean) => {
       box.classList.toggle("expanded", open);
       container.hidden = !open;
@@ -47,8 +49,13 @@ export function addPhrase(index: number, text: string, run: () => void, definiti
     };
     fold.onclick = () => expand(!!container.hidden);
     input.addEventListener("input", () => { fold.textContent = label() || "Code"; });
-    container.before(fold);
-    expand(false);
+    header.append(fold);
+    if (file) {
+      file.target = "_blank";
+      header.append(file);
+    }
+    container.before(header);
+    expand(!label());
   } else size();
   return input;
 }
@@ -77,7 +84,7 @@ export function highlight(position: number) {
   }
 }
 
-function patternStrip(voice: string, pattern: string, live: boolean) {
+function patternStrip(marks: Score["marks"], voice: string, pattern: string, live: boolean) {
   const strip = document.createElement("span");
   strip.className = "strip " + voice;
   strip.dataset.voice = voice;
@@ -87,10 +94,8 @@ function patternStrip(voice: string, pattern: string, live: boolean) {
   strip.title = voice + " · " + pattern + (live ? "" : " · preview");
   for (const [i, value] of [...pattern].entries()) {
     const tick = document.createElement("i");
-    if (value !== ".") {
-      tick.className = value === "x" ? "on soft" : "on";
-      tick.textContent = value;
-    }
+    const mark = marks.get(value);
+    if (mark) [tick.textContent, tick.className] = mark;
     if (live && i === step) tick.classList.add("current");
     strip.append(tick);
   }
@@ -119,7 +124,7 @@ export function display(index: number, data: Result, score: Score) {
   el.replaceChildren();
   el.classList.remove("error");
   if (data.text) el.append(data.text);
-  for (const pattern of data.patterns) el.append(patternStrip(...pattern));
+  for (const pattern of data.patterns) el.append(patternStrip(score.marks, ...pattern));
   const shape = score.shapes.get(data.patch ?? "");
   if (data.patch && shape?.lines.length) el.append(drawPatch(data.patch, shape));
 }
@@ -132,34 +137,21 @@ export function displayError(index: number, message: string) {
   row.box.querySelector<HTMLButtonElement>('.fold[aria-expanded="false"]')?.click();
 }
 
-const files = new Map<string, Promise<string>>();
-export function source(path: string) {
-  if (!files.has(path)) {
-    files.set(path, fetch(path).then(response => {
-      if (!response.ok) throw Error("Could not load " + path);
-      return response.text();
-    }));
-  }
-  return files.get(path)!;
+export async function source(link: HTMLAnchorElement) {
+  const path = link.getAttribute("href")!;
+  const response = await fetch(path);
+  if (!response.ok) throw Error("Could not load " + path);
+  return response.text();
 }
 
-// Browser and VM sources are read-only. Fetch them on demand so the
-// notebook never downloads a second copy of the runtime to start playing.
-for (const link of document.querySelectorAll<HTMLAnchorElement>(".sources a")) {
-  const block = document.createElement("details");
-  const heading = document.createElement("summary");
-  const code = document.createElement("pre");
-  heading.textContent = link.textContent;
-  link.replaceWith(block);
-  link.setAttribute("aria-label", "Open " + link.textContent);
-  link.textContent = "↗";
-  heading.append(link);
-  block.append(heading, code);
+// Load browser and VM files only when their read-only views are opened.
+for (const block of document.querySelectorAll<HTMLDetailsElement>(".sources div details")) {
+  const code = block.querySelector("pre")!;
   block.ontoggle = async () => {
     if (!block.open || code.textContent) return;
     code.textContent = "loading…";
     try {
-      code.textContent = await source(link.pathname);
+      code.textContent = await source(block.querySelector("a")!);
     } catch {
       code.textContent = "Could not load this source. Open the file with ↗.";
     }

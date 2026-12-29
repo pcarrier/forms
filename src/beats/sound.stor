@@ -59,6 +59,19 @@
   layer-hz ( strike-hz 'pitch layer-number *
              source-layer 'degree has [ source-layer 'degree get interval * ] when )
   layer-gain ( 'level layer-number strike-note "x" = [ #f64 0.74 * ] when )
+  #c "Start with one value. Append a shape, end time in seconds and new value."
+  begin-curve ( [ 'set #f64 0 ] swap rpush [ ] swap rpush )
+  ramp ( [ ] swap lpush swap lpush swap lpush rpush )
+  #c "Given two frequencies and a duration key, only sweep when they differ."
+  frequency-curve (
+    over2 over2 = [ drop drop begin-curve ] [
+      { } swap 'seconds >sym swap layer-seconds set
+          swap 'target >sym swap set enter
+      begin-curve 'exponential seconds target ramp leave
+    ] if )
+  pitch-curve ( layer-hz dup 'bend layer-number * swap 'sweep frequency-curve )
+  cutoff-curve ( 'cutoff layer-number source-layer 'target over2 get-or >f64
+                 'glide frequency-curve )
 } enter
 
 #c "An envelope follows the tempo and rings longer on an accent."
@@ -73,8 +86,17 @@
       [ strike-step * shorter ] [ drop ] if
     step-hold +
     #c "Leave at least one millisecond to fade after the hold."
-    'attack layer-seconds total-hold + #f64 0.001 + longer
+    hold-end #f64 0.001 + longer
     strike-note "X" = [ 'accent layer-seconds + ] when )
+  gain-curve (
+    { } 'peak >sym layer-gain set
+        'attack-end >sym 'attack layer-seconds set
+        'hold-end >sym 'attack layer-seconds total-hold + set enter
+    #f64 0 begin-curve peak #f64 0.0001 > [
+      'linear attack-end peak ramp
+      hold-end attack-end > [ 'set hold-end peak ramp ] when
+      'exponential layer-length #f64 0.0001 ramp
+    ] [ 'set layer-length #f64 0 ramp ] if leave )
 } enter
 
 #c "Compile one layer. Keep a running sum of peak gains before velocity."
@@ -89,12 +111,9 @@
     'attack layer-seconds 'hold layer-seconds + 'duration layer-seconds >=
       [ "Duration must exceed attack plus hold." fault ] when
     [ ] source-layer 'wave get rpush source-layer 'filter get rpush
-        'cutoff layer-number rpush
-        layer-hz rpush layer-hz 'bend layer-number * rpush 'sweep layer-seconds rpush
-        layer-gain rpush 'attack layer-seconds rpush total-hold rpush layer-length rpush
         'pan layer-number rpush 'room layer-number rpush
         'delay layer-number strike-step * rpush 'q layer-number rpush
-        source-layer 'target 'cutoff layer-number get-or >f64 rpush 'glide layer-seconds rpush
+        gain-curve rpush pitch-curve rpush cutoff-curve rpush
     leave )
 } enter
 

@@ -17,9 +17,12 @@ test("the homepage reports the emitted WebAssembly module size", () => {
   expect(home).toContain(`${(bytes / 1000).toFixed(1)}&nbsp;kB`);
 });
 
-function checkSources(html) {
-  const section = html.match(/<section class="sources"[^>]*>(.*?)<\/section>/s)[1];
-  const links = [...section.matchAll(/href="\/([^"]+)"/g)].map((match) => match[1]);
+function sources(html) {
+  return html.match(/<section class="sources"[^>]*>(.*?)<\/section>/s)[1];
+}
+
+function checkLinks(html) {
+  const links = [...html.matchAll(/href="\/([^"]+)"/g)].map((match) => match[1]);
   expect(new Set(links).size).toBe(links.length);
   expect(links.some((path) => path.endsWith(".nim") || path.endsWith(".wasm"))).toBe(false);
   for (const path of links) {
@@ -37,7 +40,7 @@ function checkSources(html) {
 
 test("Life links only to original sources", () => {
   const html = files.get("life.html").source;
-  const links = checkSources(html);
+  const links = checkLinks(sources(html));
   expect(links).toEqual(expect.arrayContaining([
     "stork.stor", "life.stor", "sources/life.html",
     "sources/wat/storm.wat", "sources/wat/canvas.wat", "sources/wat/runtime.js",
@@ -47,19 +50,38 @@ test("Life links only to original sources", () => {
     .map((match) => match[1])).toEqual(["/life.stor"]);
 });
 
-test("Beats links to its library, examples, browser code and VM", () => {
+test("Beats links to each original Form file from the program", () => {
   const html = files.get("beats.html").source;
-  const links = checkSources(html);
-  const music = readdirSync("src/beats").filter((file) => /\.(stor|ts)$/.test(file));
-  expect(links).toEqual(expect.arrayContaining([
-    "stork.stor", ...music.map((file) => `sources/src/beats/${file}`),
-    "sources/beats.html", "sources/src/beats.css", "sources/src/style.css", "sources/src/fonts.css",
-    "sources/src/beats.ts", "sources/src/synth.ts", "sources/src/sap.ts", "sources/src/worker.ts",
-    "sources/wat/runtime.js", "sources/wat/storm.wat", "sources/wat/snapshot.wat",
-  ]));
-  expect(links.some((path) => path.includes("canvas") || path === "life.stor")).toBe(false);
+  const presets = html.match(/<div id="presets"[^>]*>(.*?)<\/div>/s)[1];
+  const buttons = [...presets.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(match => match[1]);
+  const examples = checkLinks(presets);
+  expect(examples).toHaveLength(8);
+  expect(examples).toEqual(buttons.map(name => `sources/src/beats/${name}.stor`));
+  const definitions = checkLinks(html.match(/<template id="definition-links">(.*?)<\/template>/s)[1]);
+  expect(definitions).toEqual(["stork.stor", ...["notebook", "library", "sound", "perform", "plots"]
+    .map(name => `sources/src/beats/${name}.stor`)]);
+  const all = readdirSync("src/beats").filter(file => file.endsWith(".stor"))
+    .map(file => `sources/src/beats/${file}`);
+  expect([...examples, ...definitions].sort()).toEqual([...all, "stork.stor"].sort());
+  expect([...files.keys()].filter(file => file.endsWith(".stor")).sort()).toEqual(all.sort());
 });
 
+test("Beats shows the page, editor and audio sources and folds the runtime", () => {
+  const section = sources(files.get("beats.html").source);
+  const runtime = section.match(/<details class="runtime">\s*<summary>Runtime<\/summary>.*<\/details>/s)[0];
+  const visible = checkLinks(section.replace(runtime, ""));
+  expect(visible).toHaveLength(11);
+  expect(visible.sort()).toEqual([
+    ...readdirSync("src/beats").filter(file => file.endsWith(".ts")).map(file => `sources/src/beats/${file}`),
+    "sources/beats.html", "sources/src/beats.css", "sources/src/style.css", "sources/src/fonts.css",
+    "sources/src/beats.ts", "sources/src/synth.ts",
+  ].sort());
+  expect(checkLinks(runtime)).toEqual([
+    "sources/src/sap.ts", "sources/src/worker.ts", "sources/wat/runtime.js",
+    "sources/wat/storm.wat", "sources/wat/form.wat", "sources/wat/heap.wat",
+    "sources/wat/numeric.wat", "sources/wat/stor.wat", "sources/wat/snapshot.wat",
+  ]);
+});
 
 test("the browser loads the linked Form files without embedding copies in JavaScript", () => {
   const code = [...files.values()].filter(file => file.fileName.endsWith(".js"))

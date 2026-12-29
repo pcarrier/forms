@@ -1,3 +1,12 @@
+let words = new Set<string>();
+
+export function updateVocabulary(names: string[]) {
+  const next = new Set(names);
+  if (next.size === words.size && names.every(name => words.has(name))) return false;
+  words = next;
+  return true;
+}
+
 // The textarea keeps native editing, selection and undo. Paint tokens behind
 // it as plain text, including when a string is only halfway through an edit.
 export function editor(input: HTMLTextAreaElement) {
@@ -10,9 +19,10 @@ export function editor(input: HTMLTextAreaElement) {
   }
   function paint() {
     const content = document.createDocumentFragment();
-    const tokens = /(#c\s+"(?:\\.|[^"\\])*"?)|("(?:\\.|[^"\\])*"?|'\S+)|(#\w+(?:\s+\d+(?:\.\d+)?)?)|(\b(?:bar|bpm|swing|kick|snare|hat|bass|pluck|chord|air|saw|square|echoes|pan|room|behind|above|toward|lowpass|highpass|bandpass|hit|euclid|steps|twice|four|major|minor|dorian|phrygian|harmonic-minor|progression|harmony|section|stage|rest|rotating-arp|continuous|every|at|bells|ms|attack|hold|sustain|bend|sweep|layers|mix|noise|sine|triangle|pitch|gain|fill|shift|cycle|note|mute|hush)\b)/g;
+    const tokens = /(#c\s+"(?:\\.|[^"\\])*"?)|("(?:\\.|[^"\\])*"?|'\S+)|(#\w+(?:\s+\d+(?:\.\d+)?)?)|(\S+)/g;
     let start = 0;
     for (const token of input.value.matchAll(tokens)) {
+      if (token[4] && !words.has(token[4])) continue;
       content.append(input.value.slice(start, token.index));
       const span = document.createElement("span");
       span.className = token[1] ? "comment" : token[2] ? "literal" : token[3] ? "number" : "word";
@@ -26,8 +36,6 @@ export function editor(input: HTMLTextAreaElement) {
   }
   input.addEventListener("scroll", sync);
   input.addEventListener("input", paint);
-  return (value: string) => {
-    input.value = value;
-    paint();
-  };
+  paint();
+  return paint;
 }

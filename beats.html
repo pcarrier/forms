@@ -28,14 +28,7 @@
         <div class="heading">
           <h2>Program</h2>
           <div id="presets" role="group" aria-label="Examples">
-            <button aria-pressed="true">techno</button>
-            <button>dub</button>
-            <button>glass</button>
-            <button>jungle</button>
-            <button>bossa</button>
-            <button>funk</button>
-            <button>chiptune</button>
-            <button>blank</button>
+            <!-- beats presets -->
           </div>
           <button id="reset">reset</button>
           <button id="run">run all</button>
@@ -46,6 +39,14 @@
           <output id="status" role="status">loading…</output>
         </div>
         <div id="score"></div>
+        <template id="definition-links">
+          <a href="/stork.stor">stork.stor ↗</a>
+          <a href="/sources/src/beats/notebook.stor">notebook.stor ↗</a>
+          <a href="/sources/src/beats/library.stor" data-split>library.stor ↗</a>
+          <a href="/sources/src/beats/sound.stor" data-split>sound.stor ↗</a>
+          <a href="/sources/src/beats/perform.stor">perform.stor ↗</a>
+          <a href="/sources/src/beats/plots.stor" data-split>plots.stor ↗</a>
+        </template>
         <div class="caption">
           <button id="add">+ block</button>
           <span><b>.</b> rest · <b>x</b> hit · <b>X</b> accent · <b>1–8</b> scale degrees · <b>bar</b> starts at zero</span>
@@ -54,8 +55,11 @@
       <section class="sources" aria-labelledby="sources">
         <h2 id="sources">Sources</h2>
         <p>Expand a source to read it here. Open the file with ↗.</p>
-        <div>Form · <a href="/stork.stor">stork.stor</a></div>
         <!-- beats sources -->
+        <details class="runtime">
+          <summary>Runtime</summary>
+          <!-- beats runtime -->
+        </details>
       </section>
     </main>
     <script type="module" src="/src/beats.ts"></script>

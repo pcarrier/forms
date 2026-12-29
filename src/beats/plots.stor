@@ -3,7 +3,8 @@
   pixel ( #f64 0.5 + >u32 >str )
   plot-span (
     #f64 0 zero [ dup plot-layers size >u32 < ] [
-      swap plot-layers over2 get dup nine get swap twelve get + longer
+      swap plot-layers over2 get dup four get
+      swap six get rpop nip one get + longer
       swap one +
     ] while drop )
   plot-title (
@@ -17,26 +18,40 @@
     swap plot-delay + plot-end / #f64 240 * pixel "," + swap + )
 } enter
 
-#c "Trace the attack and hold, then sample the exponential fade."
+#c "Trace the same gain curve the speakers play."
 {
-  #c "Square the time fraction to sample more often where the gain changes fastest."
-  fade-point (
-    dup * dup fade-time * fade-start + swap
-    fade-ratio swap ^ plot-level * plot-point )
+  #c "Sample exponential ramps more often near the louder end."
+  exponential-point (
+    plot-phase dup plot-length * plot-start + swap
+    plot-ratio swap ^ plot-level * plot-point )
+  plot-exponential (
+    { } 'plot-start >sym previous one get set
+        'plot-level >sym previous two get set enter
+    { } 'plot-length >sym current one get plot-start - set
+        'plot-ratio >sym current two get plot-level / set
+        'plot-phase >sym current two get plot-level >
+          [ [ dup #f64 2 swap - * ] ] [ [ dup * ] ] if >immediate set enter
+    #f64 0.0625 [ dup #f64 1 < ] [
+      swap " " + over exponential-point + swap #f64 0.0625 +
+    ] while drop leave leave )
+  plot-segment (
+    { } swap 'index >sym swap set enter
+    { } 'previous >sym events index one - get set
+        'current >sym events index get set enter
+    current zero get 'exponential = [ plot-exponential ] when
+    #c "A set holds the previous value until the instant it jumps."
+    current zero get 'set = previous two get current two get = ! & [
+      " " + current one get previous two get plot-point +
+    ] when
+    " " + current one get current two get plot-point + leave leave )
   plot-line (
-    { } swap 'curve >sym swap set enter
-    { } 'plot-delay >sym curve twelve get set
-        'plot-level >sym curve six get set
-        'fade-start >sym curve seven get curve eight get + set enter
-    { } 'fade-time >sym curve nine get fade-start - set
-        'fade-ratio >sym plot-level #f64 0.0001 >
-          [ #f64 0.0001 plot-level / ] [ #f64 1 ] if set enter
-    #f64 0 #f64 0 plot-point
-    " " + curve seven get plot-level plot-point +
-    " " + fade-start plot-level plot-point +
-    #f64 0.0625 [ dup #f64 1 <= ] [
-      swap " " + over fade-point + swap #f64 0.0625 +
-    ] while drop leave leave leave )
+    dup four get swap six get
+    { } swap 'events >sym swap set
+        swap 'plot-delay >sym swap set enter
+    #f64 0 events zero get two get plot-point
+    one [ dup events size >u32 < ] [
+      swap over plot-segment swap one +
+    ] while drop leave )
   plot (
     { } swap 'plot-layers >sym swap set enter
     { } 'plot-end >sym plot-span set enter

@@ -1,5 +1,17 @@
 #c "Run the blocks and collect their inline results."
 {
+  #c "Each step has a symbol, a printed glyph and a style."
+  marks [ [ "." "" "" ] [ "x" "x" "on soft" ] [ "X" "X" "on" ]
+          [ "1" "1" "on" ] [ "2" "2" "on" ] [ "3" "3" "on" ] [ "4" "4" "on" ]
+          [ "5" "5" "on" ] [ "6" "6" "on" ] [ "7" "7" "on" ] [ "8" "8" "on" ] ]
+  #c "Highlight the words entered by the blocks, including new definitions."
+  vocabulary (
+    <contexts [ "bar" ]
+    #c "Stop at the evaluator, its inputs and Stork."
+    [ over size #i32 3 > ] [
+      swap lpop rot swap
+      [ drop >str rpush ] each-kv
+    ] while nip )
   #c "Pattern expressions get a strip. Other expressions print as STOR."
   pattern? (
     dup str? [
@@ -36,9 +48,9 @@
   show-row (
     { } swap 'row >sym swap set enter
     views row get dup #u8 0 get [ ] swap rpush
-    { } over2 #u8 1 get [
+    [ ] over2 #u8 1 get [
       over 'pattern = inspecting | [ #f ] [ owners over2 get row = ] if
-      [ ] swap lpush swap lpush set
+      [ ] swap lpush swap lpush swap lpush rpush
     ] each-kv rpush
     swap #u8 2 get rpush leave )
   previews (
@@ -48,13 +60,13 @@
     leave leave )
   notebook (
     [ ] { } next-block
-    inspecting [ drop previews ] [
+    inspecting [ drop previews [ ] ] [
       perform swap previews swap
       [ ] over 'bpm #u32 120 get-or rpush
           over 'seconds get rpush
           over 'events get rpush
-          { } over2 'shapes get [ plot set ] each-kv rpush
+          [ ] over2 'shapes get [ plot swap lpush rpush ] each-kv rpush
           over next-bar rpush master rpush nip
-    ] if )
+    ] if marks vocabulary )
 } enter
 notebook

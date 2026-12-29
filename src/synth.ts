@@ -1,53 +1,16 @@
-import { Type, type Sap } from "./sap";
-
-const waves = ["sine", "triangle", "square", "sawtooth", "noise"] as const;
-const filters = ["none", "lowpass", "highpass", "bandpass"] as const;
-
-type Layer = {
-  wave: typeof waves[number];
-  filter: typeof filters[number];
-  cutoff: number;
-  pitch: number;
-  start: number;
-  sweep: number;
-  level: number;
-  attack: number;
-  hold: number;
-  duration: number;
+export type Curve = { mode: "set" | "linear" | "exponential"; seconds: number; value: number }[];
+export type Patch = {
+  wave: OscillatorType | "noise";
+  filter: BiquadFilterType | "none";
   pan: number;
   room: number;
   delay: number;
   resonance: number;
-  target: number;
-  glide: number;
-};
-export type Patch = Layer[];
+  gain: Curve;
+  pitch: Curve;
+  cutoff: Curve;
+}[];
 export type Master = { transfer: number[]; seconds: number; reflections: number[] };
-
-// STORM has already compiled the sound. Check each Web Audio command before
-// scheduling anything, including programs loaded from a shared URL.
-export function readPatch(data: Sap): Patch {
-  if (data?.[0] !== Type.Vec || data.length > 7) throw Error("Expected up to six layers.");
-  const [, ...layers] = data;
-  return layers.map(layer => {
-    if (layer[0] !== Type.Vec || layer.length !== 17) throw Error("Expected a sound layer.");
-    const [, source, mode, ...args] = layer;
-    const wave = waves.find(w => w === source[1]);
-    const filter = filters.find(f => f === mode[1]);
-    const values = args.map(value => Number(value[1]));
-    const [cutoff, pitch, start, sweep, level, attack, hold, duration,
-      pan, room, delay, resonance, target, glide] = values;
-    if (!wave || !filter || !values.every(Number.isFinite) || cutoff <= 0 ||
-        pitch <= 0 || start <= 0 || sweep <= 0 || sweep > 2 || level < 0 || level > 0.5 ||
-        attack <= 0 || hold < 0 || duration <= attack + hold || duration > 4 ||
-        Math.abs(pan) > 1 || room < 0 || room > 1 || delay < 0 || delay > 3 ||
-        resonance < 0 || resonance > 20 || target <= 0 || glide <= 0 || glide > 4) {
-      throw Error("Invalid Web Audio parameters.");
-    }
-    return { wave, filter, cutoff, pitch, start, sweep, level, attack, hold, duration,
-      pan, room, delay, resonance, target, glide };
-  });
-}
 
 export function createSynth(context: BaseAudioContext, destination: AudioNode, master: Master) {
   const mix = context.createWaveShaper();
@@ -73,16 +36,23 @@ export function createSynth(context: BaseAudioContext, destination: AudioNode, m
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
   const frequency = (hz: number) => Math.min(context.sampleRate * 0.49, Math.max(1, hz));
 
+  function automate(param: AudioParam, curve: Curve, start: number, hz = false) {
+    for (const { mode, seconds, value } of curve) {
+      const t = start + seconds;
+      const v = hz ? frequency(value) : value;
+      if (mode === "set") param.setValueAtTime(v, t);
+      else if (mode === "linear") param.linearRampToValueAtTime(v, t);
+      else param.exponentialRampToValueAtTime(v, t);
+    }
+  }
+
   return (patch: Patch, onset: number) => {
     for (const layer of patch) {
-      const { level, attack, hold, duration } = layer;
-      if (level <= 0.0001) continue;
+      if (layer.gain.every(point => point.value === 0)) continue;
       const time = onset + layer.delay;
+      const end = time + layer.gain[layer.gain.length - 1].seconds;
       const gain = context.createGain();
-      gain.gain.setValueAtTime(0, time);
-      gain.gain.linearRampToValueAtTime(level, time + attack);
-      if (hold) gain.gain.setValueAtTime(level, time + attack + hold);
-      gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+      automate(gain.gain, layer.gain, time);
       if (layer.pan) {
         const stereo = context.createStereoPanner();
         stereo.pan.value = layer.pan;
@@ -98,10 +68,7 @@ export function createSynth(context: BaseAudioContext, destination: AudioNode, m
       if (layer.filter !== "none") {
         const filter = context.createBiquadFilter();
         filter.type = layer.filter;
-        filter.frequency.setValueAtTime(frequency(layer.cutoff), time);
-        if (layer.target !== layer.cutoff) {
-          filter.frequency.exponentialRampToValueAtTime(frequency(layer.target), time + layer.glide);
-        }
+        automate(filter.frequency, layer.cutoff, time, true);
         filter.Q.value = layer.resonance;
         filter.connect(gain);
         input = filter;
@@ -112,17 +79,14 @@ export function createSynth(context: BaseAudioContext, destination: AudioNode, m
         source.loop = true;
         source.connect(input);
         source.start(time, Math.random() * noise.duration);
-        source.stop(time + duration);
+        source.stop(end);
       } else {
         const osc = context.createOscillator();
         osc.type = layer.wave;
-        osc.frequency.setValueAtTime(frequency(layer.start), time);
-        if (layer.start !== layer.pitch) {
-          osc.frequency.exponentialRampToValueAtTime(frequency(layer.pitch), time + layer.sweep);
-        }
+        automate(osc.frequency, layer.pitch, time, true);
         osc.connect(input);
         osc.start(time);
-        osc.stop(time + duration);
+        osc.stop(end);
       }
     }
   };
