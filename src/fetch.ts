@@ -39,7 +39,7 @@ export async function fetchForm(request: string) {
   });
   if (!response.ok) throw Error(`HTTP ${response.status} for ${url.pathname}`);
   const bytes = new Uint8Array(await response.arrayBuffer());
-  // Emscripten copies the STOR literal through its 64 KiB stack.
+  // Limit both the response and its encoded STOR representation.
   if (bytes.length > 32 * 1024) throw Error("body exceeds 32 KiB");
   const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   const body = type === "application/cbor+form"

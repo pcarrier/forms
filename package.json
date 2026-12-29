@@ -7,12 +7,8 @@
     "dev": "node wat/build.mjs --debug && vite",
     "build": "node wat/build.mjs && tsc && vite build",
     "preview": "vite preview",
-    "dev:nim": "nimble build -y && vite --mode nim",
-    "build:nim": "nimble build -y && tsc && vite build --mode nim",
-    "preview:nim": "vite preview --mode nim",
     "test": "node wat/build.mjs && vitest",
     "test:wat": "node wat/build.mjs && node --test wat/test*.mjs",
-    "test:compare": "node wat/build.mjs && node --test wat/compare.mjs",
     "deploy": "npm run build && xmit formic.id"
   },
   "devDependencies": {

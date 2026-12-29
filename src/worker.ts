@@ -1,24 +1,16 @@
-// Vite selects wat/runtime.js by default and the Emscripten loader in Nim mode.
-import Module from "./formicid.js";
+import createVM from "../wat/runtime.js";
 import { fetchForm } from "./fetch";
 
 type Debug = { debug: "open" | "close" | "refresh" | "step" | "run"; count?: number };
 type Commands = [number, ...[number, number | string][]];
 
-let ready = Module().then((module) => {
-  const enableJavaScript = module.cwrap("enableJavaScript", null, ["number"]),
-    enableFetch = module.cwrap("enableFetch", null, []),
-    send = module.cwrap("recv", null, ["number", "number", "string"]),
-    advance = module.cwrap("advance", "string", ["number", "number"]),
-    snapshot = module.cwrap("displayVM", "string", ["number"]),
-    deFault = module.cwrap("deFault", null, ["number"]);
-
+let ready = createVM().then((vm) => {
   // Snapshots omit unchanged scopes. Remember them across normal evaluations
   // so opening the debugger on an idle VM still shows the actual contexts.
   let contexts: unknown;
   let debugging = false;
   function readState() {
-    const state = JSON.parse(snapshot(0)!);
+    const state = JSON.parse(vm.displayVM(0)!);
     if (state[5] === null) state[5] = contexts;
     else contexts = state[5];
     if (debugging) self.postMessage({ debug: state });
@@ -37,53 +29,50 @@ let ready = Module().then((module) => {
   }
 
   async function playground([slot, ...rest]: Commands) {
-    enableFetch();
+    vm.enableFetch();
     for (const [fmt, payload] of rest) {
       switch (fmt) {
         case -4:
-          enableJavaScript(payload);
+          vm.enableJavaScript(Number(payload));
           break;
         case -3:
-          deFault(slot);
+          vm.deFault(slot);
           break;
         case -2: {
-          const text = snapshot(slot);
+          const text = vm.displayVM(slot);
           if (text) self.postMessage(text);
           break;
         }
         case -1: {
           const start = performance.now();
-          const request = advance(slot, payload);
+          const request = vm.advance(slot, Number(payload));
           const elapsed = performance.now() - start;
           if (elapsed > 10) console.log(`spent ${elapsed}ms`);
           if (request) {
             // Resume with a literal ahead of the suspended program, even
             // when the user is stepping through one instruction at a time.
             try {
-              send(slot, 1, await fetchForm(request));
+              vm.recv(slot, 1, await fetchForm(request));
             } catch (error) {
-              send(slot, 1, JSON.stringify(`fetch failed: ${error}`) + " %7");
+              vm.recv(slot, 1, JSON.stringify(`fetch failed: ${error}`) + " %7");
             }
           }
           break;
         }
         default:
-          send(slot, fmt, typeof payload === "string" ? payload : JSON.stringify([fmt, payload]));
+          vm.recv(slot, fmt, typeof payload === "string" ? payload : JSON.stringify([fmt, payload]));
       }
     }
   }
 
   // Embedded pages explicitly load trusted programs into their own worker.
   function embedded(sources: string[]) {
-    enableJavaScript(1);
-    module.cwrap("enableCanvas", null, [])();
-    const input = module.cwrap("canvasInput", null, ["string"]);
-    const next = module.cwrap("nextFrame", "string", []);
-    const stepFrame = module.cwrap("stepFrame", "string", ["number"]);
-    for (const source of sources) send(0, 0, source);
+    vm.enableJavaScript(1);
+    vm.enableCanvas();
+    for (const source of sources) vm.recv(0, 0, source);
     let continuing = false;
     function run(count?: number) {
-      const packet = count === undefined ? next() : stepFrame(count);
+      const packet = count === undefined ? vm.nextFrame() : vm.stepFrame(count);
       // A partial instruction step leaves the canvas buffer intact. Send it
       // to the page only once the real program reaches its next frame.
       continuing = !packet && count === undefined;
@@ -93,7 +82,7 @@ let ready = Module().then((module) => {
     }
     onmessage = ({ data }) => {
       if (data?.debug) return debug(data, count => { if (!continuing) run(count); });
-      if (data) input(JSON.stringify(data));
+      if (data) vm.canvasInput(JSON.stringify(data));
       if (!continuing) run();
     };
     run();
@@ -104,14 +93,14 @@ let ready = Module().then((module) => {
   let music = "";
   let halted = true;
   function load(program: string | string[]) {
-    deFault(0);
-    send(0, 1, "[ [ ] [ ] [ ] ] %12");
-    advance(0, 2);
-    for (const part of typeof program === "string" ? [program] : program) send(0, 0, part);
+    vm.deFault(0);
+    vm.recv(0, 1, "[ [ ] [ ] [ ] ] %12");
+    vm.advance(0, 2);
+    for (const part of typeof program === "string" ? [program] : program) vm.recv(0, 0, part);
   }
 
   function play(count = 500000) {
-    advance(0, count);
+    vm.advance(0, count);
     const state = readState();
     halted = state[1][1] === "HALT";
     return state;
@@ -137,8 +126,8 @@ let ready = Module().then((module) => {
     if (!started) {
       const response = await fetch("/stork.stor");
       if (!response.ok) throw Error("Could not load stork.stor");
-      send(0, 0, await response.text());
-      advance(0, -1);
+      vm.recv(0, 0, await response.text());
+      vm.advance(0, -1);
       started = true;
     }
     if (Array.isArray(data)) return playground(data);

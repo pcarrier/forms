@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants } from "node:zlib";
 import { defineConfig, type Connect } from "vite";
 import react from "@vitejs/plugin-react";
@@ -50,18 +49,15 @@ function routes(server: { middlewares: Connect.Server }) {
   });
 }
 
-export default defineConfig(({ mode }) => {
-  const wat = mode !== "nim";
-  const browser = ["src/worker.ts", ...(wat ? ["wat/runtime.js"] : [])];
-  const vm = wat
-    ? ["wat/storm.wat", "wat/form.wat", "wat/heap.wat", "wat/numeric.wat", "wat/stor.wat", "wat/snapshot.wat"]
-    : ["src/wasm/formicid.nim", "src/storm.nim", "src/form.nim"];
+export default defineConfig(() => {
+  const browser = ["src/worker.ts", "wat/runtime.js"];
+  const vm = ["wat/storm.wat", "wat/form.wat", "wat/heap.wat", "wat/numeric.wat", "wat/stor.wat", "wat/snapshot.wat"];
   const debuggerFiles = ["src/debug.ts", "src/debugger.tsx", "src/storm.tsx", "src/sap-view.tsx"];
   const lifeSources = {
     Page: ["life.html", "src/style.css"],
     Browser: ["src/stor.ts", "src/sap.ts", ...browser],
     Debugger: debuggerFiles,
-    VM: [...vm, wat ? "wat/canvas.wat" : "src/canvas.nim"],
+    VM: [...vm, "wat/canvas.wat"],
   };
   const presets = ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "blank"];
   const programs = ["notebook", "library", "sound", "perform", "plots", ...presets]
@@ -74,17 +70,13 @@ export default defineConfig(({ mode }) => {
   const beatsRuntime = {
     Browser: ["src/sap.ts", ...browser],
     Debugger: debuggerFiles,
-    VM: wat ? vm : [...vm, "src/stor.nim", "src/snapshot.nim", "src/sap.nim"],
+    VM: vm,
   };
   const files = [lifeSources, beatsSources, beatsRuntime].flatMap(groups => Object.values(groups).flat());
   const sources = new Map([...files, ...programs].map(file => [sourcePath(file), file]));
   return {
-    resolve: {
-      alias: wat ? { "./formicid.js": fileURLToPath(new URL("./wat/runtime.js", import.meta.url)) } : {},
-    },
     assetsInclude: ["**/*.stor"],
     build: {
-      outDir: wat ? "dist" : "dist-nim",
       rolldownOptions: { input: ["index.html", "life.html", "toy.html", "beats.html", "demo.html"] },
     },
     plugins: [
@@ -106,7 +98,7 @@ export default defineConfig(({ mode }) => {
         },
         transformIndexHtml(html, { path }) {
           if (path === "/index.html") {
-            const wasm = readFileSync(wat ? "wasm/storm.wasm" : "wasm/formicid.wasm");
+            const wasm = readFileSync("wasm/storm.wasm");
             return html.replace("<!-- wasm size -->", moduleSize(wasm.length, "uncompressed"))
               .replace("<!-- wasm brotli -->", moduleSize(brotliSize(wasm), "with Brotli at quality 11"));
           }

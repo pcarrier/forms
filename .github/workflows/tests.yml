@@ -6,10 +6,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
-    - uses: emscripten-core/setup-emsdk@v16
-    - uses: iffy/install-nim@v5
-      with:
-        version: release:2.4.4
     - uses: actions/setup-node@v7
       with:
         node-version: 24
@@ -19,7 +15,3 @@ jobs:
         pnpm build
         pnpm test run
         pnpm test:wat
-    - run: |
-        nimble test --accept
-        pnpm build:nim
-        pnpm test:compare

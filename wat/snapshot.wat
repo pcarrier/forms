@@ -37,7 +37,7 @@
   (call $byte (local.get $out) (i32.add (local.get $low)
     (select (i32.const 48) (i32.const 87) (i32.lt_u (local.get $low) (i32.const 10))))))
 
-;; Like jsony, replace invalid binary bytes with U+FFFD in the text transport.
+;; Replace invalid binary bytes with U+FFFD in the text transport.
 (func $ioRuneLen (param $p i32) (param $end i32) (result i32)
   (local $a i32) (local $b i32) (local $size i32) (local $i i32)
   (local.set $a (i32.load8_u (local.get $p)))

@@ -3,13 +3,21 @@
   "tasks": [
     {
       "label": "build",
-      "command": "nimble",
+      "type": "process",
+      "command": "pnpm",
       "args": ["build"]
     },
     {
       "label": "test",
-      "command": "nimble",
-      "args": ["test"]
+      "type": "process",
+      "command": "pnpm",
+      "args": ["test", "run"]
+    },
+    {
+      "label": "test:wat",
+      "type": "process",
+      "command": "pnpm",
+      "args": ["test:wat"]
     }
   ]
 }
