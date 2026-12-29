@@ -1,0 +1,19 @@
+#c "Compute the Goertzel power for one coefficient k."
+{
+  power (
+    #c "The stack holds k, the two preceding filter states and the sample index."
+    #f64 0 #f64 0 #u32 0
+    [ dup count < ] [
+      rot #u8 3 pick #u8 3 pick * swap -
+      samples over2 get + swap #u32 1 +
+    ] while drop
+    #c "Return a² + b² - k*a*b."
+    dup dup * over2 dup * + swap rot * rot * -
+  )
+} enter
+#u32 0 [ ]
+[ over bands < ] [
+  coefficients over2 get power rpush
+  swap #u32 1 + swap
+] while nip
+leave

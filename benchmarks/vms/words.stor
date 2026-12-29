@@ -1,0 +1,7 @@
+#c "Count word tokens in the Beats examples. Keep the index and counts on the stack."
+#u32 0 { }
+[ over count < ] [
+  words over2 get
+  over over has [ over over get #u32 1 + ] [ #u32 1 ] if set
+  swap #u32 1 + swap
+] while nip
