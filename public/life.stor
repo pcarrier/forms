@@ -135,6 +135,7 @@
     dup enter
     cols scale * rows scale * canvas-size
     'side >sym scale scale #u32 3 >= >u32 - set
+    'grid >sym make-grid >immediate set
     leave
   )
 
@@ -188,20 +189,22 @@
   die  ( "#ffff00" swap paint )
   evolve (
     [ ] board [ nip + ] each-kv frequencies
-    { } swap [ rules over2 alive get swap get eval ] each-kv
+    { } swap [ rules board #u8 3 pick has get swap get eval ] each-kv
   )
 
-  #c "Draw the grid one line at a time, leaving tiny cells solid."
-  grid (
-    "#111111" canvas-clear
+  #c "Compile the background and grid once per resize or zoom."
+  make-grid (
+    [ "#111111" canvas-clear ]
     scale #u32 3 >= [
       scale #u32 1 -
       [ dup cols scale * < ] [
-        dup #u32 0 #u32 1 rows scale * "#222222" canvas-rect scale +
+        swap over rpush [ #u32 0 #u32 1 ] + rows scale * rpush
+        [ "#222222" canvas-rect ] + swap scale +
       ] while drop
       scale #u32 1 -
       [ dup rows scale * < ] [
-        #u32 0 over cols scale * #u32 1 "#222222" canvas-rect scale +
+        swap #u32 0 rpush over rpush cols scale * rpush
+        [ #u32 1 "#222222" canvas-rect ] + swap scale +
       ] while drop
     ] when
   )

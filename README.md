@@ -303,13 +303,28 @@ The kernel provides these general operations for [stork](src/stork.stor).
 | `each-kv` | `map quotation → …` | Push each key and value in insertion order, then run the quotation for that pair. |
 | `frequencies` | `vector → map` | Count occurrences of each distinct form as unsigned 64-bit integers. |
 | `dissoc` | `map key → map` | Return the map without the key. Missing keys leave the map unchanged. |
+| `dup`, `over`, `over2` | `… → … value` | Copy the first, second or third value from the top of the stack. |
+| `rot` | `a b c → b c a` | Rotate the top three values. |
+| `if` | `test yes no → …` | Convert the test to a byte and evaluate `yes` for 1 or `no` for 0. |
+| `when` | `test yes → …` | Like `if` with an empty false branch. |
+
+These stack and branch words are Stork bindings to single primitives. You can
+redefine them in a context. When stepping, the VM shows the resolved primitive
+and then the selected instructions. It no longer steps through intermediate
+stack operations from the old Stork definitions.
+
+Stork's `map` takes a vector and a quotation. It runs the quotation on each
+element from left to right and collects the top result of each call into
+a new vector. Primitive `%41` keeps the next index and pending results on
+the instruction stream. This lets a callback yield and resume without
+copying the input or the growing result at every step.
 
 ### Building and testing STORM
 
 The [build script](wat/build.mjs) combines the WAT files into `wasm/storm.wat`
 and packs UTF-8 literals into one data segment. Short strings can share
 storage with longer strings. Binaryen assembles `wasm/storm.wasm` with
-debug names for `pnpm dev` and optimizes for size with `wasm-opt -Oz` for
+debug names for `pnpm dev` and optimizes for speed with `wasm-opt -O3` for
 production and tests. The homepage reports the Wasm module's
 raw size and the smallest Brotli result from all three modes at quality 11
 with 64 KiB and 4 MiB windows. Both sizes use decimal kB. Hover over
@@ -321,6 +336,13 @@ and [SAP snapshots](wat/snapshot.wat). The [JavaScript host](wat/runtime.js)
 transfers UTF-8 data, forwards script requests, and provides floating-point
 parsing, formatting and exponentiation.
 
+Vectors and maps use copy-on-write storage. Reading through a temporary
+second stack reference with `get`, `has` or `size` allows the next edit to
+reuse the storage. Extra aliases, nested values and snapshots keep their
+original contents. Symbol lookups cache a binding until a relevant scope
+changes or the heap moves. Keys with the same low five hash bits share
+a cache generation, so collisions can trigger extra lookups.
+
 Run `pnpm test run` for the site and `pnpm test:wat` for the VM.
 Both commands rebuild the Wasm module before running the tests.
 
@@ -330,6 +352,23 @@ Run `node wat/build.mjs` followed by `node benchmarks/vm.mjs` to time
 the factorial, PRNG and Fibonacci examples. The benchmark excludes parsing,
 checks that the data stack is consistent across runs and reports the median
 of ten samples after two warmups.
+
+To compare two revisions, install dependencies and run `pnpm build` in
+both checkouts. From the newer one run the following command.
+
+```sh
+node benchmarks/compare.mjs /path/to/baseline --raw
+```
+
+Both revisions must support the Beats workspace compiler. The comparison
+uses each checkout's own VM, Stork and examples. It alternates execution
+order, checks the data stacks or Life frames for equality and reports the
+median of 12 samples after six warmups. `--raw` also prints each sample in
+milliseconds. Timing starts after input parsing. Life includes frame
+transfer, and Beats runs one compiled techno bar including its in-program
+parsing. Drawing and audio playback are excluded. History cases keep 257
+versions of a 4,096-entry collection, then force collection and check the
+edit boundaries outside the timed interval.
 
 To compare Form interpreted by the WAT VM with direct CRuby methods, put
 CRuby 3.1 or later on your path and run the following commands.

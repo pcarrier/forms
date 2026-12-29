@@ -43,14 +43,11 @@
   immediate> ( kind 0 = [ untag swap drop ] [ halt ] if )
 
   #c "Stack manipulation"
-  dup ( #u8 0 pick )
+  dup %36
   nip ( swap drop )
-  over ( #u8 1 pick )
-  over2 ( #u8 2 pick )
-  rot ( [ ] swap rpush swap rpush swap rpush
-        dup #u8 1 get swap
-        dup #u8 2 get swap
-        #u8 0 get swap )
+  over %37
+  over2 %38
+  rot %50
 
   #c Scopes
   locally ( #u8 1 read ( { } enter eval leave #u8 1 discard-stream ) )
@@ -60,8 +57,7 @@
                                 2 discard-stream ) )
 
   #c "Control flow"
-  if    ( [ ] swap rpush swap rpush swap >u8 get eval )
-  when  ( [ ] if )
+  if %39  when %40
   #c "Expand one pair to test [ body ] [ remaining-clauses cond ] if."
   cond  ( dup #u8 1 has [
             lpop swap lpop swap [ cond ] swap lpush
@@ -94,10 +90,5 @@
                 dup #u8 27 >> xor
                 dup #u64 2685821657736338717 * )
   
-  map ( over size
-        [ dup #i32 0 > ] [
-          over swap rpush swap rpush swap
-          lpop rot rot rpush eval
-          #u8 3 pick rpush [ ] swap rpush swap rpush rot drop
-          lpop swap lpop swap drop rot #i32 1 -
-        ] while drop drop ) } %8
+  #c "Map a quotation over a vector, starting at index zero."
+  map ( over size #i32 0 > [ { } enter #i32 0 %41 leave ] [ drop ] if ) } %8

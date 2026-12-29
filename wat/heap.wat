@@ -64,7 +64,6 @@
   global.get $contexts call $copy global.set $contexts
   global.get $faultMsg call $copy global.set $faultMsg
   call $ioGC
-  i32.const 1 global.set $epoch
   block $end loop $scan
     local.get $p global.get $heap i32.ge_u br_if $end
     local.get $p call $trace
