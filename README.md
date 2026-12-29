@@ -384,10 +384,10 @@ to see the generated code.
 
 Try [Jam](https://formic.id/beats#preset=jam). Press **play** and **expand**
 to watch the notes light up in the code. Replace the first `X` in the kick
-with `[ x x ]` and press Ctrl or Command + Enter. The current bar stays
-in the main column. The next bar sits to its right, even when stopped,
-and slides left on the downbeat. On a narrow screen, scroll a strip
-sideways to see the rest of the next bar.
+with `[ x x ]` and press Ctrl or Command + Enter. The current and next bars
+sit above each block’s title and controls, even when stopped or folded.
+The next bar slides in from the right on the downbeat. When the two bars
+won’t fit side by side, the next bar appears below and slides up instead.
 
 In [Chiptune](https://formic.id/beats#preset=chiptune), open **Air** and
 watch the code as you play. The chosen branch and phrase stay marked.
