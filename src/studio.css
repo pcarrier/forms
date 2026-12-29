@@ -42,8 +42,7 @@ main { display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.5em 2em; margin:
 main > * { min-width: 0; }
 #status, #generation { font-size: .9em; color: var(--mint); }
 #status::before { content: "● "; }
-#reset { padding: .2em 0; margin-left: auto; color: var(--soft); border: none; min-height: 1.7em; }
-#reset:hover { text-decoration: underline; background: none; }
+#reset { margin-left: auto; gap: .45em; flex-shrink: 0; }
 .heading { min-height: 1.7em; margin-bottom: .8em; }
 .editor { border: 1px solid var(--line); border-radius: 4px; background: #101113; }
 .editor :is(pre, textarea) {
