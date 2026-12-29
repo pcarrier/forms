@@ -2101,3 +2101,35 @@ test("the notebook starts silent and only loads an example when selected or link
   expect(page(navigate(ws, "techno", { p0: "D major" })).lines[prelude.length]).toBe("D major");
   expect(page(navigate(ws, "unknown")).name).toBe("blank");
 });
+
+test("the blank notebook explains silence and Play Jam keeps edits and starts after rendering", async () => {
+  const ws = createWorkspace((await runtime()).vm, source("workspace"), prelude, {
+    blank: parts("blank"), jam: parts("jam"),
+  });
+  const blank = resolveBar(ws, navigate(ws, ""), 0, { notes: false });
+  expect(command(blank, "status")[0]).toContain("no notes");
+  expect(command(ws.event("play"), "status")[0]).toContain("no new notes");
+  change(ws, prelude.length, "A minor");
+  const jam = ws.event("play-jam");
+  expect(page(jam).name).toBe("jam");
+  expect(command(jam, "unlock")).toBeDefined();
+  expect(command(jam, "start")).toBeUndefined();
+  expect(command(resolveBar(ws, jam, 0), "start")).toBeDefined();
+  expect(page(ws.event("select", { requested: "blank" })).lines[prelude.length]).toBe("A minor");
+});
+
+test("Play during a seek unlocks immediately and an audio error allows a retry", async () => {
+  const ws = await editor();
+  resolveBar(ws, navigate(ws), 0);
+  const seek = ws.event("seek", { bar: 23 });
+  expect(command(ws.event("play"), "unlock")).toBeDefined();
+  expect(command(resolveBar(ws, seek, 23), "start")).toBeDefined();
+  const error = ws.event("audio-error", { message: "Sound blocked" });
+  expect(command(error, "playing")).toEqual([false]);
+  expect(command(error, "stop")).toBeDefined();
+  expect(command(error, "status")).toEqual(["Audio · Sound blocked", "error"]);
+  expect(ws.event("tick", { now: 1 })).toEqual([]);
+  const retry = ws.event("play");
+  expect(command(retry, "counter")[0]).toBe(23);
+  expect(command(retry, "start")).toBeDefined();
+});

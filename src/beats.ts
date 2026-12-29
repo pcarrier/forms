@@ -50,7 +50,11 @@ const { addPhrase, removePhrase, present, preview, display, meters, tap, stopMet
       status.className = "error";
     }
   });
-const player = createPlayer(workspace.audio, now => dispatch("tick", { now }), highlight, workspace.call("player-settings"), tap);
+function audioFailed(error: unknown) {
+  player.stopAudition();
+  dispatch("audio-error", { message: error instanceof Error ? error.message : String(error) });
+}
+const player = createPlayer(workspace.audio, now => dispatch("tick", { now }), highlight, workspace.call("player-settings"), tap, audioFailed);
 
 type Row = [index: number, text: string, block: View, group: string];
 type Command =
@@ -61,7 +65,7 @@ type Command =
   | ["repeat", string] | ["advance", boolean] | ["hits", [number, number][]]
   | ["mix", string[], string] | ["position", number] | ["paint", ...number[]] | ["inspect", number] | ["error", number, string]
   | ["meters", ...View[]] | ["hidden", string, boolean] | ["sliders", [number, View[]][]]
-  | ["start"] | ["stop"] | ["volume", number];
+  | ["unlock"] | ["start"] | ["stop"] | ["volume", number];
 
 const mix = get("mix"), solo = get("solo");
 solo.onclick = () => solo.setAttribute("aria-pressed", String(solo.getAttribute("aria-pressed") !== "true"));
@@ -246,7 +250,7 @@ function parameters() {
 let current: Frame | undefined;
 let queued: Frame | undefined;
 const notes = noteTrail();
-const edits = new Set(["select", "reset", "input", "add", "remove", "slider"]);
+const edits = new Set(["select", "play-jam", "reset", "input", "add", "remove", "slider"]);
 function dispatch(event: string, input: object = {}, frame?: Frame): void {
   if (edits.has(event)) updateAddress();
   for (const cmd of workspace.event<Command[]>(event, input)) {
@@ -371,12 +375,16 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
       }
       case "inspect": display(cmd[1], frame!.results[cmd[1]], frame!.score.master); break;
       case "error": displayError(cmd[1], cmd[2]); break;
+      case "unlock":
       case "start":
         try {
-          const bus = player.play(current!.score.master);
-          stage?.start(bus);
-        } catch {
-          return dispatch("audio-error");
+          if (cmd[0] === "unlock") player.unlock();
+          else {
+            const bus = player.play(current!.score.master);
+            stage?.start(bus);
+          }
+        } catch (error) {
+          return audioFailed(error);
         }
         break;
       case "stop":
@@ -393,7 +401,7 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
 }
 
 presets.onchange = () => dispatch("select", { requested: presets.value });
-for (const id of ["run", "reset"]) {
+for (const id of ["run", "reset", "play-jam"]) {
   get(id).onclick = () => dispatch(id);
 }
 for (const id of ["play", "rewind", "prev", "next"]) {

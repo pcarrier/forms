@@ -435,8 +435,7 @@ each three-cell neighborhood to select one bit of the rule.
 ### Form a concert
 
 [Form a concert](https://formic.id/concert) opens with a silent starter kit and
-[Bloom](src/concert/bloom.stor). Choose **Load example…** and select
-[Jam](https://formic.id/concert#preset=jam). Press **play** to watch the kick
+[Bloom](src/concert/bloom.stor). Click **play Jam** to watch the kick
 open the petals. Try [Wormhole](https://formic.id/concert#preset=jam&light.preset=wormhole)
 for a twisting wire tunnel or [Liquid](https://formic.id/concert#preset=jam&light.preset=liquid)
 for flowing ribbons of color. Switch to **Scope**, **Tide**, **Prism**, **Orbit**
@@ -482,6 +481,10 @@ the compiled shader. **Edit shader** offers a `shader.wasm` download.
 STORM still runs the music program.
 
 ### Form beats
+
+Beats starts with an empty score. **Play** runs the clock so you can
+add patterns while it plays. **Play Jam** loads and starts an example
+in one click. Select **Blank** to return to your draft.
 
 Try [Jam](https://formic.id/beats#preset=jam). Press **play** and **expand**
 to watch the notes light up in the code. Replace the first `X` in the kick

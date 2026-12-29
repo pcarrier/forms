@@ -32,14 +32,18 @@ function setup() {
   const gain = () => ({ connect: vi.fn(), disconnect: vi.fn(), gain: { setTargetAtTime: vi.fn() } });
   const start = Date.now();
   const ctx = { get currentTime() { return 3 + (Date.now() - start) / 1000; },
-    destination: {}, resume: vi.fn(), createGain: gain };
+    destination: {}, state: "running", resume: vi.fn(async () => { ctx.state = "running"; }), createGain: gain };
   const master = gain();
   vi.stubGlobal("AudioContext", vi.fn(function () { return ctx; }));
   vi.stubGlobal("GainNode", vi.fn(function () { return master; }));
   createSynth.mockImplementation(() => vi.fn());
   const audio = vi.fn(), tick = vi.fn(), highlight = vi.fn(() => new Set()), tap = vi.fn();
-  const transport = player(audio, tick, highlight, [25, 0.01, 0.005, 50], tap);
-  return { ctx, master, transport, audio, tick, highlight, tap };
+  const failed = vi.fn(() => {
+    transport.stopAudition();
+    transport.stop();
+  });
+  const transport = player(audio, tick, highlight, [25, 0.01, 0.005, 50], tap, failed);
+  return { ctx, master, transport, audio, tick, highlight, tap, failed };
 }
 
 const plan = { seconds: 2 };
@@ -47,6 +51,79 @@ const patch = [
   { delay: 0, duration: 0.1, pan: -1, route: ["gain", "pan", "out"] },
   { delay: 0.25, duration: 0.5, pan: 1, route: ["gain", "room", "pan", "out"] },
 ];
+
+test("a deferred start unlocks in the gesture and schedules only once the device runs", async () => {
+  const { ctx, transport, tick, failed } = setup();
+  const start = Promise.withResolvers();
+  ctx.state = "suspended";
+  ctx.resume.mockReturnValueOnce(start.promise);
+  transport.unlock();
+  expect(ctx.resume).toHaveBeenCalledOnce();
+  transport.play(plan);
+  vi.advanceTimersByTime(75);
+  expect(ctx.resume).toHaveBeenCalledOnce();
+  expect(tick).not.toHaveBeenCalled();
+  ctx.state = "running";
+  start.resolve();
+  await vi.advanceTimersByTimeAsync(25);
+  expect(tick).toHaveBeenCalledOnce();
+  ctx.state = "interrupted";
+  ctx.onstatechange();
+  await vi.advanceTimersByTimeAsync(25);
+  expect(ctx.resume).toHaveBeenCalledTimes(2);
+  expect(tick).toHaveBeenCalledTimes(2);
+  expect(failed).not.toHaveBeenCalled();
+});
+
+test("closed devices stop both buses and a fresh device can play at the chosen volume", () => {
+  const { ctx, transport, tick, failed } = setup();
+  const ended = vi.fn();
+  transport.play(plan);
+  transport.audition(plan, patch, ended);
+  transport.setVolume(0.25);
+  ctx.state = "closed";
+  ctx.onstatechange();
+  expect(failed).toHaveBeenCalledOnce();
+  expect(ended).toHaveBeenCalledOnce();
+  vi.advanceTimersByTime(100);
+  expect(tick).toHaveBeenCalledOnce();
+  const replacement = { ...ctx, state: "running" };
+  AudioContext.mockImplementationOnce(function () { return replacement; });
+  transport.play(plan);
+  ctx.onstatechange();
+  expect(failed).toHaveBeenCalledOnce();
+  expect(GainNode).toHaveBeenLastCalledWith(replacement, { gain: 0.25 });
+  expect(tick).toHaveBeenCalledTimes(2);
+});
+
+test("a blocked device reports an error and late failures cannot stop a later play", async () => {
+  const { ctx, transport, tick, failed } = setup();
+  const pending = Promise.withResolvers();
+  ctx.state = "suspended";
+  ctx.resume.mockRejectedValueOnce(new Error("blocked")).mockReturnValueOnce(pending.promise);
+  transport.play(plan);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(failed).toHaveBeenCalledWith(expect.objectContaining({ message: "blocked" }));
+  transport.play(plan);
+  await vi.advanceTimersByTimeAsync(3500);
+  expect(failed).toHaveBeenCalledTimes(2);
+  expect(tick).not.toHaveBeenCalled();
+  transport.play(plan);
+  pending.reject(new Error("old attempt"));
+  await vi.advanceTimersByTimeAsync(50);
+  expect(failed).toHaveBeenCalledTimes(2);
+  expect(tick).toHaveBeenCalled();
+});
+
+test("later scheduler failures stop the clock and surface the original cause", () => {
+  const { transport, tick, failed } = setup();
+  transport.play(plan);
+  const cause = new Error("invalid patch");
+  tick.mockImplementationOnce(() => { throw cause; });
+  vi.advanceTimersByTime(100);
+  expect(failed).toHaveBeenCalledWith(cause);
+  expect(tick).toHaveBeenCalledTimes(2);
+});
 
 test("a stopped audition plays the complete stereo patch at master volume, including delay and room", () => {
   const { ctx, master, transport, audio, tick, highlight } = setup();

@@ -173,7 +173,9 @@
     [ "text" "tempo" ] current 'tempo "" get-or rpush rpush )
   status ( [ ] swap lpush swap lpush "status" lpush rpush )
   normal ( problem undef? focus undef? & [
-    playing [ "live" ] [ "ready" ] if "" status
+    preset "blank" = current 'notes #t get-or ! & [
+      playing [ "no new notes this bar" ] [ "no notes in this bar" ] if "pending" status
+    ] [ playing [ "live" ] [ "ready" ] if "" status ] if
   ] when )
   paint ( current 'preset #u get-or preset = [
     [ "position" ] cursor rpush rpush meter-panels rpush
@@ -421,13 +423,15 @@
     #f 'resuming put
     playing [ silence shown 'bar cursor get-or seek normal ] when
     play-state )
+  #c "Start the audio device during the click, before the next bar is ready."
+  await-bar ( #t 'resuming put play-state [ "unlock" ] rpush )
   play (
     playing resuming | [ pause ] [
       ready? selected? & [
         seeking undef? [
           #t 'playing put [ "start" ] rpush controls normal
           queued undef? preparing undef? & [ prepare ] when
-        ] [ #t 'resuming put play-state ] if
+        ] [ await-bar ] if
       ] when
     ] if )
   shortcut (
@@ -455,9 +459,10 @@
     'block [ run-block ]
     'run [ lines submit ]
     'play [ play ]
+    'play-jam [ remember silence { } "jam" open-piece writing undef? ! [ await-bar ] when ]
     'volume [ [ "volume" ] level >f64 #f64 100 / rpush rpush ]
     'stop [ pause ]
-    'audio-error [ silence controls "Audio unavailable in this browser." "error" status ]
+    'audio-error [ #f 'resuming put silence controls "Audio · " message + "error" status ]
     'seek [ bar kind I64Kind = [ bar #i64 0 >= bar #i64 4294967295 <= & [ bar seek ] when ] when ]
     'rewind [ #i64 0 seek ]
     'prev [ shown 'prev current 'prev get get-or seek ]

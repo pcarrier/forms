@@ -27,24 +27,62 @@ export function barDisplay() {
 // The workspace owns the cursor, deadlines and score changes. This adapter
 // holds the browser objects that survive between clock ticks.
 export function player(audio: AudioCommands, tick: (now: number) => void, highlight: (step: number) => Set<number>,
-    [poll, smooth, fade, release]: [number, number, number, number], tap: Tap) {
+    [poll, smooth, fade, release]: [number, number, number, number], tap: Tap, failed: (error: unknown) => void) {
   const display = barDisplay();
   type Bus = { output: GainNode; sources: Set<AudioScheduledSourceNode> };
   let ctx: AudioContext, master: GainNode, bus: Bus | undefined;
   let timer = 0, volume = 1;
   let sound: ReturnType<typeof createSynth>;
   let endAudition: (() => void) | undefined;
-  const clock = () => tick(ctx.currentTime);
+  let waking: Promise<void> | undefined;
+  let watchdog = 0;
+  function cancelWake() {
+    clearTimeout(watchdog);
+    waking = undefined;
+  }
+  function wake() {
+    if (ctx.state === "running") return cancelWake();
+    if (waking) return;
+    const attempt = ctx.resume();
+    waking = attempt;
+    function check(error?: unknown) {
+      if (waking !== attempt) return;
+      cancelWake();
+      if ((bus || endAudition) && ctx.state !== "running") {
+        failed(error ?? new Error("Allow sound and press play again."));
+      }
+    }
+    // A browser waiting for permission can leave resume() pending indefinitely.
+    watchdog = window.setTimeout(check, 3000);
+    attempt.then(() => check(), check);
+  }
+  // Open the device in the user gesture, even if a worker is still rendering
+  // the bar. A closed context cannot be resumed or share nodes with a new one.
+  function unlock() {
+    if (!ctx || ctx.state === "closed") {
+      cancelWake();
+      const device = new AudioContext();
+      master = new GainNode(device, { gain: volume });
+      master.connect(device.destination);
+      ctx = device;
+      device.onstatechange = () => {
+        if (ctx !== device || !(bus || endAudition)) return;
+        if (device.state === "closed") {
+          failed(new Error("Device closed. Press play to reconnect."));
+        } else wake();
+      };
+    }
+    wake();
+  }
+  function clock() {
+    if (ctx.state !== "running") return;
+    tick(ctx.currentTime);
+  }
   function connect(plan: Master) {
     sound = createSynth(ctx, bus!.output, plan, audio, tap, bus!.sources);
   }
   function openBus() {
-    if (!ctx) {
-      ctx = new AudioContext();
-      master = new GainNode(ctx, { gain: volume });
-      master.connect(ctx.destination);
-    }
-    void ctx.resume();
+    unlock();
     const output = ctx.createGain();
     output.connect(master);
     return { output, sources: new Set<AudioScheduledSourceNode>() };
@@ -56,12 +94,14 @@ export function player(audio: AudioCommands, tick: (now: number) => void, highli
     for (const source of sources) source.stop();
     sources.clear();
   }
-  function fadeOut(bus: Bus) {
-    bus.output.gain.setTargetAtTime(0, ctx.currentTime, fade);
-    window.setTimeout(() => disconnect(bus), release);
+  function fadeOut(old: Bus) {
+    if (!bus && !endAudition) cancelWake();
+    if (ctx.state !== "running") return disconnect(old);
+    old.output.gain.setTargetAtTime(0, ctx.currentTime, fade);
+    window.setTimeout(() => disconnect(old), release);
   }
   return {
-    connect, display,
+    connect, display, unlock,
     setVolume(level: number) {
       volume = level;
       master?.gain.setTargetAtTime(level, ctx.currentTime, smooth);
@@ -104,7 +144,10 @@ export function player(audio: AudioCommands, tick: (now: number) => void, highli
       bus = openBus();
       connect(plan);
       clock();
-      timer = window.setInterval(clock, poll);
+      timer = window.setInterval(() => {
+        try { clock(); }
+        catch (error) { failed(error); }
+      }, poll);
       return bus.output;
     },
     hit(score: Score, step: number, at: number) {

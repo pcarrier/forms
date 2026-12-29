@@ -98,8 +98,8 @@ export function musicSession(stork: string, reader: string,
     const { frame, error: message, index = 0 } = await evaluate(id, program, count, inspecting);
     if (!frame) return dispatch("rejected", { id, index: slots[index] ?? 0, message });
     assignSlots(frame, slots);
-    const { next, clock, master } = frame.score;
-    const info = { ...frame.controls, next, clock, master, rows: frame.results.length };
+    const { next, clock, master, steps } = frame.score;
+    const info = { ...frame.controls, next, clock, master, rows: frame.results.length, notes: steps.some(step => step.length) };
     dispatch("resolved", { id, info }, frame);
   };
 }
