@@ -26,10 +26,10 @@ async function render() {
     vm.advance(500000);
     const [, status, , , error, , stack] = vm.snapshot();
     if (status[1] !== "HALT") throw Error(error[1] || "instruction limit");
-    const { score, results, words } = readFrame(stack, lines.length, inspecting);
+    const { score, results, words, controls } = readFrame(stack, lines.length, inspecting);
     const patterns = Object.fromEntries(results.flatMap(result => result.patterns).map(p => [p.voice, p.notes]));
     const plots = Object.fromEntries(results.filter(r => r.plot).map(r => [r.plot.voice, r.plot]));
-    return { ...patterns, score, results, words, plots };
+    return { ...patterns, score, results, words, plots, controls };
   };
 }
 
@@ -61,6 +61,39 @@ test("the notebook orders blocks and round-trips sparse edits with a legacy lead
   const edits = workspace("edits", "", base, "lines " + texts(lines)).map(pair => vector(pair, 2).map(string));
   expect(edits).toEqual([["p9", "lead"], [`p${piece.length}`, ""], [`p${piece.length + 1}`, "extra"]]);
   expect(restore(edits.flat().map(item => JSON.stringify(item)).join(" "))).toEqual(lines);
+
+  const editor = (action, data) => workspace("payload editor-input " + action, "",
+    "payload " + JSON.stringify(JSON.stringify(data)));
+  const book = { setup: prelude, pieces: { techno: piece }, requested: "techno" };
+  const params = { p0: 'unclosed "🐜', d2: "bad definition", p17: "bar" };
+  const [name, rows] = editor("page", { ...book, params, draft: [] });
+  expect(string(name)).toBe("techno");
+  const slots = vector(rows).map(row => vector(row));
+  const restored = [];
+  slots.forEach(([index, label, text, fold], i) => {
+    expect(string(label)).toBe("Block " + (i + 1));
+    expect(fold[1]).toBe(Number(index[1]) < setup);
+    if (text.length > 1) restored[Number(index[1])] = string(text);
+  });
+  const shared = editor("share", { ...book, lines: restored }).map(pair => vector(pair).map(string));
+  expect(Object.fromEntries(shared)).toEqual({ preset: "techno", ...params });
+  const draft = restored.with(setup, "draft");
+  const [, saved] = editor("page", { ...book, params, draft });
+  expect(string(vector(vector(saved)[0])[2])).toBe("draft");
+
+  const active = [...prelude, ...piece];
+  const change = { lines: draft, active, index: setup, selection: "" };
+  const updated = editor("revise", change).map(string);
+  expect(updated).toEqual([...active.with(setup, "draft"), ""]);
+  expect(editor("revise", { ...change, selection: "bar" }).map(string)).toEqual([...prelude, "bar"]);
+});
+
+test("the editable transport supplies labels and the previous bar", async () => {
+  const run = await render();
+  expect(run(techno).controls).toEqual({ prev: 0, bar: "bar 0", tempo: "134 bpm" });
+  expect(run(techno, 5).controls.prev).toBe(4);
+  const custom = '{ previous-bar ( bar two - ) bar-label ( "Part " bar >str + ) tempo-label ( >str " BPM" + ) } enter';
+  expect(run(techno, 5, [custom]).controls).toEqual({ prev: 3, bar: "Part 5", tempo: "134 BPM" });
 });
 
 const instruments = ["kick", "snare", "hat", "air", "bass", "chord", "pluck"];
