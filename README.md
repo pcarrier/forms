@@ -264,16 +264,23 @@ with `'linear` and running that block to see and hear the difference.
 Each ramp takes a shape, an end time in seconds from the start of the layer
 and a target value. A `'set` holds the previous value until that time.
 
-STORM also computes the step onsets, bar end, scheduling deadlines, master
-transfer curve and stereo impulse envelope. Edit `spectrum-rows`, `low-hz`
-or `palette` to change the spectrogram. The browser validates the plan,
-runs Web Audio and draws the FFT samples. The notebook worker has no
-JavaScript, canvas or fetch bindings.
+The seed also determines the noise in the drums and the stereo reverb.
+Try `noise #f64 0.25 noise-at` to start a layer a quarter of the way
+through the noise buffer. STORM generates the sample tables, envelopes
+and master transfer curve. The browser validates the plan and expands
+the tables at the audio device’s sample rate. Edit `spectrum-rows`,
+`low-hz` or `palette` to change the spectrogram.
 
-A separate editor VM uses the shipped notebook to lay out blocks, restore
-links and prepare single-block edits or selections. Drafts are data there,
-so you can still share a program with a syntax error. The music VM runs
-your editable evaluator and stays available to the debugger.
+A separate VM runs the [workspace](src/beats/workspace.stor). It handles
+shortcuts, shared links, drafts, selections and playback. It treats drafts
+as text so you can still share a program with a syntax error. The 64 KiB
+limit counts the UTF-8 bytes in the blocks before the workspace quotes them.
+
+The music worker evaluates each edit with JavaScript, canvas and fetch
+bindings disabled. The debugger shows this VM. During playback the
+workspace schedules notes against the Web Audio clock and switches to a
+successful edit at the next bar. If the edit fails, the last good program
+keeps playing.
 
 Expand the blocks below the instruments to edit the words used by the music.
 These definitions run first. The editor highlights words the program defines,

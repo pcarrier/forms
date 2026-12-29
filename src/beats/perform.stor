@@ -36,17 +36,7 @@
            swap over - [ ] swap lpush swap lpush
            [ ] [ dup size >u32 one + bar-steps < ] [ over + ] while nip
            bar-steps two % one = [ step-seconds rpush ] when )
-  #c "On the audio clock, each step starts where the previous step ends."
-  timeline ( { } swap 'lengths >sym swap set enter
-             [ #f64 0 ] lengths size >u32 [
-               dup i get lengths i get + rpush
-             ] each-index leave )
-  #c "Start 25 ms ahead. Queue 90 ms ahead. Give a late bar until 35 ms before the beat."
-  start-ahead #f64 0.025
-  queue-ahead #f64 0.090
-  repeat-ahead #f64 0.035
-  clock ( [ ] timing timeline rpush
-          start-ahead rpush queue-ahead rpush repeat-ahead rpush )
+  clock ( timing with-deadlines )
   perform ( { } swap 'score >sym swap set enter
             { } 'step-seconds >sym #f64 15 score 'bpm #u32 120 get-or >f64 / set
                 'degrees >sym score 'scale [ #u32 9 #u32 11 #u32 12 #u32 14 #u32 16 #u32 17 #u32 19 #u32 21 ] get-or set enter

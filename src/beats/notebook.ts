@@ -1,4 +1,4 @@
-import { spectrogram, spectrogramCursor, type Master } from "../synth";
+import { spectrogram, type Master } from "../synth";
 import type { Pattern, Result, Plot } from "./score";
 import { editor } from "./editor";
 
@@ -95,9 +95,13 @@ function patternStrip({ voice, live, title, label, cells }: Pattern) {
   return strip;
 }
 
+type Cursor = (point: {
+  x: number; y: number; width: number; height: number; duration: number; bands: number;
+}) => [time: string, row: number];
+
 // Reuse a rendered note across bars when only the rhythm changes.
 const spectra = new Map<string, Promise<ImageData>>();
-function drawPatch(plot: Plot, master: Master) {
+function drawPatch(plot: Plot, master: Master, cursor: Cursor) {
   const panel = document.createElement("span");
   panel.className = "signal " + plot.voice;
   const ns = "http://www.w3.org/2000/svg";
@@ -121,7 +125,12 @@ function drawPatch(plot: Plot, master: Master) {
   canvas.onpointermove = event => {
     const { left, top, width, height } = canvas.getBoundingClientRect();
     if (!width || !height) return;
-    panel.dataset.cursor = spectrogramCursor(plot, event.clientX - left, event.clientY - top, width, height);
+    const { bands } = plot.spectrum;
+    const [time, row] = cursor({
+      x: event.clientX - left, y: event.clientY - top, width, height,
+      duration: plot.duration, bands: bands.length,
+    });
+    panel.dataset.cursor = time + bands[row].label;
   };
   canvas.onpointerleave = () => { delete panel.dataset.cursor; };
   panel.append(svg, canvas);
@@ -147,13 +156,13 @@ function drawPatch(plot: Plot, master: Master) {
   return panel;
 }
 
-export function display(index: number, data: Result, master: Master) {
+export function display(index: number, data: Result, master: Master, cursor: Cursor) {
   const el = rows[index].result;
   el.replaceChildren();
   el.classList.remove("error");
   if (data.text) el.append(data.text);
   for (const pattern of data.patterns) el.append(patternStrip(pattern));
-  if (data.plot?.lines.length) el.append(drawPatch(data.plot, master));
+  if (data.plot?.lines.length) el.append(drawPatch(data.plot, master, cursor));
 }
 
 export function displayError(index: number, message: string) {

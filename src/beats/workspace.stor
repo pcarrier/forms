@@ -1,0 +1,300 @@
+#c "The editor is a separate STORM machine. Drafts are always plain text here."
+{
+  arguments ( { } swap json> [ swap >sym swap set ] each-kv )
+  editor-input ( arguments enter )
+  #c "Keep definitions first for evaluation. Put the music first on the page."
+  max-blocks #u32 64
+  setup-count ( setup size >u32 )
+  piece-count ( pieces preset get size >u32 )
+  base ( setup pieces preset get + )
+  slot-at (
+    [ [ dup piece-count < ]               [ setup-count + ]
+      [ dup setup-count piece-count + < ] [ piece-count - ]
+    ] cond )
+  display-index (
+    [ [ dup setup-count < ]               [ piece-count + ]
+      [ dup setup-count piece-count + < ] [ setup-count - ]
+    ] cond )
+  block-name ( "Block " swap #u32 1 + >str + )
+  layout (
+    [ ] content size >u32 [
+      [ ] i slot-at rpush i block-name rpush
+          content i slot-at get rpush i slot-at setup-count < rpush rpush
+    ] each-index )
+  block-key ( i setup-count < [ "d" i ] [ "p" i setup-count - ] if >str + )
+  #c "Use the same sparse edits for URL fragments and for unsaved drafts."
+  edits (
+    { } 'original >sym base set enter
+    { } lines size >u32 [
+      lines i get original i #u get-or = ! [ block-key lines i get set ] when
+    ] each-index leave )
+  #c "Old links had four setup blocks, tempo, progression, groove and lead."
+  legacy-slot (
+    [ [ i #u32 4 < ] [ i ]
+      [ i #u32 6 < ] [ setup-count i + #u32 4 - ]
+      [ i #u32 7 = preset "blank" = ! & ] [ setup-count #u32 9 + ]
+      [ dup size >u32 ]
+    ] cond )
+  write-block (
+    { } swap 'text >sym swap set swap 'slot >sym swap set enter
+    slot max-blocks < [
+      [ dup slot has ! ] [ "" rpush ] while
+      slot text set
+    ] when leave )
+  restore (
+    { } swap 'changes >sym swap set enter
+    base max-blocks [
+      changes i >str has [ legacy-slot changes i >str get write-block ] when
+    ] each-index
+    max-blocks [
+      changes block-key has [ i changes block-key get write-block ] when
+    ] each-index leave )
+
+  #c "Assemble a bar without parsing the user's code. The music VM evaluates
+      each quoted block separately so errors still point at the right row."
+  compile (
+    [ ] lines size >u32 #u32 2 - [
+      "[ " lines i #u32 2 + get + " ]" + rpush
+    ] each-index
+    { } swap 'blocks >sym swap set 'bar >sym bar >u32 set
+        'inspecting >sym inspecting set >stor
+    lines #u8 0 get "\n" + swap + " %8\n" + lines #u8 1 get + )
+  revise (
+    { } 'slot >sym index >u32 set enter
+    selected? [ active ] [ lines ] if
+    selection "" = [
+      slot lines slot get write-block
+      [ dup size lines size < ] [ "" rpush ] while
+    ] [
+      #c "A selection sees only definitions and music above its block."
+      [ dup size >u32 slot > ] [ rpop drop ] while
+      slot selection write-block
+    ] if leave )
+} enter
+
+#c "Store the current session above a temporary scope of event arguments.
+    Each handler appends browser commands to the vector on the stack."
+{
+  state ( <contexts #u8 0 get )
+  put ( >sym state swap rot set leave enter )
+  next-id ( serial #i64 1 + dup 'serial put )
+  with-state ( state leave rot enter enter eval state leave leave enter )
+  handle ( arguments [ [ ] handlers event get eval ] with-state )
+  init-editor (
+    editor-input
+    { preset "" link #u pages { } drafts { } count #u32 0
+      active [ ] owner "" candidate [ ] cursor #i64 0
+      playing #f current { } queued #u serial #i64 0
+      writing #u preparing #u watching #u focus #u problem #u } enter )
+  selected? ( owner preset = )
+  ready? ( current size #i32 0 > )
+  target ( playing [ current 'next get ] [ cursor ] if )
+  controls (
+    [ "controls" ] playing [ "stop" ] [ "play" ] if rpush
+      playing ready? selected? & | rpush
+      playing ! current 'prev cursor get-or cursor = ! & rpush
+      playing ! ready? & rpush count max-blocks < rpush
+      current 'bar "" get-or rpush current 'tempo "" get-or rpush rpush )
+  status ( [ ] swap lpush swap lpush "status" lpush rpush )
+  normal ( problem undef? focus undef? & [
+    playing [ "live" ] [ "ready" ] if "" status
+  ] when )
+  paint ( current 'preset #u get-or preset = [
+    [ "paint" ] problem rpush focus rpush rpush
+  ] when )
+  dirty? ( dup lines swap get swap active swap "" get-or = ! )
+  dirty ( [ "dirty" ] lines size >u32 [ i dirty? rpush ] each-index rpush )
+  clear-view ( #u 'focus put #u 'watching put )
+  dismiss ( focus undef? ! [ clear-view paint normal ] when )
+
+  #c "Only the latest request of each kind can change the editor. A failed
+      edit never replaces the running program or cancels its next bar."
+  #c "Measure UTF-8 before wrapping the blocks. Quoting must not eat into
+      the 64 KiB budget and oversized drafts must remain editable."
+  fits? (
+    #i32 0 lines size >u32 [ lines i get size + ] each-index #i32 65536 <=
+    lines size >u32 max-blocks <= & )
+  too-large (
+    { index #i64 0 message "Use up to 64 blocks and 64 KiB of code." }
+    'id >sym serial set [ rejected ] with-state )
+  request (
+    { } swap 'inspecting >sym swap set swap 'bar >sym swap set
+        swap 'lines >sym swap set enter
+    fits? [
+      [ "render" ] serial rpush lines size rpush inspecting rpush
+          compile rpush rpush leave
+    ] [ leave too-large ] if )
+  submit (
+    'candidate put clear-view next-id 'writing put
+    target 'destination put candidate destination #f request )
+  replay ( selected? [ active ] [ lines ] if submit )
+  prepare ( next-id 'preparing put active target #f request )
+  accept (
+    destination target = ! [ candidate submit ] [
+      candidate 'active put preset 'owner put [ ] 'candidate put
+      #u 'writing put #u 'preparing put #u 'problem put dirty
+      playing [
+        info 'preset preset set 'queued put [ "queue" ] rpush
+        "queued for bar " destination >str + "pending" status
+      ] [
+        info 'preset preset set 'current put [ "present" ] rpush
+        paint controls normal
+      ] if
+    ] if )
+  resolved (
+    id writing = [ accept ] when
+    id preparing = [
+      #u 'preparing put
+      info 'preset owner set 'queued put [ "queue" ] rpush
+    ] when
+    id watching = [
+      #u 'watching put [ "inspect" ] focus rpush rpush
+      "selection · program unchanged" "" status
+    ] when )
+  fail (
+    index 'problem put
+    [ "error" ] index rpush message rpush rpush
+    "Check " index >u32 display-index block-name + "error" status )
+  rejected (
+    id writing = [ #u 'writing put [ ] 'candidate put fail ] when
+    id preparing = [
+      #u 'preparing put selected? problem undef? & [ fail ] when
+    ] when
+    id watching = [
+      #u 'watching put [ "error" ] focus rpush message rpush rpush
+      message "error" status
+    ] when )
+  run-block (
+    dismiss
+    selection "" = [ revise submit ] [
+      index #i64 2 < [
+        "Run this setup block in full or inspect its words in a new block." "" status
+      ] [
+        index 'focus put next-id 'watching put revise cursor #t request
+      ] if
+    ] if )
+} enter
+
+{
+  #c "Each shared URL has independent drafts, including code never submitted."
+  remember ( drafts preset edits set 'drafts put )
+  open-piece (
+    'preset put clear-view #u 'problem put
+    playing ! [ #i64 0 'cursor put ] when
+    drafts preset rot get-or restore
+    dup size >u32 'count put
+    { } over 'content >sym swap set enter
+    [ "page" ] preset rpush layout rpush leave
+    rot swap rpush
+    "loading…" "" status controls swap submit )
+  silence (
+    #f 'playing put #u 'queued put #u 'preparing put #i64 0 'cursor put
+    [ "stop" ] rpush )
+  open-link (
+    link undef? ! [
+      remember
+      pages link [ ] preset rpush drafts rpush set 'pages put
+      silence { } 'current put "" 'owner put [ ] 'active put
+    ] when
+    route 'link put
+    pages route has [
+      pages route get rpop 'drafts put
+      #u8 0 get { } swap open-piece
+    ] [
+      { } 'drafts put
+      pieces requested has [ params requested ] [ { } "techno" ] if open-piece
+    ] if )
+  navigate (
+    pieces requested has [ hash ] [ "" ] if
+    { } swap 'route >sym swap set
+    [ route link = ! [ open-link ] when ] with-state )
+  add-block (
+    count max-blocks < [
+      [ "add" ] count rpush count block-name rpush rpush
+      count #u32 1 + 'count put controls
+    ] when )
+  #c "Only advance once a complete, validated bar is available."
+  boundary (
+    playing queued undef? ! & [
+      target 'cursor put queued 'current put #u 'queued put
+      [ "advance" ] rpush paint controls normal prepare
+    ] when )
+  play (
+    playing [ silence controls replay ] [
+      ready? selected? & [
+        #t 'playing put [ "start" ] rpush controls normal prepare
+      ] when
+    ] if )
+  shortcut (
+    [ [ key "Escape" = ]    [ "dismiss" ]
+      [ key "Enter" = ! ]   [ #u ]
+      [ alt ]               [ "play" ]
+      [ ctrl meta | shift & ] [ "run" ]
+      [ ctrl meta | shift | ] [ index #i64 0 < [ "run" ] [ "block" ] if ]
+      [ #u ]
+    ] cond )
+  handlers {
+    'navigate [ navigate ]
+    'select [ remember { } requested open-piece ]
+    'reset [ drafts preset dissoc 'drafts put { } preset open-piece ]
+    'add [ add-block ]
+    'share [ [ "share" ] edits 'preset preset set >vec rpush rpush ]
+    'input [ dismiss [ "changed" ] index rpush
+             value active index "" get-or = ! rpush rpush ]
+    'dismiss [ dismiss ]
+    'block [ run-block ]
+    'run [ lines submit ]
+    'play [ play ]
+    'volume [ [ "volume" ] level >f64 #f64 100 / rpush rpush ]
+    'stop [ playing [ silence controls replay ] when ]
+    'audio-error [ silence controls "Audio unavailable in this browser." "error" status ]
+    'prev [ current 'prev get 'cursor put replay ]
+    'next [ current 'next get 'cursor put replay ]
+    'boundary [ boundary ]
+    'resolved [ resolved ]
+    'rejected [ rejected ]
+  }
+} enter
+
+#c "Schedule a batch of Web Audio events from the current bar and audio time."
+{
+  #c "Poll (ms), volume and fade time constants (s), disconnect delay (ms)."
+  player-settings [ #u32 25 #f64 0.01 #f64 0.005 #u32 50 ]
+  first-step ( cursor null? [ #i32 0 ] [ cursor #u8 1 get >i32 ] if )
+  #c "If a background tab slept, slide the bar forward to the next unsent beat."
+  bar-start (
+    cursor null? [ now >f64 start >f64 + ] [ cursor #u8 0 get >f64 ] if
+    now >f64 offsets first-step get >f64 -
+    over over < [ nip ] [ drop ] if )
+  onset ( offsets swap get >f64 epoch + )
+  #c "Return hits, a resume cursor, an optional next bar cursor and permission to repeat."
+  schedule (
+    { } 'epoch >sym bar-start set
+        'horizon >sym now >f64 ahead >f64 + set enter
+    [ ] first-step
+    [ dup offsets size #i32 1 - < over onset horizon < & ] [
+      swap [ ] over2 rpush over2 onset rpush rpush swap #i32 1 +
+    ] while
+    { } swap 'pending >sym swap set enter
+    [ ] swap rpush [ ] epoch rpush pending rpush rpush
+    pending onset horizon < [
+      [ ] pending onset rpush #i32 0 rpush rpush
+      pending onset now >f64 - repeat >f64 <= rpush
+    ] [ #n rpush #f rpush ] if
+    leave leave )
+} enter
+
+#c "Read time and frequency at the pointer, even just outside the image."
+{
+  #c "The first and last CSS pixels select the exact limits."
+  pixel-fraction (
+    >f64 swap >f64
+    dup #f64 1 < [ drop drop #f64 0 ] [
+      dup over2 #f64 1 - >= [ drop drop #f64 1 ] [ swap / ] if
+    ] if )
+  nearest ( dup >u32 swap over >f64 - #f64 0.5 >= >u32 + )
+  #c "Leave the frequency labels with the plot. Return the time text and band index."
+  spectrogram-cursor (
+    [ ] x width pixel-fraction duration >f64 * #f64 1000 * nearest >str " ms · " + rpush
+        #f64 1 y height pixel-fraction - bands >f64 #f64 1 - * nearest rpush )
+} enter

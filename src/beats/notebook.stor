@@ -85,97 +85,29 @@
   transport (
     [ ] previous-bar rpush bar-label rpush
         over #u8 0 get tempo-label rpush nip )
+  #c "On the audio clock, each step starts where the previous step ends."
+  timeline ( { } swap 'lengths >sym swap set enter
+             [ #f64 0 ] lengths size >u32 [
+               dup i get lengths i get + rpush
+             ] each-index leave )
+  #c "Start 25 ms ahead. Queue 90 ms ahead. Give a late bar until 35 ms before the beat."
+  start-ahead #f64 0.025
+  queue-ahead #f64 0.090
+  repeat-ahead #f64 0.035
+  with-deadlines (
+    timeline [ ] swap rpush start-ahead rpush queue-ahead rpush repeat-ahead rpush )
+  #c "Earlier versions of perform returned just the step lengths."
+  playback-clock ( dup #u8 0 get vec? ! [ with-deadlines ] when )
   notebook (
     [ ] { } next-block
     inspecting [ drop previews [ ] ] [
       perform dup 'shapes get { } swap 'instruments >sym swap set enter
       swap previews swap leave
       [ ] over 'bpm #u32 120 get-or rpush
-          over 'seconds get rpush
+          over 'seconds get playback-clock rpush
           over 'events get rpush
-          over next-bar rpush master rpush spectrum rpush
+          over next-bar rpush master noise-plan rpush rpush spectrum rpush
           dup transport rpush nip
     ] if vocabulary )
-  #c "The editor uses the same evaluator to order blocks and share edits."
-  #c "Only the outer field names come from the editor. Drafts remain strings."
-  editor-input ( { } swap json> [ swap >sym swap set ] each-kv enter )
-  #c "Run a quotation for each index i below a count."
-  each-index (
-    { } swap 'body >sym swap set swap 'limit >sym swap set enter
-    #u32 0 [ dup limit < ] [
-      { } swap 'i >sym swap set enter
-      body eval i #u32 1 + leave
-    ] while drop leave )
-  #c "Show the piece before its definitions, then any added blocks."
-  max-blocks #u32 64
-  layout ( [ ] max-blocks [
-    [ [ i piece-count < ]               [ setup-count i + ]
-      [ i setup-count piece-count + < ] [ i piece-count - ]
-      [ i ]
-    ] cond rpush
-  ] each-index )
-  block-key ( i setup-count < [ "d" i ] [ "p" i setup-count - ] if >str + )
-  edits ( [ ] lines size >u32 [
-    lines i get base i #u get-or = ! [
-      [ ] block-key rpush lines i get rpush rpush
-    ] when
-  ] each-index )
-  #c "Old links had four setup blocks, tempo, progression, groove and lead."
-  legacy-slot (
-    [ [ i #u32 4 < ] [ i ]
-      [ i #u32 6 < ] [ setup-count i + #u32 4 - ]
-      [ i #u32 7 = preset "blank" = ! & ] [ setup-count #u32 9 + ]
-      [ dup size >u32 ]
-    ] cond )
-  write-block (
-    { } swap 'text >sym swap set swap 'slot >sym swap set enter
-    slot max-blocks < [
-      [ dup slot has ! ] [ "" rpush ] while
-      slot text set
-    ] when leave )
-  restore (
-    base max-blocks [
-      params i >str has [ legacy-slot params i >str get write-block ] when
-    ] each-index
-    max-blocks [
-      params block-key has [ i params block-key get write-block ] when
-    ] each-index )
-  #c "Resolve an example before applying a draft or a link. Drafts win on Back."
-  example (
-    { } 'preset >sym pieces requested has [ requested ] [ "techno" ] if set
-        'setup-count >sym setup size >u32 set enter
-    { } 'piece-count >sym pieces preset get size >u32 set
-        'base >sym setup pieces preset get + set enter )
-  block-name ( "Block " swap #u32 1 + >str + )
-  page (
-    example
-    { } 'content >sym draft size #i32 0 > [ draft ] [ restore ] if set
-        'order >sym layout set enter
-    [ ] preset rpush [ ]
-    max-blocks [
-      order i get
-      [ ] swap rpush i block-name rpush
-          content over #u8 0 get #u get-or rpush
-          dup #u8 0 get setup-count < rpush rpush
-    ] each-index rpush leave leave leave )
-  share (
-    example
-    [ "preset" ] preset rpush edits swap lpush leave leave )
-  #c "Run only this draft block against the last successful program."
-  revise (
-    { } 'slot >sym index >u32 set enter
-    active size #i32 0 = [ lines ] [ active ] if
-    selection "" = [
-      slot lines slot get write-block
-      [ dup size lines size < ] [ "" rpush ] while
-    ] [
-      slot #u32 2 < [
-        "Run this setup block in full or inspect its words in a new block." fault
-      ] when
-      #c "A selection sees only definitions and music above its block."
-      [ dup size >u32 slot > ] [ rpop drop ] while
-      slot selection write-block
-    ] if leave )
 } enter
-#c "Ordinary performance and selection runs always enter through notebook."
-<contexts #u8 1 get 'action >sym [ notebook ] get-or eval
+notebook

@@ -1,13 +1,21 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
-import { spectrogramCursor } from "../src/synth";
-import { program, readFrame, string, vector } from "../src/beats/score";
+import { createWorkspace } from "../src/beats/session";
+import { readFrame } from "../src/beats/score";
 
 const source = name => readFileSync("src/beats/" + name + ".stor", "utf8").trim();
 const parts = name => source(name).split(/\n\n+/);
 const prelude = [stork, source("notebook"), ...parts("library"), ...parts("sound"),
   source("perform"), ...parts("plots")];
+const cursorVM = await editor();
+function spectrogramCursor(plot, x, y, width, height) {
+  const { bands } = plot.spectrum;
+  const [time, row] = cursorVM.call("spectrogram-cursor", {
+    x, y, width, height, duration: plot.duration, bands: bands.length,
+  });
+  return time + bands[row].label;
+}
 const starter = parts("blank").slice(2);
 const techno = source("techno");
 const point = (mode, seconds, value) => ({ mode, seconds, value });
@@ -17,12 +25,13 @@ const audition = ' "X..." four-times kick "X..." four-times snare "X..." four-ti
 
 async function render() {
   const vm = await runtime();
+  const ws = await editor();
   return (code, bar = 0, extra = [], inspecting = false) => {
     const lines = [...prelude, ...code.split(/\n\n+/), ...extra];
     vm.deFault();
     vm.recv("[ [ ] [ ] [ ] ] %12", 1);
     vm.advance(2);
-    vm.recv(program(lines, bar, inspecting));
+    vm.recv(ws.call("compile", { lines, bar, inspecting }));
     vm.advance(500000);
     const [, status, , , error, , stack] = vm.snapshot();
     if (status[1] !== "HALT") throw Error(error[1] || "instruction limit");
@@ -33,59 +42,156 @@ async function render() {
   };
 }
 
-test("the notebook orders blocks and round-trips sparse edits with a legacy lead", async () => {
-  const vm = await runtime();
-  const piece = parts("techno"), setup = prelude.length;
-  const texts = items => "[ " + items.map(item => JSON.stringify(item)).join(" ") + " ]";
-  function workspace(action, fields, ...bindings) {
-    vm.recv("[ [ ] [ ] [ ] ] %12", 1);
-    vm.advance(2);
-    vm.recv(stork);
-    for (const binding of bindings) vm.recv(`{ ${binding} } enter`);
-    vm.recv(`{ setup-count #u32 ${setup} action [ ${action} ] ${fields} } enter`);
-    vm.recv(source("notebook"));
-    vm.advance(500000);
-    const [, status, , , error, , stack] = vm.snapshot();
-    expect(status[1], error[1]).toBe("HALT");
-    return vector(vector(stack, 1)[0], 64);
-  }
-  const order = workspace("layout", `piece-count #u32 ${piece.length}`).map(i => Number(i[1]));
-  expect(order).toHaveLength(64);
-  expect(order.slice(0, piece.length + 1)).toEqual([...piece.map((_, i) => setup + i), 0]);
+async function editor() {
+  const { vm } = await runtime();
+  return createWorkspace(vm, source("workspace"), prelude, { techno: parts("techno"), dub: parts("dub") });
+}
 
-  const base = "base " + texts([...prelude, ...piece]);
-  const restore = pairs => workspace("restore", `preset "techno" params { ${pairs} }`, base).map(string);
-  const lines = restore(`"7" "lead" "p${piece.length + 1}" "extra"`);
+const command = (commands, name) => commands.find(([type]) => type === name)?.slice(1);
+function page(commands) {
+  const [name, rows] = command(commands, "page");
+  const lines = [];
+  rows.forEach(([index, label, text, fold], i) => {
+    expect(label).toBe("Block " + (i + 1));
+    expect(fold).toBe(index < prelude.length);
+    lines[index] = text;
+  });
+  return { name, rows, lines };
+}
+const navigate = (ws, requested = "techno", params = {}, lines = []) =>
+  ws.event("navigate", { requested, params, hash: "#" + new URLSearchParams({ requested, ...params }), lines });
+const info = { prev: 0, bar: "bar 0", tempo: "134 bpm", next: 1 };
+
+test("the workspace displays music first and round-trips sparse edits, even broken code", async () => {
+  const ws = await editor();
+  const setup = prelude.length, piece = parts("techno");
+  const params = { 7: "lead", p0: 'unclosed "🐜', d2: "bad definition", p18: "extra" };
+  const { name, rows, lines } = page(navigate(ws, "techno", params));
+  expect(name).toBe("techno");
+  expect(rows.slice(0, piece.length + 1).map(row => row[0])).toEqual([...piece.map((_, i) => setup + i), 0]);
   expect(lines[setup + 9]).toBe("lead");
   expect(lines.slice(setup + piece.length)).toEqual(["", "extra"]);
-  const edits = workspace("edits", "", base, "lines " + texts(lines)).map(pair => vector(pair, 2).map(string));
-  expect(edits).toEqual([["p9", "lead"], [`p${piece.length}`, ""], [`p${piece.length + 1}`, "extra"]]);
-  expect(restore(edits.flat().map(item => JSON.stringify(item)).join(" "))).toEqual(lines);
-
-  const editor = (action, data) => workspace("payload editor-input " + action, "",
-    "payload " + JSON.stringify(JSON.stringify(data)));
-  const book = { setup: prelude, pieces: { techno: piece }, requested: "techno" };
-  const params = { p0: 'unclosed "🐜', d2: "bad definition", p17: "bar" };
-  const [name, rows] = editor("page", { ...book, params, draft: [] });
-  expect(string(name)).toBe("techno");
-  const slots = vector(rows).map(row => vector(row));
-  const restored = [];
-  slots.forEach(([index, label, text, fold], i) => {
-    expect(string(label)).toBe("Block " + (i + 1));
-    expect(fold[1]).toBe(Number(index[1]) < setup);
-    if (text.length > 1) restored[Number(index[1])] = string(text);
+  const [edits] = command(ws.event("share", { lines }), "share");
+  expect(Object.fromEntries(edits)).toEqual({
+    preset: "techno", p9: "lead", p0: params.p0, d2: params.d2, p17: "", p18: "extra",
   });
-  const shared = editor("share", { ...book, lines: restored }).map(pair => vector(pair).map(string));
-  expect(Object.fromEntries(shared)).toEqual({ preset: "techno", ...params });
-  const draft = restored.with(setup, "draft");
-  const [, saved] = editor("page", { ...book, params, draft });
-  expect(string(vector(vector(saved)[0])[2])).toBe("draft");
+  expect(page(navigate(ws, "techno", Object.fromEntries(edits), lines)).lines).toEqual(lines);
+});
 
-  const active = [...prelude, ...piece];
-  const change = { lines: draft, active, index: setup, selection: "" };
-  const updated = editor("revise", change).map(string);
-  expect(updated).toEqual([...active.with(setup, "draft"), ""]);
-  expect(editor("revise", { ...change, selection: "bar" }).map(string)).toEqual([...prelude, "bar"]);
+test("shared programs keep separate drafts across preset switches, Back and Forward", async () => {
+  const ws = await editor();
+  const { lines } = page(navigate(ws));
+  const oversized = lines.with(4, "🐜".repeat(18000));
+  const dub = page(ws.event("select", { requested: "dub", lines: oversized })).lines;
+  const shared = page(navigate(ws, "dub", { p0: "bar" }, dub)).lines;
+  expect(shared[prelude.length]).toBe("bar");
+  const back = page(navigate(ws, "techno", {}, shared.with(1, "unfinished")));
+  expect(back).toMatchObject({ name: "dub", lines: dub });
+  expect(page(ws.event("select", { requested: "techno", lines: dub })).lines).toEqual(oversized);
+  expect(page(navigate(ws, "dub", { p0: "bar" }, oversized)).lines[1]).toBe("unfinished");
+  expect(page(ws.event("reset")).lines).toEqual(dub);
+});
+
+test("the 64 KiB limit counts the unquoted UTF-8 and a split surrogate cannot break the editor", async () => {
+  const ws = await editor();
+  const { lines } = page(navigate(ws));
+  const bytes = Buffer.byteLength(lines.join(""));
+  const exact = lines.concat(" ".repeat(65536 - bytes - 9) + '#c "🐜"');
+  const [, , , program] = command(ws.event("run", { lines: exact }), "render");
+  expect(Buffer.byteLength(program)).toBeGreaterThan(65536);
+  const music = await runtime();
+  music.recv(program);
+  music.advance(500000);
+  const [, status, , , error, , stack] = music.snapshot();
+  expect(status[1], error[1]).toBe("HALT");
+  expect(readFrame(stack, exact.length).score.bpm).toBe(134);
+  const tooBig = ws.event("run", { lines: exact.concat("x") });
+  expect(command(tooBig, "render")).toBeUndefined();
+  expect(command(tooBig, "error")[1]).toContain("64 KiB");
+  const index = prelude.length;
+  const split = ws.event("block", { lines, index, selection: "🐜".slice(0, 1) });
+  expect(command(split, "render")[3]).toContain("�");
+  expect(page(ws.event("reset")).lines).toEqual(lines);
+});
+
+test("the workspace interprets shortcuts and scales the volume control", async () => {
+  const ws = await editor();
+  const key = options => ws.call("shortcut", {
+    key: "Enter", index: 4, ctrl: false, meta: false, alt: false, shift: false, ...options,
+  });
+  expect(key({})).toBeUndefined();
+  expect(key({ shift: true })).toBe("block");
+  expect(key({ ctrl: true })).toBe("block");
+  expect(key({ ctrl: true, index: -1 })).toBe("run");
+  expect(key({ meta: true, shift: true })).toBe("run");
+  expect(key({ alt: true })).toBe("play");
+  expect(key({ key: "Escape" })).toBe("dismiss");
+  expect(ws.event("volume", { level: 37 })).toEqual([["volume", 0.37]]);
+});
+
+test("inspection does not cancel a pending edit and only evaluates preceding blocks", async () => {
+  const ws = await editor();
+  const initial = navigate(ws);
+  const { lines } = page(initial);
+  ws.event("resolved", { id: command(initial, "render")[0], lines, info });
+  const index = prelude.length;
+  const draft = lines.with(index, "draft").with(index + 1, "ignored").concat("later");
+  const [write, , , program] = command(ws.event("block", { lines: draft, index, selection: "" }), "render");
+  expect(program).toEqual(ws.call("compile", { lines: lines.with(index, "draft").concat(""), bar: 0, inspecting: false }));
+  const [inspect, count, inspecting, source] = command(ws.event("block", { lines: draft, index, selection: "bar" }), "render");
+  expect([count, inspecting]).toEqual([index + 1, true]);
+  expect(source).toBe(ws.call("compile", { lines: [...prelude, "bar"], bar: 0, inspecting: true }));
+  const accepted = ws.event("resolved", { id: write, lines: draft, info });
+  expect(command(accepted, "present")).toBeDefined();
+  expect(command(accepted, "dirty").slice(index, index + 2)).toEqual([false, true]);
+  expect(command(ws.event("resolved", { id: inspect }), "inspect")).toEqual([index]);
+  expect(command(ws.event("input", { index, value: "draft" }), "changed")).toEqual([index, false]);
+});
+
+test("live edits are atomic, stale replies are ignored and missed bars are recompiled", async () => {
+  const ws = await editor();
+  const initial = navigate(ws);
+  const { lines } = page(initial);
+  ws.event("resolved", { id: command(initial, "render")[0], lines, info });
+  const [ready] = command(ws.event("play", { lines }), "render");
+  expect(ws.event("boundary")).toEqual([]);
+  const [stale] = command(ws.event("run", { lines }), "render");
+  const [bad] = command(ws.event("run", { lines }), "render");
+  expect(ws.event("resolved", { id: stale, lines, info })).toEqual([]);
+  const failure = ws.event("rejected", { id: bad, index: prelude.length, message: "broken" });
+  expect(command(failure, "status")).toEqual(["Check Block 1", "error"]);
+  const second = { ...info, bar: "bar 1", next: 2 };
+  expect(ws.event("resolved", { id: ready, info: second })).toEqual([["queue"]]);
+  const [late] = command(ws.event("run", { lines }), "render");
+  const boundary = ws.event("boundary");
+  expect(command(boundary, "advance")).toBeDefined();
+  expect(command(boundary, "paint")[0]).toBe(prelude.length);
+  const [retry, , , source] = command(ws.event("resolved", { id: late, info, lines }), "render");
+  expect(source).toBe(ws.call("compile", { lines, bar: 2, inspecting: false }));
+  expect(command(ws.event("resolved", { id: retry, info, lines }), "queue")).toBeDefined();
+  expect(ws.event("resolved", { id: command(boundary, "render")[0], info })).toEqual([]);
+  expect(command(ws.event("stop", { lines }), "stop")).toBeDefined();
+  expect(ws.event("boundary")).toEqual([]);
+});
+
+test("the audio clock batches steps, waits for the next bar and catches up after sleep", async () => {
+  const ws = await editor();
+  expect(ws.call("player-settings")).toEqual([25, 0.01, 0.005, 50]);
+  function poll(now, cursor, options = {}) {
+    return ws.call("schedule", {
+      start: 0.025, ahead: 0.09, repeat: 0.035, offsets: [0, 0.0625, 0.125], now, cursor, ...options,
+    });
+  }
+  const end = [0.025, 2];
+  expect(poll(0, null)).toEqual([[[0, 0.025], [1, 0.0875]], end, null, false]);
+  expect(poll(0.05, end)).toEqual([[], end, null, false]);
+  expect(poll(0.08, end)).toEqual([[], end, [0.15, 0], false]);
+  expect(poll(0.08, end, { repeat: 0.08 })).toEqual([[], end, [0.15, 0], true]);
+  expect(poll(0.12, end)).toEqual([[], end, [0.15, 0], true]);
+  expect(poll(0.12, [0.15, 0])).toEqual([[[0, 0.15]], [0.15, 1], null, false]);
+  expect(poll(50, [0.025, 1])).toEqual([[[1, 50]], [49.9375, 2], [50.0625, 0], false]);
+  const offsets = Array.from({ length: 65 }, (_, i) => i * 0.03);
+  expect(poll(0, null, { start: 0, ahead: 0.25, offsets })[0]).toHaveLength(9);
 });
 
 test("the editable transport supplies labels and the previous bar", async () => {
@@ -410,6 +516,38 @@ test("the master block supplies a symmetric transfer and a fading stereo impulse
   expect(reflections[0]).toBe(0);
   expect(reflections[64]).toBe(0.125);
   expect(reflections[128]).toBe(0);
+});
+
+test("the seed and the patch determine the noise in both playback and previews", async () => {
+  const run = await render();
+  const code = `"Xx.." four-times kick
+    'kick-sound layers
+      noise #f64 0.1 gain #u32 100 ms mix
+      noise #f64 0.1 gain #u32 100 ms mix
+      noise #f64 0.25 noise-at #f64 0.1 gain #u32 100 ms mix set 'patch 'kick set`;
+  const { score, plots } = run(code);
+  const [a, b, fixed] = score.steps[0][0];
+  expect(plots.kick.patch).toEqual(score.steps[0][0]);
+  expect(a.offset).not.toBe(b.offset);
+  expect(a.offset).not.toBe(score.steps[1][0][0].offset);
+  expect(fixed.offset).toBe(0.25);
+  expect(run(code, 42).score).toMatchObject({ master: score.master, steps: score.steps });
+  const changed = run("#u32 9 seed! " + code).score;
+  expect(changed.master.noise.tables).not.toEqual(score.master.noise.tables);
+  expect(changed.steps[0][0][0].offset).not.toBe(a.offset);
+  expect(changed.steps[0][0][2].offset).toBe(fixed.offset);
+  expect(() => run(code.replace("0.25 noise-at", "1.25 noise-at"))).toThrow("0 to 1");
+});
+
+test("user-defined noise must use bounded buffers and signed samples", async () => {
+  const run = await render();
+  const edit = plan => run(techno, 0, ["{ noise-plan " + plan + " } enter"]);
+  const valid = "[ #f64 1 [ #u32 0 #u32 1 #u32 2 ] [ [ #i16 -1 ] ] ]";
+  expect(edit(valid).score.master.noise).toEqual({ seconds: 1, offsets: [0, 1, 2], tables: [[-1]] });
+  expect(() => edit(valid.replace("#f64 1", "#f64 5"))).toThrow("0.01 to 4");
+  expect(() => edit(valid.replace("#i16 -1", "#u32 32768"))).toThrow("32767");
+  expect(() => edit(valid.replace("#i16 -1", ""))).toThrow("nonempty");
+  expect(() => edit(valid.replace("#u32 2", ""))).toThrow("three noise offsets");
 });
 
 test("an edited gain curve drives both the sound and its inline plot", async () => {

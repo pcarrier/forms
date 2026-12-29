@@ -3,6 +3,7 @@ import type { Plot } from "./beats/score";
 export type Curve = { mode: "set" | "linear" | "exponential"; seconds: number; value: number }[];
 export type Patch = {
   wave: OscillatorType | "noise";
+  offset: number;
   filter: BiquadFilterType | "none";
   pan: number;
   room: number;
@@ -14,30 +15,44 @@ export type Patch = {
   pitch: Curve;
   cutoff: Curve;
 }[];
-export type Master = { transfer: number[]; seconds: number; reflections: number[] };
+export type Master = {
+  transfer: number[]; seconds: number; reflections: number[];
+  noise: { seconds: number; offsets: number[]; tables: number[][] };
+};
+
+// All offline previews of one score can read the same pair of buffers.
+const tapes = new WeakMap<Master, { noise: AudioBuffer; impulse: AudioBuffer }>();
+function buffers(context: BaseAudioContext, master: Master) {
+  const { sampleRate } = context;
+  const cached = tapes.get(master);
+  if (cached?.noise.sampleRate === sampleRate) return cached;
+
+  // Expand the STOR tables at device rate and apply the room envelope.
+  const noise = context.createBuffer(1, sampleRate * master.noise.seconds, sampleRate);
+  const impulse = context.createBuffer(2, sampleRate * master.seconds, sampleRate);
+  const channels = [noise.getChannelData(0), impulse.getChannelData(0), impulse.getChannelData(1)];
+  for (const [channel, data] of channels.entries()) {
+    const offset = master.noise.offsets[channel];
+    const curve = channel ? master.reflections : [1];
+    for (let i = 0; i < data.length; i++) {
+      let sample = 0;
+      for (const table of master.noise.tables) sample ^= table[(offset + i) % table.length];
+      data[i] = sample / 32768 * curve[Math.floor(i * curve.length / data.length)];
+    }
+  }
+  tapes.set(master, { noise, impulse });
+  return { noise, impulse };
+}
 
 export function createSynth(context: BaseAudioContext, destination: AudioNode, master: Master) {
   const mix = context.createWaveShaper();
   mix.curve = Float32Array.from(master.transfer);
   mix.connect(destination);
-
-  // Expand the STORM response to the device sample rate with independent
-  // noise in the two channels. All instruments share the convolver.
+  const { noise, impulse } = buffers(context, master);
   const room = context.createConvolver();
-  const impulse = context.createBuffer(2, context.sampleRate * master.seconds, context.sampleRate);
-  const curve = master.reflections;
-  for (let channel = 0; channel < 2; channel++) {
-    const data = impulse.getChannelData(channel);
-    for (let i = 0; i < data.length; i++) {
-      data[i] = (Math.random() * 2 - 1) * curve[Math.floor(i * curve.length / data.length)];
-    }
-  }
   room.buffer = impulse;
   room.connect(mix);
 
-  const noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
-  const samples = noise.getChannelData(0);
-  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
   const frequency = (hz: number) => Math.min(context.sampleRate * 0.49, Math.max(1, hz));
 
   function automate(param: AudioParam, curve: Curve, start: number, hz = false) {
@@ -96,7 +111,7 @@ export function createSynth(context: BaseAudioContext, destination: AudioNode, m
         source.buffer = noise;
         source.loop = true;
         connect(source, layer, time);
-        source.start(time, Math.random() * noise.duration);
+        source.start(time, layer.offset * noise.duration);
         source.stop(end);
       } else {
         const osc = context.createOscillator();
@@ -108,16 +123,6 @@ export function createSynth(context: BaseAudioContext, destination: AudioNode, m
       }
     }
   };
-}
-
-// Map the first and last CSS pixels to the exact limits. Hit testing can
-// include a fraction of a pixel outside the canvas on either side.
-export function spectrogramCursor(plot: Plot, x: number, y: number, width: number, height: number) {
-  const fraction = (p: number, span: number) => p < 1 ? 0 : p >= span - 1 ? 1 : p / span;
-  const { bands } = plot.spectrum;
-  const row = Math.round((1 - fraction(y, height)) * (bands.length - 1));
-  const ms = Math.round(fraction(x, width) * plot.duration * 1000);
-  return ms + " ms · " + bands[row].label;
 }
 
 // Render the same instrument and master chain as playback, with no audio output.

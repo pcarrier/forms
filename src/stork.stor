@@ -74,6 +74,14 @@
           { } swap '~while~ >sym swap set
           enter eval leave )
 
+  #c "Run a quotation for each index i below a count."
+  each-index (
+    { } swap 'body >sym swap set swap 'limit >sym swap set enter
+    #u32 0 [ dup limit < ] [
+      { } swap 'i >sym swap set enter
+      body eval i #u32 1 + leave
+    ] while drop leave )
+
   #c Convenience
   <cont ( <data [ ] swap rpush <contexts rpush <stream ( lpop drop rpush ) )
   get-or ( over2 over2 has [ drop get ] [ swap drop swap drop ] if )

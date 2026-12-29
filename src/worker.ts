@@ -92,11 +92,11 @@ let ready = createVM().then((vm) => {
   // bindings disabled. Reset all stacks, including the stream after a fault.
   let music = "";
   let halted = true;
-  function load(program: string | string[]) {
+  function load(program: string) {
     vm.deFault(0);
     vm.recv(0, 1, "[ [ ] [ ] [ ] ] %12");
     vm.advance(0, 2);
-    for (const part of typeof program === "string" ? [program] : program) vm.recv(0, 0, part);
+    vm.recv(0, 0, program);
   }
 
   function play(count = 500000) {
@@ -106,15 +106,15 @@ let ready = createVM().then((vm) => {
     return state;
   }
 
-  function evaluate(id: number, program: string | string[]) {
-    if (typeof program === "string") music = program;
+  function evaluate(id: number, program: string) {
+    music = program;
     load(program);
     const [, , , , error, , stack] = play();
     self.postMessage({ id, stack, error: halted ? undefined : error[1] || "Too many instructions." });
   }
 
   let started = false;
-  return async (data: Commands | Debug | { sources: string[] } | { id: number; program: string | string[] }) => {
+  return async (data: Commands | Debug | { sources: string[] } | { id: number; program: string }) => {
     if ("debug" in data) return debug(data, count => {
       // The completed bar stays inspectable until a step replays its exact input.
       if (halted && music) load(music);
