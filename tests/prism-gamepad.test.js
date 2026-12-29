@@ -36,6 +36,27 @@ test("face buttons, shoulders, triggers, Back and Start fire once per press", ()
   expect(poll({ buttons: [6, 7] })).toBe(0);
 });
 
+test("A opens options once while paused and RB keeps its rotation binding", () => {
+  const poll = poller();
+  expect(poll({ mode: paused, buttons: [0] })).toBe(1 << 19);
+  expect(poll({ mode: paused, buttons: [0, 5] })).toBe(1 << 3);
+  expect(poll({ buttons: [0] })).toBe(0);
+  poll();
+  expect(poll({ buttons: [0] })).toBe(1 << 3);
+  expect(poll({ mode: paused, buttons: [0] })).toBe(0);
+});
+
+test("paused X and Y toggle music and effects without holding a piece on resume", () => {
+  const poll = poller();
+  expect(poll({ mode: paused, buttons: [2] })).toBe(1 << 14);
+  expect(poll({ mode: paused, buttons: [2, 3] })).toBe(1 << 16);
+  expect(poll({ mode: paused, buttons: [3] })).toBe(0);
+  expect(poll({ buttons: [3] })).toBe(0);
+  poll();
+  expect(poll({ buttons: [3] })).toBe(1 << 10);
+  expect(poll({ mode: paused, buttons: [3] })).toBe(0);
+});
+
 test("D-pad level selection before play does not hard drop on Start", () => {
   const poll = poller();
   expect(poll({ mode: ready, buttons: [13] })).toBe(1 << 13);
@@ -46,6 +67,24 @@ test("D-pad level selection before play does not hard drop on Start", () => {
   expect(poll({ y: -0.5 })).toBe(0);
   expect(poll({ y: -1 })).toBe(1 << 5);
   expect(poll({ buttons: [12], now: 500 })).toBe(0);
+});
+
+test.each([
+  ["up", { buttons: [12] }, { y: -1 }, 17, 5],
+  ["down", { buttons: [13] }, { y: 1 }, 18, 4],
+])("paused %s selects once per press and never drops a piece on resume", (_, pad, stick, setting, drop) => {
+  const poll = poller();
+  expect(poll(pad)).toBe(1 << drop);
+  expect(poll({ mode: paused, ...pad })).toBe(0);
+  poll({ mode: paused });
+  expect(poll({ mode: paused, ...stick })).toBe(1 << setting);
+  expect(poll({ mode: paused, ...stick, now: 500 })).toBe(0);
+  poll({ mode: paused });
+  expect(poll({ mode: paused, ...pad })).toBe(1 << setting);
+  expect(poll({ ...pad, now: 1000 })).toBe(0);
+  expect(poll({ ...stick, now: 1500 })).toBe(0);
+  poll();
+  expect(poll(stick)).toBe(1 << drop);
 });
 
 test("paused level changes wait for a new direction and require release before moving", () => {

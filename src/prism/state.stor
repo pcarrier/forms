@@ -2,27 +2,36 @@
     three-bit cells each. Rows 0–19 are the hidden buffer and rows 20–39
     are visible. Sprites hold four cells as (color << 16) | (16*y + x)."
 {
-  state-size #u32 112    max-start-level #u32 15    max-jump-level #u32 19
-  burst-ms #u32 430
+  state-size      #u32 112  max-start-level #u32  15  max-jump-level  #u32  19
+  burst-ms        #u32 430
 
-  active #u32 40    ghost #u32 44    queue #u32 48    preview #u32 53
-  held #u32 73      status #u32 77   score #u32 78    lines #u32 79
-  level #u32 80     cleared #u32 81  origin #u32 82   piece #u32 83
-  rotation #u32 84  bag #u32 85      bag-left #u32 86 clock #u32 87
-  random #u32 88    landing #u32 89  lock-clock #u32 90
-  lock-resets #u32 91 hold-piece #u32 92 hold-used #u32 93
-  combo #u32 94     b2b #u32 95      turned #u32 96   last-kick #u32 97
-  burst #u32 98     removed #u32 100   deal-seed #u32 101   commit #u32 108
-  start-level #u32 109   resume-level #u32 110   muted #u32 111
+  active          #u32  40  ghost           #u32  44  queue           #u32  48
+  preview         #u32  53  held            #u32  73  status          #u32  77
+  score           #u32  78  lines           #u32  79  level           #u32  80
+  cleared         #u32  81  origin          #u32  82  piece           #u32  83
+  rotation        #u32  84  bag             #u32  85  bag-left        #u32  86
+  clock           #u32  87  random          #u32  88  landing         #u32  89
+  lock-clock      #u32  90  lock-resets     #u32  91  hold-piece      #u32  92
+  hold-used       #u32  93  combo           #u32  94  b2b             #u32  95
+  turned          #u32  96  last-kick       #u32  97  burst           #u32  98
+  contact         #u32  99  removed         #u32 100  deal-seed       #u32 101
 
-  ready #u32 0      playing #u32 1   paused #u32 2    ended #u32 3
+  commit          #u32 108  start-level     #u32 109  resume-level    #u32 110
+  muted           #u32 111  music-bit       #u32   1  sfx-bit         #u32   2
+
+  ready           #u32   0  playing         #u32   1
+  paused          #u32   2  ended           #u32   3
 
   #c "The same command names bind buttons, keyboard keys and gamepad bits."
   commands {
-    pulse #u32 0      left #u32 1      right #u32 2     clockwise #u32 3
-    soft-drop #u32 4  hard-drop #u32 5 toggle #u32 6    restart #u32 7
-    suspend #u32 8    counterclockwise #u32 9           hold #u32 10
-    select-level #u32 11  lower #u32 12  higher #u32 13
-    music #u32 14         silence #u32 15
+    pulse            #u32  0  left             #u32  1  right            #u32  2
+    clockwise        #u32  3  soft-drop        #u32  4  hard-drop        #u32  5
+    toggle           #u32  6  restart          #u32  7  suspend          #u32  8
+    counterclockwise #u32  9  hold             #u32 10
+
+    select-level     #u32 11  lower            #u32 12  higher           #u32 13
+    music            #u32 14  silence          #u32 15  sfx              #u32 16
+    previous-setting #u32 17  next-setting     #u32 18  options          #u32 19
+    cancel           #u32 20
   }
 }

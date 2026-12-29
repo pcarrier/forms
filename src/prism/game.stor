@@ -1,7 +1,7 @@
 #c "Apply one command to the state described in state.stor."
 {
   #c "Scratch keys only live for one command."
-  old-rotation #u32 99   spin #u32 102
+  spin #u32 102
   kicks #u32 103         corners #u32 104  rotated #u32 105
   icon-slot #u32 106     tint #u32 107
 
@@ -59,7 +59,7 @@
   #c "SRS kick data packs five (x,y) pairs as three-bit values biased by 2.
     Positive table Y points up, so it is subtracted from padded board Y."
   kick-data (
-    old-rotation fetch #u32 2 * command counterclockwise = >u32 +
+    rotation fetch #u32 2 * command counterclockwise = >u32 +
     over piece get #u32 1 = [
       [ #u32 589378578 #u32 210060370 #u32 210060370 #u32 24188178
         #u32 403506386 #u32 24188178  #u32 589378578 #u32 403506386 ] lookup
@@ -71,7 +71,7 @@
     kicks fetch i #u32 6 * >> #u32 63 &
     dup #u32 7 & #u32 2 - swap #u32 3 >> #u32 2 - #u32 16 * - )
   rotate (
-    rotation fetch old-rotation put kick-data kicks put
+    kick-data kicks put
     rotation fetch command clockwise = [ #u32 1 + ] [ #u32 3 + ] if
     #u32 4 % rotation put rotated #u32 0 set
     #u32 5 [
@@ -81,7 +81,7 @@
         ] [ drop ] if
       ] [ ] if
     ] each-index
-    rotated fetch #u32 0 = [ old-rotation fetch rotation put ] [ moved ] if )
+    rotated fetch #u32 0 = [ state rotation get rotation put ] [ moved ] if )
 
   project (
     origin fetch [ #u32 16 + fits ] do-while
@@ -93,19 +93,25 @@
     #u32 4 [
       dup #u32 34 over tint get #u32 0 i sprite i over2 icon-slot get + put
     ] each-index )
+  hide (
+    icon-slot put
+    #u32 4 [ icon-slot fetch i + #u32 0 set ] each-index )
   place-piece (
     project piece fetch tint put
     #u32 4 [
       dup origin fetch over piece get #u8 3 pick rotation get i sprite i active + put
       dup landing fetch over piece get #u8 3 pick rotation get i sprite i ghost + put
     ] each-index )
+  #c "Hide sprites only after stamping. The queue always holds five pieces."
   render (
     place-piece
-    #u32 5 [ i queue + fetch preview i #u32 4 * + icon ] each-index
-    hold-piece fetch held icon
-    status fetch playing = ! [
-      #u32 8 [ i active + #u32 0 set ] each-index
-    ] when )
+    status fetch playing = ! [ active hide ] when
+    status fetch playing = show-ghost & ! [ ghost hide ] when
+    #u32 5 [
+      preview i #u32 4 * +
+      i preview-count < [ over i queue + get swap icon ] [ hide ] if
+    ] each-index
+    allow-hold [ hold-piece fetch held icon ] [ held hide ] if )
 
   stamp (
     #u32 4 [
@@ -175,6 +181,10 @@
   above (
     #t #u32 4 [ i ghost + over2 swap get #u32 65535 & #u32 16 / #u32 20 < & ] each-index )
 
+  #c "Both generators use the high 24 bits of the same seeded sequence."
+  next-random (
+    random fetch #u32 1664525 * #u32 1013904223 + random put
+    random fetch #u32 8 >> )
   #c "Fisher–Yates shuffle of a fresh seven-piece bag. Exchange slot i
       with the given slot by flipping the bits that differ."
   exchange (
@@ -184,19 +194,19 @@
   shuffle (
     bag #u32 2054353 set
     #u32 7 [
-      i #u32 0 > [
-        random fetch #u32 1664525 * #u32 1013904223 + random put
-        random fetch #u32 8 >> i #u32 1 + % exchange
-      ] when
+      i #u32 0 > [ next-random i #u32 1 + % exchange ] when
     ] each-index
     bag-left #u32 7 set )
   draw (
-    bag-left fetch #u32 0 = [ shuffle ] [ ] if
-    bag fetch #u32 7 & queue #u32 4 + put
-    bag fetch #u32 3 >> bag put
-    bag-left fetch #u32 1 - bag-left put )
+    random-pieces [ next-random #u32 7 % #u32 1 + ] [
+      bag-left fetch #u32 0 = [ shuffle ] [ ] if
+      bag-left fetch #u32 1 - bag-left put
+      bag fetch #u32 7 &
+      [ bag fetch #u32 3 >> bag put ] dip
+    ] if )
   refill (
-    #u32 4 [ i queue + #u32 1 + fetch i queue + put ] each-index draw )
+    #u32 4 [ i queue + #u32 1 + fetch i queue + put ] each-index
+    draw queue #u32 4 + put )
   reset-piece (
     origin #u32 341 set rotation #u32 0 set clock #u32 0 set
     lock-clock #u32 0 set lock-resets #u32 0 set turned #u32 0 set
@@ -223,7 +233,11 @@
     over landing get over2 origin get - #u32 16 / over over <
     [ drop ] [ nip ] if
     dup [ #u32 16 * origin swap add ] dip
-    dup #u32 0 > [ [ lock-clock #u32 0 set ] dip ] when )
+    #c "Only a descent to the floor or stack makes fresh contact."
+    dup #u32 0 > [ [
+      lock-clock #u32 0 set
+      origin fetch over landing get = >u32 contact put
+    ] dip ] when )
   gravity (
     clock elapsed add
     burst fetch elapsed > [ burst fetch elapsed - burst put ] [ burst #u32 0 set ] if
@@ -239,11 +253,12 @@
       [ command hold = over hold-used get #u32 0 = & ] [ swap-hold ]
       [ command soft-drop = ] [ #u32 1 descend score swap add ]
       [ command hard-drop = ] [
-        #u32 40 descend #u32 2 * score swap add commit #u32 1 set
+        #u32 40 descend #u32 2 * score swap add
+        contact #u32 1 set commit #u32 1 set
       ]
     ] cond )
 
-  #c "The start level and music preference survive both restart and replay."
+  #c "The start level and audio preferences survive both restart and replay."
   fresh (
     state-size [ i #u32 0 set ] each-index
     state start-level get dup #u32 0 = [ drop #u32 1 ] when
@@ -284,14 +299,16 @@
       resume-level elapsed set jump
     ] [ ] if )
   control (
-    commit #u32 0 set
-    [ [ command music = ] [ muted fetch #u32 0 = >u32 muted put ]
-      [ command silence = ] [ muted #u32 1 set ]
+    contact #u32 0 set commit #u32 0 set
+    [ [ command music = ] [ muted fetch music-bit xor muted put ]
+      [ command sfx = ] [ muted fetch sfx-bit xor muted put ]
+      [ command silence = ] [ muted music-bit sfx-bit | set ]
       [ command lower = command higher = | ] [ choose ]
       [ command select-level = ] [ set-level ]
       [ command toggle = ] [ status fetch playing = [ pause ] [ resume ] if ]
+      [ command cancel = ] [ status fetch paused = [ status playing set ] when ]
       [ command suspend = ] [ status fetch playing = [ pause ] when ]
-      [ command hard-drop <= command counterclockwise = | command hold = | ] [
+      [ command hard-drop <= command counterclockwise = | command hold = allow-hold & | ] [
         status fetch ready = command pulse = ! & [ status playing set ] when
         status fetch playing = [ play ] [ ] if
       ]

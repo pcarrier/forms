@@ -9,12 +9,14 @@ const { source, signature } = prismProgram("game");
 const { bytes } = compile(source, signature);
 const game = new WebAssembly.Module(bytes);
 
-function start(seed = 123) {
+function start(seed = 123, options = {}) {
   const { memory, run } = new WebAssembly.Instance(game).exports;
   const state = new Uint32Array(memory.buffer, 8, 112);
   new Uint32Array(memory.buffer)[0] = state.length;
-  const send = (command, elapsed = 0, nextSeed = seed) =>
-    state.set(run(2048, 128, 0, command, elapsed, nextSeed));
+  const send = (command, elapsed = 0, nextSeed = seed) => {
+    const { showGhost = true, previewCount = 5, randomPieces = false, allowHold = true } = options;
+    state.set(run(2048, 128, 0, command, elapsed, nextSeed, showGhost, previewCount, randomPieces, allowHold));
+  };
   const cells = (start = 40) => Array.from(state.slice(start, start + 4), cell => cell & 65535);
   const place = (piece, rotation = 0, origin = 325) => {
     state[77] = 1;
@@ -30,13 +32,19 @@ function start(seed = 123) {
   return { state, send, cells, place, occupy };
 }
 
-test("the standalone module matches STORM for a sequence of commands", async () => {
+test.each([
+  { showGhost: true, previewCount: 5, randomPieces: false, allowHold: true },
+  { showGhost: false, previewCount: 2, randomPieces: true, allowHold: false },
+])("the standalone module matches STORM with options %o", async options => {
   expect(WebAssembly.Module.imports(game)).toEqual([]);
-  const { state, send } = start();
-  for (const command of [7, 13, 5, 3, 0, 1, 4, 10, 5, 6, 11, 13, 12, 14, 6, 7]) {
+  const { showGhost, previewCount, randomPieces, allowHold } = options;
+  const { state, send } = start(123, options);
+  for (const command of [7, 13, 5, 3, 0, 1, 4, 10, 5, 6, 11, 13, 12, 14, 16, 15, 6, 7]) {
     const elapsed = command === 11 ? 12 : 996;
     const cells = Array.from(state, n => "#u32 " + n).join(" ");
-    const inputs = `{ state [ ${cells} ] command #u32 ${command} elapsed #u32 ${elapsed} seed #u32 123 } enter`;
+    const inputs = `{ state [ ${cells} ] command #u32 ${command} elapsed #u32 ${elapsed} seed #u32 123
+      show-ghost ${showGhost ? "#t" : "#f"} preview-count #u32 ${previewCount}
+      random-pieces ${randomPieces ? "#t" : "#f"} allow-hold ${allowHold ? "#t" : "#f"} } enter`;
     const { status, error, data } = await interpret(inputs + "\n" + source + " leave", 20_000_000);
     expect(status, error).toBe("HALT");
     send(command, elapsed);
@@ -58,9 +66,12 @@ test("the randomizer deals every tetromino once per bag and shows five next piec
   expect(state.slice(48, 53)).toHaveLength(5);
 });
 
-test("the seed reproduces three bags across restarts and replays regardless of timing", () => {
+test.each([
+  ["seven-bag", false, "367524162453173714652"],
+  ["random", true, "555423321647751672617"],
+])("%s deals reproduce across restarts and replays regardless of timing", (_, randomPieces, seedOne) => {
   const deals = [0, 1, 0xffff_ffff].map(seed => {
-    const { state, send } = start(seed);
+    const { state, send } = start(seed, { randomPieces });
     function deal(elapsed) {
       send(6);
       return Array.from({ length: 21 }, () => {
@@ -72,14 +83,51 @@ test("the seed reproduces three bags across restarts and replays regardless of t
       });
     }
     const first = deal(16);
-    for (let i = 0; i < first.length; i += 7) expect(new Set(first.slice(i, i + 7)).size).toBe(7);
+    if (randomPieces) {
+      expect(state[85]).toBe(0);
+      expect(state[86]).toBe(0);
+    } else {
+      for (let i = 0; i < first.length; i += 7) expect(new Set(first.slice(i, i + 7)).size).toBe(7);
+    }
     send(7);
     expect(deal(1200)).toEqual(first);
     state[77] = 3;
     expect(deal(250)).toEqual(first);
     return first.join("");
   });
+  expect(deals[1]).toBe(seedOne);
   expect(new Set(deals).size).toBe(deals.length);
+});
+
+test.each([false, true])("changing visible sprites preserves gameplay with random pieces %s", randomPieces => {
+  const options = { randomPieces, showGhost: true, previewCount: 5 };
+  const full = start(123, { randomPieces }), game = start(123, options);
+  function step(command) {
+    full.send(command);
+    game.send(command);
+    const expected = full.state.slice();
+    if (!options.showGhost) expected.fill(0, 44, 48);
+    expected.fill(0, 53 + 4 * options.previewCount, 73);
+    expect(game.state).toEqual(expected);
+  }
+  step(10);
+  for (const count of [4, 3, 2, 1, 0]) {
+    options.previewCount = count;
+    step(0);
+  }
+  options.showGhost = false;
+  for (const { occupy, place } of [full, game]) {
+    occupy(39, [0, 1, 2, 7, 8, 9]);
+    place(1);
+  }
+  step(5);
+  expect(game.state[79]).toBe(1);
+  step(10);
+  step(5);
+  options.previewCount = 5;
+  step(0);
+  options.showGhost = true;
+  step(0);
 });
 
 test("clockwise and counterclockwise SRS rotations are inverse and kicks stay in the well", () => {
@@ -124,6 +172,43 @@ test("hold swaps once per piece and preserves the queue", () => {
   expect(state[88]).toBe(seed);
 });
 
+test("disabled hold cannot start play or consume a queued piece", () => {
+  const { state, send } = start(123, { allowHold: false });
+  for (const mode of [0, 1]) {
+    if (mode === 1) send(6);
+    const before = state.slice();
+    send(10);
+    expect(state[77]).toBe(mode);
+    expect(state).toEqual(before);
+  }
+});
+
+test("disabling hold hides the saved piece and preserves the once-per-piece limit", () => {
+  const options = { allowHold: true };
+  const { state, send } = start(123, options);
+  const first = state[83];
+  send(10);
+  const held = state.slice();
+  options.allowHold = false;
+  send(0);
+  expect(state.slice(73, 77)).toEqual(new Uint32Array(4));
+  expect(state[92]).toBe(first);
+  expect(state[93]).toBe(1);
+  options.allowHold = true;
+  send(10);
+  expect(state).toEqual(held);
+  options.allowHold = false;
+  send(5);
+  send(0);
+  const before = state.slice();
+  send(10);
+  expect(state).toEqual(before);
+  options.allowHold = true;
+  send(10);
+  expect(state[83]).toBe(first);
+  expect(state[92]).toBe(before[83]);
+});
+
 test("soft and hard drops score by distance and stamp the ghost", () => {
   const { state, send, cells } = start();
   send(4);
@@ -141,31 +226,70 @@ test("soft and hard drops score by distance and stamp the ghost", () => {
   expect(settled.sort((a, b) => a - b)).toEqual(final.slice().sort((a, b) => a - b));
 });
 
-test("the view reports each audible landing once and preserves the deal seed", async () => {
+async function audioGame() {
   const { source, signature } = prismProgram("view");
   const { instance } = await WebAssembly.instantiate(compile(source, signature).bytes);
   const { memory, run: view } = instance.exports;
   const seed = 0x89ab_cdef;
   const { state, send, occupy, place } = start(seed);
-  function effect(command) {
-    send(command, 16, 0); // Only a new deal can replace the seed.
+  function audio(command, elapsed = 16) {
+    send(command, elapsed, 0); // Only a new deal can replace the seed.
     new Uint32Array(memory.buffer).set([state.length, 0, ...state]);
-    const [sound, dealSeed] = view(0, 0, 0, command).slice(-2);
+    const result = view(0, 0, 0, command);
+    const [music, sfx, landing, cleared, dealSeed] = result.slice(-5);
+    if (landing >= 0 || cleared) expect(result[0]).toBe(1);
     expect(dealSeed >>> 0).toBe(seed);
-    return sound;
+    return [music, sfx, landing, cleared];
   }
-  expect(effect(3)).toBe(-1);
-  expect(effect(10)).toBe(-1);
-  expect(effect(5)).toBe(0);
-  expect(effect(0)).toBe(-1);
+  return { state, audio, occupy, place };
+}
+
+test("gravity sounds on contact and chimes only when the line locks", async () => {
+  const { state, audio, occupy, place } = await audioGame();
+  occupy(39, [0, 1, 2, 7, 8, 9]);
+  place(1, 0, 629); // One row above the gap.
+  expect(audio(0, 999)).toEqual([1, 1, -1, 0]);
+  expect(audio(0, 1)).toEqual([1, 1, 0, 0]);
+  expect(audio(0, 498)).toEqual([1, 1, -1, 0]);
+  expect(state[79]).toBe(0);
+  expect(audio(0, 1)).toEqual([1, 1, -1, 1]);
+  expect(state[79]).toBe(1);
+  expect(audio(0)).toEqual([1, 1, -1, 0]);
+});
+
+test("a soft drop sounds once despite further inputs on the floor", async () => {
+  const { state, audio, place } = await audioGame();
+  place(7);
+  state[82] = state[89] - 32;
+  expect(audio(4)).toEqual([1, 1, -1, 0]);
+  expect(audio(4)).toEqual([1, 1, 0, 0]);
+  for (const command of [4, 1, 3, 0]) expect(audio(command)).toEqual([1, 1, -1, 0]);
+  expect(audio(0, 484)).toEqual([1, 1, -1, 0]);
+});
+
+test("hard drops and clears respect effect settings independently of music", async () => {
+  const { state, audio, occupy, place } = await audioGame();
+  expect(audio(3)).toEqual([1, 1, -1, 0]);
+  expect(audio(10)).toEqual([1, 1, -1, 0]);
+  expect(audio(5)).toEqual([1, 1, 1, 0]); // Hard drop.
+  expect(audio(0)).toEqual([1, 1, -1, 0]);
+  expect(audio(14)).toEqual([0, 1, -1, 0]);
   state.fill(0, 0, 40);
   occupy(39, [0, 1, 2, 7, 8, 9]);
   place(1, 0, 645);
-  expect(effect(5)).toBe(1);
+  expect(audio(5)).toEqual([0, 1, 1, 1]);
   expect(state[79]).toBe(1);
-  expect(effect(0)).toBe(-1);
-  expect(effect(14)).toBe(-1);
-  expect(effect(5)).toBe(-1);
+  expect(audio(0)).toEqual([0, 1, -1, 0]);
+  expect(audio(16)).toEqual([0, 0, -1, 0]);
+  expect(audio(14)).toEqual([1, 0, -1, 0]);
+  occupy(39, [0, 1, 2, 7, 8, 9]);
+  place(1, 0, 629);
+  expect(audio(4)).toEqual([1, 0, -1, 0]);
+  expect(audio(5)).toEqual([1, 0, -1, 0]);
+  expect(state[79]).toBe(2);
+  expect(audio(16)).toEqual([1, 1, -1, 0]);
+  expect(audio(15)).toEqual([0, 0, -1, 0]);
+  expect(audio(5)).toEqual([0, 0, -1, 0]);
 });
 
 test("a single clears only its row and ten lines advance the level", () => {
@@ -317,6 +441,12 @@ test("pause previews respect the current level and only take effect on resume", 
   for (let i = 0; i < 12; i++) send(13);
   expect(state[110]).toBe(19);
   expect(state[80]).toBe(14);
+  send(20);
+  expect(state[77]).toBe(1);
+  expect(state[80]).toBe(14);
+  send(8);
+  expect(state[110]).toBe(14);
+  for (let i = 0; i < 5; i++) send(13);
   send(12);
   send(6);
   expect(state[80]).toBe(18);
@@ -329,19 +459,20 @@ test("pause previews respect the current level and only take effect on resume", 
   expect(state[78]).toBe(0);
 });
 
-test("muting never starts play and the choice survives restart and replay", () => {
+test.each([[14, 1], [16, 2], [15, 3]])("mute mask from command %i survives restart and replay", (command, mask) => {
   const { state, send } = start();
   expect(state[111]).toBe(0);
-  send(14);
+  send(command);
   expect(state[77]).toBe(0);
-  expect(state[111]).toBe(1);
+  expect(state[111]).toBe(mask);
   send(7);
-  expect(state[111]).toBe(1);
+  expect(state[111]).toBe(mask);
   state[77] = 3;
   send(6);
-  expect(state[111]).toBe(1);
+  expect(state[111]).toBe(mask);
   send(6);
   send(14);
+  send(16);
   expect(state[77]).toBe(2);
-  expect(state[111]).toBe(0);
+  expect(state[111]).toBe(mask ^ 3);
 });

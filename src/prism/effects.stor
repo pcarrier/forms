@@ -1,8 +1,15 @@
-#c "One step per effect. The first is a landing, followed by one to
-    four cleared rows. Within each step the layers carry their own delays."
-#u32 200 bpm A minor five sixteen meter
+#c "One step per effect. The first two are a gentle landing and a hard
+    drop, followed by the four clear chimes. Each layer has its own delay."
+#u32 200 bpm A minor six sixteen meter
 
-"X...." kick
+"1....." bass
+layers
+  triangle #u32 152 osc #f64 1.65 bend #u32 20 sweep
+           #f64 0.045 gain two attack #u32 9 hold #u32 74 ms mix
+  noise #u32 1500 lowpass #f64 0.025 gain #u32 28 ms mix
+'bass patch!
+
+".X...." kick
 layers
   triangle #u32 91 pitch #f64 4.8 bend #u32 38 sweep
            #f64 0.2 gain one attack #u32 27 hold #u32 121 ms mix
@@ -18,8 +25,8 @@ layers
   chime ( triangle rot pitch swap behind #f64 0.127 gain two attack
           #u32 46 hold #u32 166 ms #f64 0.13 room )
 } enter
-".5555" pluck one #f64 0.4 chime 'pluck patch!
-".8888" chord two #f64 1.4 chime 'chord patch!
-"..XXX" snare #u32 1047 #f64 2.4 chime 'snare patch!
-"...XX" hat   #u32 1319 #f64 3.4 chime 'hat patch!
-"....X" air   #u32 1760 #f64 4.4 chime #u32 91 hold #u32 290 ms 'air patch!
+"..5555" pluck one zero chime 'pluck patch!
+"..8888" chord two one chime 'chord patch!
+"...XXX" snare #u32 1047 two chime 'snare patch!
+"....XX" hat   #u32 1319 three chime 'hat patch!
+".....X" air   #u32 1760 four chime #u32 91 hold #u32 290 ms 'air patch!

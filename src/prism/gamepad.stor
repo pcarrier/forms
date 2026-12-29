@@ -7,11 +7,11 @@
   was ( history #u32 1 get & #u32 0 > )
   flag ( swap >u32 swap << | )
 
-  #c "Left, right and soft drop use their command bits. Track Up across
-      modes and suppress movement until the level selector is released."
+  #c "Left, right and soft drop use their command bits. Track both vertical
+      directions across modes so a menu press cannot drop a piece."
   bit ( #u32 1 swap << )
   sides ( left bit right bit | )
-  up #u32 1   selecting #u32 8
+  up #u32 1   selecting #u32 8   down #u32 32
   directions (
     #u32 0
     #u32 14 held? x #f64 -0.5 < | left flag
@@ -19,7 +19,10 @@
     dup sides = [ drop #u32 0 ] when
     dup #u32 0 > mode paused = selecting was | & [ selecting | ] when
     #u32 12 held? y #f64 -0.5 < | [ up | ] when
-    #u32 13 held? y #f64 0.5 > | mode playing = & [ soft-drop bit | ] when )
+    #u32 13 held? y #f64 0.5 > | [ down | ] when
+    #c "Start a soft drop on a fresh press or continue an active one."
+    dup down & #u32 0 > mode playing = & down was ! soft-drop bit was | &
+    [ soft-drop bit | ] when )
 
   #c "direction deadline -- next-deadline command. Compare times modulo
       2^32 so passing the clock wrap cannot trigger an extra movement."
@@ -46,16 +49,20 @@ mode ready = [
 #u8 3 pick history #u32 1 get ! & swap
 over up & #u32 0 > mode playing = & hard-drop flag
 mode paused = [
+  over up & #u32 0 > previous-setting flag
+  over down & #u32 0 > next-setting flag
   over left bit & #u32 0 > lower flag
   over right bit & #u32 0 > higher flag
 ] when
 nip
 
-#c "A/RB and B/LB rotate. Y and either trigger hold. Back restarts,
-    Start toggles play, and X toggles music."
-#u32 0 pressed #u32 5 pressed | clockwise flag
+#c "A/RB and B/LB rotate. Y and either trigger hold. In the menu, A applies
+    options and Y toggles effects. Back restarts, Start toggles play, X toggles music."
+#u32 0 pressed mode paused = [ options ] [ clockwise ] if flag
+#u32 5 pressed clockwise flag
 #u32 1 pressed #u32 4 pressed | counterclockwise flag
-#u32 3 pressed #u32 6 pressed | #u32 7 pressed | hold flag
+#u32 3 pressed mode paused = [ sfx ] [ hold ] if flag
+#u32 6 pressed #u32 7 pressed | hold flag
 #u32 8 pressed restart flag
 #u32 9 pressed toggle flag
 #u32 2 pressed music flag

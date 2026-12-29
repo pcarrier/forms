@@ -62,6 +62,17 @@ test("Demos groups all eleven playgrounds under one folded disclosure", () => {
   expect(demos).not.toContain('id="interop"');
 });
 
+test("only fingerprinted assets get immutable caching", () => {
+  const headers = readFileSync("public/xmit.toml", "utf8").split("[[headers]]")
+    .find(block => block.includes('name = "cache-control"'));
+  expect(headers).toContain('value = "public, max-age=31536000, immutable"');
+  const cached = new RegExp(headers.match(/on = '([^']+)'/)[1]);
+  for (const path of files.keys()) {
+    expect(cached.test("/" + path), path).toBe(path.startsWith("assets/"));
+    if (path.startsWith("assets/")) expect(path).toMatch(/-[\w-]{8,}\.[^/]+$/);
+  }
+});
+
 test("the embedding guide uses stable cross-origin copies of the same modules", () => {
   const site = withoutHighlighting(files.get("index.html").source);
   const headers = readFileSync("public/xmit.toml", "utf8").split("[[headers]]")
@@ -282,7 +293,14 @@ test("Prism's standalone Wasm carries the Form programs, controls, shaders and s
   expect(keys.KeyJ).toEqual([1, 1, 1, 1]);
   expect(keys.Space).toEqual([5, 0, 5, 0]);
   expect(keys.ArrowRight).toEqual([null, null, 13, 13]);
+  expect(keys.ArrowUp).toEqual([null, null, commands["previous-setting"], 0]);
+  expect(keys.ArrowDown).toEqual([null, null, commands["next-setting"], 0]);
   expect(keys.KeyM[0]).toBe(commands.music);
+  expect(keys.KeyS).toEqual([commands.sfx, 0, commands.sfx, 0]);
+  expect(keys.KeyO).toEqual([commands.options, 0, commands.options, 0]);
+  expect(order).toContain(commands.sfx);
+  expect(order).toContain(commands.options);
+  expect(order.indexOf(commands.options)).toBeLessThan(order.indexOf(commands.toggle));
   expect(order.indexOf(commands.higher)).toBeLessThan(order.indexOf(commands.toggle));
   const track = JSON.parse(section("music"));
   expect(track.duration).toBe(64);
@@ -291,7 +309,7 @@ test("Prism's standalone Wasm carries the Form programs, controls, shaders and s
   expect(track.offsets[0]).toBe(0);
   expect(track.offsets.at(-1)).toBeLessThan(track.duration);
   expect(track.offsets.every((t, i) => !i || track.offsets[i - 1] < t)).toBe(true);
-  expect(track.effects.map(ids => ids.length)).toEqual([3, 2, 3, 4, 5]);
+  expect(track.effects.map(ids => ids.length)).toEqual([2, 3, 2, 3, 4, 5]);
   expect([...track.steps, ...track.effects].flat().every(id => track.notes[id]?.length)).toBe(true);
   const chunks = [...files.values()].filter(file => file.type === "chunk");
   expect(chunks.some(file => /wordAt\(|uniform Frame/.test(file.code))).toBe(false);

@@ -2,6 +2,11 @@
 name = "x-frame-options"
 
 [[headers]]
+name = "cache-control"
+value = "public, max-age=31536000, immutable"
+on = '^/assets/'
+
+[[headers]]
 name = "access-control-allow-origin"
 value = "*"
 on = '^/(form\.js|wat/(runtime|interop)\.js|compiler/(index|io)\.mjs|wasm/(storm|compiler|runtime)\.wasm|(stork|hello)\.stor)$'

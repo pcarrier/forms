@@ -1,19 +1,26 @@
-#c "Read the visible controls from a game snapshot. The browser only needs
-    to update them on an input or a lock, never on a gravity tick alone."
+#c "Refresh on input, an audible landing or a lock."
 {
   read-slot ( state swap get )
   mode ( status read-slot )
   current ( level read-slot )
   target ( resume-level read-slot )
-  enabled ( muted read-slot #u32 0 = )
+  music-enabled ( muted read-slot music-bit & #u32 0 = )
+  sfx-enabled ( muted read-slot sfx-bit & #u32 0 = )
+  landed ( contact read-slot #u32 1 = sfx-enabled & )
+  locked ( commit read-slot #u32 1 = )
 } enter
-command pulse = ! commit read-slot #u32 1 = |
+command pulse = ! landed | locked |
 mode mode ready = mode playing = mode paused = mode ended =
 score read-slot lines read-slot current start-level read-slot
-target target current > target max-jump-level <
+mode ready = [
+  current current #u32 1 > current max-start-level <
+] [
+  target target current > target max-jump-level <
+] if
 hold-piece read-slot #u32 0 =
-enabled enabled mode playing = &
-#c "A lock sounds once. Zero is a plain landing, 1–4 add a clear."
-commit read-slot #u32 1 = enabled & [ removed read-slot >i32 ] [ #i32 -1 ] if
+music-enabled sfx-enabled
+#c "Sound the landing on contact and the chime when rows actually clear."
+landed [ command hard-drop = >i32 ] [ #i32 -1 ] if
+locked sfx-enabled & [ removed read-slot ] [ #u32 0 ] if
 deal-seed read-slot
 leave

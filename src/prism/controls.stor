@@ -5,6 +5,7 @@
   once ( [ ] swap rpush #u32 0 rpush dup + )
   repeat ( [ ] over rpush swap rpush dup + )
   arrow ( [ #u #u ] over rpush swap rpush )
+  step ( [ #u #u ] swap rpush #u32 0 rpush )
 } enter
 { }
   'KeyJ left repeat set       'KeyK right repeat set
@@ -12,11 +13,14 @@
   'Space hard-drop once set   'Enter toggle once set
   'KeyP toggle once set       'KeyR restart once set
   'Escape suspend once set    'KeyF counterclockwise once set
-  'KeyC hold once set         'KeyM music once set
+  'KeyC hold once set         'KeyO options once set
+  'KeyM music once set        'KeyS sfx once set
+  'ArrowUp previous-setting step set  'ArrowDown next-setting step set
   'ArrowLeft lower arrow set  'ArrowRight higher arrow set
-#c "Simultaneous gamepad commands in order. Select the level before Start
+#c "Select a setting before changing it, apply changes before Start
     and lock the current piece before rotating the next one."
-[ lower higher hard-drop music clockwise counterclockwise hold
+[ previous-setting next-setting lower higher options
+  hard-drop music sfx clockwise counterclockwise hold
   restart toggle left right soft-drop ] [ eval ] map
 { } commands [ [ >str ] dip set ] each-kv
 leave

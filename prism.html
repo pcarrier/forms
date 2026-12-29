@@ -15,14 +15,14 @@
       <header>
         <div class="tools">
           <a href="/" aria-label="Back to formic.id"><span aria-hidden="true">←</span> <span>formic.id</span></a>
-          <button id="deal" aria-label="Game seed" aria-haspopup="dialog">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/>
-              <circle cx="8" cy="8" r="1.6"/><circle cx="16" cy="8" r="1.6"/>
-              <circle cx="12" cy="12" r="1.6"/>
-              <circle cx="8" cy="16" r="1.6"/><circle cx="16" cy="16" r="1.6"/>
+          <button id="deal" aria-label="Game options" aria-haspopup="dialog" title="Game options (O)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <g id="sliders">
+                <path d="M3 6h3m5 0h10M3 12h10m5 0h3M3 18h5m5 0h8"/>
+                <circle cx="8.5" cy="6" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="10.5" cy="18" r="2.5"/>
+              </g>
             </svg>
-            <span>Seed</span>
+            <span>Options</span>
           </button>
         </div>
         <h1 aria-label="Prism">
@@ -54,10 +54,17 @@
           </svg>
         </h1>
         <div class="tools">
-          <button data-command="music" aria-label="Sound" aria-pressed="true" title="Toggle sound (M)">
+          <button data-command="music" aria-label="Music" aria-pressed="true" title="Toggle music (M)">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M7 5l13-3v14a3.5 3 0 1 1-2-2.7V7L9 9v9a3.5 3 0 1 1-2-2.7Z"/>
               <path class="slash" d="M2 2l20 20" fill="none" stroke="currentColor" stroke-width="2.5"/>
+            </svg>
+          </button>
+          <button data-command="sfx" aria-label="Sound effects" aria-pressed="true" title="Toggle sound effects (S)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M2 9h4l6-5v16l-6-5H2Z" fill="currentColor" stroke="none"/>
+              <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>
+              <path class="slash" d="M2 2l20 20" stroke-width="2.5"/>
             </svg>
           </button>
           <button id="info" aria-label="How to play" aria-haspopup="dialog"><b>?</b> <span>How to play</span></button>
@@ -81,27 +88,17 @@
         </div>
         <div id="board">
           <section id="message" aria-live="polite" hidden>
-            <h2></h2>
-            <div id="pause-menu" hidden>
-              <button data-command="music" aria-label="Sound" aria-pressed="true">
-                Sound <strong id="music-state">On</strong> <small>M / X</small>
-              </button>
-              <div class="jump" role="group" aria-label="Resume level">
-                Level
-                <button id="lower" data-command="lower" aria-label="Lower resume level">←</button>
-                <strong id="resume-level"></strong>
-                <button id="higher" data-command="higher" aria-label="Raise resume level">→</button>
-              </div>
-              <button data-command="toggle">Resume <small>Enter / Start</small></button>
-            </div>
+            <h2>Game over</h2>
             <button data-command="restart">Restart <small>R / Back</small></button>
           </section>
         </div>
-        <button class="hold pane" data-command="hold" aria-label="Hold piece, C"><span>Hold <kbd>C</kbd></span><span id="hold"></span></button>
-        <div class="queue pane">Next<div id="preview">
-          <div></div><div></div><div></div>
-          <div></div><div></div>
-        </div></div>
+        <div class="previews">
+          <button class="hold pane" data-command="hold" aria-label="Hold piece, C"><span>Hold <kbd>C</kbd></span><span id="hold"></span></button>
+          <div class="queue pane">Next<div id="preview">
+            <div></div><div></div><div></div>
+            <div></div><div></div>
+          </div></div>
+        </div>
         <button id="play" data-command="toggle" disabled><i aria-hidden="true"></i><span>Play</span></button>
       </div>
 
@@ -117,7 +114,7 @@
         <form method="dialog">
           <h2 id="help">How to play</h2>
           <p>Choose a level and press Play. Fill a row to clear it. Pieces fall faster every ten rows.</p>
-          <p>Choose Seed before playing to repeat a sequence. Copy the link to challenge a friend with the same pieces and starting level.</p>
+          <p>Open Options or pause to change the ghost, hold, piece order and preview count. Copy the link to share your sequence, starting level and options.</p>
           <p>The outline shows where the piece will land. Hold saves or swaps a piece once per turn. Clear four rows at once, chain clears or try a T-spin for bonus points.</p>
           <dl>
             <dt>Move</dt><dd>J K</dd>
@@ -127,8 +124,11 @@
             <dt>Hard drop</dt><dd>Space</dd>
             <dt>Hold</dt><dd>C</dd>
             <dt>Play or pause</dt><dd>Enter or P</dd>
-            <dt>Toggle sound</dt><dd>M</dd>
-            <dt>Level while paused</dt><dd>← / →</dd>
+            <dt>Game options</dt><dd>O</dd>
+            <dt>Toggle music</dt><dd>M</dd>
+            <dt>Toggle sound effects</dt><dd>S</dd>
+            <dt>Choose setting</dt><dd>↑ / ↓</dd>
+            <dt>Adjust setting</dt><dd>← / →</dd>
             <dt>Restart</dt><dd>R</dd>
           </dl>
           <p>Keys use the same physical positions on QWERTY, QWERTZ and AZERTY keyboards.</p>
@@ -144,27 +144,92 @@
               <dt>Hard drop</dt><dd>Up</dd>
               <dt>Hold</dt><dd>LT, RT or Y</dd>
               <dt>Play or pause</dt><dd>Start</dd>
-              <dt>Toggle sound</dt><dd>X</dd>
-              <dt>Level while paused</dt><dd>Left / right</dd>
+              <dt>Apply and resume</dt><dd>A</dd>
+              <dt>Discard rule changes</dt><dd>B</dd>
+              <dt>Toggle music</dt><dd>X</dd>
+              <dt>Toggle SFX while paused</dt><dd>Y</dd>
+              <dt>Choose setting</dt><dd>Up / down</dd>
+              <dt>Adjust setting</dt><dd>Left / right</dd>
               <dt>Restart</dt><dd>Back</dd>
             </dl>
           </details>
-          <p>While paused, choose a higher level and resume to jump ahead. You keep your board, rows and score.</p>
+          <p>Pause to adjust music and effects separately. Muting saves the previous volume. Choose a higher level and resume to jump ahead with your board, rows and score intact.</p>
           <button>Close</button>
         </form>
       </dialog>
-      <dialog id="challenge" aria-labelledby="seed-title">
-        <form method="dialog">
-          <h2 id="seed-title"><label for="seed">Game seed</label></h2>
+      <dialog id="challenge" aria-labelledby="options-title">
+        <form id="pause-menu" method="dialog">
+          <h2 id="options-title">Game options</h2>
           <button id="cancel" type="button" aria-label="Close">×</button>
-          <div class="seed-row">
-            <input id="seed" inputmode="numeric" autocomplete="off" placeholder="Random" aria-describedby="seed-hint" autofocus />
-            <button type="button" id="random">Random</button>
+          <div class="settings">
+            <div>
+              <div class="volume">
+                <button type="button" data-command="music" aria-label="Music" aria-pressed="true" title="Toggle music">
+                  Music <small>M / X</small>
+                </button>
+                <input id="music-volume" aria-label="Music volume" type="range" min="0" max="100" step="5" value="50" />
+                <strong id="music-state">50%</strong>
+              </div>
+              <div class="volume">
+                <button type="button" data-command="sfx" aria-label="Sound effects" aria-pressed="true" title="Toggle sound effects">
+                  SFX <small>S / Y</small>
+                </button>
+                <input id="sfx-volume" aria-label="Sound effects volume" type="range" min="0" max="100" step="5" value="50" />
+                <strong id="sfx-state">50%</strong>
+              </div>
+              <div class="jump" tabindex="-1" role="group" aria-label="Level">
+                Level
+                <button type="button" id="lower" data-command="lower" aria-label="Lower level">←</button>
+                <strong id="resume-level"></strong>
+                <button type="button" id="higher" data-command="higher" aria-label="Raise level">→</button>
+              </div>
+              <div class="seed-row">
+                <label for="seed">Seed</label>
+                <input id="seed" inputmode="numeric" autocomplete="off" aria-describedby="seed-hint" />
+                <button type="button" id="random">Auto</button>
+              </div>
+              <p id="seed-hint"></p>
+            </div>
+            <div>
+              <div class="rule" role="group" aria-label="Ghost piece">
+                Ghost
+                <div>
+                  <label><input type="radio" name="ghost" value="1" checked />On</label>
+                  <label><input type="radio" name="ghost" value="0" />Off</label>
+                </div>
+              </div>
+              <div class="rule" role="group" aria-label="Hold piece">
+                Hold
+                <div>
+                  <label><input type="radio" name="hold" value="1" checked />On</label>
+                  <label><input type="radio" name="hold" value="0" />Off</label>
+                </div>
+              </div>
+              <div class="rule" role="group" aria-label="Next preview">
+                Preview
+                <div>
+                  <label><input type="radio" name="next" value="0" />0</label>
+                  <label><input type="radio" name="next" value="1" />1</label>
+                  <label><input type="radio" name="next" value="2" />2</label>
+                  <label><input type="radio" name="next" value="3" />3</label>
+                  <label><input type="radio" name="next" value="4" />4</label>
+                  <label><input type="radio" name="next" value="5" checked />5</label>
+                </div>
+              </div>
+              <div class="rule" role="group" aria-label="Pieces">
+                Pieces
+                <div>
+                  <label><input type="radio" name="pieces" value="shuffle" checked />Shuffle</label>
+                  <label><input type="radio" name="pieces" value="random" />Random</label>
+                </div>
+              </div>
+              <p id="piece-hint" aria-live="polite"></p>
+            </div>
           </div>
-          <p id="seed-hint"></p>
-          <div class="seed-row">
+          <div class="actions">
             <button id="copy" type="button" aria-live="polite">Copy link</button>
-            <button id="apply">Use seed</button>
+            <button id="restart" type="button" hidden>Restart <small>R / Back</small></button>
+            <button id="apply" type="submit">Apply</button>
           </div>
         </form>
       </dialog>

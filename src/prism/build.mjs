@@ -10,7 +10,10 @@ const program = name => source("prism/" + name + ".stor");
 
 // Tests compile the same sources and signatures as the shipped module.
 const signatures = {
-  game: { state: "u32[]", command: "u32", elapsed: "u32", seed: "u32" },
+  game: {
+    state: "u32[]", command: "u32", elapsed: "u32", seed: "u32",
+    "show-ghost": "bool", "preview-count": "u32", "random-pieces": "bool", "allow-hold": "bool",
+  },
   gamepad: { history: "u32[]", mode: "u32", buttons: "u32", x: "f64", y: "f64", now: "u32" },
   layout: { rects: "f64[]", ratio: "f64" },
   frame: { mode: "u32", now: "u32", previous: "u32", rendered: "u32", dirty: "bool", reduced: "bool" },

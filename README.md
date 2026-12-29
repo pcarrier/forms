@@ -30,24 +30,35 @@ entry. Following a story choice in Text adds an entry so Back still
 retraces the story. The interactive VM keeps its input and stack local.
 Prism keeps the current game local too.
 
-- `/prism` is a falling-crystal puzzle with seven-bag randomization, SRS
-  rotations, hold, five-piece preview, T-spins, combos and back-to-back
+- `/prism` is a falling-crystal puzzle with SRS rotations, hold,
+  a landing ghost, piece previews, T-spins, combos and back-to-back
   scoring. Use **J** and **K** to move, **F** and **D** to rotate, **L**
   to soft drop, **C** to hold and **Space** to hard drop. Choose a start level
   from 1–15 before playing. On a gamepad, **A** and **B** rotate, **Up**
-  drops and either trigger holds. Pause with **Enter** or **Start**, then
-  use left and right to choose a higher level. **M** or gamepad **X**
-  toggles all sound. The browser remembers that choice. The original theme,
-  *Five Colours*, loops every 40 bars at 150 BPM. It fades out on pause and
-  back in on resume. Each landing adds a short impact. Clearing more rows
-  extends the [chime](src/prism/effects.stor).
+  drops and either trigger holds. Pause with **Enter** or **Start**.
+  Use the arrow keys or D-pad to select a setting with up and down,
+  then adjust with left and right. You can also drag
+  the volume sliders. **M** toggles music and **S** toggles effects.
+  In the pause menu, gamepad **X** and **Y** do the same. Each channel
+  remembers its last nonzero volume when muted.
+  The original theme, *Five Colours*, loops every 40 bars at 150 BPM.
+  It fades out on pause and back in on resume. Pieces tap softly on contact.
+  Hard drops make a stronger impact. Clearing more rows extends the
+  [chime](src/prism/effects.stor).
 
-  To compete on the same sequence, open **Seed** (the die) before playing.
-  Enter a number from 0 to 4294967295 and choose **Use seed** to keep it
-  across restarts and replays. **Copy link** includes the starting level,
-  as in [seed 42 at level 3](https://formic.id/prism#seed=42&level=3).
-  You can also copy the current deal during a game. **Random** restores
-  a fresh sequence each game.
+  **Options** (**O**) and pause open the same menu. The ghost and hold
+  are on by default, with a five-piece preview. You can turn either off
+  and preview 0–5 pieces without losing progress. Turning hold back on
+  restores any stored piece. Use **Enter**, **Start** or **A** to apply
+  these settings and resume. **Shuffle** deals all seven shapes once
+  per bag by default. **Random** draws each piece independently, so
+  shapes can repeat. To switch during play, choose **Restart**.
+
+  To compete on the same sequence, enter a seed from 0 to 4294967295
+  before playing and choose **Apply**. **Auto** picks a fresh seed on
+  each replay. **Copy link** shares the current seed, starting level and
+  options, even mid-game. For example, try [seed 42 at level 3 with
+  one preview](https://formic.id/prism#seed=42&level=3&next=1).
 
   The [Prism build](src/prism/build.mjs) links six typed Form functions
   into one standalone `prism.wasm`. The [rules](src/prism/game.stor),
