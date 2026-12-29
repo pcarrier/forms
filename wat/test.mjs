@@ -79,7 +79,7 @@ test("recvJSON queues one inert literal with the same types as json>", async () 
     source: '" ] %13 %7 ( js fetch frame ) 🐜',
     values: [true, false, null, -8, 0.125, [0, "6", [19, "13"]]],
   });
-  const expected = await evaluate(JSON.stringify(payload) + " json>", { browser: true });
+  const expected = await evaluate(JSON.stringify(payload) + " json>");
   vm.vm.recvJSON(1, "[");
   vm.recv("'before");
   vm.vm.recvJSON(0, payload);
@@ -224,20 +224,25 @@ test("STOR and SAP preserve quoted symbols, tagged code, bytes and UTF-8", async
   assert.deepEqual(await evaluate(literal + " dup >stor stor> ="), [[3, true]]);
 });
 
-test("json> is a browser binding and SAP stays on the host", async () => {
-  for (const word of ["json>", ">sap"]) {
-    assert.equal((await run(word)).error, "undefined symbol " + word);
-  }
-  assert.equal((await run(">sap", { browser: true })).error, "undefined symbol >sap");
-  for (const page of ["enableFetch", "canvas"]) {
+test("json> works with and without browser bindings and keeps invalid input intact", async () => {
+  for (const page of [null, "enableFetch", "canvas"]) {
     const vm = await runtime();
-    vm[page]();
+    vm.bootstrap();
+    if (page) vm[page]();
     vm.recv("'[true,null,-1,0.5] json> #i16 -3 json>");
     vm.advance();
     assert.equal(vm.vm.error(), "expected string");
     assert.deepEqual(vm.snapshot()[6], [11, [11, [3, true], [2], [32, "-1"], [48, "0.5"]], [34, "-3"]]);
     assert.deepEqual(vm.scripts, []);
   }
+  const bad = await run("'before '1,2 json>");
+  assert.equal(bad.error, "trailing JSON data");
+  assert.deepEqual(bad.data, [[9, "before"], [9, "1,2"]]);
+});
+
+test("SAP stays on the host", async () => {
+  assert.equal((await run(">sap")).error, "undefined symbol >sap");
+  assert.equal((await run(">sap", { browser: true })).error, "undefined symbol >sap");
 });
 
 test("STOR and JSON have distinct escapes for control bytes and punctuation", async () => {
@@ -246,10 +251,10 @@ test("STOR and JSON have distinct escapes for control bytes and punctuation", as
     [9, "\b\t\n\v\f\r' \"\\A"], [9, "\b\t\n\v\f\r' \"\\A"],
   ]);
   const json = String.raw`"\b\t\n\f\r\/\"\\\u0041"`;
-  assert.deepEqual(await evaluate(JSON.stringify(json) + " json>", { browser: true }), [[9, "\b\t\n\f\r/\"\\A"]]);
+  assert.deepEqual(await evaluate(JSON.stringify(json) + " json>"), [[9, "\b\t\n\f\r/\"\\A"]]);
   for (const escape of ["v", "'", " ", "41"]) {
     const source = JSON.stringify('"\\' + escape + '"') + " json>";
-    assert.equal((await run(source, { browser: true })).status, "FAULT");
+    assert.equal((await run(source)).status, "FAULT");
   }
 });
 
@@ -305,7 +310,7 @@ test("cast accepts a runtime kind and backs every STORK conversion", async () =>
 });
 
 test("removed primitives are unbound and their STORK definitions still work", async () => {
-  for (const op of [1, 10, 13, 26, 27, 28, 36, 37, 38, 40, 41, 50, 51, 57, 58, 69, 73, 76]) {
+  for (const op of [1, 10, 13, 26, 27, 28, 36, 37, 38, 40, 41, 50, 51, 58, 69, 73, 76]) {
     const m = await runtime();
     m.recv("#u8 1 #u8 2 %" + op);
     m.advance();

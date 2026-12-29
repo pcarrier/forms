@@ -8,10 +8,7 @@ export function withBrowser(vm, post = js => self.postMessage({ js })) {
     if (!allowed) throw Error("JavaScript disabled");
     post(args.string(0));
   }];
-  const bindPage = words => bindWords(vm, {
-    ...words, js,
-    "json>": [1, args => ({ json: args.keep(0) })],
-  });
+  const bindPage = words => bindWords(vm, { ...words, js });
   return {
     ...vm,
     init() {

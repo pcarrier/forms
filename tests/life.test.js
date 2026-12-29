@@ -215,7 +215,7 @@ test("the canvas worker excludes playground, plot and music code", () => {
   expect(chunks).toHaveLength(1);
   const code = Buffer.from(chunks[0].source ?? chunks[0].code).toString();
   expect(code).toContain("canvas-event");
-  for (const other of ["fetch failed:", "Too many instructions.", "application/cbor+form"]) {
+  for (const other of ["expected a same-origin URL", "Too many instructions.", "application/cbor+form"]) {
     expect(code).not.toContain(other);
   }
 });

@@ -11,9 +11,14 @@
           [ dup size #i32 0 > ] [ item rot swap rpush swap ] while
           drop swap over size = ! [ "invalid CBOR array length" fault ] when ) }
 enter
-  #c seed #u64 1   #c rows #u8 16
   #c "The binary program decodes to [ #u64 30 #u64 1 roll >> #u64 1 & ]."
   { 'url '/rule30.cbor 'headers { 'accept 'application/cbor+form } }
-  fetch 'body get cbor>
-  '/automaton.stor fetch 'body get stor> eval
+  fetch dup 'body has [
+    'body get cbor>
+    '/automaton.stor fetch
+    dup 'body has [
+      [ #c seed #u64 1   #c rows #u8 16   rot ] dip
+      'body get stor> eval
+    ] [ nip ] if
+  ] when
 leave

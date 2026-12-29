@@ -39,6 +39,9 @@ const types = [
   ["immediate>", "literal %0 immediate>", "#u8 0"],
   [">stor", "[ #u8 1 'abc ] >stor", `"[ #u8 1 'abc ]"`],
   ["stor>", `"foo %0 [ #n ]" stor>`, "foo %0 [ #n ]"],
+  ["json>", "'[1,1.0,1e0] json>", "[ #i64 1 #f64 1 #f64 1 ]"],
+  ["json>", "json>", null, "stack underflow"],
+  ["json>", "#n json>", null, "expected string"],
 ];
 
 const stack = [

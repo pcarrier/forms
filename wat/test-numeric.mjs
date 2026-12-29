@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { run, runtime } from "./harness.mjs";
 
-function check(name, source, expected, options) {
+function check(name, source, expected) {
   test(name, async () => {
-    const { status, error, data } = await run(source, options);
+    const { status, error, data } = await run(source);
     assert.equal(status, "HALT", error);
     assert.deepEqual(data, expected);
   });
@@ -216,7 +216,7 @@ test("json> and host JSON reject non-JSON numbers, delimiters and whitespace", a
     "[1,,2]", "[false true]", "nullx", "tru", "\f1", "1\v", "[1,\v2]", '{"x"\f:0}',
   ]) {
     const quoted = '"' + json.replaceAll("\\", "\\\\").replaceAll('"', '\\"') + '"';
-    assert.equal((await run(quoted + " json>", { browser: true })).status, "FAULT", json);
+    assert.equal((await run(quoted + " json>")).status, "FAULT", json);
     vm.init();
     const [status, , data] = JSON.parse(vm.runJSON("'unreachable", json, 100));
     assert.equal(status[1], "FAULT", json);
@@ -226,14 +226,14 @@ test("json> and host JSON reject non-JSON numbers, delimiters and whitespace", a
 
 test("JSON rejects malformed UTF-8 bytes from STOR strings", async () => {
   for (const bytes of ["\\FF", "\\C0\\80", "\\ED\\A0\\80", "\\F0\\9F"]) {
-    assert.equal((await run('"\\22' + bytes + '\\22" json>', { browser: true })).error, "invalid JSON string");
+    assert.equal((await run('"\\22' + bytes + '\\22" json>')).error, "invalid JSON string");
   }
 });
 
 test("JSON keeps I64 precision and accepts signed exponents, whitespace and Unicode", async () => {
   const json = ' \t[\n-9223372036854775808,9223372036854775807,9223372036854775808,' +
     '-0.5E+2,1e-3,{},[],{"é":true, "🚀" : [false, null, "\\ud83d\\ude80"]}]\r';
-  const result = await run(JSON.stringify(json) + " json>", { browser: true });
+  const result = await run(JSON.stringify(json) + " json>");
   assert.equal(result.status, "HALT", result.error);
   assert.deepEqual(result.data, [[11, [32, "-9223372036854775808"], [32, "9223372036854775807"],
     [48, "9.223372036854776e+18"], [48, "-50.0"], [48, "0.001"], [12], [11],
@@ -246,13 +246,13 @@ check("STOR keeps its own number grammar",
 
 check("JSON, STOR and SAP preserve signed zero and use the VM exponent thresholds",
   "'[-0.0,1e-7,1e-8] json>  #f64 1e17 >stor  #f32 1e9",
-  [[11, [48, "-0.0"], [48, "0.0000001"], [48, "1e-8"]], [9, "#f64 1e+17"], [49, "1e+9"]], { browser: true });
+  [[11, [48, "-0.0"], [48, "0.0000001"], [48, "1e-8"]], [9, "#f64 1e+17"], [49, "1e+9"]]);
 
 check("floating zero retains its sign across extreme exponents and casts", `
   #f64 -0e1000 '-0.00e10000 json>
   #f32 -0.0e-1000 >f64 #f64 -1e-500 >f16 >f32
   #f64 1 '-0_0e+1_000 >f64 /
-`, [[48, "-0.0"], [48, "-0.0"], [48, "-0.0"], [49, "-0.0"], [48, "-inf"]], { browser: true });
+`, [[48, "-0.0"], [48, "-0.0"], [48, "-0.0"], [49, "-0.0"], [48, "-inf"]]);
 
 check("map keys and nested comparisons agree on signed zeros at every width", `
   { [ #f16 0 #f32 0 #f64 0 ] 'zero } [ #f16 -0 #f32 -0 #f64 -0 ] get

@@ -1,21 +1,32 @@
 html.home {
   margin-block: 0;
-  min-height: 100vh;
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
+}
+
+.home body {
+  max-width: 76ch;
+  margin: 0 auto;
+  padding: 1.25rem clamp(1rem, 3vw, 2rem);
 }
 
 .home h1 {
-  margin-top: 0;
+  margin: 0 0 1em;
 }
 
-.home nav h2 {
-  margin: .85em 0 .15em;
+.home nav {
+  display: grid;
+  gap: 1.5rem 1.25rem;
+}
+
+.home nav a {
+  display: block;
+  font-size: 1.2rem;
+  font-weight: bold;
+  text-wrap: balance;
 }
 
 .home nav p {
-  margin: 0;
+  margin: .35em auto 0;
+  max-width: 36ch;
   line-height: 1.4;
   text-wrap: balance;
 }
@@ -25,9 +36,7 @@ html.home {
 }
 
 main {
-  max-width: 76ch;
-  margin: 2.25em auto;
-  padding-inline: .5em;
+  margin: 2.5rem 0;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -37,28 +46,23 @@ main, main * {
 }
 
 main h2 {
-  margin: 1.75em 0 .45em;
-  font-size: 1.2em;
+  display: inline;
+  font-size: 1.125rem;
 }
 
-main h3 {
-  margin: 1.2em 0 .25em;
-  font-size: 1em;
-}
-
-main :is(h2, h3) {
-  scroll-margin-top: 1em;
+main h2 span {
+  font-size: 1rem;
+  font-weight: normal;
+  color: #ccc;
 }
 
 main p {
   margin: 0 0 .7em;
 }
 
-main .contents {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .45em 2ch;
-  margin-block: 1.1em;
+/* A fragment inside a disclosure opens it. Keep the summary in view. */
+main [id] {
+  scroll-margin-top: 5rem;
 }
 
 main code, main th {
@@ -126,14 +130,36 @@ main details {
   border-top: 1px solid #444;
 }
 
+main > details:last-child {
+  border-bottom: 1px solid #444;
+}
+
+main details details {
+  margin-left: 1.25rem;
+}
+
 main summary {
   padding: .65em 0;
-  color: #ff0;
+  color: #fff;
   cursor: pointer;
+}
+
+main summary::marker {
+  color: #ff0;
 }
 
 main summary:hover, a:hover {
   text-decoration: underline;
+}
+
+@media (min-width: 40rem) {
+  .home nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .home nav > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 34em) {

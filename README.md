@@ -1,9 +1,9 @@
 # formic.id
 
 [Notes](notes.md) · Language reference on formic.id
-([BEST](https://formic.id/#best), [BEAST](https://formic.id/#beast),
+([Form](https://formic.id/#form), [BEST](https://formic.id/#best), [BEAST](https://formic.id/#beast),
 [STOR](https://formic.id/#stor), [STORM](https://formic.id/#storm),
-[STORK](https://formic.id/#stork))
+[STORK](https://formic.id/#stork), [host bindings](https://formic.id/#host))
 
 ## Running Form in the browser
 
@@ -12,16 +12,30 @@ The STORM VM is written in WebAssembly Text (WAT). The build assembles
 it with Binaryen. Run `pnpm build` for the static site in `dist/` and
 `pnpm preview` to serve it locally. Restart the dev server after editing WAT.
 
-The homepage links to nine independent pages.
+The [homepage](https://formic.id/) lists nine playgrounds. The language
+reference follows the examples. Open a topic there or jump straight to
+it using the links above.
 
-- `/toy` opens the interactive VM with examples, stepping and stack inspection.
-  Try [fizzbuzz](src/examples/fizzbuzz.stor) to see how `cond` handles
-  numbers divisible by both three and five.
-  Select **rule90** and submit to grow a Sierpiński triangle in the
-  Data column. Change the seed or try rule 110. **rule30** downloads
-  Rule 30 as a [CBOR program](public/rule30.cbor). Both examples fetch
-  the same [Form renderer](public/automaton.stor) and run with page
-  JavaScript disabled.
+- `/picture` compiles Form to GLSL or WGSL. Change `dusk` to `sea` in
+  [Plasma](src/picture/plasma.stor), press **Play** and adjust the rings.
+- `/beats` is a live coding notebook with a prefilled, editable
+  [Form library](src/beats/library.stor). Press **play** to hear the score.
+  Each block shows its output beside the code, with a moving playhead for
+  musical patterns. On narrow screens the output sits below the block.
+- `/plot` draws fourteen editable Form sketches with a programmable pen.
+  In [Vortex](src/plot/vortex.stor), change the angle from 91° to 90°
+  to unwind the pinwheel into a square spiral. Press **Trace** to watch
+  the pen or drag the timeline to see any stroke.
+- `/text` runs nine editable generators. Follow the calls in
+  [Night shift](src/text/night.stor), solve [Alibi](src/text/alibi.stor) or
+  draw a [night train map](src/text/metro.stor). The word `link` takes the
+  story so far, a caption and a destination seed. Each choice reopens the
+  current draft at that seed, so you can share a scene or go back a turn.
+- `/ants` starts with 220 ants running [Forage](public/forage.stor).
+  Drop food, draw walls or move the nest.
+  Yellow crumbs travel home along the glowing pheromone trails. Choose
+  **Inspect** and click an ant to pause the colony and step through its
+  next decision in the VM. Escape closes the inspector.
 - `/life` runs [Conway’s Game of Life](public/life.stor) in a worker.
   The default board is 128 × 128 cells at 4 px
   per cell. Width and height each range from 9 to 1024. Resizing keeps the
@@ -43,32 +57,20 @@ The homepage links to nine independent pages.
 
   The **Sources** section below the board links to the Form programs, page
   markup and styles, browser code and VM implementation.
-- `/beats` is a live coding notebook with a prefilled, editable
-  [Form library](src/beats/library.stor). Press **play** to hear the score.
-  Each block shows its output beside the code, with a moving playhead for
-  musical patterns. On narrow screens the output sits below the block.
-- `/ants` starts with 220 ants running [Forage](public/forage.stor).
-  Drop food, draw walls or move the nest.
-  Yellow crumbs travel home along the glowing pheromone trails. Choose
-  **Inspect** and click an ant to pause the colony and step through its
-  next decision in the VM. Escape closes the inspector.
-- `/plot` draws fourteen editable Form sketches with a programmable pen.
-  In [Vortex](src/plot/vortex.stor), change the angle from 91° to 90°
-  to unwind the pinwheel into a square spiral. Press **Trace** to watch
-  the pen or drag the timeline to see any stroke.
-- `/picture` compiles Form to GLSL or WGSL. Change `dusk` to `sea` in
-  [Plasma](src/picture/plasma.stor), press **Play** and adjust the rings.
-- `/text` runs nine editable generators. Follow the calls in
-  [Night shift](src/text/night.stor), solve [Alibi](src/text/alibi.stor) or
-  draw a [night train map](src/text/metro.stor). The word `link` takes the
-  story so far, a caption and a destination seed. Each choice reopens the
-  current draft at that seed, so you can share a scene or go back a turn.
-- `/yourself` compares a program with its output. The [quine](src/yourself/quine.stor)
-  reproduces all 33 bytes. **Run output** feeds the result back as the next
-  program. Try [Tick tock](src/yourself/clock.stor) and add a third word.
 - `/factory` gives you eight orders to fill using six stack operations.
   The top crate is on the right. Select `swap` then `dup` for the first order.
   The [factory](src/factory/workspace.stor) runs each operation in STORM.
+- `/yourself` compares a program with its output. The [quine](src/yourself/quine.stor)
+  reproduces all 33 bytes. **Run output** feeds the result back as the next
+  program. Try [Tick tock](src/yourself/clock.stor) and add a third word.
+- `/toy` opens the interactive VM with examples, stepping and stack inspection.
+  Try [fizzbuzz](src/examples/fizzbuzz.stor) to see how `cond` handles
+  numbers divisible by both three and five.
+  Select **rule90** and submit to grow a Sierpiński triangle in the
+  Data column. Change the seed or try rule 110. **rule30** downloads
+  Rule 30 as a [CBOR program](public/rule30.cbor). Both examples fetch
+  the same [Form renderer](public/automaton.stor) and run with page
+  JavaScript disabled.
 
 **Sources** shows separate Brotli sizes for the page and its runtime. **Page**
 counts the main file list, examples and editable STOR blocks. **Runtime** counts
@@ -211,7 +213,7 @@ Try **Lace** with curiosity at 0% and a turn angle of 5°.
 Increase curiosity to make the ants switch direction. Adjust stride to
 change the size of the loops and evaporation to change how long they last.
 
-Stork’s [`cond`](src/stork.stor) takes a block of alternating tests and
+STORK’s [`cond`](src/stork.stor) takes a block of alternating tests and
 actions. The tests run in order on the caller’s stack. The first true
 test runs its action and skips the rest. A final unpaired block runs if
 all tests fail. Without it, execution continues after `cond`.
@@ -294,11 +296,32 @@ drawings survive debugger steps and garbage collection.
 ### Fetching programs in the playground
 
 The playground's [`fetch` binding](src/fetch.ts) takes a URL string or a
-map with a `'url` and optional `'headers`. It yields while the worker makes
-a same-origin GET without credentials or redirects. The result is a map
-with `'status` and `'body`. The body is a string for UTF-8 text or binary
-for `application/cbor+form`. Request errors and unsuccessful HTTP responses
-fault the VM. The body limit is 32 KiB, or 48 KiB after STOR escaping.
+map with a `'url` string. It yields while the worker makes a same-origin
+GET without credentials or redirects. The map accepts three optional keys.
+
+| Key | Value |
+| --- | --- |
+| `'headers` | Map of header names to values, both strings |
+| `'timeout` | Nonnegative integer in milliseconds, including time spent reading the body |
+| `'max-bytes` | Nonnegative integer limiting the body after HTTP decompression and before STOR escaping or base64 encoding |
+
+By default, the playground sets no timeout or size limit. It buffers
+the response in memory. With `'max-bytes`, it cancels the download as
+soon as a chunk pushes the byte count over the limit.
+
+Success returns a map with a U16 `'status` and a `'body`. The body is
+UTF-8 text or binary for `application/cbor+form`. Invalid requests,
+network failures, unsuccessful HTTP responses, decoding errors and
+exceeded limits return a map such as `{ 'error "HTTP 404 for /missing" }`.
+Execution continues with that map on the stack.
+
+Try this in the playground. It gives the byte count or the error message.
+Lower `'max-bytes` to `#u32 10` to try the error path.
+
+```stor
+{ 'url '/automaton.stor 'timeout #u32 5000 'max-bytes #u32 65536 } fetch
+dup 'error has [ 'error get ] [ 'body get size ] if
+```
 
 The [rule30 example](src/examples/rule30.stor) defines a small `cbor>` decoder
 for arrays of unsigned integers and tag-6 instructions. The bytes
@@ -421,10 +444,13 @@ Add a block for `'hat mute`, `'pluck three '8 hit`, or a new
 definition such as `{ spiral ( seven rotating-arp ) } enter spiral`.
 
 Change the number before `seed!` in the first block to hear a new take.
-The [toy PRNG](src/examples/prng.stor) and all eight pieces use the same
-`xorshift64*` from [Stork](src/stork.stor). A choice depends on the seed,
+The [toy PRNG](src/examples/prng.stor) and all nine pieces use the same
+`xorshift64*` from [STORK](src/stork.stor). A choice depends on the seed,
 bar and a decision number. Revisit a bar and you get the same notes. Give
 two parts the same decision number and they can agree on a fill.
+The [Beats library](src/beats/library.stor) shadows STORK’s stack word
+`roll`. In Beats, `one nine roll` uses decision one to choose a number
+from zero through eight.
 
 Try these blocks in **blank** after the tempo and scale.
 
@@ -473,7 +499,7 @@ block, insert `#f64 0.4 room [ 'gain 'pan 'room ] route` before `mix`
 to hear only the reverb. Add `'out` after `'room` inside the brackets
 to hear the direct sound too.
 
-Each bar runs in STORM from the editable [stork](src/stork.stor) and
+Each bar runs in STORM from the editable [STORK](src/stork.stor) and
 [notebook evaluator](src/beats/notebook.stor) onward. The evaluator gives
 each block the current score and the zero-based `bar` number. It records
 previews and shows the top value of a calculation. The
@@ -539,7 +565,33 @@ an isolated live cell from an empty cell surrounded by eight neighbors.
 Survivors reuse their lists. The same pass draws the three colors and
 builds the next board. The rules and rendering decisions are in [life.stor](public/life.stor).
 
-The [STORM kernel](wat/storm.wat) provides these operations for [STORK](src/stork.stor).
+## STORM execution and the STORK vocabulary
+
+[STORM](wat/storm.wat) takes one form at a time from the instruction
+stream. It resolves a symbol in the innermost context that defines it
+and evaluates the result. A byte tagged 6 invokes an opcode. A vector
+tagged 6 puts its contents at the front of the stream. Every other form
+goes on the data stack.
+
+[STORK](src/stork.stor) starts with a map and `%8` (`enter`). Its
+128 bindings include names for the 46 fixed opcodes, constants and
+words written in Form. For example, try this in the [VM](https://formic.id/toy).
+
+```stor
+def twice ( dup + )
+#u8 21 twice
+'ha twice
+```
+
+The stack now holds `#u8 42` and `'haha`. The same word doubles a number
+or repeats a string because `+` works on both.
+
+`enter` pushes any form onto the context stack. Only maps participate
+in symbol lookup. `def` needs a map on top so it can add a binding.
+`leave` removes the innermost context.
+
+The [complete dictionary](https://formic.id/#stork) lists each word.
+Here are some of the primitives used to build the rest.
 
 | Word | Stack effect | Behavior |
 | --- | --- | --- |
@@ -581,7 +633,7 @@ budget. Single-stepping still shows the quotation, depth and opcode.
 `%` keeps the integer remainder with `/% nip`. Use it in place of `%69`.
 `noop` runs an empty quotation. `>` and `>=` swap the operands before
 calling `<` and `<=`. Use these names in place of the old `%1`, `%73` and
-`%76`, and the three stack words in place of `%36` through `%38`.
+`%76`. Use `dup`, `over` and `over2` in place of `%36`, `%37` and `%38`.
 
 Use `clear-stream` in place of `%10`. STORK defines it as
 `( <stream ( lpop drop size discard-stream ) )`. The snapshot starts
@@ -590,12 +642,18 @@ instructions, even when there are none. Taking the snapshot copies one
 reference per instruction. `discard-stream` then advances the stream
 by that count in constant time.
 
+`stor>` (`%53`) reads a string and pushes each STOR form as data.
+`json>` (`%57`) reads exactly one JSON value with the same reader as
+`vm.recvJSON` and `vm.runJSON`. It works in any VM with STORK loaded.
+Invalid input faults and leaves the original string on the stack.
+JSON arrays become vectors and objects become maps with string keys.
+Integer tokens in the signed 64-bit range produce I64s. All other numbers
+produce F64s, so `'[1,1.0,1e0] json>` gives `[ #i64 1 #f64 1.0 #f64 1.0 ]`.
+
 The [browser bindings](wat/browser.js) for the interactive VM and Life
-provide `js` and `json>` in place of `%13` and `%57`. Use the names, as
-their opcodes depend on the host. `json>` reads one JSON value without
-enabling page JavaScript. It uses the same reader as `recvJSON`, preserving
-signed 64-bit integers. Form no longer exposes `>sap` (`%58`). Host
-callbacks can read the inspector’s SAP representation with `args.sap(i)`.
+provide `js` in place of `%13`. Its opcode depends on the host. Form no
+longer exposes `>sap` (`%58`). Host callbacks can read the inspector’s
+SAP representation with `args.sap(i)`.
 
 The conversion words all use `cast` (`%68`). For example, `>u8` expands
 to `U8Kind cast`. Both names use ordinary STORK lookup.
@@ -616,6 +674,9 @@ result while processing the remaining elements. As the calls return,
 `lpush` builds the result in order. In `[ #u8 3 #u8 5 ] [ dup + ] map`,
 the quotation sees 5 on its second call while 6 waits on the instruction
 stream. The final result is `[ #u8 6 #u8 10 ]`.
+
+`each-index` takes a U32 count and a quotation. For example,
+`#u32 3 [ i ] each-index` leaves `#u32 0 #u32 1 #u32 2`.
 
 `each` builds a sequence of literal values and calls, then runs the
 sequence in the caller’s scope. Each call sees what the last one left
@@ -647,11 +708,18 @@ parsing, formatting and exponentiation.
 
 The [workspace controllers](src/evaluate.ts) use
 `vm.runJSON(program, json, steps, drain)` to clear the data stack, queue
-one JSON value followed by trusted code, run up to the step limit and get
-`[status, error, data]` in one call. Loaded definitions persist. With
-`drain` enabled, the call returns and consumes the queued commands in
-place of the data stack. Programs and input have separate scratch buffers
-in the first Wasm memory page. Larger inputs use the heap.
+one JSON value followed by trusted code and run it. STORM checks the
+step budget between instructions. `eval` and `if` can count an extra step
+when they dispatch a quotation. Loaded definitions persist.
+
+Parse the returned JSON string to get three SAP values
+`[status, error, data]`. For example, on a fresh VM,
+`JSON.parse(vm.runJSON("", "1", 10))` gives
+`[[9, "HALT"], [1], [11, [32, "1"]]]`. With `drain` enabled, the call
+returns and consumes the queued commands in place of the data stack.
+It returns `null` if asked to drain without a command binding.
+Programs and input have separate scratch buffers in the first Wasm memory
+page. Larger inputs use the heap.
 
 An explicit `halt` ends a synchronous `runJSON` call and discards its
 remaining instructions. In the interactive VM, `halt` pauses with the
@@ -731,7 +799,7 @@ node benchmarks/compare.mjs /path/to/baseline --raw
 ```
 
 Both revisions must support the Beats workspace compiler. The comparison
-uses each checkout's own VM, Stork and examples. It alternates execution
+uses each checkout's own VM, STORK and examples. It alternates execution
 order, checks the data stacks or Life frames for equality and reports the
 median of 12 samples after six warmups. `--raw` also prints each sample in
 milliseconds. The JSON round trip times input, evaluation, serialization
@@ -785,7 +853,9 @@ Inside a token, a backslash introduces an escape.
 - `\n`, `\r`, `\t`, `\f`, `\v` and `\b` encode newline, carriage return,
   horizontal tab, form feed, vertical tab and backspace.
 - `\HH` encodes one byte and `\uHHHH` encodes a Unicode code point as
-  UTF-8. Each `H` is a digit from `0` to `9` or `A` to `F`.
+  UTF-8. Each `H` is a digit from `0` to `9` or `A` to `F`. BEST reads
+  each escape separately. For characters above U+FFFF, type the
+  character directly or escape each UTF-8 byte, as in `\F0\9F\90\9C` for 🐜.
 
 ## Simple Textual Object Representation (STOR)
 
@@ -818,10 +888,10 @@ Underscores can follow digits, including in an exponent.
 - Signed integers use `#i8`, `#i16`, `#i32` or `#i64`, as in `#i32 +299_792_458`.
 - Floats use `#f16`, `#f32` or `#f64`, as in `#f32 +3.14` or `#f64 6.626068e-34`.
   They use binary16, binary32 and binary64 precision respectively and
-  also accept `+inf`, `-inf` and `nan`. For example, `#f16 2049` rounds
+  also accept `inf`, `+inf`, `-inf` and `nan`. For example, `#f16 2049` rounds
   to 2048, the even choice between two adjacent binary16 values.
 
-Integer literals and decimal string conversions must fit the destination.
+Integer literals and strings converted to integers must fit the destination.
 Both `#i8 128` and `'128 >i8` fault. Integer arithmetic and integer casts
 wrap at the result width, so `#u8 128 >i8` gives `#i8 -128`. Widening a
 negative integer sign-extends it. Float-to-integer casts truncate toward

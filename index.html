@@ -22,586 +22,641 @@
       formic<span>.id</span>
     </h1>
     <nav>
-      <h2><a href="/picture">Form a picture →</a></h2>
-      <p>Twist three spirals, tilt Saturn’s rings or write your own shader.</p>
-      <h2><a href="/beats">Form beats →</a></h2>
-      <p>Program a drum loop and make a synthesizer sing your lyrics.</p>
-      <h2><a href="/plot">Form shapes →</a></h2>
-      <p>Grow a fern or trace a dragon curve in 32,768 strokes.</p>
-      <h2><a href="/text">Form text →</a></h2>
-      <p>Take a call from your future self, then rewrite the story.</p>
-      <h2><a href="/ants">Form an ant colony →</a></h2>
-      <p>Build a maze, drop some food and teach the ants to find it.</p>
-      <h2><a href="/life">Play Conway’s Game of Life →</a></h2>
-      <p>Draw three cells in a row and watch them blink.</p>
-      <h2><a href="/factory">Form a factory →</a></h2>
-      <p>Copy, swap and rotate crates until the conveyor belt matches the order.</p>
-      <h2><a href="/yourself">Form yourself →</a></h2>
-      <p>Run a program that prints its own source. Then run what it printed.</p>
-      <h2><a href="/toy">Open the interactive VM →</a></h2>
-      <p>Step through a Form program and watch the stack change with each word.</p>
+      <div>
+        <a href="/picture">Form a picture →</a>
+        <p>Twist three spirals, tilt Saturn’s rings or write your own shader.</p>
+      </div>
+      <div>
+        <a href="/beats">Form beats →</a>
+        <p>Program a drum loop and make a synthesizer sing your lyrics.</p>
+      </div>
+      <div>
+        <a href="/plot">Form shapes →</a>
+        <p>Grow a fern or trace a dragon curve in 32,768 strokes.</p>
+      </div>
+      <div>
+        <a href="/text">Form text →</a>
+        <p>Take a call from your future self, then rewrite the story.</p>
+      </div>
+      <div>
+        <a href="/ants">Form an ant colony →</a>
+        <p>Build a maze, drop some food and teach the ants to find it.</p>
+      </div>
+      <div>
+        <a href="/life">Play Conway’s Game of Life →</a>
+        <p>Draw three cells in a row and watch them blink.</p>
+      </div>
+      <div>
+        <a href="/factory">Form a factory →</a>
+        <p>Copy, swap and rotate crates to fill each order.</p>
+      </div>
+      <div>
+        <a href="/yourself">Form yourself →</a>
+        <p>Run a program that prints its own source. Then run what it printed.</p>
+      </div>
+      <div>
+        <a href="/toy">Open the interactive VM →</a>
+        <p>Step through a program and watch the stack change.</p>
+      </div>
     </nav>
-    <main>
-      <h2 id="form">Form</h2>
-      <p>
-        Form is a concatenative programming language. Put two programs
-        side by side and the second picks up the stack the first left behind.
-        Try this in the <a href="/toy">interactive VM</a>.
-      </p>
-      <pre><code>def twice ( dup + )
+    <main aria-label="Language reference">
+      <details>
+        <summary><h2>Form <span>· A first program</span></h2></summary>
+        <p id="form">
+          Form is a concatenative programming language. Put two programs
+          side by side and the second picks up the stack the first left behind.
+          Try this in the <a href="/toy">interactive VM</a>.
+        </p>
+        <pre><code>def twice ( dup + )
 #u8 21 twice
 'ha twice</code>
 <samp>#u8 42 'haha</samp></pre>
-      <p>
-        <code>def</code> gives the name <code>twice</code> to a sequence of
-        two words. <code>dup</code> copies the top value. <code>+</code>
-        adds two numbers or joins two strings. Each example starts with an
-        empty stack. The last line shows the result, with the top on the right.
-      </p>
-      <p class="contents">
-        <a href="#best">BEST tokens</a>
-        <a href="#beast">BEAST binary tokens</a>
-        <a href="#stor">STOR values</a>
-        <a href="#storm">STORM execution</a>
-        <a href="#stork">STORK words</a>
-        <a href="#host">Host bindings</a>
-      </p>
-      <p>
-        Follow <code>#u8 21</code> through the layers. BEST sees two symbols.
-        BEAST can encode those two tokens in binary. STOR reads them as one
-        unsigned byte. STORM pushes that byte onto the stack. STORK supplies
-        the definitions of <code>def</code>, <code>dup</code> and <code>+</code>.
-      </p>
-
-      <h2 id="best"><a href="https://nothing.pcarrier.com/posts/best/">BEST</a> · Barely Even Structured Text</h2>
-      <p>
-        BEST reads a stream of bytes as symbols and strings. Space, tab,
-        line feed, vertical tab, form feed and carriage return separate
-        tokens outside double quotes and escapes. An opening apostrophe
-        starts a string that ends at whitespace or the end of input.
-        A double quote starts a string that ends at the next unescaped
-        double quote. A backslash before either opening quote makes a
-        symbol. Every bare token is also a symbol.
-      </p>
-      <p>
-        These five tokens all contain the bytes <code>25 33 36</code> in hex.
-        BEST keeps the token kind and quoting style, so the next layer can
-        tell them apart.
-      </p>
-      <table>
-        <thead><tr><th>BEST</th><th>Token</th><th>BEAST</th></tr></thead>
-        <tbody>
-          <tr><td><code>%48</code></td><td>Bare symbol</td><td>Untagged</td></tr>
-          <tr><td><code>\'%48</code></td><td>Single-quoted symbol</td><td>Tag 7</td></tr>
-          <tr><td><code>\"%48"</code></td><td>Double-quoted symbol</td><td>Tag 8</td></tr>
-          <tr><td><code>'%48</code></td><td>Single-quoted string</td><td>Tag 9</td></tr>
-          <tr><td><code>"%48"</code></td><td>Double-quoted string</td><td>Tag 10</td></tr>
-        </tbody>
-      </table>
-      <h3>Escapes</h3>
-      <p>
-        Inside a token, a backslash introduces an escape. For example,
-        <code>'two\ words</code> and <code>"two words"</code> give STOR
-        the same string. Hex digits are <code>0–9</code> and <code>A–F</code>.
-      </p>
-      <dl>
-        <dt><code>\'</code> <code>\"</code> <code>\\</code></dt>
-        <dd>Apostrophe, double quote, backslash.</dd>
-        <dt><code>\ </code></dt>
-        <dd>A backslash followed by a space keeps the space.</dd>
-        <dt><code>\n</code> <code>\r</code> <code>\t</code></dt>
-        <dd>Line feed, carriage return, horizontal tab.</dd>
-        <dt><code>\f</code> <code>\v</code> <code>\b</code></dt>
-        <dd>Form feed, vertical tab, backspace.</dd>
-        <dt><code>\HH</code></dt>
-        <dd>One byte, including <code>\00</code> and <code>\FF</code>.</dd>
-        <dt><code>\uHHHH</code></dt>
-        <dd>A Unicode code point encoded as UTF-8. <code>\u03C0</code> gives the two bytes <code>\CF\80</code> for π.</dd>
-      </dl>
-
-      <h2 id="beast">BEAST · Binary Equal Alternative to Structured Text</h2>
-      <p>
-        BEAST encodes each BEST token as one <a href="https://cbor.io/">CBOR</a>
-        byte string. The table above gives the optional tag. For instance,
-        <code>%48</code> becomes <code>43 25 34 38</code> in hex and
-        <code>"%48"</code> becomes <code>CA 43 25 34 38</code>.
-        This preserves the token stream in both directions. Whitespace between
-        tokens and the spelling of escapes disappear during tokenization.
-        Binary payloads can travel as raw bytes without text escaping,
-        and readers and writers can reuse existing CBOR libraries.
-      </p>
-
-      <h2 id="stor"><a href="/sources/wat/stor.wat">STOR</a> · Simple Textual Object Representation</h2>
-      <p>
-        STOR reads BEST tokens into values called forms. Only bare symbols
-        have special syntax. For example, <code>[</code> starts a vector,
-        <code>\'[</code> is a symbol and <code>"["</code> is a string.
-        Brackets are tokens in their own right. Write <code>[ a b ]</code>
-        with spaces. <code>[a</code> is a single symbol. A bare token
-        starting with <code>#</code> must match one of the forms below.
-        Quote it to use it as a name.
-      </p>
-      <h3 id="comments">Comments</h3>
-      <p>
-        <code>#c</code> reads and discards exactly one complete form.
-        It can skip a word, a string spanning several lines, a typed number
-        or a whole nested program. The skipped form must still parse.
-        Reading resumes immediately after it, even on the same line.
-      </p>
-      <pre><code>[ a #c b c #c [ d ( e ) ] f ]
+        <p>
+          <code>def</code> gives the name <code>twice</code> to a sequence of
+          two words. <code>dup</code> copies the top value. <code>+</code>
+          adds two numbers or joins two strings. Each example starts with an
+          empty stack. The last line shows the result, with the top on the right.
+        </p>
+        <p>
+          Follow <code>#u8 21</code> through the layers. BEST sees two symbols.
+          BEAST can encode those two tokens in binary. STOR reads them as one
+          unsigned byte. STORM pushes that byte onto the stack. STORK supplies
+          the definitions of <code>def</code>, <code>dup</code> and <code>+</code>.
+        </p>
+      </details>
+      <details>
+        <summary><h2>BEST <span>· Barely Even Structured Text</span></h2></summary>
+        <p id="best">
+          BEST reads a stream of bytes as symbols and strings. Space, tab,
+          line feed, vertical tab, form feed and carriage return separate
+          tokens outside double quotes and escapes. An opening apostrophe
+          starts a string that ends at whitespace or the end of input.
+          A double quote starts a string that ends at the next unescaped
+          double quote. A backslash before either opening quote makes a
+          symbol. Every bare token is also a symbol.
+        </p>
+        <p>
+          These five tokens all contain the bytes <code>25 34 38</code> in hex.
+          BEST keeps the token kind and quoting style, so the next layer can
+          tell them apart.
+        </p>
+        <table>
+          <thead><tr><th>BEST</th><th>Token</th><th>BEAST</th></tr></thead>
+          <tbody>
+            <tr><td><code>%48</code></td><td>Bare symbol</td><td>Untagged</td></tr>
+            <tr><td><code>\'%48</code></td><td>Single-quoted symbol</td><td>Tag 7</td></tr>
+            <tr><td><code>\"%48"</code></td><td>Double-quoted symbol</td><td>Tag 8</td></tr>
+            <tr><td><code>'%48</code></td><td>Single-quoted string</td><td>Tag 9</td></tr>
+            <tr><td><code>"%48"</code></td><td>Double-quoted string</td><td>Tag 10</td></tr>
+          </tbody>
+        </table>
+        <details>
+          <summary>Escapes</summary>
+          <p>
+            Inside a token, a backslash introduces an escape. For example,
+            <code>'two\ words</code> and <code>"two words"</code> give STOR
+            the same string. Hex digits are <code>0–9</code> and <code>A–F</code>.
+          </p>
+          <dl>
+            <dt><code>\'</code> <code>\"</code> <code>\\</code></dt>
+            <dd>Apostrophe, double quote, backslash.</dd>
+            <dt><code>\ </code></dt>
+            <dd>A backslash followed by a space keeps the space.</dd>
+            <dt><code>\n</code> <code>\r</code> <code>\t</code></dt>
+            <dd>Line feed, carriage return, horizontal tab.</dd>
+            <dt><code>\f</code> <code>\v</code> <code>\b</code></dt>
+            <dd>Form feed, vertical tab, backspace.</dd>
+            <dt><code>\HH</code></dt>
+            <dd>One byte, including <code>\00</code> and <code>\FF</code>.</dd>
+            <dt><code>\uHHHH</code></dt>
+            <dd>One four-digit code point encoded as UTF-8. <code>\u03C0</code> gives <code>\CF\80</code> for π. For characters above U+FFFF, type the character or escape its UTF-8 bytes. BEST reads each escape separately.</dd>
+          </dl>
+        </details>
+      </details>
+      <details>
+        <summary><h2>BEAST <span>· Binary Equal Alternative to Structured Text</span></h2></summary>
+        <p id="beast">
+          BEAST encodes each BEST token as one <a href="https://cbor.io/">CBOR</a>
+          byte string. Bare symbols have no tag. Single- and double-quoted
+          symbols use tags 7 and 8. Single- and double-quoted strings use
+          tags 9 and 10. For instance,
+          <code>%48</code> becomes <code>43 25 34 38</code> in hex and
+          <code>"%48"</code> becomes <code>CA 43 25 34 38</code>.
+          This preserves the token stream in both directions. Whitespace between
+          tokens and the spelling of escapes disappear during tokenization.
+          Binary payloads can travel as raw bytes without text escaping,
+          and readers and writers can reuse existing CBOR libraries.
+        </p>
+      </details>
+      <details>
+        <summary><h2>STOR <span>· Simple Textual Object Representation</span></h2></summary>
+        <p id="stor">
+          The <a href="/sources/wat/stor.wat">STOR reader</a> turns BEST tokens
+          into values called forms. Only bare symbols
+          have special syntax. For example, <code>[</code> starts a vector,
+          <code>\'[</code> is a symbol and <code>"["</code> is a string.
+          Brackets are tokens in their own right. Write <code>[ a b ]</code>
+          with spaces. <code>[a</code> is a single symbol. A bare token
+          starting with <code>#</code> must match one of the forms below.
+          Quote it to use it as a name.
+        </p>
+        <details>
+          <summary>Comments</summary>
+          <p id="comments">
+            <code>#c</code> reads and discards exactly one complete form.
+            It can skip a word, a string spanning several lines, a typed number
+            or a whole nested program. The skipped form must still parse.
+            Reading resumes immediately after it, even on the same line.
+          </p>
+          <pre><code>[ a #c b c #c [ d ( e ) ] f ]
 #c "Skip the next number" #c #i32 99 #t</code>
 <samp>[ a c f ] #t</samp></pre>
-      <h3>Collections and single values</h3>
-      <dl>
-        <dt><code>[ … ]</code></dt>
-        <dd>A vector of forms in order. A vector used as code is called a quotation. <code>[ ]</code> is empty.</dd>
-        <dt><code>( … )</code></dt>
-        <dd>An executable vector, short for <code>#6 [ … ]</code>. STORM runs its contents when it encounters it.</dd>
-        <dt><code>{ … }</code></dt>
-        <dd>A map of alternating keys and values. Any form can be a key. Replacing a key keeps its original position. <code>{ }</code> is empty.</dd>
-        <dt><code>#u</code> <code>#n</code></dt>
-        <dd>Undefined and null. Both are values. A key mapped to <code>#u</code> is still present.</dd>
-        <dt><code>#f</code> <code>#t</code></dt>
-        <dd>False and true.</dd>
-        <dt><code>#e</code></dt>
-        <dd>Marks an elided cycle. The VM rejects source containing an elision because the missing value cannot be recovered.</dd>
-      </dl>
-      <p>
-        Whitespace separates elements, keys and values. Commas and colons
-        have no special meaning. The reader and printer limit nesting to
-        256 levels.
-      </p>
-      <pre><code>{ a #t b #u a #f } dup literal b has</code>
+        </details>
+        <details>
+          <summary>Collections and single values</summary>
+          <dl>
+            <dt><code>[ … ]</code></dt>
+            <dd>A vector of forms in order. A vector used as code is called a quotation. <code>[ ]</code> is empty.</dd>
+            <dt><code>( … )</code></dt>
+            <dd>An executable vector, short for <code>#6 [ … ]</code>. STORM runs its contents when it encounters it.</dd>
+            <dt><code>{ … }</code></dt>
+            <dd>A map of alternating keys and values. Any form can be a key. Replacing a key keeps its original position. <code>{ }</code> is empty.</dd>
+            <dt><code>#u</code> <code>#n</code></dt>
+            <dd>Undefined and null. Both are values. A key mapped to <code>#u</code> is still present.</dd>
+            <dt><code>#f</code> <code>#t</code></dt>
+            <dd>False and true.</dd>
+            <dt><code>#e</code></dt>
+            <dd>Marks an elided cycle. The VM rejects source containing an elision because the missing value cannot be recovered.</dd>
+          </dl>
+          <p>
+            Whitespace separates elements, keys and values. Commas and colons
+            have no special meaning. The reader and printer limit nesting to
+            256 levels.
+          </p>
+          <pre><code>{ a #t b #u a #f } dup literal b has</code>
 <samp>{ a #f b #u } #t</samp></pre>
-
-      <h3 id="numbers">Numbers</h3>
-      <p>
-        <code>42</code> alone is a symbol. A type prefix consumes the next
-        symbol as a decimal number. The letter gives the family and the
-        digits give the width in bits.
-      </p>
-      <table>
-        <thead><tr><th>Family</th><th>Prefixes</th><th>Example</th></tr></thead>
-        <tbody>
-          <tr><td>Unsigned integer</td><td><code>#u8</code> <code>#u16</code> <code>#u32</code> <code>#u64</code></td><td><code>#u64 0</code></td></tr>
-          <tr><td>Signed integer</td><td><code>#i8</code> <code>#i16</code> <code>#i32</code> <code>#i64</code></td><td><code>#i32 +299_792_458</code></td></tr>
-          <tr><td>Floating point</td><td><code>#f16</code> <code>#f32</code> <code>#f64</code></td><td><code>#f32 +3.14</code></td></tr>
-        </tbody>
-      </table>
-      <p>
-        A leading <code>+</code> is optional. Signed integers and floats
-        also accept <code>-</code>. You can put underscores after digits.
-        Floats accept a decimal point, a signed exponent with <code>e</code>
-        or <code>E</code> as in <code>#f64 6.626068e-34</code>, and
-        <code>inf</code>, <code>+inf</code>, <code>-inf</code> and <code>nan</code>.
-      </p>
-      <p>
-        The <a href="/sources/wat/numeric.wat">numeric implementation</a>
-        checks each integer against its declared range. <code>#i8 255</code>
-        faults because a signed byte holds −128 through 127.
-        <code>#u8 255 &gt;i8</code> explicitly keeps those eight bits
-        and gives <code>#i8 -1</code>. The three float kinds use
-        IEEE 754 binary16, binary32 and binary64 precision.
-      </p>
-
-      <h3 id="binary">Binary data</h3>
-      <p>
-        <code>#b</code> takes the bytes of a string verbatim after BEST
-        unescapes it. <code>#B</code> decodes a base64url string. The reader
-        also accepts the standard Base64 alphabet, optional padding and
-        whitespace. The printer uses <code>#b</code> below 16 bytes and
-        padded <code>#B</code> for longer values.
-      </p>
-      <pre><code>#b "\00\FF" #B "AP8=" =
+        </details>
+        <details>
+          <summary>Numbers</summary>
+          <p id="numbers">
+            <code>42</code> alone is a symbol. A type prefix consumes the next
+            symbol as a decimal number. The letter gives the family and the
+            digits give the width in bits.
+          </p>
+          <table>
+            <thead><tr><th>Family</th><th>Prefixes</th><th>Example</th></tr></thead>
+            <tbody>
+              <tr><td>Unsigned integer</td><td><code>#u8</code> <code>#u16</code> <code>#u32</code> <code>#u64</code></td><td><code>#u64 0</code></td></tr>
+              <tr><td>Signed integer</td><td><code>#i8</code> <code>#i16</code> <code>#i32</code> <code>#i64</code></td><td><code>#i32 +299_792_458</code></td></tr>
+              <tr><td>Floating point</td><td><code>#f16</code> <code>#f32</code> <code>#f64</code></td><td><code>#f32 +3.14</code></td></tr>
+            </tbody>
+          </table>
+          <p>
+            A leading <code>+</code> is optional. Signed integers and floats
+            also accept <code>-</code>. You can put underscores after digits.
+            Floats accept a decimal point, a signed exponent with <code>e</code>
+            or <code>E</code> as in <code>#f64 6.626068e-34</code>, and
+            <code>inf</code>, <code>+inf</code>, <code>-inf</code> and <code>nan</code>.
+          </p>
+          <p>
+            The <a href="/sources/wat/numeric.wat">numeric implementation</a>
+            checks each integer against its declared range. <code>#i8 255</code>
+            faults because a signed byte holds −128 through 127.
+            <code>#u8 255 &gt;i8</code> explicitly keeps those eight bits
+            and gives <code>#i8 -1</code>. The three float kinds use
+            IEEE 754 binary16, binary32 and binary64 precision.
+          </p>
+        </details>
+        <details>
+          <summary>Binary data</summary>
+          <p id="binary">
+            <code>#b</code> takes the bytes of a string verbatim after BEST
+            unescapes it. <code>#B</code> decodes a base64url string. The reader
+            also accepts the standard Base64 alphabet, optional padding and
+            whitespace. The printer uses <code>#b</code> below 16 bytes and
+            padded <code>#B</code> for longer values.
+          </p>
+          <pre><code>#b "\00\FF" #B "AP8=" =
 #b "a" "a" =</code>
 <samp>#t #f</samp></pre>
-
-      <h3 id="tags">Tags and instructions</h3>
-      <p>
-        A hash followed by a decimal tag number wraps the next form.
-        The number is an unsigned 64-bit integer. Tags nest, as in
-        <code>#42 #7 'hello</code>. These CBOR-style tags belong to the
-        value, independently of how BEAST encodes its tokens.
-      </p>
-      <p>
-        STORM uses tag 6 for code. <code>%48</code> abbreviates
-        <code>#6 #u8 48</code>. The same unsigned byte rules apply
-        to both spellings. Opcodes run from 0 to 255, with an optional
-        <code>+</code> and underscores after digits. Both <code>%-1</code>
-        and <code>%256</code> fault. Bare <code>%</code>
-        remains a symbol. <code>literal</code> lets us inspect code as data.
-      </p>
-      <pre><code>literal %48 literal #6 #u8 48 =
+        </details>
+        <details>
+          <summary>Tags and instructions</summary>
+          <p id="tags">
+            A hash followed by a decimal tag number wraps the next form.
+            The number is an unsigned 64-bit integer. Tags nest, as in
+            <code>#42 #7 'hello</code>. These CBOR-style tags belong to the
+            value, independently of how BEAST encodes its tokens.
+          </p>
+          <p>
+            STORM uses tag 6 for code. <code>%48</code> abbreviates
+            <code>#6 #u8 48</code>. The same unsigned byte rules apply
+            to both spellings. Opcodes run from 0 to 255, with an optional
+            <code>+</code> and underscores after digits. Both <code>%-1</code>
+            and <code>%256</code> fault. Bare <code>%</code>
+            remains a symbol. <code>literal</code> lets us inspect code as data.
+          </p>
+          <pre><code>literal %48 literal #6 #u8 48 =
 literal ( dup + ) literal #6 [ dup + ] =</code>
 <samp>#t #t</samp></pre>
-
-      <h2 id="storm"><a href="/sources/wat/storm.wat">STORM</a> · STOR Machine</h2>
-      <p>
-        The VM keeps three sequences of <a href="/sources/wat/form.wat">forms</a>.
-        The instruction stream holds the rest of the program. The data stack
-        holds arguments and results. The context stack holds definitions.
-        Each step takes the next form from the front of the stream.
-      </p>
-      <ol>
-        <li>For a symbol, search the context maps from newest to oldest.
-          Evaluate the first binding found. A binding can itself be a symbol.
-          An unknown name faults. Even a quoted BEST symbol triggers lookup.</li>
-        <li>For a byte tagged 6, run the primitive with that opcode.
-          For example, <code>%48</code> drops the top stack value.</li>
-        <li>For a vector tagged 6, prepend its elements to the stream in order.
-          They run before the rest of the program.</li>
-        <li>Push every other form onto the data stack, including ordinary
-          vectors, maps and other tagged values.</li>
-      </ol>
-      <p>
-        Compare a quotation, an explicit call and an immediate call.
-        <code>literal</code> takes the next form straight from the stream,
-        bypassing evaluation.
-      </p>
-      <pre><code>[ dup + ]
+        </details>
+      </details>
+      <details>
+        <summary><h2>STORM <span>· STOR Machine</span></h2></summary>
+        <p id="storm">
+          The <a href="/sources/wat/storm.wat">VM</a> keeps three sequences
+          of <a href="/sources/wat/form.wat">forms</a>.
+          The instruction stream holds the rest of the program. The data stack
+          holds arguments and results. The context stack holds definitions.
+          Each step takes the next form from the front of the stream.
+        </p>
+        <ol>
+          <li>For a symbol, search the context maps from newest to oldest.
+            Evaluate the first binding found. A binding can itself be a symbol.
+            An unknown name faults. Even a quoted BEST symbol triggers lookup.</li>
+          <li>For a byte tagged 6, run the primitive with that opcode.
+            For example, <code>%48</code> drops the top stack value.</li>
+          <li>For a vector tagged 6, prepend its elements to the stream in order.
+            They run before the rest of the program.</li>
+          <li>Push every other form onto the data stack, including ordinary
+            vectors, maps and other tagged values.</li>
+        </ol>
+        <p>
+          Compare a quotation, an explicit call and an immediate call.
+          <code>literal</code> takes the next form straight from the stream,
+          bypassing evaluation.
+        </p>
+        <pre><code>[ dup + ]
 #u8 3 [ dup + ] eval
 #u8 4 ( dup + )
 literal dup</code>
 <samp>[ dup + ] #u8 6 #u8 8 dup</samp></pre>
-      <p>
-        Lookup happens when a word runs. Here the same definition of
-        <code>greet</code> sees two different bindings of <code>who</code>.
-      </p>
-      <pre><code>{ who 'world greet ( "Hi " who + ) } enter
+        <p>
+          Lookup happens when a word runs. Here the same definition of
+          <code>greet</code> sees two different bindings of <code>who</code>.
+        </p>
+        <pre><code>{ who 'world greet ( "Hi " who + ) } enter
 { who 'Ada } enter greet leave
 greet leave</code>
 <samp>'Hi\ Ada 'Hi\ world</samp></pre>
-      <p>
-        In the <a href="/toy">VM</a>, turn off <em>run immediately</em>
-        and step one instruction at a time. Watch <code>dup</code> turn into
-        <code>( #u8 0 %49 )</code> in Stream. The quotation pushes
-        the depth and <code>%49</code> copies the value at that depth.
-        An empty stream halts the machine. A step budget can leave it running,
-        a host operation can yield, and errors such as a missing operand
-        put it in the fault state.
-      </p>
-      <p>
-        The WebAssembly module is <!-- wasm brotli --> bytes with Brotli.
-        Each instance has its own <a href="/sources/wat/heap.wat">moving heap</a>.
-        Vectors and maps use copy-on-write storage. Editing a copy leaves
-        earlier values intact. The VM caches symbol lookups until a scope
-        change or a heap move invalidates them.
-      </p>
-
-      <h2 id="stork"><a href="/stork.stor">STORK</a> · STOR Kernel</h2>
-      <p>
-        The first program we run is a map followed by <code>%8</code>.
-        This puts the map on the context stack and gives the primitives
-        names. A small subset of STORK would look like this.
-      </p>
-      <pre><code>{ dup ( #u8 0 %49 ) swap ( #u8 1 %47 ) drop %48
+        <p>
+          In the <a href="/toy">VM</a>, turn off <em>run immediately</em>
+          and step through a program. Watch <code>dup</code> turn into
+          <code>( #u8 0 %49 )</code> in Stream. The quotation pushes
+          the depth and <code>%49</code> copies the value at that depth.
+          STORM checks the step budget between instructions. <code>eval</code>
+          and <code>if</code> can expand a quotation in the same instruction,
+          counting an extra step.
+        </p>
+        <p>
+          An empty stream halts the machine. A step budget can leave it running,
+          a host operation can yield, and errors such as a missing operand
+          put it in the fault state.
+        </p>
+        <p>
+          The WebAssembly module is <!-- wasm brotli --> bytes with Brotli.
+          Each instance has its own <a href="/sources/wat/heap.wat">moving heap</a>.
+          Vectors and maps use copy-on-write storage. Editing a copy leaves
+          earlier values intact. The VM caches symbol lookups until a scope
+          change or a heap move invalidates them.
+        </p>
+      </details>
+      <details>
+        <summary><h2>STORK <span>· STOR Kernel</span></h2></summary>
+        <p id="stork">
+          The first program we run is <a href="/stork.stor">stork.stor</a>.
+          It pushes a map and uses <code>%8</code> to make it a context.
+          Its 128 bindings name the 46 fixed opcodes and define constants
+          and words written in Form. Here is a small working subset.
+        </p>
+        <pre><code>{ dup ( #u8 0 %49 ) swap ( #u8 1 %47 ) drop %48
   nip ( swap drop ) } %8
 'a 'b nip dup</code>
 <samp>'b 'b</samp></pre>
-      <p>
-        You can shadow any of these names. An opcode always selects its
-        primitive directly. In the word list below, <code>a b → b a</code>
-        means pop <code>b</code> then <code>a</code>, push <code>b</code>
-        then <code>a</code>. An empty side means no inputs or no results.
-        <code>…</code> means the effect depends on the program.
-      </p>
-      <details>
-        <summary>Stack operations</summary>
-        <dl>
-          <dt><code>dup</code></dt><dd><samp>a → a a</samp> Defined as <code>( #u8 0 %49 )</code>.</dd>
-          <dt><code>over</code></dt><dd><samp>a b → a b a</samp> Defined as <code>( #u8 1 %49 )</code>.</dd>
-          <dt><code>over2</code></dt><dd><samp>a b c → a b c a</samp> Defined as <code>( #u8 2 %49 )</code>.</dd>
-          <dt><code>drop</code> %48</dt><dd><samp>a →</samp></dd>
-          <dt><code>pick</code> %49</dt><dd><samp>… n → … value</samp> Copy the value at depth n after popping n. Zero picks the top. Depths, indices and counts must be integers.</dd>
-          <dt><code>roll</code> %47</dt><dd><samp>… n → … value</samp> Move the value at depth n to the top, keeping the other values in order. Depth zero leaves the top value in place.</dd>
-          <dt><code>swap</code></dt><dd><samp>a b → b a</samp> Defined as <code>( #u8 1 %47 )</code>.</dd>
-          <dt><code>rot</code></dt><dd><samp>a b c → b c a</samp> Defined as <code>( #u8 2 %47 )</code>.</dd>
-          <dt><code>nip</code></dt><dd><samp>a b → b</samp></dd>
-          <dt><code>dip</code></dt><dd><samp>x body → … x</samp> Set <code>x</code> aside, run the quotation on the rest of the stack and restore <code>x</code> as data.</dd>
-        </dl>
-        <pre><code>'A 'B 'C 'D #u8 3 roll</code>
-<samp>'B 'C 'D 'A</samp></pre>
-        <pre><code>'A 'B 'C swap dup</code>
-<samp>'A 'C 'B 'B</samp></pre>
-        <pre><code>#u8 3 'saved [ dup + ] dip</code>
-<samp>#u8 6 'saved</samp></pre>
-      </details>
-      <details>
-        <summary>Definitions, scopes and control flow</summary>
         <p>
-          <code>if</code>, <code>when</code>, <code>cond</code>,
-          <code>while</code> and <code>do-while</code> require a boolean
-          condition. Only <code>#t</code> and <code>#f</code> are valid.
-          Other values, including <code>#u8 0</code> and <code>#u8 1</code>,
-          raise a type error. Use a comparison to test a number.
+          You can shadow any of these names. An opcode always selects its
+          primitive directly. In the word list below, <code>a b → b a</code>
+          means pop <code>b</code> then <code>a</code>, push <code>b</code>
+          then <code>a</code>. An empty side means no inputs or no results.
+          <code>…</code> means the effect depends on the program.
         </p>
-        <pre><code>#u8 2 #u8 0 &gt; [ 'yes ] [ 'no ] if
+        <details>
+          <summary>Stack operations</summary>
+          <dl>
+            <dt><code>dup</code></dt><dd><samp>a → a a</samp> Defined as <code>( #u8 0 %49 )</code>.</dd>
+            <dt><code>over</code></dt><dd><samp>a b → a b a</samp> Defined as <code>( #u8 1 %49 )</code>.</dd>
+            <dt><code>over2</code></dt><dd><samp>a b c → a b c a</samp> Defined as <code>( #u8 2 %49 )</code>.</dd>
+            <dt><code>drop</code> %48</dt><dd><samp>a →</samp></dd>
+            <dt><code>pick</code> %49</dt><dd><samp>… n → … value</samp> Copy the value at depth n after popping n. Zero picks the top. Depths, indices and counts must be integers.</dd>
+            <dt><code>roll</code> %47</dt><dd><samp>… n → … value</samp> Move the value at depth n to the top, keeping the other values in order. Depth zero leaves the top value in place.</dd>
+            <dt><code>swap</code></dt><dd><samp>a b → b a</samp> Defined as <code>( #u8 1 %47 )</code>.</dd>
+            <dt><code>rot</code></dt><dd><samp>a b c → b c a</samp> Defined as <code>( #u8 2 %47 )</code>.</dd>
+            <dt><code>nip</code></dt><dd><samp>a b → b</samp></dd>
+            <dt><code>dip</code></dt><dd><samp>x body → … x</samp> Set <code>x</code> aside, run the quotation on the rest of the stack and restore <code>x</code> as data.</dd>
+          </dl>
+          <pre><code>'A 'B 'C 'D #u8 3 roll</code>
+<samp>'B 'C 'D 'A</samp></pre>
+          <pre><code>'A 'B 'C swap dup</code>
+<samp>'A 'C 'B 'B</samp></pre>
+          <pre><code>#u8 3 'saved [ dup + ] dip</code>
+<samp>#u8 6 'saved</samp></pre>
+        </details>
+        <details>
+          <summary>Definitions, scopes and control flow</summary>
+          <p>
+            <code>if</code>, <code>when</code>, <code>cond</code>,
+            <code>while</code> and <code>do-while</code> require a boolean
+            condition. Only <code>#t</code> and <code>#f</code> are valid.
+            Other values, including <code>#u8 0</code> and <code>#u8 1</code>,
+            raise a type error. Use a comparison to test a number.
+          </p>
+          <pre><code>#u8 2 #u8 0 &gt; [ 'yes ] [ 'no ] if
 #f [ 'yes ] [ 'no ] if</code>
 <samp>'yes 'no</samp></pre>
-        <dl>
-          <dt><code>enter</code> %8</dt><dd><samp>map →</samp> Push a context. Lookup searches only maps.</dd>
-          <dt><code>leave</code> %9</dt><dd><samp>→</samp> Remove the newest context.</dd>
-          <dt><code>def</code></dt><dd><code>def name form</code> Read both forms from the stream and bind the name in the top map.</dd>
-          <dt><code>locally</code></dt><dd><code>locally [ … ]</code> Read the next form, run it in a fresh map, then leave that scope.</dd>
-          <dt><code>eval</code> %2</dt><dd><samp>form → …</samp> Run a vector as instructions or evaluate another form by the usual rules.</dd>
-          <dt><code>if</code> %39</dt><dd><samp>test yes no → …</samp> Evaluate yes for <code>#t</code> or no for <code>#f</code>.</dd>
-          <dt><code>when</code></dt><dd><samp>test yes → …</samp> Defined as <code>( [ ] if )</code>. A false condition runs the empty quotation.</dd>
-          <dt><code>cond</code></dt><dd><samp>clauses → …</samp> Run alternating tests and actions on the caller’s stack. The first true test wins. An unpaired last quotation is the fallback. Without a match or fallback, continue.</dd>
-          <dt><code>while</code></dt><dd><samp>test body → …</samp> Run the test before each iteration. Repeat the body while true.</dd>
-          <dt><code>do-while</code></dt><dd><samp>body → …</samp> Run once, then repeat while the body leaves true.</dd>
-          <dt><code>each-index</code></dt><dd><samp>count body → …</samp> Bind <code>i</code> to each unsigned 32-bit index from zero up to but excluding count.</dd>
-        </dl>
-        <pre><code>locally [
+          <dl>
+            <dt><code>enter</code> %8</dt><dd><samp>form →</samp> Push a context. Lookup searches only maps. <code>def</code> requires the top context to be a map.</dd>
+            <dt><code>leave</code> %9</dt><dd><samp>→</samp> Remove the newest context.</dd>
+            <dt><code>def</code></dt><dd><code>def name form</code> Read both forms from the stream and bind the name in the top map.</dd>
+            <dt><code>locally</code></dt><dd><code>locally [ … ]</code> Read the next form, run it in a fresh map, then leave that scope.</dd>
+            <dt><code>eval</code> %2</dt><dd><samp>form → …</samp> Run a vector as instructions or evaluate another form by the usual rules.</dd>
+            <dt><code>if</code> %39</dt><dd><samp>test yes no → …</samp> Evaluate yes for <code>#t</code> or no for <code>#f</code>.</dd>
+            <dt><code>when</code></dt><dd><samp>test yes → …</samp> Defined as <code>( [ ] if )</code>. A false condition runs the empty quotation.</dd>
+            <dt><code>cond</code></dt><dd><samp>clauses → …</samp> Run alternating tests and actions on the caller’s stack. The first true test wins. An unpaired last quotation is the fallback. Without a match or fallback, continue.</dd>
+            <dt><code>while</code></dt><dd><samp>test body → …</samp> Run the test before each iteration. Repeat the body while true.</dd>
+            <dt><code>do-while</code></dt><dd><samp>body → …</samp> Run once, then repeat while the body leaves true.</dd>
+            <dt><code>each-index</code></dt><dd><samp>count body → …</samp> Give a <code>#u32</code> count. The body runs with <code>i</code> bound to each <code>#u32</code> index from zero up to but excluding that count.</dd>
+          </dl>
+          <pre><code>locally [
   def inc ( #u8 1 + )
   #u8 0 [ dup #u8 3 &lt; ] [ inc ] while
 ]</code>
 <samp>#u8 3</samp></pre>
-        <pre><code>#u32 4 [
+          <pre><code>#u32 4 [
   [ [ i #u32 2 = ] [ 'two ]
     [ i ] ] cond
 ] each-index</code>
 <samp>#u32 0 #u32 1 'two #u32 3</samp></pre>
-        <p>See <a href="/sources/src/examples/fizzbuzz.stor">FizzBuzz</a> for a loop with three tests and a fallback.</p>
-      </details>
-      <details>
-        <summary>Collections and iteration</summary>
-        <dl>
-          <dt><code>size</code> %4</dt><dd><samp>value → n</samp> Count bytes in a symbol, string or binary, elements in a vector or pairs in a map. These counts are <code>#i32</code>. For a number, return its declared width in bytes as <code>#u8</code>.</dd>
-          <dt><code>lpush</code> %22<br><code>rpush</code> %24</dt><dd><samp>vector x → vector′</samp> Add x at the left or right end.</dd>
-          <dt><code>lpop</code> %23<br><code>rpop</code> %25</dt><dd><samp>vector → vector′ x</samp> Remove the leftmost or rightmost element. An empty vector faults.</dd>
-          <dt><code>set</code> %30</dt><dd><samp>collection key value → collection′</samp> Insert or replace a map entry, or replace a vector element at an existing index.</dd>
-          <dt><code>get</code> %31</dt><dd><samp>collection key → value</samp> Look up a map key or a zero-based integer index in a vector, string or binary. Byte access gives a <code>#u8</code>. Missing keys and indices fault.</dd>
-          <dt><code>has</code> %32</dt><dd><samp>collection key → bool</samp> Test whether a key or index exists.</dd>
-          <dt><code>get-or</code></dt><dd><samp>collection key default → value</samp> Use the default if the key or index is absent.</dd>
-          <dt><code>dissoc</code></dt><dd><samp>map key → map′</samp> Remove a key if present.</dd>
-          <dt><code>each-kv</code></dt><dd><samp>map body → …</samp> Push each key then its value in insertion order and run the quotation for that pair.</dd>
-          <dt><code>each</code></dt><dd><samp>vector body → …</samp> Run the quotation on each element from left to right. The next call sees what the last one left on the stack.</dd>
-          <dt><code>frequencies</code></dt><dd><samp>vector → map</samp> STORK uses <code>each</code> to count occurrences of each distinct form as a <code>#u64</code>.</dd>
-          <dt><code>map</code></dt><dd><samp>vector body → vector′</samp> Run the quotation on each element from left to right and collect the top result of each call. STORK uses <code>dip</code> to hide the index and earlier results from the quotation.</dd>
-        </dl>
-        <pre><code>[ 'a 'bee 'c ] [ size ] map frequencies</code>
+          <p>See <a href="/sources/src/examples/fizzbuzz.stor">FizzBuzz</a> for a loop with three tests and a fallback.</p>
+        </details>
+        <details>
+          <summary>Collections and iteration</summary>
+          <dl>
+            <dt><code>size</code> %4</dt><dd><samp>value → n</samp> Count bytes in a symbol, string or binary, elements in a vector or pairs in a map. These counts are <code>#i32</code>. For a number, return its declared width in bytes as <code>#u8</code>.</dd>
+            <dt><code>lpush</code> %22<br><code>rpush</code> %24</dt><dd><samp>vector x → vector′</samp> Add x at the left or right end.</dd>
+            <dt><code>lpop</code> %23<br><code>rpop</code> %25</dt><dd><samp>vector → vector′ x</samp> Remove the leftmost or rightmost element. An empty vector faults.</dd>
+            <dt><code>set</code> %30</dt><dd><samp>collection key value → collection′</samp> Insert or replace a map entry, or replace a vector element at an existing index.</dd>
+            <dt><code>get</code> %31</dt><dd><samp>collection key → value</samp> Look up a map key or a zero-based integer index in a vector, string or binary. Byte access gives a <code>#u8</code>. Missing keys and indices fault.</dd>
+            <dt><code>has</code> %32</dt><dd><samp>collection key → bool</samp> Test whether a key or index exists.</dd>
+            <dt><code>get-or</code></dt><dd><samp>collection key default → value</samp> Use the default if the key or index is absent.</dd>
+            <dt><code>dissoc</code></dt><dd><samp>map key → map′</samp> Remove a key if present.</dd>
+            <dt><code>each-kv</code></dt><dd><samp>map body → …</samp> Push each key then its value in insertion order and run the quotation for that pair.</dd>
+            <dt><code>each</code></dt><dd><samp>vector body → …</samp> Run the quotation on each element from left to right. The next call sees what the last one left on the stack.</dd>
+            <dt><code>frequencies</code></dt><dd><samp>vector → map</samp> STORK uses <code>each</code> to count occurrences of each distinct form as a <code>#u64</code>.</dd>
+            <dt><code>map</code></dt><dd><samp>vector body → vector′</samp> Run the quotation on each element from left to right and collect the top result of each call. STORK uses <code>dip</code> to hide the index and earlier results from the quotation.</dd>
+          </dl>
+          <pre><code>[ 'a 'bee 'c ] [ size ] map frequencies</code>
 <samp>{ #i32 1 #u64 2 #i32 3 #u64 1 }</samp></pre>
-      </details>
-      <details>
-        <summary>Arithmetic, comparison and bit operations</summary>
-        <p>
-          Binary operators take two values in the order <code>a b</code>
-          and return one unless specified. The two kinds must match, except
-          for equality and shift counts. Integer arithmetic wraps at the
-          operand width.
-        </p>
-        <dl>
-          <dt><code>+</code> %64</dt><dd>Add numbers, concatenate strings or vectors, or merge maps with the right side winning. Joining two binary values produces a string.</dd>
-          <dt><code>-</code> %65<br><code>*</code> %66</dt><dd>Subtract b from a or multiply them.</dd>
-          <dt><code>/</code> %67</dt><dd>Divide a by b. Integer division truncates toward zero and faults on a zero divisor.</dd>
-          <dt><code>/%</code> %70</dt><dd>Divide two integers. Push the quotient first, then the remainder.</dd>
-          <dt><code>%</code></dt><dd>Keep only the remainder with <code>/% nip</code>. A nonzero remainder has the sign of the dividend.</dd>
-          <dt><code>^</code> %71</dt><dd>Raise a to the power b. Integer exponents must be nonnegative.</dd>
-          <dt><code>&lt;</code> %72<br><code>&lt;=</code> %75</dt><dd>Compare numbers and return a boolean.</dd>
-          <dt><code>&gt;</code><br><code>&gt;=</code></dt><dd>STORK swaps the operands and calls <code>&lt;</code> or <code>&lt;=</code>.</dd>
-          <dt><code>=</code> %74</dt><dd>Compare kinds and contents recursively, including map entry order. NaN compares unequal even to itself.</dd>
-          <dt><code>&amp;</code> %77<br><code>|</code> %78<br><code>!</code> %79</dt><dd>AND, OR and unary NOT on booleans or on the bits of integers.</dd>
-          <dt><code>xor</code></dt><dd>Bitwise exclusive OR of two integers.</dd>
-          <dt><code>&lt;&lt;</code> %80<br><code>&gt;&gt;</code> %81</dt><dd>Shift an integer left or right by an integer count modulo the width of the value. Right shifts preserve the sign of signed values.</dd>
-          <dt><code>xorshift64*</code></dt><dd><samp>state → next random</samp> Advance a <code>#u64</code> generator and return its new state and a random word. A zero seed starts at one.</dd>
-        </dl>
-        <pre><code>#u8 255 #u8 1 +
+        </details>
+        <details>
+          <summary>Arithmetic, comparison and bit operations</summary>
+          <p>
+            Binary operators take two values in the order <code>a b</code>
+            and return one unless specified. The two kinds must match, except
+            for equality and shift counts. Integer arithmetic wraps at the
+            operand width.
+          </p>
+          <dl>
+            <dt><code>+</code> %64</dt><dd>Add numbers, concatenate strings or vectors, or merge maps with the right side winning. Joining two binary values produces a string.</dd>
+            <dt><code>-</code> %65<br><code>*</code> %66</dt><dd>Subtract b from a or multiply them.</dd>
+            <dt><code>/</code> %67</dt><dd>Divide a by b. Integer division truncates toward zero and faults on a zero divisor.</dd>
+            <dt><code>/%</code> %70</dt><dd>Divide two integers. Push the quotient first, then the remainder.</dd>
+            <dt><code>%</code></dt><dd>Keep only the remainder with <code>/% nip</code>. A nonzero remainder has the sign of the dividend.</dd>
+            <dt><code>^</code> %71</dt><dd>Raise a to the power b. Integer exponents must be nonnegative.</dd>
+            <dt><code>&lt;</code> %72<br><code>&lt;=</code> %75</dt><dd>Compare numbers and return a boolean.</dd>
+            <dt><code>&gt;</code><br><code>&gt;=</code></dt><dd>STORK swaps the operands and calls <code>&lt;</code> or <code>&lt;=</code>.</dd>
+            <dt><code>=</code> %74</dt><dd>Compare kinds and contents recursively, including map entry order. NaN compares unequal even to itself.</dd>
+            <dt><code>&amp;</code> %77<br><code>|</code> %78<br><code>!</code> %79</dt><dd>AND, OR and unary NOT on booleans or on the bits of integers.</dd>
+            <dt><code>xor</code></dt><dd>Bitwise exclusive OR of two integers.</dd>
+            <dt><code>&lt;&lt;</code> %80<br><code>&gt;&gt;</code> %81</dt><dd>Shift an integer left or right by an integer count modulo the width of the value. Right shifts preserve the sign of signed values.</dd>
+            <dt><code>xorshift64*</code></dt><dd><samp>state → next random</samp> Advance a <code>#u64</code> generator and return its new state and a random word. A zero seed starts at one.</dd>
+          </dl>
+          <pre><code>#u8 255 #u8 1 +
 #i32 -17 #i32 5 /%</code>
 <samp>#u8 0 #i32 -3 #i32 -2</samp></pre>
-      </details>
-      <details>
-        <summary>Kinds, predicates and tags</summary>
-        <p>
-          <code>kind</code> (<code>%3</code>) consumes a form and returns its
-          kind as a <code>#u8</code>. Each predicate consumes one form and
-          returns a boolean. The constants in each row follow the listed
-          numbers in order.
-        </p>
-        <table>
-          <thead><tr><th>Kind</th><th>Constant</th><th>Test</th></tr></thead>
-          <tbody>
-            <tr><td>0</td><td><code>TagKind</code></td><td><code>tag?</code></td></tr>
-            <tr><td>1</td><td><code>UndefKind</code></td><td><code>undef?</code></td></tr>
-            <tr><td>2</td><td><code>NullKind</code></td><td><code>null?</code></td></tr>
-            <tr><td>3</td><td><code>BoolKind</code></td><td><code>bool?</code></td></tr>
-            <tr><td>8</td><td><code>SymKind</code></td><td><code>sym?</code></td></tr>
-            <tr><td>9</td><td><code>StrKind</code></td><td><code>str?</code></td></tr>
-            <tr><td>10</td><td><code>BinKind</code></td><td><code>bin?</code></td></tr>
-            <tr><td>11</td><td><code>VecKind</code></td><td><code>vec?</code></td></tr>
-            <tr><td>12</td><td><code>MapKind</code></td><td><code>map?</code></td></tr>
-            <tr><td>16–19</td><td><code>U64Kind</code> <code>U32Kind</code> <code>U16Kind</code> <code>U8Kind</code></td><td><code>u?</code></td></tr>
-            <tr><td>32–35</td><td><code>I64Kind</code> <code>I32Kind</code> <code>I16Kind</code> <code>I8Kind</code></td><td><code>i?</code></td></tr>
-            <tr><td>48–50</td><td><code>F64Kind</code> <code>F32Kind</code> <code>F16Kind</code></td><td><code>f?</code></td></tr>
-          </tbody>
-        </table>
-        <p>
-          <code>container?</code> covers kinds 8–12.
-          <code>num?</code> covers all three numeric families.
-        </p>
-        <dl>
-          <dt><code>tag</code> %6</dt><dd><samp>value number → tagged</samp> Wrap a form with a <code>#u64</code> tag number.</dd>
-          <dt><code>split-tag</code> %5</dt><dd><samp>tagged → value number</samp> Undo <code>tag</code>, leaving the full unsigned 64-bit tag number on top.</dd>
-          <dt><code>tag-number</code></dt><dd><samp>tagged → number</samp> Keep only the outer tag number.</dd>
-          <dt><code>untag</code></dt><dd><samp>tagged → value</samp> Strip one tag and leave the payload on the stack. Untagged input faults.</dd>
-          <dt><code>&gt;immediate</code></dt><dd><samp>value → tagged</samp> Apply <code>CodeTag</code>, the constant <code>#u64 6</code>.</dd>
-          <dt><code>immediate&gt;</code></dt><dd><samp>tagged → value</samp> Like <code>untag</code>, accepts any tag and leaves the contents unevaluated.</dd>
-        </dl>
-        <pre><code>literal %48 dup tag? swap immediate&gt;
+        </details>
+        <details>
+          <summary>Kinds, predicates and tags</summary>
+          <p>
+            <code>kind</code> (<code>%3</code>) consumes a form and returns its
+            kind as a <code>#u8</code>. Each predicate consumes one form and
+            returns a boolean. The constants in each row follow the listed
+            numbers in order.
+          </p>
+          <table>
+            <thead><tr><th>Kind</th><th>Constant</th><th>Test</th></tr></thead>
+            <tbody>
+              <tr><td>0</td><td><code>TagKind</code></td><td><code>tag?</code></td></tr>
+              <tr><td>1</td><td><code>UndefKind</code></td><td><code>undef?</code></td></tr>
+              <tr><td>2</td><td><code>NullKind</code></td><td><code>null?</code></td></tr>
+              <tr><td>3</td><td><code>BoolKind</code></td><td><code>bool?</code></td></tr>
+              <tr><td>8</td><td><code>SymKind</code></td><td><code>sym?</code></td></tr>
+              <tr><td>9</td><td><code>StrKind</code></td><td><code>str?</code></td></tr>
+              <tr><td>10</td><td><code>BinKind</code></td><td><code>bin?</code></td></tr>
+              <tr><td>11</td><td><code>VecKind</code></td><td><code>vec?</code></td></tr>
+              <tr><td>12</td><td><code>MapKind</code></td><td><code>map?</code></td></tr>
+              <tr><td>16–19</td><td><code>U64Kind</code> <code>U32Kind</code> <code>U16Kind</code> <code>U8Kind</code></td><td><code>u?</code></td></tr>
+              <tr><td>32–35</td><td><code>I64Kind</code> <code>I32Kind</code> <code>I16Kind</code> <code>I8Kind</code></td><td><code>i?</code></td></tr>
+              <tr><td>48–50</td><td><code>F64Kind</code> <code>F32Kind</code> <code>F16Kind</code></td><td><code>f?</code></td></tr>
+            </tbody>
+          </table>
+          <p>
+            <code>container?</code> covers kinds 8–12.
+            <code>num?</code> covers all three numeric families.
+          </p>
+          <dl>
+            <dt><code>tag</code> %6</dt><dd><samp>value number → tagged</samp> Wrap a form with a <code>#u64</code> tag number.</dd>
+            <dt><code>split-tag</code> %5</dt><dd><samp>tagged → value number</samp> Undo <code>tag</code>, leaving the full unsigned 64-bit tag number on top.</dd>
+            <dt><code>tag-number</code></dt><dd><samp>tagged → number</samp> Keep only the outer tag number.</dd>
+            <dt><code>untag</code></dt><dd><samp>tagged → value</samp> Strip one tag and leave the payload on the stack. Untagged input faults.</dd>
+            <dt><code>&gt;immediate</code></dt><dd><samp>value → tagged</samp> Apply <code>CodeTag</code>, the constant <code>#u64 6</code>.</dd>
+            <dt><code>immediate&gt;</code></dt><dd><samp>tagged → value</samp> Like <code>untag</code>, accepts any tag and leaves the contents unevaluated.</dd>
+          </dl>
+          <pre><code>literal %48 dup tag? swap immediate&gt;
 [ #u8 1 #i8 2 #f32 3 '4 ] [ num? ] map</code>
 <samp>#t #u8 48 [ #t #t #t #f ]</samp></pre>
-      </details>
-      <details>
-        <summary>Conversions and STOR</summary>
-        <p>
-          <code>cast</code> (<code>%68</code>) takes a value and a
-          <code>#u8</code> destination kind, the same kind that <code>kind</code>
-          returns. Converting to the current kind leaves the value unchanged.
-          STORK defines the short forms below using this one primitive.
-          For example, <code>&gt;i16</code> means <code>I16Kind cast</code>.
-        </p>
-        <p>
-          Numeric conversions accept numbers, booleans or decimal strings.
-          False gives zero and true gives one. Decimal strings must fit the
-          destination integer range. Integer casts keep the low bits and
-          sign-extend negative values when widening. Float-to-integer casts
-          truncate toward zero and clamp to the destination range, including
-          at infinities. NaN gives zero.
-        </p>
-        <pre><code>#u16 256 U8Kind cast
+        </details>
+        <details>
+          <summary>Conversions, STOR and JSON</summary>
+          <p>
+            <code>cast</code> (<code>%68</code>) takes a value and a
+            <code>#u8</code> destination kind, the same kind that <code>kind</code>
+            returns. Converting to the current kind leaves the value unchanged.
+            STORK defines the short forms below using this one primitive.
+            For example, <code>&gt;i16</code> means <code>I16Kind cast</code>.
+          </p>
+          <p>
+            Numeric conversions accept numbers, booleans or decimal strings.
+            False gives zero and true gives one. Decimal strings must fit the
+            destination integer range. Integer casts keep the low bits and
+            sign-extend negative values when widening. Float-to-integer casts
+            truncate toward zero and clamp to the destination range, including
+            at infinities. NaN gives zero.
+          </p>
+          <pre><code>#u16 256 U8Kind cast
 #f64 256 &gt;u8
 #f16 2049 &gt;i16</code>
 <samp>#u8 0 #u8 255 #i16 2048</samp></pre>
-        <dl>
-          <dt>Unsigned</dt><dd><code>&gt;u8</code> <code>&gt;u16</code> <code>&gt;u32</code> <code>&gt;u64</code></dd>
-          <dt>Signed</dt><dd><code>&gt;i8</code> <code>&gt;i16</code> <code>&gt;i32</code> <code>&gt;i64</code></dd>
-          <dt>Float</dt><dd><code>&gt;f16</code> <code>&gt;f32</code> <code>&gt;f64</code></dd>
-          <dt><code>&gt;str</code><br><code>&gt;sym</code></dt><dd>Reuse the bytes of a symbol, string or binary as a string or symbol. Also format numbers, booleans, null and undefined.</dd>
-          <dt><code>&gt;bin</code></dt><dd>Take the bytes of a symbol, string or binary as binary data.</dd>
-          <dt><code>&gt;vec</code></dt><dd>Turn a string or binary into a vector of bytes, or a map into a vector of key/value pairs.</dd>
-          <dt><code>&gt;stor</code> %52</dt><dd><samp>form → string</samp> Print one form. Quoting and escape spelling may change on a round trip.</dd>
-          <dt><code>stor&gt;</code> %53</dt><dd><samp>string → …</samp> Parse STOR and push each form separately as data.</dd>
-        </dl>
-        <pre><code>"#u8 21 dup" stor&gt;</code>
+          <dl>
+            <dt>Unsigned</dt><dd><code>&gt;u8</code> <code>&gt;u16</code> <code>&gt;u32</code> <code>&gt;u64</code></dd>
+            <dt>Signed</dt><dd><code>&gt;i8</code> <code>&gt;i16</code> <code>&gt;i32</code> <code>&gt;i64</code></dd>
+            <dt>Float</dt><dd><code>&gt;f16</code> <code>&gt;f32</code> <code>&gt;f64</code></dd>
+            <dt><code>&gt;str</code><br><code>&gt;sym</code></dt><dd>Reuse the bytes of a symbol, string or binary as a string or symbol. Also format numbers, booleans, null and undefined.</dd>
+            <dt><code>&gt;bin</code></dt><dd>Take the bytes of a symbol, string or binary as binary data.</dd>
+            <dt><code>&gt;vec</code></dt><dd>Turn a string or binary into a vector of bytes, or a map into a vector of key/value pairs.</dd>
+            <dt><code>&gt;stor</code> %52</dt><dd><samp>form → string</samp> Print one form. Quoting and escape spelling may change on a round trip.</dd>
+            <dt><code>stor&gt;</code> %53</dt><dd><samp>string → …</samp> Parse STOR and push each form separately as data.</dd>
+            <dt><code>json&gt;</code> %57</dt><dd><samp>string → form</samp> Read exactly one JSON value. A parse error leaves the input on the stack.</dd>
+          </dl>
+          <pre><code>"#u8 21 dup" stor&gt;</code>
 <samp>#u8 21 dup</samp></pre>
-      </details>
-      <details>
-        <summary>Instruction stream, snapshots and faults</summary>
-        <dl>
-          <dt><code>literal</code> %19</dt><dd><samp>→ form</samp> Consume the next instruction as data.</dd>
-          <dt><code>read</code> %20</dt><dd><samp>index → form</samp> Copy a pending instruction without consuming it. Zero means the next instruction.</dd>
-          <dt><code>discard-stream</code> %21</dt><dd><samp>n →</samp> Remove the next n instructions. Zero is valid even at the end of the stream.</dd>
-          <dt><code>clear-stream</code></dt><dd>Discard all pending instructions. STORK takes a snapshot with <code>&lt;stream</code>, skips its own quotation and passes the remaining count to <code>discard-stream</code>.</dd>
-          <dt><code>clear-data</code> %11</dt><dd>Empty the data stack.</dd>
-          <dt><code>&lt;data</code> %33</dt><dd><samp>→ vector</samp> Snapshot the data stack, bottom first.</dd>
-          <dt><code>&lt;stream</code> %34</dt><dd><samp>→ vector</samp> Snapshot the stream, next instruction first.</dd>
-          <dt><code>&lt;contexts</code> %35</dt><dd><samp>→ vector</samp> Snapshot the contexts, innermost first.</dd>
-          <dt><code>&lt;cont</code></dt><dd><samp>→ continuation</samp> Save all three vectors in the order data, contexts, stream.</dd>
-          <dt><code>become</code> %12</dt><dd><samp>continuation → …</samp> Replace the machine’s data, contexts and stream with the saved vectors.</dd>
-          <dt><code>noop</code></dt><dd>Run the empty quotation <code>( )</code>.</dd>
-          <dt><code>halt</code> %0</dt><dd>Stop the current run. In the interactive VM, use Run or Step to resume the remaining instructions. Use <code>clear-stream</code> to discard them.</dd>
-          <dt><code>fault</code> %7</dt><dd><samp>message →</samp> Stop with a string error. The host can clear the fault and resume.</dd>
-        </dl>
-        <pre><code>'a 'b &lt;data #u8 1 discard-stream 'c 'd</code>
+          <p>
+            <code>json&gt;</code> uses the same reader as <code>vm.recvJSON</code>.
+            Arrays become vectors and objects become maps with string keys.
+            Integers in the signed 64-bit range use <code>#i64</code>.
+            All other numbers use <code>#f64</code>, including any with a
+            decimal point or exponent.
+          </p>
+          <pre><code>'[1,1.0,1e0] json&gt;</code>
+<samp>[ #i64 1 #f64 1.0 #f64 1.0 ]</samp></pre>
+        </details>
+        <details>
+          <summary>Instruction stream, snapshots and faults</summary>
+          <dl>
+            <dt><code>literal</code> %19</dt><dd><samp>→ form</samp> Consume the next instruction as data.</dd>
+            <dt><code>read</code> %20</dt><dd><samp>index → form</samp> Copy a pending instruction without consuming it. Zero means the next instruction.</dd>
+            <dt><code>discard-stream</code> %21</dt><dd><samp>n →</samp> Remove the next n instructions. Zero is valid even at the end of the stream.</dd>
+            <dt><code>clear-stream</code></dt><dd>Discard all pending instructions. STORK takes a snapshot with <code>&lt;stream</code>, skips its own quotation and passes the remaining count to <code>discard-stream</code>.</dd>
+            <dt><code>clear-data</code> %11</dt><dd>Empty the data stack.</dd>
+            <dt><code>&lt;data</code> %33</dt><dd><samp>→ vector</samp> Snapshot the data stack, bottom first.</dd>
+            <dt><code>&lt;stream</code> %34</dt><dd><samp>→ vector</samp> Snapshot the stream, next instruction first.</dd>
+            <dt><code>&lt;contexts</code> %35</dt><dd><samp>→ vector</samp> Snapshot the contexts, innermost first.</dd>
+            <dt><code>&lt;cont</code></dt><dd><samp>→ continuation</samp> Save all three vectors in the order data, contexts, stream.</dd>
+            <dt><code>become</code> %12</dt><dd><samp>continuation → …</samp> Replace the machine’s data, contexts and stream with the saved vectors.</dd>
+            <dt><code>noop</code></dt><dd>Run the empty quotation <code>( )</code>.</dd>
+            <dt><code>halt</code> %0</dt><dd>Stop the current run. In the interactive VM, use Run or Step to resume the remaining instructions. Use <code>clear-stream</code> to discard them.</dd>
+            <dt><code>fault</code> %7</dt><dd><samp>message →</samp> Stop with a string error. The host can clear the fault and resume.</dd>
+          </dl>
+          <pre><code>'a 'b &lt;data #u8 1 discard-stream 'c 'd</code>
 <samp>'a 'b [ 'a 'b ] 'd</samp></pre>
-      </details>
-
-      <h2 id="host">Host bindings</h2>
-      <p>
-        Each VM can bind one extra vocabulary until reset. The
-        <a href="/sources/wat/runtime.js">host</a> assigns consecutive
-        opcodes starting at <code>%128</code>, so the same number can
-        mean different things in different playgrounds.
-      </p>
-      <details>
-        <summary>JSON, JavaScript and fetching programs</summary>
-        <p>
-          The <a href="/toy">interactive VM</a> and <a href="/life">Life</a> bind
-          <code>json&gt;</code> to read one JSON value from a string.
-          Arrays become vectors and objects become maps with string keys.
-          Integers in the signed 64-bit range use <code>#i64</code>. Other
-          numbers use <code>#f64</code>. For example, <code>'[42,true] json&gt;</code>
-          gives <code>[ #i64 42 #t ]</code>. This works with page JavaScript disabled.
-        </p>
-        <p>
-          The <a href="/sources/wat/browser.js">browser worker</a> binds
-          <code>js</code> in Life and the interactive VM. It sends a source
-          string to the page for execution and leaves no result.
-          Calling it while disabled faults. In the <a href="/toy">interactive VM</a>,
-          enable <em>allow page JavaScript</em> only for code you trust.
-          It runs with the page’s privileges.
-        </p>
-        <p>
-          The VM playground binds <a href="/sources/src/fetch.ts">fetch</a>.
-          Give it a URL string or a map with a <code>'url</code> and optional
-          <code>'headers</code> map. The VM yields during the same-origin
-          GET. The request omits credentials and rejects redirects.
-          The response map contains a <code>#u16</code> <code>'status</code>
-          and a <code>'body</code>, either UTF-8 text or binary for
-          <code>application/cbor+form</code>.
-        </p>
-        <p>
-          Request errors, unsuccessful responses, a 10-second timeout or a
-          body over 32 KiB (48 KiB after STOR escaping) fault the VM.
-          The <a href="/sources/src/examples/rule30.stor">Rule 30 example</a>
-          decodes a CBOR program in Form.
-        </p>
+        </details>
       </details>
       <details>
-        <summary>Canvas and input</summary>
-        <p>The <a href="/life">Life</a> worker binds six <a href="/sources/wat/canvas.js">canvas words</a>.
-          The worker queues input and collects rectangles and labels until <code>frame</code> yields.
-          The page draws the completed frame.</p>
-        <dl>
-          <dt><code>canvas-size</code></dt><dd><samp>width height →</samp> Set the dimensions in pixels, up to 24,576 per side.</dd>
-          <dt><code>canvas-clear</code></dt><dd><samp>color →</samp> Fill the canvas with a <code>"#rrggbb"</code> color.</dd>
-          <dt><code>canvas-rect</code></dt><dd><samp>x y width height color →</samp> Fill a rectangle.</dd>
-          <dt><code>canvas-label</code></dt><dd><samp>name text →</samp> Update the matching <code>data-stor-label</code> element.</dd>
-          <dt><code>canvas-event</code></dt><dd><samp>→ event</samp> Read a click or a <code>data-stor-event</code> control as a vector. An empty queue gives <code>#u</code>.</dd>
-          <dt><code>frame</code></dt><dd><samp>milliseconds →</samp> Present the batch. Zero resumes immediately and −1 waits for input.</dd>
-        </dl>
+        <summary><h2>Host bindings</h2></summary>
+        <p id="host">
+          Each VM can bind one extra vocabulary until reset. The
+          <a href="/sources/wat/runtime.js">host</a> assigns consecutive
+          opcodes starting at <code>%128</code>, so the same number can
+          mean different things in different playgrounds.
+        </p>
+        <details>
+          <summary>JavaScript and fetching programs</summary>
+          <p>
+            The <a href="/sources/wat/browser.js">browser worker</a> binds
+            <code>js</code> in <a href="/life">Life</a> and the interactive VM. It sends a source
+            string to the page for execution and leaves no result.
+            Calling it while disabled faults. In the <a href="/toy">interactive VM</a>,
+            enable <em>allow page JavaScript</em> only for code you trust.
+            It runs with the page’s privileges.
+          </p>
+          <p>
+            The VM playground binds <a href="/sources/src/fetch.ts">fetch</a>.
+            Give it a URL string or a map with a <code>'url</code> string.
+            The VM yields during the same-origin GET. The request omits
+            credentials and rejects redirects. The map has three optional keys.
+          </p>
+          <dl>
+            <dt><code>'headers</code></dt><dd>A map of header names to values, both strings.</dd>
+            <dt><code>'timeout</code></dt><dd>Milliseconds to wait, including time spent reading the body.</dd>
+            <dt><code>'max-bytes</code></dt><dd>Maximum body size after HTTP decompression, before STOR escaping or base64 encoding. The worker cancels the read as soon as the body exceeds this size.</dd>
+          </dl>
+          <p>
+            Both limits take nonnegative integers. The playground sets
+            neither by default. It buffers the response in memory.
+          </p>
+          <p>
+            Success gives a map with a <code>#u16</code> <code>'status</code>
+            and a <code>'body</code>, either UTF-8 text or binary for
+            <code>application/cbor+form</code>. Invalid requests, network
+            failures, unsuccessful HTTP responses, decoding errors and exceeded
+            limits return a map such as <code>{ 'error "HTTP 404 for /missing" }</code>.
+            The program continues. Try this in the playground to see the
+            byte count, then lower the limit to ten bytes to see the error.
+          </p>
+          <pre><code>{ 'url '/automaton.stor 'timeout #u32 5000 'max-bytes #u32 65536 } fetch
+dup 'error has [ 'error get ] [ 'body get size ] if</code></pre>
+          <p>
+            The <a href="/sources/src/examples/rule30.stor">Rule 30 example</a>
+            decodes a CBOR program in Form.
+          </p>
+        </details>
+        <details>
+          <summary>Canvas and input</summary>
+          <p>The <a href="/life">Life</a> worker binds six <a href="/sources/wat/canvas.js">canvas words</a>.
+            The worker queues input and collects rectangles and labels until <code>frame</code> yields.
+            The page draws the completed frame.</p>
+          <dl>
+            <dt><code>canvas-size</code></dt><dd><samp>width height →</samp> Set the dimensions in pixels, up to 24,576 per side.</dd>
+            <dt><code>canvas-clear</code></dt><dd><samp>color →</samp> Fill the canvas with a <code>"#rrggbb"</code> color.</dd>
+            <dt><code>canvas-rect</code></dt><dd><samp>x y width height color →</samp> Fill a rectangle.</dd>
+            <dt><code>canvas-label</code></dt><dd><samp>name text →</samp> Update the matching <code>data-stor-label</code> element.</dd>
+            <dt><code>canvas-event</code></dt><dd><samp>→ event</samp> Read a click or a <code>data-stor-event</code> control as a vector. An empty queue gives <code>#u</code>.</dd>
+            <dt><code>frame</code></dt><dd><samp>milliseconds →</samp> Present the batch. Zero resumes immediately and −1 waits for input.</dd>
+          </dl>
+        </details>
+        <details>
+          <summary>Commands, functions and VM calls</summary>
+          <p>
+            <code>bindCommands</code> gives each command a name. The command
+            takes one argument vector and queues it for the host.
+            <a href="/sources/src/beats/session.ts">Beats</a> uses this for
+            <code>audio-node</code>, <code>audio-connect</code>,
+            <code>audio-ramp</code>, <code>audio-start</code> and <code>audio-stop</code>.
+          </p>
+          <p>
+            <code>bindWords</code> registers a name, argument count and
+            callback. The callback reads the kind and value of each argument
+            at runtime. It can return a new value of any kind, keep one input
+            unchanged, consume all inputs or yield. For example, <code>canvas-event</code>
+            returns a vector when input is waiting and <code>#u</code> otherwise.
+            A callback error leaves the arguments on the stack.
+          </p>
+          <p>
+            The inspector reads <a href="/sources/src/sap.ts">SAP</a>, a typed
+            JSON representation of Form. Each array starts with a kind number.
+            Numeric payloads and tag numbers are decimal strings, so even
+            64-bit values survive the trip to JavaScript. A host callback can
+            read an argument in this format with <code>args.sap(i)</code>.
+          </p>
+          <p>
+            <code>bindFunctions</code> registers synchronous numeric functions.
+            Each takes up to 255 <code>#f64</code> arguments in stack order.
+            A number returns an <code>#f64</code>, a boolean returns a Bool
+            and returning nothing leaves no result. Type errors and thrown
+            exceptions fault the VM. With <code>atan2</code> bound to
+            <code>Math.atan2</code>, <code>#f64 1 #f64 0 atan2</code> gives π/2.
+          </p>
+          <p>
+            <code>vm.runJSON(program, json, steps, drain)</code> clears the data
+            stack, queues one JSON value followed by the program and runs
+            with the given step budget. Parse the returned JSON string to get
+            three SAP values, <code>[status, error, data]</code>.
+            Definitions persist. A <code>halt</code> ends this synchronous call
+            and discards its remaining instructions. With <code>drain</code> enabled,
+            the third value is the command queue, which the call empties.
+            Without a command binding, a drain request returns <code>null</code>.
+          </p>
+        </details>
       </details>
-      <details>
-        <summary>Commands, functions and VM calls</summary>
-        <p>
-          <code>bindCommands</code> gives each command a name. The command
-          takes one argument vector and queues it for the host.
-          <a href="/sources/src/beats/session.ts">Beats</a> uses this for
-          <code>audio-node</code>, <code>audio-connect</code>,
-          <code>audio-ramp</code>, <code>audio-start</code> and <code>audio-stop</code>.
-        </p>
-        <p>
-          <code>bindWords</code> registers a name, argument count and
-          callback. The callback reads the kind and value of each argument
-          at runtime. It can return a new value of any kind, keep one input
-          unchanged, consume all inputs or yield. For example, <code>canvas-event</code>
-          returns a vector when input is waiting and <code>#u</code> otherwise.
-          A callback error leaves the arguments on the stack.
-        </p>
-        <p>
-          The inspector reads <a href="/sources/src/sap.ts">SAP</a>, a typed
-          JSON representation of Form. Each array starts with a kind number.
-          Numeric payloads and tag numbers are decimal strings, so even
-          64-bit values survive the trip to JavaScript. A host callback can
-          read an argument in this format with <code>args.sap(i)</code>.
-        </p>
-        <p>
-          <code>bindFunctions</code> registers synchronous numeric functions.
-          Each takes up to 255 <code>#f64</code> arguments in stack order.
-          A number returns an <code>#f64</code>, a boolean returns a Bool
-          and returning nothing leaves no result. Type errors and thrown
-          exceptions fault the VM. With <code>atan2</code> bound to
-          <code>Math.atan2</code>, <code>#f64 1 #f64 0 atan2</code> gives π/2.
-        </p>
-        <p>
-          <code>vm.runJSON(program, json, steps, drain)</code> clears the data
-          stack, queues one JSON value followed by the program and runs up to
-          the step limit. It returns <code>[status, error, data]</code>.
-          Definitions persist. A <code>halt</code> ends this synchronous call
-          and discards its remaining instructions. With <code>drain</code> enabled, it returns
-          and consumes the command queue in place of the data stack.
-        </p>
-      </details>
-      <p class="contents"><a href="#form">↑ Language reference</a> <a href="#">↑ Playgrounds</a></p>
     </main>
     <p>
       Inspired by <a href="https://pcarrier.com/words">words</a>,

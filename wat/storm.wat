@@ -343,6 +343,15 @@
       global.get $status i32.const 1 i32.ne if global.get $data local.get $b call $vextend end
     end return
   end
+  local.get $op i32.const 57 i32.eq if
+    ;; Parse the original bytes and replace the string only on success.
+    i32.const 1 call $need i32.eqz if return end
+    global.get $data call $len i32.const 1 i32.sub call $slot local.tee $b i32.load local.tee $a
+    call $kind i32.const 9 i32.ne if (@fail "expected string") return end
+    local.get $a call $ptr local.get $a call $len call $json local.set $c
+    global.get $status i32.eqz if local.get $b local.get $c i32.store end
+    return
+  end
   (@ref "invalid op %") (@ref "unbound op %") local.get $op i32.const 128 i32.lt_u select
   call $textLiteral local.tee $a local.get $op call $ioInt
   local.get $a call $fault)

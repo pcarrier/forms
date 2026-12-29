@@ -36,11 +36,7 @@ onmessage = ({ data }: MessageEvent<Commands>) => {
           if (request) {
             // Resume with a literal ahead of the suspended program, even
             // when the user is stepping through one instruction at a time.
-            try {
-              vm.recv(slot, 1, await fetchForm(request));
-            } catch (error) {
-              vm.recv(slot, 1, JSON.stringify(`fetch failed: ${error}`) + " %7");
-            }
+            vm.recv(slot, 1, await fetchForm(request));
           }
           break;
         }
