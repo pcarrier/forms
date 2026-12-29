@@ -1,0 +1,126 @@
+#u32 86 bpm C dorian #u32 54 swing #u32 909 seed!
+
+#c "Call · chant sends the lyrics through a vocoder."
+[ diction 0 1 0.01 ] #f64 0.58 slider
+'chord-sound layers
+  saw #f64 0.5 pitch #f64 0.94 bend #u32 82 sweep
+    "Wake me up, call my name,
+     send a spark, sing it back" chant
+    diction clarity #u32 115 mod-hz
+    #u32 9 vibrato #f64 0.94 legato
+    #f64 0.38 gain #u32 12 attack #u32 424 hold
+    #u32 488 ms #f64 0.12 room #f64 -0.14 pan mix
+set 'patch 'chord set
+
+#c "Answer · sing shapes the saw with three moving formants."
+[ depth 0 60 1 cents ] #u32 26 slider
+'pluck-sound layers
+  saw #f64 0.25 pitch #f64 0.97 bend #u32 105 sweep
+    "I am here, loud and clear,
+     through the dark, heart to heart" sing
+    depth vibrato #f64 0.98 legato
+    #f64 0.25 gain #u32 17 attack #u32 475 hold
+    #u32 555 ms #f64 0.17 room #f64 0.14 pan mix
+set 'patch 'pluck set
+
+#c "Roll from C minor 9 through F13 into B♭ major 9."
+[ "14731425" "14753251" "14251473" ] eight one held progression
+
+{ } 'degrees >sym over2 'scale get set
+    'root >sym over2 'progression get bar at #u8 49 - >u32 seven % set enter
+{ section ( bar four / five % )
+  lift? ( section one = section four = | )
+  break? ( section two = )
+  pickup? ( lift? four every | )
+  harmony-line ( root get )
+} enter
+[ "Roll in" "Mirror ball" "Keys & voices" "Backbeat" "All in" ] section get say
+
+#c "A rising call. Lift the tune for the chorus."
+[ "1..3.5.." "2..4.6.." "3..4.5.." "4..5.6.." "5..7.8.." "6..5.3.." "7..6.4.." ]
+harmony-line
+lift? [ drop [ "5..6.7.." "4..5.6.." "5..7.8.." ] two choose ] when
+"........" + chord
+
+#c "Answer in contrary motion, stealing a sixteenth on the pickups."
+[ "7.5..3.." "8.6..4.." "7.5..3.." "8.6..5.." "7.6..5.." "6.5..3.." "6.4..2.." ]
+harmony-line "........" swap +
+pickup? [ one shift ] when pluck
+
+#c "Kick · anticipate beat three. Open up the chorus."
+[ [ break? ] [ "X..............." ]
+  [ lift? ] [ "X..." four-times ".......x......x." six #u32 45 lace ]
+  [ "X.....X." [ "..X....." "X..x...." ".X....x." ] seven choose + ]
+] cond "X..X..X........." #u32 20 fill kick
+
+#c "Clap · ghost strokes behind the backbeat."
+break? [ rest ] [
+  "....X..." twice ".......x..x....x" #u32 20 #u32 38 lace
+  "....X.....x.X.xx" four fill
+] if snare
+
+#c "Hat · open on the offbeats, close on the pickup."
+break? [ "......x.......x." ] [
+  "x.X." four-times ".x.x" #u32 40 #u32 45 lace
+  "x.X.x.X.x.X.xXxx" eight fill
+] if hat
+
+#c "Keys · a short answer in the gaps. Roll the chords in the break."
+[ [ break? ] [ "X.......x......." ]
+  [ lift? ] [ "..X...x...X...x." ]
+  [ [ ".X.....x...X..x." "..X....x.X....X." ".X....x....X...." ] two eight held ]
+] cond "X..X..X.....x..." #u32 20 fill air
+
+#c "Bass · pop up to the fifth and walk back down."
+break? [ "1.......5......." ] [
+  [ "1..1..5." "1....5.8" "1..3..5." ] two ten held
+  [ "..1..7.5" "7..5..3." ".1.3..5." ] eleven choose +
+  "1..1..5.7.5.3.2." four fill
+] if harmony bass
+
+#c "Kick · damped skin with a short beater click."
+'kick-sound layers
+  sine #u32 56 pitch #f64 2.8 bend #u32 42 sweep
+    #f64 0.2 gain #u32 19 hold #u32 290 ms mix
+  noise #u32 1580 bandpass #f64 0.064 gain #u32 49 ms mix
+set 'patch 'kick set
+
+#c "Clap · two hands, just apart."
+'snare-sound layers
+  triangle #u32 206 pitch #f64 0.073 gain #u32 164 ms mix
+  noise #u32 1730 bandpass #f64 0.088 gain #u32 171 ms mix
+  noise #u32 2510 bandpass #f64 0.071 gain #u32 304 ms
+    #f64 0.09 behind #f64 0.29 room mix
+set 'patch 'snare set
+
+#c "Hat · brushed metal."
+'hat-sound layers
+  noise #u32 6600 highpass #f64 0.029 gain
+    #u32 68 ms #u32 145 accent #f64 -0.32 pan mix
+set 'patch 'hat set
+
+#c "Keys · keep common tones, let the top note ring an octave up."
+[ warmth 300 2400 50 Hz ] #u32 1100 slider
+{ voicing ( [ "3572" "4561" "2457" "3562" "2472" "1357" "2461" ] harmony-line )
+  key-hz ( voicing swap get pitch-ratio #f64 220 * )
+  tine ( warmth lowpass #u32 480 toward #u32 180 glide
+         #u32 11 attack #u32 96 hold #u32 620 ms #u32 330 accent
+         break? [ two sustain ] when #f64 0.21 room mix )
+  roll-time ( >f64 break? [ #f64 0.58 ] [ #f64 0.062 ] if * behind )
+} enter
+'air-sound layers
+  triangle zero key-hz pitch #f64 0.048 gain #f64 -0.38 pan tine
+  saw one key-hz pitch one roll-time #f64 0.041 gain #f64 0.32 pan tine
+  triangle two key-hz pitch two roll-time #f64 0.04 gain #f64 -0.25 pan tine
+  sine three key-hz root two = ! [ #f64 2 * ] when pitch
+    three roll-time #f64 0.034 gain #f64 0.42 pan tine
+set 'patch 'air set
+
+#c "Bass · round thumb note, springy octave and a short fret buzz."
+'bass-sound layers
+  triangle #f64 1.032 bend #u32 30 sweep #f64 0.138 gain
+    #u32 7 attack #u32 103 hold #u32 322 ms mix
+  sine two pitch #f64 0.032 gain #u32 236 ms mix
+  saw #u32 1030 lowpass #u32 160 toward #u32 95 glide
+    #f64 0.04 gain #u32 262 ms mix
+set 'patch 'bass set

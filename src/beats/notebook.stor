@@ -1,5 +1,12 @@
 #c "Run the blocks and collect their inline results."
 {
+  #c "The optional slider library enters its own defaults above the input map."
+  slider-state (
+    <contexts [ dup #u8 0 get 'blocks >sym has ! ] [ lpop drop ] while #u8 0 get
+    { } '~sliders~ >sym [ ] set
+        '~values~ >sym over2 'slider-values >sym { } get-or set
+        '~bindings~ >sym over2 'slider-bindings >sym { } get-or set
+        '~base~ >sym <contexts size #i32 1 + set nip enter )
   #c "Choose the glyph and style for each cell. Mark the start of each beat."
   marks { "." [ "" "" ] "x" [ "x" "on soft" ] "X" [ "X" "on" ]
           "1" [ "1" "on" ] "2" [ "2" "on" ] "3" [ "3" "on" ] "4" [ "4" "on" ]
@@ -20,9 +27,8 @@
         voice " " + notes + rpush cells rpush leave )
   #c "Highlight the words entered by the blocks, including new definitions."
   vocabulary (
-    <contexts [ "bar" ]
-    #c "Stop at the evaluator, its inputs and Stork."
-    [ over size #i32 3 > ] [
+    <contexts [ "bar" "slider" ]
+    [ over size ~base~ > ] [
       swap lpop rot swap
       [ drop >str rpush ] each-kv
     ] while nip )
@@ -44,6 +50,7 @@
     [ ] over 'caption "" get-or rpush
         over 'preview { } get-or rpush
         over 'patch "" get-or rpush
+        ~sliders~ size >u32 rpush
     rot swap rpush swap
     'caption dissoc 'preview dissoc 'patch dissoc )
   next-block (
@@ -64,6 +71,13 @@
       { } swap 'instrument >sym swap set enter
       instruments instrument [ ] get-or plot instrument lpush leave
     ] if )
+  #c "Bindings persist across blocks. Show only the controls added by this row."
+  row-sliders (
+    { } 'first >sym row #i32 0 = [ #u32 0 ] [ views row #i32 1 - get #u8 3 get ] if set
+        'after >sym views row get #u8 3 get set enter
+    after first > [
+      [ ] after first - [ ~sliders~ first i + get rpush ] each-index rpush
+    ] when leave )
   show-row (
     { } swap 'row >sym swap set enter
     views row get dup #u8 0 get [ ] swap rpush
@@ -72,7 +86,7 @@
       over 'pattern = inspecting | [ #f ] [ owners over2 get row = ] if
       strip rpush
     ] each-kv rpush
-    swap #u8 2 get instrument-plot rpush leave )
+    swap #u8 2 get instrument-plot rpush row-sliders leave )
   previews (
     { } swap 'views >sym swap set enter
     { } 'owners >sym find-owners set enter
@@ -99,7 +113,7 @@
   #c "Earlier versions of perform returned just the step lengths."
   playback-clock ( dup #u8 0 get vec? ! [ with-deadlines ] when )
   notebook (
-    [ ] { } next-block
+    slider-state [ ] { } next-block
     inspecting [ drop previews [ ] ] [
       perform dup 'shapes get { } swap 'instruments >sym swap set enter
       swap previews swap leave

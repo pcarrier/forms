@@ -68,8 +68,37 @@
           [ "Route through gain before sending to room or out." fault ] when
       ] each-index drop leave
     ] when )
+  #c "The formant peaks and paired analysis and synthesis bands run low to high."
+  ascending (
+    dup fields v size >u32 #u32 1 - [
+      i at i #u32 1 + at >= [ "Use increasing frequencies." fault ] when
+    ] each-index leave )
+  vowel (
+    #i32 3 list dup size #i32 3 = ! [ "Give the vowel three formants." fault ] when
+    [ number #i32 80 #i32 6000 range ] collect ascending )
+  bank (
+    #i32 20 list dup size #i32 6 < [ "Use 6 to 20 bands." fault ] when
+    [ number #i32 80 #i32 10000 range ] collect ascending )
+  phonemes {
+    'p #t 'b #t 't #t 'd #t 'k #t 'g #t 'f #t 'v #t 'th #t 'dh #t 's #t 'z #t
+    'sh #t 'zh #t 'ch #t 'jh #t 'h #t 'm #t 'n #t 'ng #t 'l #t 'r #t 'w #t 'y #t 'V #t }
+  phones (
+    #i32 8 list [ phonemes choice ] collect
+    dup size #i32 0 > [
+      dup frequencies "V" #u64 0 get-or #u64 1 = !
+        [ "Each syllable needs one vowel." fault ] when
+    ] when )
+  voice-plan (
+    #i32 10 list fields
+    { } 'mode #u8 0 at { 'formant #t 'vocoder #t } choice set
+        'from #u8 1 at vowel set 'to #u8 2 at vowel set
+        'glide #u8 3 at number #f64 0.01 #i32 3 range set
+        'hz #u8 4 at number #i32 60 #i32 400 range set
+        'lyric #u8 5 at text set 'bands #u8 6 at bank set 'phones #u8 7 at phones set
+        'vibrato v #u8 8 has [ #u8 8 at number #i32 0 #i32 100 range ] [ #f64 0 ] if set
+        'clarity v #u8 9 has [ #u8 9 at unit ] [ #f64 0 ] if set leave )
   layer (
-    #i32 12 list fields
+    #i32 13 list fields
     { } 'filter >sym #u8 1 at filters choice set
         'length >sym #u8 9 at number #i32 0 #i32 4 range set enter
     length #f64 0 = [ "Source duration must be positive." fault ] when
@@ -80,6 +109,10 @@
         'gain gains #u8 6 at get set 'pitch pitches #u8 7 at get set
         'cutoff cutoffs #u8 8 at get set 'duration length set
         'route #u8 10 at route set 'offset v #u8 11 has [ #u8 11 at unit ] [ #f64 0 ] if set
+    v #u8 12 has [
+      dup 'wave get "noise" = [ "Use a pitched carrier for a voice." fault ] when
+      'voice #u8 12 at voice-plan set
+    ] when
     leave leave )
   #c "Remember which block previews each layer. Sounds with no preview
       belong to the final score. Equal layers share one validation."
@@ -113,7 +146,15 @@
         swap fields rot drop swap v v check eval set leave
       ] if
     ] each-kv leave )
-  patch ( #i32 6 list [ layers swap get ] collect )
+  #c "Bound parallel filter banks even if a custom compiler emits its own patches."
+  voice-count ( fields #i32 0 v size >u32 [ i at 'voice has >i32 + ] each-index leave )
+  patch (
+    #i32 6 list [ layers swap get ] collect
+    dup voice-count #i32 1 > [ "Use one voice layer per patch." fault ] when )
+  step (
+    #i32 16 list [ patch ] collect
+    dup fields #i32 0 v size >u32 [ i at voice-count + ] each-index leave
+    #i32 2 > [ "Start up to two voice layers per step." fault ] when )
 } enter
 
 #c "The score can change routing and automation, within an acyclic graph."
@@ -199,6 +240,9 @@
       { } 'voice #u8 0 at text set 'viewBox #u8 1 at text set 'title #u8 2 at text set
           'lines #u8 3 at #i32 6 list [ text ] collect set 'patch #u8 4 at patch set
           'duration #u8 5 at number #i32 0 #i32 7 range set 'scan #u8 6 at scan set leave
+      dup 'patch get fields v size >u32 [
+        i at 'voice has [ 'meter i at 'voice get 'mode get set ] when
+      ] each-index leave
     ] if )
   styles { "" #t "on" #t "on soft" #t "beat" #t "beat on" #t "beat on soft" #t }
   cell ( #i32 2 list fields [ ] #u8 0 at text rpush #u8 1 at styles choice rpush leave )
@@ -211,9 +255,28 @@
     { } 'voice #u8 0 at text set 'notes notes set 'live live set
         'title #u8 3 at text set 'label #u8 4 at text set 'cells cells [ cell ] collect set leave leave )
   block (
-    #i32 3 list fields
+    #i32 4 list fields
     { } 'text #u8 0 at text set 'patterns #u8 1 at #i32 16 list [ pattern ] collect set
         'plot #u8 2 at plot set leave )
+  slider-row (
+    #i32 7 list fields
+    { } 'low >sym #u8 1 at number #f64 -1e15 #f64 1e15 range set
+        'high >sym #u8 2 at number #f64 -1e15 #f64 1e15 range set
+        'tick >sym #u8 3 at number set enter
+    tick #f64 0 > tick high low - <= & ! [ "Invalid slider step." fault ] when
+    #u8 5 at number low high range
+    dup low - tick / dup #f64 0.5 + >i64 >f64 -
+    dup #f64 -1e-7 >= swap #f64 1e-7 <= & ! [ "Slider value must be on a step." fault ] when
+    [ ] #u8 0 at text nonempty rpush low rpush high rpush tick rpush
+        #u8 4 at text rpush swap rpush #u8 6 at text nonempty rpush leave leave )
+  #c "The first two blocks are Stork and the notebook itself."
+  slider-data (
+    [ ] outputs size >u32 [
+      outputs i get #u8 4 has [
+        [ ] i #u32 2 + rpush
+            outputs i get #u8 4 get #i32 64 list nonempty [ slider-row ] collect rpush rpush
+      ] when
+    ] each-index )
 } enter
 
 #c "Read the clock before the previews, so strips and playback agree on length."
@@ -235,6 +298,30 @@
     #i32 3 list fields
     { } 'prev #u8 0 at number #i32 0 #u32 4294967295 integer set
         'bar #u8 1 at text set 'tempo #u8 2 at text set leave )
+  #c "Each analyser has a preview and a clock-relative list of notes.
+      Keep their words and timings in the workspace alongside the playhead."
+  meter-patch (
+    fields v size >u32 [
+      i at 'voice has [
+        { } 'sound >sym i at set 'plan >sym i at 'voice get set enter
+        plan 'mode get over over has ! [ [ ] plan rpush ] [
+          over over get
+        ] if
+        start undef? ! [
+          [ ] start sound 'delay get + rpush sound 'duration get rpush plan rpush rpush
+        ] when set leave
+      ] when
+    ] each-index leave )
+  meter-data (
+    { } swap 'frame >sym swap set enter
+    { } 'results >sym frame 'results get set 'steps >sym frame 'score get 'steps get set enter
+    { } { start #u } enter results size >u32 [
+      results i get 'plot #u get-or dup undef? [ drop ] [ 'patch get meter-patch ] if
+    ] each-index leave
+    steps size >u32 [
+      { } 'start >sym clock 'offsets get i get set enter
+      steps i get fields v size >u32 [ i at meter-patch ] each-index leave leave
+    ] each-index leave leave )
   performance (
     inspecting [
       { "bpm" #u32 0 "seconds" [ ] "steps" [ ] "next" #u32 0
@@ -247,7 +334,7 @@
       { } 'bpm #u8 0 at number #i32 1 #i32 500 range set 'next #u8 3 at number >u32 set
           'seconds lengths set 'clock clock set 'master last-master #u8 1 get set
           'steps #u8 2 at #i32 64 list dup size lengths size = !
-          [ "Expected a complete bar." fault ] when [ #i32 16 list [ patch ] collect ] collect set leave
+          [ "Expected a complete bar." fault ] when [ step ] collect set leave
     ] if )
   #c "Reuse a checked value only when its entire input is unchanged.
       Keep one bar of answers, replacing that scope only on success."
@@ -288,7 +375,11 @@
     { } swap 'results swap set 'score performance set
         'words last-words #u8 1 get set
         'spectrum scale set
-        'controls inspecting [ #u ] [ plan #u8 6 get transport ] if set nip
+        'controls inspecting [ #u ] [
+          plan #u8 6 get transport
+          slider-data dup size #i32 0 > [ 'sliders swap set ] [ drop ] if
+          over2 meter-data dup size #i32 0 > [ 'meters swap set ] [ drop ] if
+        ] if set nip
     <contexts #u8 0 get leave leave leave leave leave leave enter )
 } enter
 { last-scale [ #u #u ] last-master [ #u #u ] last-words [ #u #u ]

@@ -74,8 +74,8 @@ export default defineConfig(() => {
     Debugger: debuggerFiles,
     VM: vm,
   };
-  const presets = ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "blank"];
-  const programs = ["notebook", "library", "sound", "perform", "plots", ...presets]
+  const presets = ["techno", "voices", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "blank"];
+  const programs = ["notebook", "library", "sound", "perform", "plots", "lyrics", ...presets]
     .map(name => `src/beats/${name}.stor`);
   const shapes = ["pen.stor", "sliders.stor", "workspace.stor"];
   const pages: Record<string, SourcePage> = {

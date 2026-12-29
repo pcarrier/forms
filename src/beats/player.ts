@@ -1,15 +1,15 @@
-import { createSynth, type AudioCommands, type Master, type Patch } from "../synth";
+import { createSynth, type AudioCommands, type Master, type Patch, type Tap } from "../synth";
 
 // The workspace owns the cursor, deadlines and score changes. This adapter
 // holds the browser objects that survive between clock ticks.
 export function player(audio: AudioCommands, tick: (now: number) => void, highlight: (step: number) => void,
-    [poll, smooth, fade, release]: [number, number, number, number]) {
+    [poll, smooth, fade, release]: [number, number, number, number], tap: Tap) {
   let ctx: AudioContext, master: GainNode, bus: GainNode | undefined;
   let timer = 0, volume = 1;
   let sound: ReturnType<typeof createSynth>;
   const clock = () => tick(ctx.currentTime);
   function connect(plan: Master) {
-    sound = createSynth(ctx, bus!, plan, audio);
+    sound = createSynth(ctx, bus!, plan, audio, tap);
   }
   return {
     connect,

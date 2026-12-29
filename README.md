@@ -229,15 +229,74 @@ Escape returns to the live result. Add Shift to run the whole program.
 Successful edits take effect on the next bar. A failed edit leaves the
 last good loop playing. **Copy link** stores edits in the URL fragment.
 
-Choose a piece to edit its tempo, scale, progression and sections. The
-next seven blocks play the individual parts. Each pattern has its own
-playhead. The seven instrument blocks below them show the layers that make
-each sound. Compare the gain envelope with the spectrogram beside it.
+Choose a piece to edit its tempo, scale, progression and sections. Each
+pattern has its own playhead. The instrument blocks show the layers that
+make each sound. Compare the gain envelope with the spectrogram beside it.
 The browser renders a sample of each instrument offline, so you can see
 how its frequencies change over time even with playback stopped. Move the
 pointer over a spectrogram to read the time in milliseconds and frequency
 in hertz. The logarithmic scale runs from 20 Hz at the bottom to 16 kHz
 at the top.
+
+#### Live controls
+
+Any block can declare a [slider](src/plot/sliders.stor). Try this in
+the first block of **blank**, then run `four-on-the-floor` below it.
+
+```stor
+[ tempo 60 180 1 bpm ] #u32 120 slider
+[ shuffle 50 70 1 ] #u32 54 slider
+tempo bpm A minor shuffle swing
+```
+
+Give the control a name, minimum, maximum, step and optional unit. The
+default sets its type (`#u32`, `#i32` or `#f64`). Use the name in this
+block or any later one. Drag the slider or enter a number to rerun the
+last successful program without submitting unfinished edits. New sounds
+take effect on the next unscheduled note. Changes to the clock or master
+effects wait for the next bar. **Copy link** includes your settings.
+Changing a declaration restores its default.
+
+#### Singing a line
+
+Choose **voices** in `/beats` and change the words before `chant`
+or `sing`. Each note takes one syllable. A rest leaves the text in place.
+Separate syllables with hyphens to guide the English spelling rules.
+Inspect `"hello, world" lyric-words` to see how a line will split.
+The words light up in time with the audio. The meters show the preview's
+peak spectrum when stopped and the vocal output during playback.
+
+Try this as a new block in **blank**. Swap `sing` for `chant` to send
+the same line through the vocoder.
+
+```stor
+"1...3...5...3..." chord
+'chord-sound layers
+  saw #f64 0.5 pitch "we are the sound" sing
+    #u32 24 vibrato #f64 0.94 legato
+    #f64 0.22 gain #u32 290 hold #u32 390 ms mix
+set 'patch 'chord set
+```
+
+`vibrato` sets the pitch variation in cents. It fades in after the
+attack. Try `zero vibrato` for a steady pitch. `legato` limits the length
+of a syllable to a fraction of the time until the next note or bar line,
+including swing. The layer's `ms` still limits long notes. Edit
+`weak-words` to change how much the singer leans on words like “to”.
+
+`sing` shapes a pitched source with three moving resonances. `chant`
+uses a separate synthesized voice to control the gain of each carrier
+band. The **diction** slider sets `clarity` from 0 to 1. At zero you hear
+the vocoder with synthetic consonants. Raise it to mix in the same notes
+through the moving vowel filters. Try `#f64 0.7 clarity` after `chant`.
+Change the modulator pitch with `#u32 135 mod-hz` or the channel
+frequencies with `bands`. Both voices synthesize consonants with timed
+resonances and filtered noise. Pronunciation is approximate. Edit
+`dictionary` or `divisions` in the [lyric blocks](src/beats/lyrics.stor)
+to teach the instrument a word. For a vowel glide without words, try
+`saw ah oo #u32 220 formant` or `saw oh ee #u32 310 vocode`.
+
+#### Patterns and instruments
 
 Choose **blank** for a silent score with seven starter instruments.
 Keep the first block in A minor. Replace the second block with these
@@ -300,6 +359,9 @@ reflecting at the scale boundaries. `euclid` spaces them across the bar.
 
 - [Techno](src/beats/techno.stor) walks from a new chord tone every four
   bars, rotating the lead against a snare roll that builds into the drop.
+- [Voices](src/beats/voices.stor) trades a vocoded call with a sung answer
+  over syncopated bass and four-part keyboard chords. Try the **warmth**
+  slider during the quieter keyboard break.
 - [Dub](src/beats/dub.stor) trades bass hooks and answers, sometimes
   cutting the band out to let the tape echoes ring.
 - [Glass](src/beats/glass.stor) moves five hammers around nineteen bells
@@ -361,6 +423,10 @@ Edit `master-nodes` in [sound.stor](src/beats/sound.stor) to change the
 mix. For example, send `'clip` to `'reverb` and `'reverb` to `'speakers`
 to hear the whole mix through the room. Only the workspace VM binds
 `audio-node`, `audio-connect`, `audio-ramp`, `audio-start` and `audio-stop`.
+An optional third argument to `audio-connect` targets a parameter such
+as `gain` for a vocoder band or `detune` for vibrato. A `tap` on a node
+feeds an analyser. The workspace uses the spectrum and audio clock to
+draw the SVG meters and highlight the current syllable.
 The [session](src/beats/session.ts) assigns these words consecutive
 opcodes starting at `%128` with `bindCommands`. Each takes a vector of
 arguments. The [Web Audio adapter](src/synth.ts) drains the batch with

@@ -1,0 +1,277 @@
+#c "Vowels and vocoders · sing into a bank of filters."
+{
+  #c "The first three resonances of each vowel in Hz. Try your own triple."
+  ah [ #u32 730 #u32 1090 #u32 2440 ]
+  ae [ #u32 660 #u32 1720 #u32 2410 ]
+  eh [ #u32 530 #u32 1840 #u32 2480 ]
+  ee [ #u32 270 #u32 2290 #u32 3010 ]
+  oh [ #u32 570 #u32  840 #u32 2410 ]
+  oo [ #u32 300 #u32  870 #u32 2240 ]
+  uh [ #u32 640 #u32 1190 #u32 2390 ]
+  #c "Give an oscillator two vowels and a glide time in milliseconds."
+  articulate (
+    { } swap 'method >sym swap set swap 'time-ms >sym swap set
+        swap 'finish >sym swap set swap 'start >sym swap set enter
+    'vocal [ ] method rpush start rpush finish rpush
+          time-ms >f64 #f64 1000 / rpush set leave )
+  formant ( 'formant articulate )
+  vocode  ( 'vocoder articulate )
+  #c "Set the pitch of the second, synthesized voice driving the vocoder."
+  mod-hz  ( 'mod-hz swap set )
+  #c "Blend the carrier's own vowel shapes back into the vocoder, from 0 to 1."
+  clarity ( 'clarity swap set )
+  #c "Set vibrato depth in cents. Legato limits the note to a fraction of its slot."
+  vibrato ( 'vibrato swap set )
+  legato  (
+    >f64 dup #f64 0 > over #f64 1 <= & !
+      [ "Use a legato fraction above 0 and up to 1." fault ] when
+    'legato swap set )
+  bands   ( 'bands swap set )
+  vocoder-bands [
+    #u32  125 #u32  164 #u32  216 #u32  283
+    #u32  372 #u32  489 #u32  643 #u32  845
+    #u32 1110 #u32 1458 #u32 1916 #u32 2517
+    #u32 3307 #u32 4345 #u32 5708 #u32 7500
+  ]
+  voice-plan (
+    source-layer 'lyrics has [ lyric-plan ] [ source-layer 'vocal get "" [ ] ] if
+    { } swap 'phones >sym swap set swap 'word >sym swap set enter
+    source-layer 'mod-hz #u32 125 get-or rpush word rpush
+    source-layer 'bands vocoder-bands get-or rpush phones rpush
+    source-layer 'vibrato source-layer 'lyrics has [ #u32 16 ] [ zero ] if get-or rpush
+    source-layer 'clarity #f64 0 get-or rpush leave )
+} enter
+
+#c "Vowel glides and exceptions to English spelling."
+{
+  #c "Each pair gives the starting and ending shape of a sung vowel."
+  ih [ #u32 390 #u32 1990 #u32 2550 ]
+  er [ #u32 490 #u32 1350 #u32 1690 ]
+  aw [ #u32 440 #u32 1020 #u32 2240 ]
+  ax [ #u32 490 #u32 1480 #u32 2480 ]
+  #c "Unstressed syllables often reduce to ax (schwa). Stop glides
+      just short of a full ee or oo so they stay on one note."
+  mouth {
+    'ah [ ah ah ] 'eh [ eh eh ] 'ee [ ee ee ] 'oo [ oo oo ] 'uh [ uh uh ]
+    'ih [ ih ih ] 'ae [ ae ae ] 'oh [ oh oh ] 'er [ er er ] 'aw [ aw aw ]
+    'ax [ ax ax ] 'ai [ ah ih ] 'ay [ eh ih ] 'au [ ah aw ] 'ow [ oh aw ] 'oy [ oh ih ]
+  }
+  #c "Override the spelling rules with a sequence of sounds."
+  dictionary {
+    'i [ 'ai ] 'a [ 'ax ] 'my [ 'm 'ai ] 'by [ 'b 'ai ]
+    'we [ 'w 'ee ] 'me [ 'm 'ee ] 'be [ 'b 'ee ] 'he [ 'h 'ee ] 'she [ 'sh 'ee ]
+    'the [ 'dh 'ax ] 'this [ 'dh 'ih 's ] 'that [ 'dh 'ae 't ]
+    'and [ 'ax 'n 'd ] 'from [ 'f 'r 'ax 'm ] 'were [ 'w 'er ]
+    'they [ 'dh 'ay ] 'there [ 'dh 'eh 'r ] 'them [ 'dh 'eh 'm ]
+    'then [ 'dh 'eh 'n ] 'these [ 'dh 'ee 'z ] 'those [ 'dh 'ow 'z ]
+    'you [ 'y 'oo ] 'your [ 'y 'oh 'r ] 'are [ 'ah 'r ] 'our [ 'au 'r ]
+    'of [ 'uh 'v ] 'to [ 't 'oo ] 'do [ 'd 'oo ] 'who [ 'h 'oo ]
+    'one [ 'w 'uh 'n ] 'two [ 't 'oo ] 'once [ 'w 'uh 'n 's ]
+    'is [ 'ih 'z ] 'as [ 'ae 'z ] 'was [ 'w 'uh 'z ] 'has [ 'h 'ae 'z ]
+    'have [ 'h 'ae 'v ] 'give [ 'g 'ih 'v ] 'live [ 'l 'ih 'v ]
+    'love [ 'l 'uh 'v ] 'come [ 'k 'uh 'm ] 'some [ 's 'uh 'm ]
+    'go [ 'g 'ow ] 'no [ 'n 'ow ] 'so [ 's 'ow ] 'lo [ 'l 'ow ]
+    'now [ 'n 'au ] 'how [ 'h 'au ] 'out [ 'au 't ] 'down [ 'd 'au 'n ]
+    'know [ 'n 'ow ] 'through [ 'th 'r 'oo ] 'blue [ 'b 'l 'oo ]
+    'where [ 'w 'eh 'r ] 'why [ 'w 'ai ] 'hi [ 'h 'ai ] 'what [ 'w 'uh 't ]
+    'lie [ 'l 'ai ] 'die [ 'd 'ai ] 'eye [ 'ai ] 'sky [ 's 'k 'ai ]
+    'young [ 'y 'uh 'ng ] 'want [ 'w 'ah 'n 't ] 'gone [ 'g 'oh 'n ]
+    'fire [ 'f 'ai 'r ] 'eyes [ 'ai 'z ] 'skies [ 's 'k 'ai 'z ]
+    'lives [ 'l 'ih 'v 'z ] 'comes [ 'k 'uh 'm 'z ] 'loved [ 'l 'uh 'v 'd ]
+    'loves [ 'l 'uh 'v 'z ] 'moves [ 'm 'oo 'v 'z ] 'closed [ 'k 'l 'ow 'z 'd ]
+    'words [ 'w 'er 'd 'z ] 'hearts [ 'h 'ah 'r 't 's ] 'climb [ 'k 'l 'ai 'm ]
+    'hear [ 'h 'ee 'r ] 'here [ 'h 'ee 'r ] 'heart [ 'h 'ah 'r 't ]
+    'world [ 'w 'er 'l 'd ] 'word [ 'w 'er 'd ] 'work [ 'w 'er 'k ]
+    'move [ 'm 'oo 'v ] 'good [ 'g 'aw 'd ] 'look [ 'l 'aw 'k ]
+    'break [ 'b 'r 'ay 'k ] 'said [ 's 'eh 'd ] 'ghost [ 'g 'ow 's 't ]
+    'for [ 'f 'er ] 'all [ 'oh 'l ] 'cause [ 'k 'oh 'z ]
+    "we'll" [ 'w 'ee 'l ] "you're" [ 'y 'oh 'r ] "we're" [ 'w 'ee 'r ]
+    "i'll" [ 'ai 'l ] "you'll" [ 'y 'oo 'l ] "he'll" [ 'h 'ee 'l ]
+    "she's" [ 'sh 'ee 'z ] "i'm" [ 'ai 'm ] "don't" [ 'd 'ow 'n 't ]
+    "won't" [ 'w 'ow 'n 't ] "can't" [ 'k 'ae 'n 't ] "we've" [ 'w 'ee 'v ]
+    "it's" [ 'ih 't 's ] "that's" [ 'dh 'ae 't 's ] "i've" [ 'ai 'v ] "y's" [ 'ee 'z ]
+    'mu [ 'm 'y 'oo ] 'sic [ 'z 'ih 'k ] 'ther [ 'dh 'er ] 'ge [ 'g 'eh ]
+    'tle [ 't 'uh 'l ] 'ces [ 's 'ih 'z ] 'chine [ 'sh 'ee 'n ]
+    'peo [ 'p 'ee ] 'ple [ 'p 'uh 'l ] 'ly [ 'l 'ee ] 'ry [ 'r 'ee ] 'ery [ 'r 'ee ]
+    'rhy [ 'r 'ih ] 'thm [ 'dh 'ax 'm ] 'tion [ 'sh 'ax 'n ]
+    'dom [ 'd 'ax 'm ] 'less [ 'l 'ax 's ] 'ness [ 'n 'ax 's ]
+    'ful [ 'f 'ax 'l ] 'ed [ 'ih 'd ] 'es [ 'ih 'z ]
+    'ma [ 'm 'ax ] 'bab [ 'b 'ay 'b ] 'mon [ 'm 'ax 'n ] 'od [ 'ax 'd ]
+    'beau [ 'b 'y 'oo ] 'choir [ 'k 'w 'ai 'r ] 'isle [ 'ai 'l ]
+    'al [ 'oh 'l ] 'rea [ 'r 'eh ]
+    'sten [ 's 'ax 'n ] 'ture [ 'ch 'er ] 'lov [ 'l 'uh 'v ]
+    'sta [ 's 't 'ay ] 'na [ 'n 'ay ] 'shin [ 'sh 'ai 'n ] 'wak [ 'w 'ay 'k ]
+  }
+} enter
+
+#c "Lyrics · one syllable per note. A hyphen marks a syllable break."
+{
+  divisions {
+    'hello [ 'hel 'lo ] 'music [ 'mu 'sic ] 'rhythm [ 'rhy 'thm ]
+    'together [ 'to 'ge 'ther ] 'every [ 'ev 'ery ] 'never [ 'nev 'er ]
+    'again [ 'a 'gain ] 'little [ 'lit 'tle ] 'hoping [ 'ho 'ping ]
+    'tonight [ 'to 'night ] 'voices [ 'voi 'ces ] 'dancing [ 'dan 'cing ]
+    'people [ 'peo 'ple ] 'machine [ 'ma 'chine ] 'baby [ 'bab 'y ]
+    'synthesis [ 'syn 'the 'sis ] 'beautiful [ 'beau 'ti 'ful ]
+    'listen [ 'li 'sten ] 'forever [ 'for 'ev 'er ] 'lovely [ 'love 'ly ]
+    'somebody [ 'some 'bod 'y ] 'everybody [ 'ev 'ery 'bod 'y ]
+    "everybody's" [ 'ev 'ery 'bod "y's" ] 'stronger [ 'strong 'er ] 'singer [ 'sing 'er ]
+    'melody [ 'mel 'od 'y ] 'harmony [ 'har 'mon 'y ] 'away [ 'a 'way ] 'ready [ 'rea 'dy ]
+  }
+  alphabet [ 'a 'b 'c 'd 'e 'f 'g 'h 'i 'j 'k 'l 'm 'n 'o 'p 'q 'r 's 't 'u 'v 'w 'x 'y 'z ]
+  letter ( dup #u8 39 = [ drop "'" ] [ #u8 32 | #u8 97 - alphabet swap "" get-or ] if )
+  #c "Read the longest spelling first, so light becomes l + igh + t."
+  spellings {
+    'igh 'ai 'tch 'ch 'dge 'jh 'eau 'ow
+    'aa 'ah 'ai 'ay 'ay 'ay 'au 'oh 'aw 'oh 'ee 'ee 'ea 'ee 'ey 'ay
+    'ie 'ee 'oa 'ow 'oe 'ow 'oi 'oy 'oy 'oy 'oo 'oo 'ou 'au 'ow 'ow
+    'ue 'oo 'ew 'oo 'ui 'oo 'ei 'ay 'er 'er 'ir 'er 'ur 'er
+    'ng 'ng 'sh 'sh 'zh 'zh 'th 'th 'ch 'ch 'ph 'f 'wh 'w 'qu 'kw
+    "'" ""
+    'kn 'n 'wr 'r 'ck 'k 'gh "" 'ss 's 'll 'l 'ff 'f 'zz 'z
+    'a 'ae 'e 'eh 'i 'ih 'o 'ah 'u 'uh 'c 'k 'j 'jh 'q 'k 'x 'ks
+  }
+  chunks (
+    >vec [ letter ] map { } swap 'letters >sym swap set enter
+    [ ] zero [ dup letters size >u32 < ] [
+      { } swap 'pos >sym swap set enter
+      letters pos get dup letters pos one + "" get-or +
+      dup letters pos two + "" get-or +
+      [ [ spellings over has ] [ nip nip ]
+        [ drop spellings over has ] [ nip ]
+        [ drop ]
+      ] cond
+      dup size >u32 one longer pos + rot rot rpush swap leave
+    ] while drop leave )
+  sound-of ( spellings swap dup get-or )
+  vowel? ( dup 'y = swap sound-of mouth swap has | )
+  piece ( pos + units swap "" get-or )
+  previous-letter ( units pos one - "" get-or )
+  hiss { 's #t 'ss #t 'sh #t 'ch #t 'x #t 'z #t 'zz #t }
+  #c "Split -ing after the stem. The endings -ed and -es add a note
+      only after t or d (wait-ed) and sibilants (wish-es)."
+  ending ( zero piece 'e = one piece 's = one piece 'd = | & two piece "" = & )
+  boundary (
+    [ [ current 'i = next 'ng = & two piece "" = & ] [ #t ]
+      [ ending ] [
+        previous-letter
+        next 's = [ hiss swap has ] [ dup 't = swap 'd = | ] if ]
+      [ next 'e = ] [ two piece "" = ! three piece "" = !
+          two piece 's = two piece 'd = | ! | & ]
+      [ next 'i = two piece 'ng = & three piece "" = & ] [ #f ]
+      [ next vowel? ]
+    ] cond )
+  divide (
+    chunks { } swap 'units >sym swap set enter
+    [ ] "" #f units size >u32 [
+      { } 'pos >sym i set enter
+      { } 'current >sym zero piece set 'next >sym one piece set enter
+      dup [ boundary ] [ #f ] if [
+        drop rpush "" #f
+      ] when
+      current vowel? current 'y = pos zero = & ! & | swap current + swap leave leave
+    ] each-index drop rpush leave )
+  split-word (
+    [ [ divisions over has ] [ divisions swap get ]
+      [ dictionary over has ] [ [ ] swap rpush ]
+      [ divide ]
+    ] cond )
+  #c "Treat a curly apostrophe as a straight one. Skip continuation
+      bytes and treat other punctuation as word boundaries."
+  lyric-letter (
+    line i get
+    [ [ dup #u8 128 >= over #u8 192 < & ] [ drop #u ]
+      [ dup #u8 226 = ] [
+        drop line i one + #u8 0 get-or #u8 128 =
+        line i two + #u8 0 get-or #u8 153 = & [ "'" ] [ "" ] if ]
+      [ letter ]
+    ] cond )
+  lyric-words (
+    { } swap 'line >sym swap " " + set enter
+    [ ] "" line size >u32 [
+      lyric-letter
+      [ [ dup undef? ] [ drop ]
+        [ dup "" = ] [ drop dup "" = ! [ split-word + "" ] when ]
+        [ + ]
+      ] cond
+    ] each-index drop leave )
+} enter
+
+#c "Turn each syllable into a vowel and its surrounding consonants."
+{
+  #c "A final e turns a short vowel into a long one, as in kit and kite."
+  long-vowels { 'a 'ay 'e 'ee 'i 'ai 'o 'ow 'u 'oo }
+  soft { 'e #t 'i #t 'y #t 'ee #t 'ea #t }
+  voiceless { 'k #t 'f #t 's #t 'sh #t 'ch #t 'th #t 'p #t 't #t }
+  #c "Listen to the previous sound, even across a silent e. The last
+      sound in played is d, in jumped it is t."
+  unvoiced? ( dup dup size #i32 1 - "" get-or voiceless swap has )
+  read-unit (
+    { } 'current >sym zero piece set 'next >sym one piece set enter
+    [ [ current 'e = pos one > & next "" = ending | & ] [ "" ]
+      [ current 's = pos zero > & next "" = & ] [ unvoiced? [ 's ] [ 'z ] if ]
+      [ current 'd = pos zero > & next "" = & ] [ unvoiced? [ 't ] [ 'd ] if ]
+      [ current 'b = next "" = & previous-letter 'm = & ] [ "" ]
+      [ current 'l = previous-letter 'a = & next 'k = next 'm = | & ] [ "" ]
+      [ current 'a = next 'l = & two piece 'k = & ] [ 'oh ]
+      [ current 'a = next 'l = & two piece 'm = & ] [ 'ah ]
+      [ current 'gh = pos zero = & ] [ 'g ]
+      [ current 'g = next 'n = & ] [ "" ]
+      [ current 'i = next 'g = & two piece 'n = & ] [ 'ai ]
+      [ current 'o = next 'ng = & ] [ 'oh ]
+      [ current 'o = next 'l = & two piece 'd = & ] [ 'ow ]
+      [ current next = current vowel? ! & ] [ "" ]
+      [ current 'y = ] [
+        [ [ next vowel? ] [ 'y ] [ next "" = ! ] [ 'ih ]
+          [ pos one > ] [ 'ai ] [ 'ee ] ] cond ]
+      [ current 'o = next "" = & ] [ 'ow ]
+      [ current 'a = next 'll = & ] [ 'oh ]
+      [ next 'r = current 'ai = & ] [ 'eh ]
+      [ next 'r = two piece 'e = ! & current 'a = & ] [ 'ah ]
+      [ next 'r = two piece 'e = ! & current 'o = & ] [ 'oh ]
+      [ current 'c = soft next has & ] [ 's ]
+      [ current 'g = soft next has & ] [ 'jh ]
+      [ long-vowels current has next size #i32 1 = & two piece 'e = &
+        three piece "" = three piece 'd = | three piece 's = | & ]
+        [ long-vowels current get ]
+      [ current sound-of ]
+    ] cond leave )
+  spell (
+    chunks { } swap 'units >sym swap set enter
+    [ ] units size >u32 [
+      { } 'pos >sym i set enter read-unit
+      [ [ dup "" = ] [ drop ] [ dup 'ks = ] [ drop 'k rpush 's rpush ]
+        [ dup 'kw = ] [ drop 'k rpush 'w rpush ] [ rpush ] ] cond leave
+    ] each-index leave )
+  pronounce ( dictionary over has [ dictionary swap get ] [ spell ] if )
+  #c "Replace the vowel with V to mark its place between the consonants.
+      A syllable with no written vowel gets a short uh."
+  syllable-shape (
+    pronounce { } swap 'sounds >sym swap set enter
+    [ ] "" sounds size >u32 [
+      sounds i get mouth over has [
+        over "" = [ nip swap 'V rpush swap ] [ drop ] if
+      ] [ rot swap rpush swap ] if
+    ] each-index
+    dup "" = [ drop 'V rpush 'uh ] when
+    over size >u32 eight > [ "Break a long syllable with a hyphen." fault ] when
+    mouth swap get eval leave )
+  #c "Give connective words less weight. A value of 1 keeps the full gain."
+  weak-words {
+    'a #f64 0.72 'an #f64 0.82 'to #f64 0.62 'of #f64 0.79
+    'the #f64 0.83 'and #f64 0.82 'it #f64 0.87 'in #f64 0.86 'for #f64 0.85
+  }
+  sung-word ( source-layer 'lyrics get bar syllables * syllable + at )
+  word-weight ( weak-words sung-word #f64 1 get-or )
+  lyric-plan (
+    { } 'lyric >sym sung-word set enter
+    lyric syllable-shape
+    { } swap 'finish >sym swap set swap 'start >sym swap set enter
+    source-layer 'vocal get one start set two finish set lyric rot leave leave )
+  lyrics (
+    over 'vocal has ! [ swap ah ah #u32 195 formant swap ] when
+    lyric-words dup size #i32 0 = [ "Give lyrics at least one word." fault ] when
+    'lyrics swap set )
+  sing  ( swap ah ah #u32 195 formant swap lyrics )
+  chant ( swap ah ah #u32 195 vocode swap lyrics #f64 0.5 clarity )
+} enter

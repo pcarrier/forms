@@ -5,21 +5,48 @@
                 #f64 9 - #f64 12 / #f64 2 swap ^ )
   drum? ( base-hz #f64 1 = )
   preview-key ( drum? [ "X" ] [ "1" ] if zero get )
+  #c "A repeated pitch can carry different syllables. Only notes advance the text."
+  sung? ( #f patch size >u32 [ patch i get 'lyrics has | ] each-index )
+  lyric-hits (
+    [ ] zero bar-steps [
+      { } 'key >sym pattern i get set enter
+      key #u8 46 = [ swap key rpush swap ] [
+        swap [ ] key rpush over2 rpush rpush swap one +
+      ] if leave
+    ] each-index )
+  #c "Measure sung notes up to the next onset or bar line, including swing."
+  note-lengths (
+    { } 'times >sym timing timeline set enter
+    [ ] bar-steps [
+      pattern i get #u8 46 = ! [ times i get rpush ] when
+    ] each-index times bar-steps get rpush
+    { } swap 'onsets >sym swap set enter
+    [ ] syllables [ onsets i one + get onsets i get - rpush ] each-index
+    leave leave )
+  hit-key ( singing [ [ ] preview-key rpush zero rpush ] [ preview-key ] if )
+  make-hit (
+    singing [ lpop swap zero get ] [ zero ] if
+    { } swap 'syllable >sym swap set enter
+    patch over drum? [ drop #f64 1 ] [ pitch-ratio base-hz * ] if
+    rot chars swap get step-seconds strike leave )
   #c "Compile each distinct hit once, including a preview for a silent voice."
-  strikes ( { } pattern >vec preview-key rpush frequencies [
+  strikes ( { } hits hit-key rpush frequencies [
               drop dup #u8 46 = [ drop ] [
-                dup patch over drum? [ drop #f64 1 ] [ pitch-ratio base-hz * ] if
-                rot chars swap get step-seconds strike set
+                dup make-hit set
               ] if
             ] each-kv )
   #c "Take each step from the front, add this voice and return it to the back."
-  play-pattern ( { } 'sounds >sym strikes set enter
-                 swap voice sounds preview-key get set swap
+  play-pattern ( { } 'singing >sym sung? set enter
+                 singing [ lyric-hits ] [ pattern >vec zero ] if
+                 { } swap 'syllables >sym swap set swap 'hits >sym swap set enter
+                 { } 'spans >sym singing [ note-lengths ] [ [ ] ] if set enter
+                 { } 'sounds >sym strikes set enter
+                 swap voice sounds hit-key get set swap
                  zero [ dup bar-steps < ] [
-                   swap lpop over2 pattern swap get
+                   swap lpop over2 hits swap get
                    dup #u8 46 = [ drop ] [ sounds swap get rpush ] if
                    rpush swap one +
-                 ] while drop leave )
+                 ] while drop leave leave leave leave )
   schedule ( { } swap 'base-hz >sym swap set
                  swap 'voice >sym swap set enter
              { } 'pattern >sym score voice rest get-or continuous set

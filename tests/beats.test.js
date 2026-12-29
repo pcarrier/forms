@@ -6,8 +6,8 @@ import { createReader } from "../src/beats/score";
 
 const source = name => readFileSync("src/beats/" + name + ".stor", "utf8").trim();
 const parts = name => source(name).split(/\n\n+/);
-const prelude = [stork, source("notebook"), ...parts("library"), ...parts("sound"),
-  source("perform"), ...parts("plots")];
+const prelude = [stork, source("../plot/sliders") + "\n" + source("notebook"), ...parts("library"), ...parts("sound"),
+  source("perform"), ...parts("plots"), ...parts("lyrics")];
 const readFrame = createReader((await runtime()).vm, stork, source("score"));
 const cursorVM = await editor();
 function spectrogramCursor(plot, x, y, width, height) {
@@ -27,12 +27,12 @@ const audition = ' "X..." four-times kick "X..." four-times snare "X..." four-ti
 async function render() {
   const vm = await runtime();
   const ws = await editor();
-  return (code, bar = 0, extra = [], inspecting = false) => {
+  return (code, bar = 0, extra = [], inspecting = false, settings = {}) => {
     const lines = [...prelude, ...code.split(/\n\n+/), ...extra];
     vm.deFault();
     vm.recv("[ [ ] [ ] [ ] ] %12", 1);
     vm.advance(2);
-    vm.recv(ws.call("compile", { lines, bar, inspecting }));
+    vm.recv(ws.call("compile", { lines, bar, inspecting, ...settings }));
     vm.advance(500000);
     const [, status, , , error, , stack] = vm.snapshot();
     if (status[1] !== "HALT") throw Error(error[1] || "instruction limit");
@@ -63,6 +63,70 @@ const navigate = (ws, requested = "techno", params = {}) =>
   ws.event("navigate", { requested, params, hash: "#" + new URLSearchParams({ requested, ...params }) });
 const change = (ws, index, value) => ws.event("input", { index, value });
 const info = { clock: { offsets: [0, 0.125], start: 0.025, ahead: 0.09, repeat: 0.035 }, prev: 0, bar: "bar 0", tempo: "134 bpm", next: 1 };
+
+test("slider bindings keep their numeric type across blocks and reset when a declaration changes", async () => {
+  const run = await render(), index = prelude.length;
+  const piece = `[ tempo 60 180 1 bpm ] #u32 120 slider
+[ shuffle 50 70 1 ] #u32 54 slider
+
+tempo bpm A minor shuffle swing
+
+[ offset -8 8 1 ] #i32 -2 slider
+offset`;
+  const settings = { "slider-values": { tempo: 135, shuffle: 61, offset: -3 } };
+  const { controls, results, score } = run(piece, 0, [], false, settings);
+  expect(score.bpm).toBe(135);
+  expect(results.at(-1).text).toBe("#i32 -3");
+  expect(controls.sliders.map(([i, rows]) => [i, rows.map(row => row[0])]))
+    .toEqual([[index, ["tempo", "shuffle"]], [index + 2, ["offset"]]]);
+  const row = controls.sliders[0][1][0];
+  expect(row.slice(0, 6)).toEqual(["tempo", 60, 180, 1, "bpm", 135]);
+  const changed = run(piece.replace("120 slider", "96 slider"), 0, [], false,
+    { ...settings, "slider-bindings": { tempo: row[6] } });
+  expect(changed.score.bpm).toBe(96);
+  expect(() => run(piece + "\n\n[ tempo 1 4 1 ] #u32 3 slider")).toThrow("Duplicate slider");
+  expect(() => run("[ level 0 1 0.5 ] #f64 0.1 slider")).toThrow("on a step");
+});
+
+test("live sliders coalesce rapid input, keep drafts and use the audio clock for tempo changes", async () => {
+  const ws = await editor(), index = prelude.length;
+  const controls = [[index, [["cutoff", 0, 100, 1, "Hz", 20, "original"]]]];
+  const ready = (batch, value, clock = info.clock) => {
+    const sliders = structuredClone(controls);
+    sliders[0][1][0][5] = value;
+    return ws.event("resolved", { id: command(batch, "render")[0], info: { ...info, sliders, clock } });
+  };
+  const adjust = value => ws.event("slider", { key: "cutoff", value });
+  expect(command(ready(navigate(ws), 20), "sliders")[0][0][0]).toBe(index);
+  change(ws, index, "unfinished");
+  ws.event("play");
+  const first = adjust(45);
+  expect(command(first, "render")[3]).not.toContain("unfinished");
+  expect(adjust(50)).toEqual([]);
+  expect(adjust(55)).toEqual([]);
+  const last = ready(first, 45);
+  expect(command(last, "present")).toBeUndefined();
+  const live = ready(last, 55);
+  expect(command(live, "present")).toBeDefined();
+  expect(command(live, "stop")).toBeUndefined();
+  expect(Object.fromEntries(command(ws.event("share"), "share")[0])).toMatchObject({ "v.cutoff": "55", p0: "unfinished" });
+  const changed = ready(adjust(60), 60, { ...info.clock, offsets: [0, 0.2] });
+  expect(command(changed, "present")).toBeUndefined();
+  expect(command(changed, "render")[3]).toContain("bar #u32 1");
+  expect(command(ready(changed, 60), "queue")).toBeDefined();
+  ws.event("reset");
+  expect(Object.fromEntries(command(ws.event("share"), "share")[0])).toEqual({ preset: "techno" });
+});
+
+test("the Voices sliders drive the vocoder, vibrato and keyboard, with a pure vocoder at zero", async () => {
+  const run = await render();
+  const { plots } = run(source("voices"), 0, [], false, { "slider-values": { diction: 0, depth: 34, warmth: 1850 } });
+  expect(plots.chord.patch[0].voice.clarity).toBe(0);
+  expect(plots.pluck.patch[0].voice.vibrato).toBe(34);
+  expect(plots.air.patch[0].cutoff[0].value).toBe(1850);
+  expect(run(melody('saw "clear" chant')).plots.chord.patch[0].voice.clarity).toBe(0.5);
+  expect(() => run(melody('saw "clear" chant #f64 1.1 clarity'))).toThrow("0 to 1");
+});
 
 test("the workspace displays music first and round-trips sparse edits, even broken code", async () => {
   const ws = await editor();
@@ -760,4 +824,171 @@ test("host audio opcodes are inaccessible from editable music", async () => {
   const run = await render();
   expect(() => run("[ ] audio-connect")).toThrow();
   expect(() => run("[ ] %128")).toThrow();
+});
+
+const melody = (layer, notes = "1...1...1...1...") => `#u32 100 bpm C minor "${notes}" chord
+'chord-sound layers ${layer} #f64 0.22 gain #u32 300 hold #u32 510 ms mix set 'patch 'chord set`;
+
+test("lyrics advance across repeated notes, skip rests and survive a seek", async () => {
+  const run = await render(), lyrics = 'saw "we are the sound let it go now" chant';
+  const words = bar => run(melody(lyrics), bar).score.steps.flat(2).map(layer => layer.voice.lyric);
+  expect(words(0)).toEqual(["we", "are", "the", "sound"]);
+  expect(words(1)).toEqual(["let", "it", "go", "now"]);
+  expect(words(10)).toEqual(words(0));
+  const { plots, score } = run(melody('saw "light" sing'));
+  const { voice } = score.steps[0][0][0];
+  expect(plots.chord.patch[0].voice).toEqual(voice);
+  expect(voice).toMatchObject({ mode: "formant", lyric: "light", phones: ["l", "V", "t"] });
+  expect(voice.from).not.toEqual(voice.to);
+  const split = run(melody('saw "hel-lo" chant')).score.steps.flat(2);
+  expect(split.map(l => l.voice.lyric)).toEqual(["hel", "lo", "hel", "lo"]);
+  const natural = run(melody('saw "Hello, world!" lyrics')).score.steps.flat(2);
+  expect(natural.map(l => l.voice.lyric)).toEqual(["hel", "lo", "world", "hel"]);
+  expect(natural[0].voice.mode).toBe("formant");
+  expect(() => run(melody('saw "..." chant'))).toThrow("at least one word");
+});
+
+test("vowel glides follow their three resonances and the preset sings with both engines", async () => {
+  const run = await render();
+  const bar = run(source("voices"));
+  const lines = bar.score.steps.flat(2).filter(l => l.voice);
+  for (const mode of ["vocoder", "formant"]) {
+    const line = lines.filter(l => l.voice.mode === mode);
+    expect(line.length).toBeGreaterThan(1);
+    expect(line.every(l => l.voice.lyric && l.voice.phones.filter(p => p === "V").length === 1)).toBe(true);
+  }
+  expect(run(source("voices"), 11).score).not.toEqual(bar.score);
+  const { voice } = run(melody("saw ah oo #u32 200 formant")).plots.chord.patch[0];
+  const frame = elapsed => cursorVM.call("voice-frame", { voice, elapsed, duration: 1 });
+  expect(frame(0)[1]).toEqual(voice.from);
+  expect(frame(.1)[1]).toEqual(voice.from.map((f, i) => Math.round(Math.sqrt(f * voice.to[i]))));
+  expect(frame(.4)[1]).toEqual(voice.to);
+});
+
+test("voice limits also apply to custom synthesis and malformed pronunciation plans", async () => {
+  const run = await render();
+  const tiny = "#u32 100 #u32 200 #u32 400";
+  const layer = "saw ah oo #u32 220 vocode";
+  expect(() => run(melody(layer + " [ " + tiny + " ] bands"))).toThrow("6 to 20");
+  expect(() => run(melody(layer + " [ " + tiny + " " + tiny + " ] bands"))).toThrow("increasing");
+  expect(() => run(melody("saw [ #u32 200 #u32 100 ] ah #u32 220 formant"))).toThrow("three formants");
+  expect(() => run(melody("noise ah ee #u32 110 formant"))).toThrow("pitched carrier");
+  expect(() => run(melody(layer + " #f64 0.2 gain #u32 370 ms mix " + layer))).toThrow("one voice layer");
+  const invalid = '{ voice-plan ( [ "vocoder" ] ah rpush oo rpush #f64 0.2 rpush #u32 120 rpush "test" rpush vocoder-bands rpush [ "t" "s" ] rpush ) } enter';
+  expect(() => run(melody(layer), 0, [invalid])).toThrow("one vowel");
+  expect(run(melody(layer)).plots.chord.patch[0].voice.bands).toHaveLength(16);
+});
+
+test("legato follows swung onsets through rests and the straight last sixteenth", async () => {
+  const run = await render();
+  const line = melody('saw "we are the sound" sing #f64 0.8 legato', "111...1");
+  const { score, plots } = run(line, 0, ["#u32 60 swing seven sixteen meter"]);
+  const notes = score.steps.flat(2);
+  expect(notes.map(note => note.voice.lyric)).toEqual(["we", "are", "the", "sound"]);
+  expect(score.steps.slice(3, 6)).toEqual([[], [], []]);
+  // At 100 bpm a pair lasts 300 ms. The third note spans two pairs.
+  for (const [i, span] of [0.18, 0.12, 0.6, 0.15].entries()) {
+    const { duration, gain } = notes[i];
+    expect(duration).toBeCloseTo(0.8 * span, 8);
+    expect(gain[0]).toEqual(point("set", 0, 0));
+    expect(gain.at(-1)).toEqual(point("linear", duration, 0));
+    expect(gain.every((p, j) => !j || p.seconds > gain[j - 1].seconds)).toBe(true);
+    const weight = notes[i].voice.lyric === "the" ? 0.83 : 1;
+    expect(Math.max(...gain.map(p => p.value))).toBeCloseTo(0.22 * weight, 8);
+  }
+  expect(plots.chord.patch[0]).toEqual(notes[0]);
+});
+
+test("sung durations respect tempo, the layer limit and a fully rested bar", async () => {
+  const run = await render();
+  const layer = 'saw "one two" chant one legato';
+  const phrase = melody(layer, "....1.....1.....");
+  const slow = run(phrase).score.steps.flat(2);
+  expect(slow.map(note => note.duration)).toEqual([0.51, 0.51]);
+  const fast = run(phrase, 0, ["#u32 200 bpm"]).score.steps.flat(2);
+  for (const note of fast) expect(note.duration).toBeCloseTo(0.45, 8);
+  const rest = run(melody(layer, "................"));
+  expect(rest.score.steps.flat()).toEqual([]);
+  expect(rest.plots.chord.patch[0].voice.lyric).toBe("one");
+  const free = run(melody('saw "one two" chant', "11.............."));
+  expect(free.score.steps.flat(2).map(note => note.duration)).toEqual([0.51, 0.51]);
+});
+
+test("the preset hands the line from vocoder to formants and releases before the next bar", async () => {
+  const run = await render();
+  const { steps, clock } = run(source("voices")).score;
+  const notes = steps.flatMap((step, i) => step.flat().filter(l => l.voice)
+    .map(layer => ({ ...layer, at: clock.offsets[i] })));
+  expect(notes.map(n => n.voice.lyric)).toEqual(["wake", "me", "up", "i", "am", "here"]);
+  expect(notes.map(n => n.voice.mode)).toEqual([
+    "vocoder", "vocoder", "vocoder", "formant", "formant", "formant",
+  ]);
+  for (const [i, note] of notes.entries()) {
+    const next = notes[i + 1]?.at ?? clock.offsets.at(-1);
+    expect(note.at + note.duration).toBeLessThan(next);
+  }
+  expect(notes.at(-1).at + notes.at(-1).duration).toBeLessThan(clock.offsets.at(-1));
+  const next = run(source("voices"), 1).score.steps[0].flat().find(l => l.voice);
+  expect(next.voice.lyric).toBe("call");
+});
+
+test("legato rejects invalid fractions and the next valid render recovers", async () => {
+  const run = await render();
+  const line = value => melody(`saw "come home" sing #f64 ${value} legato`, "11..............");
+  for (const fraction of [-0.1, 0, 1.01]) expect(() => run(line(fraction))).toThrow("legato fraction");
+  expect(run(line(1)).score.steps[0][0][0].duration).toBeCloseTo(0.15, 8);
+});
+
+test("vibrato defaults to 16 cents for lyrics, stays off for plain vowels and accepts overrides", async () => {
+  const run = await render();
+  const depth = layer => run(melody(layer)).score.steps[0][0][0].voice.vibrato;
+  expect(depth('saw "sing" sing')).toBe(16);
+  expect(depth('saw "sing" chant')).toBe(16);
+  expect(depth("saw ah oo #u32 200 formant")).toBe(0);
+  expect(depth('saw "sing" sing zero vibrato')).toBe(0);
+  expect(depth('saw "sing" chant #f64 17.5 vibrato')).toBe(17.5);
+  for (const cents of [-1, 101]) {
+    expect(() => depth(`saw "sing" sing #f64 ${cents} vibrato`)).toThrow("0 to 100");
+  }
+  expect(depth("saw ah oo #u32 200 vocode #u32 100 vibrato")).toBe(100);
+});
+
+test("the workspace draws the checked spectra and highlights repeated words at audio time", async () => {
+  const ws = await editor(), run = await render();
+  const { controls, score, plots } = run(melody('saw "my my" sing one behind'));
+  expect(plots.chord.meter).toBe("formant");
+  const page = navigate(ws);
+  const update = ws.event("resolved", { id: command(page, "render")[0], info: { ...info, ...controls, clock: score.clock } });
+  const [panel] = command(update, "meters");
+  expect(panel.slice(0, 2)).toEqual(["figure", ["id", "formant"]]);
+  expect(panel.at(-1).slice(2).map(span => span[2])).toEqual(["my", "my", "my", "my"]);
+  const values = Array(1024).fill(0);
+  const read = now => ws.call("meter-frame", { id: "formant", samples: values, rate: 48000, now });
+  const [label, inactive, silent] = read(0);
+  expect(label).toContain("Hz");
+  expect(inactive).toBe(-1);
+  expect(silent[0]).toBe("svg");
+  values[48] = 220;
+  expect(read(0)[2]).not.toEqual(silent);
+  ws.event("play");
+  ws.event("tick", { now: 1 });
+  expect(read(1.05)[1]).toBe(-1);
+  expect(read(1.2)[1]).toBe(0);
+  expect(read(1.72)[1]).toBe(-1);
+  expect(read(1.85)[1]).toBe(1);
+  ws.event("stop");
+  expect(read(1.85)[1]).toBe(-1);
+});
+
+test("the vocoder meter displays one bar per band, including when a preview has a low sample rate", async () => {
+  const ws = await editor(), run = await render();
+  const { controls, score, plots } = run(source("voices"));
+  expect(plots.chord.meter).toBe("vocoder");
+  const page = navigate(ws);
+  ws.event("resolved", { id: command(page, "render")[0], info: { ...info, ...controls, clock: score.clock } });
+  const [label, , chart] = ws.call("meter-frame", { id: "vocoder", samples: Array(1024).fill(100), rate: 8000, now: 0 });
+  expect(label).toBe("16 bands · 115 Hz");
+  const bars = chart.at(-1)[1].at(-1);
+  expect(bars.match(/M/g)).toHaveLength(16);
+  expect(bars).not.toMatch(/NaN|Infinity/);
 });

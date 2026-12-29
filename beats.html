@@ -34,9 +34,11 @@
         </div>
         <p>Run a block with <kbd>Ctrl ↵</kbd> or <kbd>⌘ ↵</kbd>. Select an expression to inspect it. Add <kbd>Shift</kbd> to run all.</p>
         <div class="caption">
-          <span>Change the number before <code>seed!</code> for a new take. Try <code>seven rotating-arp</code> in a new block.</span>
+          <span id="tip">Change the number before <code>seed!</code> for a new take. Try <code>seven rotating-arp</code> in a new block.</span>
+          <span id="sing-tip" hidden>Edit the words before <code>chant</code> or <code>sing</code>. Use hyphens to split syllables across notes.</span>
           <output id="status" role="status">loading…</output>
         </div>
+        <div id="voices" class="meters" hidden></div>
         <div id="score"></div>
         <div class="caption">
           <button id="add">+ block</button>

@@ -3,6 +3,7 @@ import { unpack, type Sap } from "../sap";
 import type { Master, Patch } from "../synth";
 
 export type Plot = {
+  meter?: string;
   voice: string; viewBox: string; title: string; lines: string[];
   patch: Patch; duration: number;
   scan: { frames: number; width: number; start: number; stride: number };

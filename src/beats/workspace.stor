@@ -4,6 +4,8 @@
   editor-input ( arguments enter )
   #c "Keep definitions first for evaluation. Put the music first on the page."
   max-blocks #u32 64
+  supplied { }
+  slider-values { } slider-bindings { }
   count ( lines size >u32 )
   setup-count ( setup size >u32 )
   piece-count ( pieces preset get size >u32 )
@@ -58,6 +60,7 @@
       "[ " lines i #u32 2 + get + " ]" + rpush
     ] each-index
     { } swap 'blocks >sym swap set 'bar >sym bar >u32 set
+        'slider-values >sym slider-values set 'slider-bindings >sym slider-bindings set
         'inspecting >sym inspecting set >stor
     lines #u8 0 get "\n" + swap + " %8\n" + lines #u8 1 get + )
   revise (
@@ -86,7 +89,8 @@
     { preset "" link #u pages { } drafts { } lines [ ] position #n
       active [ ] owner "" candidate [ ] cursor #i64 0
       playing #f current { } queued #u serial #i64 0
-      writing #u preparing #u watching #u focus #u problem #u } enter )
+      writing #u preparing #u watching #u focus #u problem #u
+      slider-values { } slider-bindings { } adjusting #f moved #f } enter )
   selected? ( owner preset = )
   ready? ( current size #i32 0 > )
   target ( playing [ current 'next get ] [ cursor ] if )
@@ -104,6 +108,7 @@
     playing [ "live" ] [ "ready" ] if "" status
   ] when )
   paint ( current 'preset #u get-or preset = [
+    meter-panels rpush
     [ "paint" ] count [
       i >i64 current 'rows count >i64 get-or < i >i64 problem = ! & i >i64 focus = ! &
         [ i rpush ] when
@@ -132,14 +137,38 @@
           compile rpush rpush leave
     ] [ leave too-large ] if )
   submit (
+    #f 'adjusting put #f 'moved put
     'candidate put clear-view next-id 'writing put
     target 'destination put candidate destination #f request )
   replay ( selected? [ active ] [ lines ] if submit )
   prepare ( next-id 'preparing put active target #f request )
+  #c "Re-evaluate the running program, leaving unsubmitted text alone.
+      Keep one adjustment in flight and fold further input into the next."
+  adjust-now (
+    playing selected? & current 'preset #u get-or preset = & [
+      #t 'adjusting put #f 'moved put next-id 'writing put
+      cursor 'destination put active cursor #f request
+    ] [ replay ] if )
+  adjust (
+    slider-bindings key has [
+      slider-values key value set 'slider-values put
+      writing undef? [ adjust-now ] [ #t 'moved put ] if
+    ] when )
+  #c "A new patch can play on the next unscheduled hit. If the time grid
+      or master bus changed, use the normal transition at the bar line."
+  apply-adjustment (
+    destination cursor = ! moved | [ adjust-now ] [
+      info 'clock get current 'clock get = info 'master #u get-or current 'master #u get-or = & [
+        #u 'writing put #f 'adjusting put #u 'queued put #u 'problem put
+        info 'preset preset set 'current put [ "present" ] rpush
+        accept-sliders paint normal prepare
+      ] [ active submit ] if
+    ] if )
   accept (
-    destination target = ! [ candidate submit ] [
+    destination target = ! moved | [ candidate submit ] [
       candidate 'active put preset 'owner put [ ] 'candidate put
       #u 'writing put #u 'preparing put #u 'problem put dirty
+      accept-sliders
       playing [
         info 'preset preset set 'queued put [ "queue" ] rpush
         "queued for bar " destination >str + "pending" status
@@ -149,7 +178,7 @@
       ] if
     ] if )
   resolved (
-    id writing = [ accept ] when
+    id writing = [ adjusting [ apply-adjustment ] [ accept ] if ] when
     id preparing = [
       #u 'preparing put
       info 'preset owner set 'queued put [ "queue" ] rpush
@@ -163,7 +192,11 @@
     [ "error" ] index rpush message rpush rpush
     "Check " index >u32 display-index block-name + "error" status )
   rejected (
-    id writing = [ #u 'writing put [ ] 'candidate put fail ] when
+    id writing = [
+      moved [ adjusting [ adjust-now ] [ candidate submit ] if ] [
+        #u 'writing put #f 'adjusting put [ ] 'candidate put fail
+      ] if
+    ] when
     id preparing = [
       #u 'preparing put selected? problem undef? & [ fail ] when
     ] when
@@ -184,12 +217,18 @@
 
 {
   #c "Each shared URL has independent drafts, including code never submitted."
-  remember ( drafts preset edits set 'drafts put )
+  remember ( drafts preset edits 'values slider-values set 'bindings slider-bindings set set 'drafts put )
   open-piece (
     'preset put clear-view #u 'problem put
     playing ! [ #i64 0 'cursor put ] when
-    drafts preset rot get-or restore 'lines put
+    drafts preset rot get-or
+    dup 'values { } get-or 'slider-values put
+    dup 'bindings { } get-or 'slider-bindings put
+    restore 'lines put
     [ "page" ] preset rpush layout rpush rpush
+    [ "meters" ] rpush
+    [ "hidden" "tip" ] preset "voices" = rpush rpush
+    [ "hidden" "sing-tip" ] preset "voices" = ! rpush rpush
     "loading…" "" status controls lines submit )
   silence (
     #f 'playing put #n 'position put #u 'queued put #u 'preparing put #i64 0 'cursor put
@@ -206,7 +245,7 @@
       #u8 0 get { } swap open-piece
     ] [
       { } 'drafts put
-      pieces requested has [ params requested ] [ { } "techno" ] if open-piece
+      pieces requested has [ params 'values supplied set 'bindings { } set requested ] [ { } "techno" ] if open-piece
     ] if )
   navigate (
     pieces requested has [ hash ] [ "" ] if
@@ -243,7 +282,9 @@
     'select [ remember { } requested open-piece ]
     'reset [ drafts preset dissoc 'drafts put { } preset open-piece ]
     'add [ add-block ]
-    'share [ [ "share" ] edits 'preset preset set >vec rpush rpush ]
+    'share [ [ "share" ] edits 'preset preset set
+             slider-values [ >str swap "v." swap + swap set ] each-kv >vec rpush rpush ]
+    'slider [ adjust ]
     'input [ lines index value set 'lines put dismiss
              [ "changed" ] index rpush index dirty? rpush rpush ]
     'dismiss [ dismiss ]
@@ -313,6 +354,67 @@
       dup over2 #f64 1 - >= [ drop drop #f64 1 ] [ swap / ] if
     ] if )
   nearest ( dup >u32 swap over >f64 - #f64 0.5 >= >u32 + )
+  #c "Follow the same exponential sweep as the resonators."
+  formant-frequencies (
+    [ ] #u32 3 [
+      from i get >f64 dup to i get >f64 swap / phase >f64 ^ * nearest rpush
+    ] each-index )
+  #c "Read the same consonant and vowel key frames that drive the filters."
+  resonances (
+    { } 'sounds >sym voice 'phones get set 'length >sym duration >f64 set enter
+    { } 'timing >sym sounds length voice 'glide get syllable set enter
+    { } 'slot >sym timing #u8 3 get set enter
+    #f contour
+    [ dup size #i32 2 > over #u8 1 get #u8 0 get elapsed >f64 <= & ] [ lpop drop ] while
+    { } swap 'pair >sym swap set enter
+    { } 'a >sym pair #u8 0 get set 'b >sym pair #u8 1 get set enter
+    elapsed >f64 a #u8 0 get - b #u8 0 get a #u8 0 get - /
+    dup #f64 1 > [ drop #f64 1 ] when
+    { } swap 'phase >sym swap set
+        'from >sym a #u8 1 get #u8 0 get set 'to >sym b #u8 1 get #u8 0 get set enter
+    formant-frequencies leave leave leave leave leave leave )
+  voice-frame (
+    voice 'mode get "vocoder" = [
+      [ ] voice 'bands get size >str " bands · " + voice 'hz get >str + " Hz" + rpush [ ] rpush
+    ] [
+      elapsed >f64 #f64 0 < [ voice 'from get ] [ resonances ] if
+      dup #u8 0 get >str " · " +
+        over #u8 1 get >str + " · " + over #u8 2 get >str + " Hz" +
+      [ ] swap rpush swap rpush
+    ] if )
+  #c "The first item is the stopped preview. Subsequent entries have
+      [onset, duration, voice] from the checked score."
+  meters ( current 'meters { } get-or )
+  meter-panels (
+    [ "meters" ] #u32 2 [
+      { } 'id >sym [ "vocoder" "formant" ] i get set enter
+      meters id has [
+        { } 'notes >sym meters id get lpop drop set enter
+        [ "figure" ] [ "id" ] id rpush rpush
+          [ "figcaption" [ ] ] id "vocoder" = [ "Vocoder" ] [ "Formants" ] if rpush
+              [ "span" [ ] ] rpush rpush
+          [ "div" [ "class" "chart" ] ] rpush
+          [ "div" [ "class" "lyrics" ] ] notes size >u32 [
+            [ "span" [ ] ] notes i get #u8 2 get 'lyric get rpush rpush
+          ] each-index rpush rpush leave
+      ] when leave
+    ] each-index )
+  #c "Use audio time for both the highlighted word and the formant cursor.
+      A repeated word still gets its own position in the phrase."
+  meter-frame (
+    meters id get lpop
+    { } swap 'preview >sym swap set swap 'notes >sym swap set
+        'time >sym position null? [ #f64 -1 ] [ now >f64 position #u8 0 get >f64 - ] if set enter
+    #i32 -1 notes size >u32 [
+      notes i get #u8 0 get >f64
+      dup time <= swap notes i get #u8 1 get >f64 + time > & [ drop i >i32 ] when
+    ] each-index
+    { } swap 'active >sym swap set enter
+    { } 'voice >sym active #i32 0 < [ preview ] [ notes active get #u8 2 get ] if set
+        'elapsed >sym active #i32 0 < [ #f64 -1 ] [ time notes active get #u8 0 get >f64 - ] if set
+        'duration >sym active #i32 0 < [ #f64 1 ] [ notes active get #u8 1 get ] if set enter
+    voice-frame rpop { } swap 'formants >sym swap set enter
+    active rpush meter-chart rpush leave leave leave leave )
   #c "Leave the frequency labels with the plot. Return the time text and band index."
   spectrogram-cursor (
     [ ] x width pixel-fraction duration >f64 * #f64 1000 * nearest >str " ms · " + rpush
@@ -323,6 +425,36 @@
     these templates choose the tags and attributes. Score text stays text."
 {
   fold-text ( open [ "collapse" ] [ firstLine ] if )
+  slider-input (
+    [ "type" ] swap rpush "min" rpush spec #u8 1 get >str rpush
+    "max" rpush spec #u8 2 get >str rpush "step" rpush spec #u8 3 get >str rpush
+    "value" rpush spec #u8 5 get >str rpush "aria-label" rpush name rpush
+    [ "input" ] swap rpush )
+  slider-view (
+    { } swap 'spec >sym swap set enter
+    { } 'name >sym spec #u8 0 get set enter
+    [ "label" ] [ "data-key" ] name rpush rpush
+    [ "span" [ ] ] name rpush rpush
+    "range" slider-input rpush "number" slider-input rpush
+    [ "span" [ ] ] spec #u8 4 get rpush rpush leave leave )
+  #c "A changed declaration starts from its new default. Forget removed
+      controls, and keep only manual overrides in the share link."
+  accept-sliders (
+    { } 'groups >sym info 'sliders [ ] get-or set enter
+    { } { } groups size >u32 [
+      { } 'specs >sym groups i get #u8 1 get set enter
+      specs size >u32 [
+        { } 'name >sym specs i get #u8 0 get set 'signature >sym specs i get #u8 6 get set enter
+        name signature set
+        slider-values name has slider-bindings name signature get-or signature = & [
+          swap name specs i get #u8 5 get set swap
+        ] when leave
+      ] each-index leave
+    ] each-index leave
+    'slider-bindings put 'slider-values put
+    [ "sliders" ] info 'sliders [ ] get-or [
+      rpop [ slider-view ] map rpush
+    ] map rpush rpush )
   block-view (
     { } 'closed >sym definition set enter
     [ "div" [ "class" "phrase" ] ]
@@ -334,7 +466,8 @@
     ] when
     [ "div" ] [ "class" "editor" ] closed [ [ "hidden" "" ] + ] when rpush
         [ "textarea" ] [ "autocorrect" "off" "autocapitalize" "off" "spellcheck" "false"
-                         "rows" "1" "aria-label" ] name rpush rpush rpush rpush
+                         "rows" "1" "aria-label" ] name rpush rpush rpush
+        [ "div" [ "class" "sliders" ] ] rpush rpush
     [ "output" [ "class" "result" "aria-live" "off" ] ] rpush leave )
 
   #c "The playhead follows only strips that still own an instrument."
@@ -409,6 +542,211 @@
         stage nodes stage get #u8 2 get wire
       ] [ drop stage ] if
     ] if leave leave )
+  #c "Stops are shorter than liquids. Give the longest slots to sibilants.
+      Scale the whole cluster together on short notes."
+  phone-lengths {
+    'p #f64 0.62 'b #f64 0.56 'k #f64 0.68 'g #f64 0.59 't #f64 0.55 'd #f64 0.5
+    'l #f64 0.78 'r #f64 0.84 'w #f64 0.88 'y #f64 0.8 'h #f64 0.74 'dh #f64 0.72
+  }
+  phone-weight ( phone-lengths swap #f64 1 get-or )
+  #c "phones seconds glide → [vowel start, vowel end, glide, time per unit]."
+  smaller ( over over > [ swap ] when drop )
+  syllable (
+    { } swap 'slide >sym swap >f64 set swap 'length >sym swap >f64 set swap 'sounds >sym swap set enter
+    sounds size #i32 0 = [ [ #f64 0 ] length rpush slide rpush #f64 0 rpush ] [
+      #f64 0 #f64 0 sounds size >u32 [
+        sounds i get dup 'V = [ drop swap ] [ phone-weight + ] if
+      ] each-index
+      { } swap 'after >sym swap set swap 'before >sym swap set enter
+      { } 'unit >sym before after + dup #f64 0 > [
+        length #f64 0.54 * swap / #f64 0.105 smaller ] [ drop #f64 0 ] if set enter
+      { } 'begin >sym before unit * set 'end >sym after #f64 0 = [
+        length ] [ length #f64 0.92 * after unit * - ] if set enter
+      [ ] begin rpush end rpush end begin - #f64 0.86 * rpush unit rpush
+      leave leave leave
+    ] if leave )
+  #c "A gentle knee on the sum of parallel resonators, before the layer envelope."
+  voice-sum (
+    [ ] swap rpush 'curve rpush
+    [ #f64 -0.94 #f64 -0.78 #f64 -0.55 #f64 -0.28 #f64 0
+      #f64 0.28 #f64 0.55 #f64 0.78 #f64 0.94 ] rpush audio-node )
+  #c "Each consonant sets three resonance targets and the amount of voicing.
+      Stops and fricatives also specify noise frequency, Q, level and closure."
+  consonants {
+    'p  [ [ #u32 220 #u32  780 #u32 2300 ] #f64 0    #u32 1240 #f64 0.65 #f64 1.2 #f64 0.6 ]
+    'b  [ [ #u32 220 #u32  780 #u32 2300 ] #f64 0.26 #u32 1240 #f64 0.65 #f64 0.95 #f64 0.6 ]
+    't  [ [ #u32 250 #u32 1780 #u32 2760 ] #f64 0    #u32 5600 #f64 1.2 #f64 1.15 #f64 0.59 ]
+    'd  [ [ #u32 250 #u32 1780 #u32 2760 ] #f64 0.26 #u32 4800 #f64 1 #f64 0.65 #f64 0.59 ]
+    'k  [ [ #u32 250 #u32 1920 #u32 2230 ] #f64 0    #u32 2150 #f64 1.45 #f64 1.35 #f64 0.52 ]
+    'g  [ [ #u32 250 #u32 1920 #u32 2230 ] #f64 0.27 #u32 1930 #f64 1.45 #f64 0.84 #f64 0.52 ]
+    'f  [ [ #u32 320 #u32 1150 #u32 2600 ] #f64 0    #u32 5300 #f64 0.55 #f64 0.44 #f64 0 ]
+    'v  [ [ #u32 320 #u32 1150 #u32 2600 ] #f64 0.36 #u32 4800 #f64 0.55 #f64 0.31 #f64 0 ]
+    'th [ [ #u32 310 #u32 1480 #u32 2600 ] #f64 0    #u32 3800 #f64 0.55 #f64 0.4 #f64 0 ]
+    'dh [ [ #u32 310 #u32 1480 #u32 2600 ] #f64 0.38 #u32 3400 #f64 0.55 #f64 0.29 #f64 0 ]
+    's  [ [ #u32 320 #u32 1800 #u32 2750 ] #f64 0    #u32 6900 #f64 2.4 #f64 0.74 #f64 0 ]
+    'z  [ [ #u32 320 #u32 1800 #u32 2750 ] #f64 0.44 #u32 6500 #f64 2.2 #f64 0.51 #f64 0 ]
+    'sh [ [ #u32 330 #u32 1770 #u32 2450 ] #f64 0    #u32 3110 #f64 1.65 #f64 0.82 #f64 0 ]
+    'zh [ [ #u32 330 #u32 1770 #u32 2450 ] #f64 0.38 #u32 3100 #f64 1.65 #f64 0.54 #f64 0 ]
+    'ch [ [ #u32 310 #u32 1860 #u32 2550 ] #f64 0    #u32 3630 #f64 1.7 #f64 1.1 #f64 0.35 ]
+    'jh [ [ #u32 310 #u32 1860 #u32 2550 ] #f64 0.3  #u32 3480 #f64 1.7 #f64 0.74 #f64 0.35 ]
+    'h  [ [ #u32 490 #u32 1350 #u32 2460 ] #f64 0    #u32 1420 #f64 0.7 #f64 0.84 #f64 0 ]
+    'm  [ [ #u32 240 #u32  990 #u32 2210 ] #f64 0.47 ]
+    'n  [ [ #u32 275 #u32 1640 #u32 2630 ] #f64 0.55 ]
+    'ng [ [ #u32 310 #u32 2010 #u32 2290 ] #f64 0.55 ]
+    'l  [ [ #u32 365 #u32 1070 #u32 2800 ] #f64 0.73 ]
+    'r  [ [ #u32 350 #u32 1260 #u32 1610 ] #f64 0.77 ]
+    'w  [ [ #u32 260 #u32  670 #u32 2220 ] #f64 0.72 ]
+    'y  [ [ #u32 275 #u32 2350 #u32 3090 ] #f64 0.74 ]
+  }
+  #c "The same generated noise as the drum kit. Shape a burst or a hiss.
+      Preserve some unpitched air around the vocoder for clear sibilants."
+  air-time ( slot * left + delay + )
+  burst (
+    [ 'air 'buffer ] audio-node
+    [ 'frication 'biquad 'bandpass ] row #u8 3 get rpush row #u8 2 get >f64 audible rpush audio-node
+    [ 'breath 'gain #f64 0 ] audio-node
+    'air 'frication wire 'frication 'breath wire 'breath sum wire
+    sum 'mouth = [
+      [ 'sibilance 'gain ] clarity #f64 0.28 * #f64 0.65 + rpush audio-node
+      'breath 'sibilance wire 'sibilance 'spoken wire
+    ] when
+    { } 'lag >sym row #u8 5 get set 'peak >sym row #u8 4 get set enter
+    [ 'breath 'gain 'setValueAtTime #f64 0 ] lag air-time rpush audio-ramp
+    [ 'breath 'gain 'linearRampToValueAtTime ] peak rpush lag #f64 0.065 + air-time rpush audio-ramp
+    lag #f64 0.5 < [
+      [ 'breath 'gain 'setValueAtTime ] peak rpush #f64 0.72 air-time rpush audio-ramp
+    ] when
+    [ 'breath 'gain 'linearRampToValueAtTime #f64 0 ] #f64 1 air-time rpush audio-ramp
+    [ 'air ] lag air-time rpush left rpush audio-start
+    [ 'air ] #f64 1 air-time rpush audio-stop leave )
+  #c "Key frames are [time, consonant or vowel row]. Voice the nucleus
+      fully. Approach each consonant, hold, then glide to the next sound."
+  add-frame ( [ ] swap lpush swap lpush rpush )
+  open-vowel ( [ ] swap rpush #f64 1 rpush add-frame )
+  nucleus (
+    timing #u8 0 get voice 'from get open-vowel
+    #c "Hold the open part of a diphthong. Save its off-glide for the end."
+    sounds size #i32 0 > voice 'from get voice 'to get = ! & [
+      timing #u8 0 get timing #u8 2 get +
+      timing #u8 2 get #f64 0.52 * voice 'glide get >f64 smaller - voice 'from get open-vowel
+    ] when
+    timing #u8 0 get timing #u8 2 get + voice 'to get open-vowel
+    timing #u8 1 get length < [ timing #u8 1 get voice 'to get open-vowel ] when )
+  contour (
+    { } swap 'emit >sym swap set enter
+    [ ] slot #f64 0 > [
+      #f64 0 sounds size >u32 [
+        { } swap 'left >sym swap set 'phone >sym sounds i get set enter
+        phone 'V = [ nucleus timing #u8 1 get ] [
+          { } 'row >sym consonants phone get set 'slot >sym slot phone phone-weight * set enter
+          left i #u32 0 > [ slot #f64 0.32 * + ] when row add-frame
+          left slot #f64 0.68 * + row add-frame
+          emit row size #i32 2 > & [ burst ] when left slot + leave
+        ] if leave
+      ] each-index drop
+    ] [ nucleus ] if leave )
+  frame-time ( frames i get #u8 0 get delay + )
+  frame-row ( frames i get #u8 1 get )
+  #c "A little air between harmonics keeps the upper vowels audible on high
+      notes. Both the pitched and noisy parts pass through the same mouth."
+  aspirate (
+    [ 'wind 'buffer ] audio-node
+    [ 'aspiration 'biquad 'highpass #f64 -4 #f64 960 ] audio-node
+    [ 'airflow 'gain #f64 0.13 ] audio-node
+    [ 'throat 'gain #f64 1 ] audio-node
+    'wind 'aspiration wire 'aspiration 'airflow wire 'airflow 'throat wire
+    'throat wire
+    [ 'wind ] delay rpush length rpush audio-start
+    [ 'wind ] delay length + rpush audio-stop 'throat )
+  #c "Give a source and a sum. Glide three parallel formants independently.
+      The saw is bass-heavy, so emphasize F2 to distinguish the vowels."
+  resonate (
+    { } swap 'sum >sym swap set swap 'input >sym swap set enter
+    slot #f64 0 > [
+      [ 'voicing 'gain #f64 0 ] audio-node 'voicing sum wire
+      frames size >u32 [
+        [ 'voicing 'gain ] i #u32 0 = [ 'setValueAtTime ] [ 'linearRampToValueAtTime ] if rpush
+            frame-row #u8 1 get rpush frame-time rpush audio-ramp
+      ] each-index
+    ] when
+    #u32 3 [
+      { } 'band >sym i set enter
+      [ 'resonator 'biquad 'bandpass ] [ #f64 4 #f64 7.5 #f64 10 ] i get rpush audio-node
+      frames size >u32 [
+        [ 'resonator 'frequency ] i #u32 0 = [ 'setValueAtTime ] [ 'exponentialRampToValueAtTime ] if rpush
+            frame-row #u8 0 get band get >f64 audible rpush frame-time rpush audio-ramp
+      ] each-index
+      [ 'weight 'gain ] [ #f64 1.95 #f64 4.5 #f64 2.9 ] i get rpush audio-node
+      input 'resonator wire 'resonator 'weight wire
+      'weight slot #f64 0 > [ 'voicing ] [ sum ] if wire leave
+    ] each-index leave )
+  vowels (
+    { } swap 'sum >sym swap set swap 'excitation >sym swap set
+        'sounds >sym voice 'phones get set 'length >sym layer 'duration get >f64 set enter
+    { } 'timing >sym sounds length voice 'glide get syllable set enter
+    { } 'slot >sym timing #u8 3 get set enter
+    sum voice-sum
+    { } 'frames >sym #t contour set enter
+    excitation sounds size #i32 0 > [ aspirate ] when sum resonate
+    #c "Restore the vowel detail lost between vocoder bands. Use the same
+        pitch, articulation and timing. Emit consonant noise only once."
+    sum 'mouth = [ clarity #f64 0 > [
+      [ 'detail 'gain ] clarity #f64 0.7 * rpush audio-node
+      'source 'detail resonate 'detail 'spoken wire
+    ] when ] when
+    leave leave leave leave )
+  modulator (
+    [ 'mod 'oscillator 'sawtooth ] audio-node
+    [ 'mod 'frequency 'setValueAtTime ] voice 'hz get >f64 rpush delay rpush audio-ramp
+    'mod 'mouth vowels
+    [ 'mod ] delay rpush audio-start
+    [ 'mod ] delay layer 'duration get >f64 + rpush audio-stop )
+  #c "Equalize the carrier's falling harmonics as we rectify each band."
+  rectifier (
+    centre #f64 1000 / #f64 0.98 ^
+    #f64 9.5 *
+    [ ] over rpush #f64 0 rpush swap rpush )
+  #c "The filtered modulator drives a full-wave rectifier and a 32 Hz envelope
+      follower. Feed that voltage into the gain on the matching carrier band."
+  channel (
+    [ 'analysis 'biquad 'bandpass ] quality rpush centre rpush audio-node
+    [ 'rectify 'curve ] rectifier rpush audio-node
+    [ 'envelope 'biquad 'lowpass #f64 -6 #f64 32 ] audio-node
+    'mouth 'analysis wire
+    'analysis 'rectify wire 'rectify 'envelope wire
+    [ 'carrier 'biquad 'bandpass ] quality rpush centre rpush audio-node
+    [ 'amplitude 'gain #f64 0 ] audio-node
+    [ 'envelope 'amplitude 'gain ] audio-connect
+    'source 'carrier wire 'carrier 'amplitude wire 'amplitude 'wet wire )
+  vocoder (
+    { } 'bands >sym voice 'bands get set 'clarity >sym voice 'clarity #f64 0 get-or >f64 set enter
+    { } 'quality >sym bands size >f64 #f64 3.6 / set enter
+    'spoken voice-sum modulator
+    [ 'wet 'gain ] #f64 1 clarity - rpush audio-node 'wet 'spoken wire
+    bands size >u32 [
+      { } 'centre >sym bands i get >f64 audible set enter channel leave
+    ] each-index leave leave )
+  #c "Let the singer find the note before the vibrato comes in. Modulating
+      detune in cents keeps the interval independent of pitch and bend."
+  vibrato (
+    { } 'depth >sym voice 'vibrato #f64 0 get-or >f64 set
+        'length >sym layer 'duration get >f64 set enter
+    depth #f64 0 > length #f64 0.12 > & [
+      [ 'lfo 'oscillator 'sine ] audio-node
+      [ 'lfo 'frequency 'setValueAtTime ] voice 'mode get 'vocoder =
+        [ #f64 4.8 ] [ #f64 5.4 ] if rpush delay rpush audio-ramp
+      [ 'depth 'gain #f64 0 ] audio-node
+      [ 'depth 'gain 'setValueAtTime #f64 0 ] delay #f64 0.1 + rpush audio-ramp
+      [ 'depth 'gain 'linearRampToValueAtTime ] depth rpush delay #f64 0.32 + rpush audio-ramp
+      'lfo 'depth wire [ 'depth 'source 'detune ] audio-connect
+      [ 'lfo ] delay rpush audio-start
+      [ 'lfo ] delay length + rpush audio-stop
+    ] when leave )
+  articulate (
+    { } 'voice >sym layer 'voice get set enter
+    vibrato
+    voice 'mode get 'vocoder = [ vocoder ] [ 'source 'spoken vowels ] if
+    leave 'spoken )
   audio-layer (
     { } swap 'layer >sym swap set enter
     layer 'route get size #i32 0 > [
@@ -419,8 +757,12 @@
         [ 'source ] nodes 'tone get #u8 0 get rpush wave rpush audio-node
         'source 'frequency layer nodes 'tone get #u8 1 get get automate
       ] if
-      'source layer 'route get
+      layer 'voice has [ articulate ] [ 'source ] if layer 'route get
       [ dup size #i32 0 > ] [ lpop rot swap audio-stage swap ] while drop drop
+      layer 'voice has [
+        [ 'gain 'tap ] layer 'voice get 'mode get rpush
+          [ #u32 2048 #f64 -85 #f64 -15 #f64 0.57 ] + audio-node
+      ] when
       [ 'source ] delay rpush wave 'noise = [
         layer nodes 'noise get #u8 1 get get >f64 tape-seconds >f64 * rpush
       ] when audio-start
@@ -430,6 +772,77 @@
     { } graph size >u32 [ graph i get lpop swap set ] each-index
     { } swap 'nodes >sym swap set 'upper-hz >sym rate >f64 #f64 0.49 * set enter
     patches size >u32 [
-      patches i get [ dup size #i32 0 > ] [ lpop audio-layer ] while drop
+      { } 'patch >sym patches i get set enter
+      patch size >u32 [ patch i get audio-layer ] each-index leave
     ] each-index leave )
+} enter
+
+#c "The live and paused meters share a logarithmic 70 Hz to 12 kHz scale."
+{
+  #c "For a small z, log(1+z) is close to 2z/(2+z). Taking the
+      1024th root first keeps the error below a hundredth of a pixel."
+  meter-x (
+    >f64 #f64 70 / #f64 0.0009765625 ^ dup #f64 1 - swap #f64 1 + /
+    #f64 168007 * #f64 4 + nearest )
+  #c "Peak of an inclusive range of FFT bins. Edited previews can have
+      a lower Nyquist limit, so leave unmeasured frequencies blank."
+  meter-y (
+    last-bin smaller over last-bin > [ drop drop "91" ] [
+      over - #u32 1 + #i64 0 swap [
+        samples over2 i + get over over < [ swap ] when drop
+      ] each-index nip
+      >f64 #f64 79 * #f64 255 / nearest #u32 91 swap - >str
+    ] if )
+  #c "One point every three pixels. Skip empty ranges in the bass."
+  meter-ceil ( dup >u32 swap over >f64 > >u32 + )
+  meter-trace (
+    "M4 91L" #f64 70 bins * meter-ceil
+    #u32 141 [
+      #f64 171.42857143 i #u32 1 + >f64 #f64 141 / ^ #f64 70 * bins * meter-ceil
+      { } swap 'edge >sym swap set enter
+      dup edge < [
+        edge #u32 1 - meter-y swap i #u32 3 * #u32 5 + >str + "," + swap + " " + edge
+      ] when leave
+    ] each-index drop "426 91" + )
+  #c "Adjacent channels meet halfway along the log scale, at the geometric mean."
+  meter-bars (
+    { } 'edges >sym [ #u32 70 ] voice 'bands get + #u32 12000 rpush set enter
+    "" voice 'bands get size >u32 [
+      { } 'hz >sym edges i #u32 1 + get >f64 set enter
+      { } 'mid >sym hz meter-x set 'lo >sym edges i get >f64 hz * #f64 0.5 ^ set
+          'hi >sym edges i #u32 2 + get >f64 hz * #f64 0.5 ^ set enter
+      { } 'half >sym mid lo meter-x - hi meter-x mid - smaller set enter
+      "M" + mid half - #u32 1 + mid smaller >str + " 91V" +
+      lo bins * nearest hi bins * nearest meter-y +
+      "H" + mid half #u32 1 > [ half #u32 1 - ] [ #u32 1 ] if + >str + "V91Z" + leave leave leave
+    ] each-index leave )
+  meter-chart (
+    [ 'svg [ 'viewBox "0 0 430 110" 'preserveAspectRatio 'none 'role 'img
+             'font-size "11" 'font-family 'monospace 'text-anchor 'middle 'fill "#fff" ]
+      [ 'title [ ] "Spectrum from 70 Hz to 12 kHz" ]
+      [ 'path [ 'stroke "#2b2b30" 'd "M33 9V91M108 9V91M165 9V91M222 9V91M279 9V91M354 9V91M411 9V91" ] ]
+      [ 'g [ 'fill "#aaa" 'transform "translate(0 106)" ]
+        [ 'text [ 'x "33" ] "100" ] [ 'text [ 'x "108" ] "250" ] [ 'text [ 'x "165" ] "500" ]
+        [ 'text [ 'x "222" ] "1k" ] [ 'text [ 'x "279" ] "2k" ] [ 'text [ 'x "354" ] "5k" ]
+        [ 'text [ 'x "411" ] "10k" ] ] ]
+    samples size #i32 0 > [
+      { } 'bins >sym samples size >f64 #f64 2 * rate >f64 / set
+          'last-bin >sym samples size >u32 #u32 1 - set enter
+      voice 'mode get 'vocoder = [
+        [ 'linearGradient [ 'id 'vocoder-fill 'gradientUnits 'userSpaceOnUse 'x1 "0" 'y1 "91" 'x2 "0" 'y2 "4" ]
+          [ 'stop [ 'offset "0" 'stop-color "#633294" ] ] [ 'stop [ 'offset ".8" 'stop-color "#dbadff" ] ]
+          [ 'stop [ 'offset "1" 'stop-color "#fff" ] ] ] rpush
+        [ 'path ] [ 'fill "url(#vocoder-fill)" 'd ] meter-bars rpush rpush rpush
+      ] [
+        [ 'linearGradient [ 'id 'formant-fill 'gradientUnits 'userSpaceOnUse 'x1 "0" 'y1 "91" 'x2 "0" 'y2 "4" ]
+          [ 'stop [ 'offset "0" 'stop-color "#1e544e" ] ] [ 'stop [ 'offset ".8" 'stop-color "#7ff0db" ] ]
+          [ 'stop [ 'offset "1" 'stop-color "#fff" ] ] ] rpush
+        [ 'path ] [ 'fill "url(#formant-fill)" 'fill-opacity ".52" 'stroke "#8ff9df" 'd ] meter-trace rpush rpush rpush
+      ] if leave
+    ] when
+    formants size >u32 [
+      [ 'g ] [ 'transform ] "translate(" formants i get meter-x >str + " 0)" + rpush rpush
+      [ 'path [ 'stroke "#fff" 'd "M0 18V91" ] ] rpush
+      [ 'text [ 'y "13" ] ] "F" i #u32 1 + >str + rpush rpush rpush
+    ] each-index )
 } enter
