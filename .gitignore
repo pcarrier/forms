@@ -12,5 +12,7 @@
 /wasm/
 nimcache/
 
-# Locally supplied PragmataPro webfonts
-/public/fonts/PragmataPro*_liga_0904.woff2
+*.woff
+*.woff2
+*.otf
+*.ttf

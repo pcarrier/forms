@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants } from "node:zlib";
@@ -67,7 +67,7 @@ export default defineConfig(({ mode }) => {
   const programs = ["notebook", "library", "sound", "perform", "plots", ...presets]
     .map(name => `src/beats/${name}.stor`);
   const beatsSources = {
-    Page: ["beats.html", "src/beats.css", "src/style.css", "src/fonts.css"],
+    Page: ["beats.html", "src/beats.css", "src/style.css"],
     Editor: ["src/beats.ts", "src/beats/notebook.ts", "src/beats/editor.ts", "src/beats/session.ts"],
     Audio: ["src/beats/score.ts", "src/beats/player.ts", "src/synth.ts"],
   };
@@ -116,16 +116,6 @@ export default defineConfig(({ mode }) => {
           return html.replace("<!-- beats presets -->", buttons.join("\n            "))
             .replace("<!-- beats sources -->", sourceRows(beatsSources, true))
             .replace("<!-- beats runtime -->", sourceRows(beatsRuntime, true));
-        },
-      },
-      {
-        name: "local-webfonts",
-        enforce: "pre",
-        transform(css, id) {
-          if (!id.endsWith("/src/fonts.css")) return;
-          return css.replace(/PragmataPro[RBIZ]_liga_0904\.woff2/g, (file) =>
-            existsSync(`public/fonts/${file}`) ? file : file.replace("0904", "0830")
-          );
         },
       },
       react(),
