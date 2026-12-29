@@ -321,8 +321,9 @@ greet leave</code>
           The WebAssembly module is <!-- wasm brotli --> bytes with Brotli.
           Each instance has its own <a href="/sources/wat/heap.wat">moving heap</a>.
           Vectors and maps use copy-on-write storage. Editing a copy leaves
-          earlier values intact. The VM caches symbol lookups until a scope
-          change or a heap move invalidates them.
+          earlier values intact. Identical symbols share one cached binding.
+          Small scopes replace only the names they define and restore the
+          previous bindings on exit. Large scopes invalidate the cache at once.
         </p>
       </details>
       <details>

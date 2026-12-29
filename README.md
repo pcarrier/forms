@@ -1105,9 +1105,15 @@ leaves no result. Type errors and thrown exceptions fault the VM.
 Vectors and maps use copy-on-write storage. Reading through a temporary
 second stack reference with `get`, `has` or `size` allows the next edit to
 reuse the storage. Extra aliases, nested values and snapshots keep their
-original contents. Symbol lookups cache a binding until a relevant scope
-changes or the heap moves. Keys with the same low five hash bits share
-a cache generation, so collisions can trigger extra lookups.
+original contents.
+
+STORM interns symbols by their exact bytes. All occurrences of a name in
+one VM share its hash and cached binding. Entering a map of up to 32 entries
+installs its symbol bindings directly and saves the ones they shadow.
+Leaving restores those bindings in reverse order. Wider scopes invalidate
+the cache in constant time and resolve names on demand. A map with no symbol
+keys has no effect on lookup. After garbage collection, the VM rebuilds the
+intern table from surviving symbols and resolves their bindings on first use.
 
 Run `pnpm test run` for the site and `pnpm test:wat` for the VM.
 Both commands rebuild the Wasm module before running the tests.
@@ -1136,8 +1142,11 @@ order, checks the data stacks or Life frames for equality and reports the
 median of 12 samples after six warmups. `--raw` also prints each sample in
 milliseconds. The JSON round trip times input, evaluation, serialization
 and JS decoding of 1,000 numbers. Other timings start after input parsing.
-Life includes frame transfer, and Beats runs one compiled techno bar including its in-program
-parsing. Drawing and audio playback are excluded. History cases keep 257
+The symbol cases exercise many occurrences of one name, hot loops with and
+without a hash collision, shadowing across 32 scopes, and repeated entry into
+a 1,024-name map. Life includes frame transfer. Beats runs one bar each of
+Techno, Jam and Drone, including in-program parsing. Drawing and audio
+playback are excluded. History cases keep 257
 versions of a 4,096-entry collection, then force collection and check the
 edit boundaries outside the timed interval.
 

@@ -2,6 +2,8 @@
 ;; kind, length, 8-byte payload, capacity/child, ring head or map key summary.
 ;; Scalars store raw bits, tags a u64 and a child pointer, containers a
 ;; storage pointer and a shared flag. The heap moves only between instructions.
+;; Immutable symbols store their byte pointer, binding epoch, hash and
+;; packed dispatch entry at offsets 8, 12, 16 and 20 respectively.
 (memory (export "memory") 16 16384)
 (global $heap (mut i32) (i32.const 65536))
 (global $limit (mut i32) (i32.const 4259840))
@@ -94,11 +96,20 @@
   (local $s i32)
   (local.set $s (call $empty (local.get $k)))
   (call $write (local.get $s) (local.get $p) (local.get $n))
-  (local.get $s))
+  (if (result i32) (i32.eq (local.get $k) (i32.const 8))
+    (then (call $sym (local.get $s))) (else (local.get $s))))
 (func $str (param $p i32) (param $n i32) (result i32)
   (call $bytes (i32.const 9) (local.get $p) (local.get $n)))
+
+;; Every live spelling has a single symbol. The private index only uses
+;; the key half of each entry. $mslot returns the adjacent value slot
+;; whether this is a fresh key or an exact byte match.
+(global $symbols (mut i32) (i32.const 0))
 (func $sym (param $s i32) (result i32)
-  (call $bytes (i32.const 8) (call $ptr (local.get $s)) (call $len (local.get $s))))
+  ;; The reader and casts pass a fresh, finished byte buffer.
+  local.get $s i32.const 8 i32.store
+  local.get $s local.get $s call $hashForm i32.store offset=16
+  global.get $symbols local.get $s call $mslot i32.const 4 i32.sub i32.load)
 
 ;; Literal references store the UTF-8 byte length in the low eight bits
 ;; and the address in the upper bits. Only materialize a Form when needed.
@@ -230,6 +241,9 @@
 (func $mix (param $h i32) (param $v i32) (result i32)
   local.get $h local.get $v i32.xor i32.const 16777619 i32.mul)
 (func $hash (param $key i32) (result i32)
+  local.get $key call $kind i32.const 8 i32.eq if local.get $key i32.load offset=16 return end
+  local.get $key call $hashForm)
+(func $hashForm (param $key i32) (result i32)
   (local $k i32) (local $h i32) (local $i i32)
   i32.const 2166136261 local.get $key call $kind local.tee $k call $mix local.set $h
   local.get $k i32.const 8 i32.sub i32.const 4 i32.gt_u if
@@ -275,11 +289,11 @@
   (local $i i32)
   local.get $m local.get $key local.get $h call $probe i32.load local.tee $i i32.eqz if i32.const 0 return end
   local.get $m local.get $i i32.const 1 i32.sub call $mval)
-(func $mgrow (param $m i32)
+(func $mgrow (param $m i32) (param $last i32)
   (local $p i32) (local $cap i32) (local $i i32)
-  ;; First allocation holds four entries. Grow only when full.
-  local.get $m call $cap local.tee $cap i32.const 2 i32.mul
-  i32.const 4 local.get $cap select local.set $cap
+  ;; Round up to a power of two covering the last zero-based index.
+  ;; Setting bit 1 ensures a minimum capacity of four.
+  i32.const 1 i32.const 32 local.get $last i32.const 2 i32.or i32.clz i32.sub i32.shl local.set $cap
   local.get $cap i32.const 4 i32.shl call $alloc local.set $p
   local.get $p local.get $m call $ptr local.get $m call $len i32.const 3 i32.shl memory.copy
   local.get $m local.get $p i32.store offset=8
@@ -300,12 +314,14 @@
     end
   end
   local.get $m call $len local.tee $n local.get $m call $cap i32.eq if
-    local.get $m call $mgrow
+    local.get $m local.get $n call $mgrow
     local.get $m local.get $key local.get $h call $probe local.set $p
   end
-  ;; Maps use the spare ring-head field as a 32-bit key summary.
-  ;; Wasm masks the shift count, so hash collisions only add probes.
-  local.get $m local.get $m i32.load offset=20 i32.const 1 local.get $h i32.shl i32.or i32.store offset=20
+  ;; Only symbol keys can bind words. The low five hash bits are a
+  ;; negative filter for $lookup, never an identity test.
+  local.get $key call $kind i32.const 8 i32.eq if
+    local.get $m local.get $m i32.load offset=20 i32.const 1 local.get $h i32.shl i32.or i32.store offset=20
+  end
   local.get $p local.get $n i32.const 1 i32.add local.tee $i i32.store
   local.get $m local.get $i call $setLen
   local.get $m local.get $n call $entry local.tee $p local.get $key call $share i32.store

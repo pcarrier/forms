@@ -161,6 +161,46 @@ test("symbol caches follow the current scope and survive collection", async () =
   assert.deepEqual(vm.snapshot()[6], [11, ...["outer", "outer", "outer", "inner", "outer"].map(x => [9, x])]);
 });
 
+test("parsed and cast symbols share bindings across reads and heap moves", async () => {
+  const vm = await runtime();
+  vm.bootstrap();
+  vm.recv('{ x #u "x" "string key" \\"" "empty" \\"a b" "space" λ "unicode" 42 "number" } enter');
+  vm.recv('x \\"" \\"a b" λ 42');
+  vm.advance();
+  vm.vm.collect();
+  vm.recv('"x" >sym eval "" >sym eval #b "a b" >sym eval "λ" >sym eval #i64 42 >sym eval');
+  vm.advance();
+  const expected = [[1], [9, "empty"], [9, "space"], [9, "unicode"], [9, "number"]];
+  assert.deepEqual(vm.snapshot()[6], [11, ...expected, ...expected]);
+});
+
+test("a host scope shadows an already resolved name and restores it on leave", async () => {
+  const vm = await runtime();
+  vm.recv("{ x 'outer word ( x ) } %8 word word");
+  vm.advance();
+  vm.vm.bindFunctions({ x: () => 42 });
+  vm.recv("word %9 word");
+  vm.advance();
+  assert.deepEqual(vm.snapshot()[6], [11, [9, "outer"], [9, "outer"], [48, "42.0"], [9, "outer"]]);
+});
+
+test("small and wide scopes restore the right aliases even after the shadow stack is discarded", async () => {
+  const wide = Array.from({ length: 64 }, (_, i) => "name" + i + " #u8 " + i).join(" ");
+  for (const collect of [false, true]) {
+    const vm = await runtime();
+    vm.recv("{ x 'A y 'B pair ( x y ) } %8 pair { x 'C 'x 'ignored y x } %8 pair");
+    vm.recv("{ " + wide + " x 'D y 'E } %8 pair { y 'F } %8 pair");
+    vm.advance();
+    if (collect) vm.vm.collect();
+    vm.recv("%9 pair %9 pair %9 pair %9 x");
+    vm.advance();
+    const [, status, , , error, , data] = vm.snapshot();
+    assert.equal(status[1], "FAULT");
+    assert.equal(error[1], "undefined symbol x");
+    assert.deepEqual(data, [11, ...Array.from("ABCCDEDFDECCAB", x => [9, x])]);
+  }
+});
+
 test("become replaces all three stacks, including the remaining stream", async () => {
   assert.deepEqual(await evaluate("'old [ [ 'first ] [ { x 'second } ] [ x ] ] become 'unused"),
     [[9, "first"], [9, "second"]]);

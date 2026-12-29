@@ -274,7 +274,8 @@
                (i32.gt_u (i32.sub (local.get $k) (i32.const 1)) (i32.const 2)))
     (then (@fail "expected number") (return (call $undef))))
   (call $writeNumber (local.tee $out (call $empty (local.get $target))) (local.get $v) (i32.const 0))
-  (local.get $out))
+  (if (result i32) (i32.eq (local.get $target) (i32.const 8))
+    (then (call $sym (local.get $out))) (else (local.get $out))))
 
 ;; Exponentiation by squaring in the same integer ring as multiplication.
 (func $numPower (param $x i64) (param $exponent i64) (result i64)

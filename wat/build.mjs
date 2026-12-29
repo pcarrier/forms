@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const parts = ["form", "heap", "numeric", "stor", "snapshot", "storm"];
 const source = parts.map(name => readFileSync(new URL("./" + name + ".wat", import.meta.url), "utf8")).join("\n");
 
-// Keep one UTF-8 pool above I/O scratch and the symbol epochs.
+// Keep one UTF-8 pool above I/O scratch.
 // Shorter literals can point into longer ones.
 const base = 1024;
 const macro = /\(@(text|fail|addr|ref) ("(?:[^"\\]|\\.)*")\)/g;

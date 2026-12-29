@@ -13,13 +13,13 @@ function answer(vm) {
 
 // Generate the same input as the Beats editor. Each build uses its own
 // Stork and music library. Only execution of the resulting bar is timed.
-async function techno(dir, { runtime, stork }) {
+async function bar(dir, { runtime, stork }, piece) {
   const source = name => readFileSync(new URL("src/beats/" + name + ".stor", dir), "utf8").trim();
   const parts = name => source(name).split(/\n\n+/);
   const vocals = existsSync(new URL("src/beats/lyrics.stor", dir));
   const controls = vocals ? source("../plot/sliders") + "\n" : "";
   const lines = [stork, controls + source("notebook"), ...parts("library"), ...parts("sound"),
-    source("perform"), ...parts("plots"), ...(vocals ? parts("lyrics") : []), ...parts("techno")];
+    source("perform"), ...parts("plots"), ...(vocals ? parts("lyrics") : []), ...parts(piece)];
   const editor = await runtime();
   editor.bootstrap();
   editor.recv(source("workspace"));
@@ -59,6 +59,19 @@ async function workloads(dir) {
   for (const [name, batch] of [["factorial", 500], ["prng", 300], ["fibonacci", 1], ["fizzbuzz", 50]]) {
     program(name, harness.example(name), batch);
   }
+  // Time resolution separately from parsing. Keep the final binding on the
+  // stack so each case checks its answer as well as the interpreter status.
+  const reads = name => (name + " %48 ").repeat(128);
+  const scope = "{ value #u8 1 total #u8 2 } %8 ";
+  const nested = "{ x #u8 0 } %8 ".repeat(32);
+  program("many sites", scope + nested + reads("value").repeat(128) + "value");
+  // The old cache grouped 'value' with the loop index 'i', but not 'total'.
+  program("hot loop", scope + `#u32 256 [ ${reads("total")} ] each-index total`);
+  program("colliding names", scope + `#u32 256 [ ${reads("value")} ] each-index value`);
+  program("shadow / restore", scope + nested +
+    `#u32 4096 [ { value #u8 2 } %8 value %48 %9 value %48 ] each-index value`);
+  const wide = Array.from({ length: 1024 }, (_, i) => `v${i} #u32 ${i}`).join(" ");
+  program("wide scopes", `#u32 0 #u32 1024 [ { ${wide} } %8 v1000 + %9 ] each-index`);
   // Time the complete host round trip, including UTF-8 transfer in both
   // directions. Keep input generation and comparison outside the interval.
   if (vm.vm.recvJSON && vm.vm.result) {
@@ -97,7 +110,11 @@ async function workloads(dir) {
     }
     return [elapsed, frames];
   });
-  program("Beats techno", await techno(dir, harness), 1, false);
+  for (const piece of ["techno", "jam", "drone"]) {
+    if (existsSync(new URL("src/beats/" + piece + ".stor", dir))) {
+      program("Beats " + piece, await bar(dir, harness, piece), 1, false);
+    }
+  }
   for (const n of [64, 256, 1024, 4096]) {
     program("Stork map " + n, "[ " + "#u8 1 ".repeat(n) + "] [ #u8 1 + ] map", 4096 / n);
   }
@@ -138,6 +155,7 @@ console.log("Node", process.version, "· ms/run · median of 12 alternating samp
 console.log("Workload              before       after     speedup");
 for (const [name, baseline] of before) {
   const current = after.get(name);
+  if (!current) continue;
   const original = [], changed = [];
   for (let round = 0; round < 18; round++) {
     const [[a, expected], [b, result]] = round % 2

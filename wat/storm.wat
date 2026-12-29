@@ -98,32 +98,43 @@
     local.get $i br_if $more
   end)
 
-;; Epochs at 512..639 correspond to the 32 key bits in map headers.
-;; Updating a single scope need not invalidate unrelated symbol caches.
-;; The cache token's low five bits identify its epoch slot, and only the
-;; upper bits change when a binding is shadowed. GC clears all cache tokens.
-(func $epochAddr (param $token i32) (result i32)
-  local.get $token i32.const 31 i32.and i32.const 2 i32.shl i32.const 512 i32.add)
-(func $bump (param $mask i32)
-  (local $p i32) (local $next i32) (local $slot i32)
-  block $end loop $more
-    local.get $mask i32.eqz br_if $end
-    local.get $mask i32.ctz local.tee $slot call $epochAddr local.tee $p
-    i32.load i32.const 32 i32.add local.set $next
-    ;; Before recycling a token discard every weak reference on the next step.
-    local.get $next i32.const 32 i32.lt_u if
-      i32.const 0 global.set $limit
-      local.get $next i32.const 32 i32.add local.set $next
-    end
-    ;; Include the slot even on the first invalidation of zero-filled memory.
-    local.get $p local.get $next local.get $slot i32.or i32.store
-    local.get $mask local.get $mask i32.const 1 i32.sub i32.and local.set $mask
-    br $more
-  end end)
-(func $changed (param $ctx i32)
-  local.get $ctx call $kind i32.const 12 i32.eq if local.get $ctx i32.load offset=20 call $bump end)
+;; Invalidate only the names in a small scope. A large scope or a
+;; replacement context stack can invalidate all bindings in constant time.
+(global $epoch (mut i32) (i32.const 1))
 (func $invalidate
-  i32.const -1 call $bump)
+  global.get $epoch i32.const 1 i32.add global.set $epoch
+  global.get $epoch i32.eqz if
+    ;; Clear weak references before the next instruction can reuse epoch 1.
+    i32.const 0 global.set $limit
+    i32.const 1 global.set $epoch
+  end)
+
+;; Context maps are shared, so leave can visit the same keys in reverse.
+;; Save only the packed dispatch entries they displace. After GC or become
+;; the empty stack returns zero and the next use searches the actual maps.
+(global $shadow (mut i32) (i32.const 0))
+(func $changed (param $ctx i32) (param $enter i32)
+  (local $i i32) (local $n i32) (local $key i32) (local $code i32)
+  local.get $ctx call $kind i32.const 12 i32.ne if return end
+  local.get $ctx i32.load offset=20 i32.eqz if return end
+  local.get $ctx call $len local.tee $n i32.const 32 i32.gt_u if call $invalidate return end
+  block $end loop $more
+    local.get $n i32.eqz br_if $end
+    local.get $n i32.const 1 i32.sub local.set $n
+    local.get $ctx local.get $i local.get $n local.get $enter select call $mkey
+    local.tee $key call $kind i32.const 8 i32.eq if
+      local.get $enter if
+        global.get $shadow local.get $key i32.load offset=20 i32.const 0
+        local.get $key i32.load offset=12 global.get $epoch i32.eq select call $venqueue
+        local.get $ctx local.get $i call $mval call $cacheEntry local.set $code
+      else
+        global.get $shadow call $vpop local.set $code
+      end
+      local.get $key global.get $epoch i32.const 0 local.get $code select i32.store offset=12
+      local.get $key local.get $code i32.store offset=20
+    end
+    local.get $i i32.const 1 i32.add local.set $i br $more
+  end end)
 
 ;; Aligned pointers leave the low two bits free for a cache entry type.
 ;; 00 = Form, 01 = quotation, 10 = opcode, 11 = literal depth and opcode.
@@ -159,7 +170,7 @@
   local.get $x)
 (func $lookup (param $symbol i32) (result i32)
   (local $i i32) (local $ctx i32) (local $x i32) (local $h i32)
-  local.get $symbol call $hash local.set $h
+  local.get $symbol i32.load offset=16 local.set $h
   block $end loop $more
     local.get $i global.get $contexts call $len i32.ge_u br_if $end
     ;; A miss in the map's key summary rules out this scope. AND with
@@ -167,7 +178,7 @@
     global.get $contexts local.get $i call $vget local.tee $ctx call $kind i32.const 12 i32.eq
     local.get $ctx i32.load offset=20 local.get $h i32.shr_u i32.and if
       local.get $ctx local.get $symbol local.get $h call $mfind local.tee $x if
-        local.get $symbol local.get $h call $epochAddr i32.load i32.store offset=12
+        local.get $symbol global.get $epoch i32.store offset=12
         local.get $symbol local.get $x call $cacheEntry i32.store offset=20
         local.get $x return
       end
@@ -187,6 +198,7 @@
     local.get $a call $vclone global.set $data
     local.get $b call $vclone global.set $contexts
     local.get $c call $vclone global.set $stream
+    call $vec global.set $shadow
     call $invalidate
   end)
 (func $size (param $v i32) (result i32)
@@ -305,12 +317,12 @@
   local.get $op i32.const 8 i32.eq if
     i32.const 1 call $need if
       global.get $contexts call $pop local.tee $a call $vunshift
-      local.get $a call $changed
+      local.get $a i32.const 1 call $changed
     end return
   end
   local.get $op i32.const 9 i32.eq if
     global.get $contexts call $vshift local.tee $a i32.eqz
-    if (@fail "no context to leave") else local.get $a call $changed end return
+    if (@fail "no context to leave") else local.get $a i32.const 0 call $changed end return
   end
   local.get $op i32.const 11 i32.eq if global.get $data i32.const 0 call $setLen return end
   local.get $op i32.const 12 i32.eq if call $pop call $become return end
@@ -376,7 +388,7 @@
     local.get $v call $kind local.tee $k i32.const 8 i32.eq if
       ;; At the step boundary, bypass the cache to expose the original
       ;; tagged Form in the stream. Otherwise dispatch a hit directly.
-      local.get $v i32.load offset=12 local.tee $k local.get $k call $epochAddr i32.load i32.eq
+      local.get $v i32.load offset=12 global.get $epoch i32.eq
       global.get $step local.get $stop i64.lt_u i32.and if
         local.get $v i32.load offset=20 local.tee $k i32.const 1 i32.and if
           call $tick
@@ -466,7 +478,8 @@
   call $vec global.set $stream
   call $vec global.set $contexts
   i32.const 0 global.set $ioContexts
-  call $invalidate)
+  call $vec global.set $shadow
+  call $map global.set $symbols)
 (func (export "status") (result i32) global.get $status)
 (func (export "deFault") (param $slot i32)
   local.get $slot i32.eqz if i32.const 0 global.set $status i32.const 0 global.set $faultMsg end)
@@ -483,7 +496,8 @@
   local.get $previous global.set $status
   local.get $ctx call $len global.set $boundCount
   local.get $kind if call $vec global.set $commands end
-  global.get $contexts local.get $ctx call $vunshift call $invalidate
+  global.get $contexts local.get $ctx call $vunshift
+  local.get $ctx i32.const 1 call $changed
   i32.const 1)
 
 ;; Arity bytes at 256..383 give the number of stack slots to borrow.
