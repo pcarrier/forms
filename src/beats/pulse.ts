@@ -1,7 +1,7 @@
 import { formTokens } from "../syntax";
 import type { Pattern } from "./score";
 
-type Part = { start: number; end: number; text: string; items?: Part[]; offsets?: number[] };
+type Part = { start: number; end: number; text: string; items?: Part[]; offsets?: number[]; via?: Part[] };
 const counts = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen".split(" ");
 
 // Keep the offsets from BEST, including quotes and comments before a pattern.
@@ -50,11 +50,26 @@ function selected(input: Part[], decisions: [string, number][], route: Mark[], s
     while (n >= 0 && !predicate(out[n])) n--;
     return n;
   }
+  // Defer marking selectors until fill and drop have removed unused phrases.
+  function append(right: Part, via: Part[] = []) {
+    const left = out.pop()!;
+    out.push({ ...left, offsets: offsets(left)!.concat(offsets(right)!),
+      via: [...left.via ?? [], ...right.via ?? [], ...via] });
+  }
   function follow(items: Part[]) {
     for (const token of items) {
       const op = token.text;
       const decision = decisions[cursor];
-      if (decision && decision[0] === (op === "vary" ? "shift" : op)) {
+      // Form reports the actual index used by a helper ending in get +.
+      // Keep offsets from both literals, even if they contain the same notes.
+      if (decision?.[0] === "append:" + op) {
+        cursor++;
+        const choice = out[out.length - 1]?.items?.[decision[1]];
+        if (choice && offsets(choice) && out.length >= 2 && offsets(out[out.length - 2])) {
+          append(choice, [out.pop()!, token]);
+          continue;
+        }
+      } else if (decision && decision[0] === (op === "vary" ? "shift" : op)) {
         const index = decision[1];
         cursor++;
         if (op === "cond" || op === "if" || op === "when") {
@@ -69,7 +84,13 @@ function selected(input: Part[], decisions: [string, number][], route: Mark[], s
             const yes = out.pop();
             if (!index) branch = yes;
           } else if (op === "when") {
+            // A predicate such as section two = consumes its own operands.
+            // Retain the phrase underneath it when the branch doesn't run.
             if (out[out.length - 1]?.text === "every") out.splice(-2);
+            else {
+              const base = last(item => !!item.offsets);
+              if (base >= 0) out.splice(base + 1);
+            }
             if (!index) continue;
           }
           if (branch) {
@@ -83,9 +104,7 @@ function selected(input: Part[], decisions: [string, number][], route: Mark[], s
           const n = last(item => !!item.items);
           const choice = out[n]?.items?.[index];
           if (choice) {
-            out.splice(n).forEach(mark);
-            mark(token);
-            out.push(choice);
+            out.push({ ...choice, via: [...out.splice(n), token] });
             continue;
           }
         }
@@ -111,17 +130,18 @@ function selected(input: Part[], decisions: [string, number][], route: Mark[], s
       }
       if (op === "eval" && out[out.length - 1]?.items) {
         const branch = out.pop()!;
+        branch.via?.forEach(mark);
         mark(branch);
         mark(token);
         follow(branch.items!);
       } else if (op === "+" && out.length >= 2 && offsets(out[out.length - 1]) && offsets(out[out.length - 2])) {
-        const right = out.pop()!, left = out.pop()!;
-        out.push({ ...left, offsets: offsets(left)!.concat(offsets(right)!) });
+        append(out.pop()!);
       } else if (op === "drop") out.pop();
       else out.push(token);
     }
   }
   follow(input);
+  for (const part of out) part.via?.forEach(mark);
   return out;
 }
 

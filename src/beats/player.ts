@@ -2,10 +2,33 @@ import { createSynth, type AudioCommands, type Master, type Tap } from "../synth
 import { tickKey } from "./pulse";
 import type { Score } from "./score";
 
+// The audio scheduler can already be in the next bar while the previous
+// bar's last step is still audible. Keep its strips and source together.
+// A worker may also finish the following preview before the downbeat.
+export function barDisplay() {
+  let waiting: (() => void)[] | undefined;
+  return {
+    defer() { waiting = []; },
+    show(draw: () => void) { if (waiting) waiting.push(draw); else draw(); },
+    cancel() {
+      if (waiting) waiting.length = 0;
+      waiting = undefined;
+    },
+    downbeat() {
+      const batch = waiting;
+      if (batch) return () => {
+        if (waiting === batch) waiting = undefined;
+        for (const draw of batch.splice(0)) draw();
+      };
+    },
+  };
+}
+
 // The workspace owns the cursor, deadlines and score changes. This adapter
 // holds the browser objects that survive between clock ticks.
 export function player(audio: AudioCommands, tick: (now: number) => void, highlight: (step: number) => Set<number>,
     [poll, smooth, fade, release]: [number, number, number, number], tap: Tap) {
+  const display = barDisplay();
   let ctx: AudioContext, master: GainNode, bus: GainNode | undefined;
   let timer = 0, volume = 1;
   let sound: ReturnType<typeof createSynth>;
@@ -14,7 +37,7 @@ export function player(audio: AudioCommands, tick: (now: number) => void, highli
     sound = createSynth(ctx, bus!, plan, audio, tap);
   }
   return {
-    connect,
+    connect, display,
     setVolume(level: number) {
       volume = level;
       master?.gain.setTargetAtTime(level, ctx.currentTime, smooth);
@@ -35,11 +58,13 @@ export function player(audio: AudioCommands, tick: (now: number) => void, highli
     },
     hit(score: Score, step: number, at: number) {
       const session = bus;
+      const reveal = step === 0 ? display.downbeat() : undefined;
       sound(score.steps[step], at);
       // Only open editors need extra ticks for written rests between hits.
       // Anchor all markers to the audio clock, including swung subdivisions.
       window.setTimeout(() => {
         if (bus !== session) return;
+        reveal?.();
         const positions = highlight(step);
         const duration = score.seconds[step];
         for (const [, offset] of score.cues[step] ?? []) {
@@ -53,6 +78,7 @@ export function player(audio: AudioCommands, tick: (now: number) => void, highli
       }, (at - ctx.currentTime) * 1000);
     },
     stop() {
+      display.cancel();
       clearInterval(timer);
       const old = bus;
       bus = undefined;

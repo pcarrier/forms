@@ -71,3 +71,26 @@ test("a rest in a triplet gets a fractional cursor without a musical onset", () 
   expect(steps[5.333333]).toEqual([[code.indexOf("."), 1]]);
   expect(steps[10.666667]).toEqual([[code.indexOf("X"), 1]]);
 });
+
+test("the last step uses its own bar until the scheduled downbeat, even when the preview finishes early", async () => {
+  const { barDisplay } = await import("../src/beats/player");
+  const display = barDisplay(), drawn = [];
+  const paint = message => display.show(() => drawn.push(message));
+  paint("bar 0");
+  display.defer();
+  paint("bar 1");
+  const reveal = display.downbeat();
+  paint("preview 2");
+  expect(drawn).toEqual(["bar 0"]);
+  reveal();
+  paint("step 0");
+  expect(drawn).toEqual(["bar 0", "bar 1", "preview 2", "step 0"]);
+
+  display.defer();
+  paint("bar 2");
+  const stale = display.downbeat();
+  display.cancel();
+  paint("new piece");
+  stale();
+  expect(drawn.slice(4)).toEqual(["new piece"]);
+});

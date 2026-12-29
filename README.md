@@ -391,7 +391,11 @@ watch the code as you play. The chosen branch and phrase stay marked.
 Yellow follows each hit and lavender follows written rests. The notebook
 records choices in Form, so `choose` can distinguish even identical
 alternatives. A shift moves the cursor back to the original character.
-When a computed pattern has no matching source notes, the editor flashes
+In [Jungle](https://formic.id/beats#preset=jungle), the snare uses
+`splice` to append an eight-step ending. The cursor moves from the first
+phrase to that ending, or follows one full-bar fill every eighth bar.
+The editor tracks the selected index inside helpers ending in `get +`.
+When it can’t match a computed pattern to source notes, it flashes
 the voice word on each hit.
 
 Both pages open on **Blank** unless a shared link specifies a piece.

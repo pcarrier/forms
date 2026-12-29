@@ -60,15 +60,48 @@
   ~pair~ ( swap 'if #u32 0 ~branch~ swap 'if #u32 1 ~branch~ )
   ~body~ ( dup vec? [ ~watch~ ] when )
   ~single~ ( over dup bool? [ >u32 'when ~remember~ ] when drop ~body~ )
-  ~index~ ( over vec? over u? over2 i? | & [ 'get ~remember~ ] when )
-  ~hooks~ { cond [ ~clauses~ ] if [ ~pair~ ] when [ ~single~ ] get [ ~index~ ] eval [ ~body~ ] }
+  ~index~ (
+    over2 vec? [ over dup u? swap i? | ] [ #f ] if [ ~remember~ ] [ drop ] if )
+  ~hooks~ { cond [ ~clauses~ ] if [ ~pair~ ] when [ ~single~ ] get [ 'get ~index~ ] eval [ ~body~ ] }
+  #c "A helper can pick a phrase from a list and append it to the preceding
+      one. Read its current binding, so a redefinition takes effect immediately."
+  ~binding~ (
+    <contexts [
+      dup #u8 0 has [
+        dup #u8 0 get dup map? [ over2 has ! ] [ drop #t ] if
+      ] [ #f ] if
+    ] [ lpop drop ] while
+    dup #u8 0 has [ #u8 0 get swap get ] [ drop drop #u ] if )
+  ~joins~ (
+    dup tag? [ dup tag-number CodeTag = ] [ #f ] if [
+      immediate> dup vec? [ dup size #i32 2 >= ] [ #f ] if [
+        rpop '+ >sym = swap rpop 'get >sym = rot &
+      ] [ #f ] if
+    ] [ #f ] if )
+  ~after-list~ (
+    dup ~binding~ ~joins~ [
+      swap >str "append:" swap + rpush [ ~index~ get + ] + eval
+    ] [ drop [ ] swap lpush eval ] if )
+  ~phrase-list~ (
+    dup size #i32 0 = [ drop #f ] [
+      dup size #i32 1 - get dup vec? [ #u8 0 #u get-or str? ] [ drop #f ] if
+    ] if )
+  ~emit~ (
+    dup sym? [
+      ~hooks~ over has [
+        ~hooks~ over get rot swap + swap rpush
+      ] [
+        over ~phrase-list~ [
+          swap [ %19 ] + swap rpush [ ~after-list~ ] +
+        ] [ rpush ] if
+      ] if
+    ] [ rpush ] if )
   #c "Words that explicitly read the stream must see the original tokens."
   ~reads~ { def #t read #t literal #t discard-stream #t <stream #t }
   ~watch~ (
     dup [ ] #f rot [
       dup sym? [ ~reads~ over has [ swap drop #t swap ] when ] when
-      rot over dup sym? [ ~hooks~ swap [ ] get-or + ] [ drop ] if
-      swap rpush swap
+      rot swap ~emit~ swap
     ] each [ drop ] [ nip ] if )
   ~voices~ { kick #t snare #t hat #t air #t bass #t chord #t pluck #t
              cond #t if #t when #t }

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
+import { sourceSteps } from "../src/beats/pulse";
 import { createWorkspace } from "../src/beats/session";
 import { barStepLimit, createReader } from "../src/beats/score";
 
@@ -1530,7 +1531,6 @@ test("two vocoders on the same chord have independent analysers, lyrics and modu
 });
 
 test("the air playhead follows the actual branch, phrase and rotation across the entire Chiptune cycle", async () => {
-  const { sourceSteps } = await import("../src/beats/pulse");
   const run = await render(), blocks = parts("chiptune");
   const row = blocks.findIndex(s => s.startsWith('#c "Air · grab'));
   const code = blocks[row];
@@ -1560,8 +1560,68 @@ test("the air playhead follows the actual branch, phrase and rotation across the
   expect(seen.size).toBe(4);
 });
 
+// Jungle's phrases have distinct rhythms. Match the bass by rhythm so a
+// change of chord root still points at the original scale degree.
+function jungleOffsets(code, notes, spliced) {
+  const rhythm = text => text.replace(/[1-8]/g, "#");
+  const phrases = spliced ? [notes.slice(0, 8), notes.slice(8)] : [notes];
+  return phrases.flatMap(phrase => {
+    const start = rhythm(code).indexOf('"' + rhythm(phrase) + '"') + 1;
+    expect(start, phrase).toBeGreaterThan(0);
+    return Array.from(phrase, (_, i) => [[start + i, 1]]);
+  });
+}
+
+test("the Jungle snare follows both spliced halves, half-time and fills across all 32 bars", async () => {
+  const run = await render(), piece = source("jungle"), blocks = parts("jungle");
+  const row = blocks.findIndex(s => s.startsWith('#c "Snare · dodge'));
+  const code = blocks[row];
+  for (let bar = 0; bar < 32; bar++) {
+    const { patterns } = run(piece, bar).results[prelude.length + row];
+    const [{ notes }] = patterns;
+    const halfTime = bar >= 16 && bar < 24;
+    const fill = bar % 8 === 7;
+    const route = [], spliced = !halfTime && !fill;
+    expect(sourceSteps(code, patterns, bar, route), `bar ${bar}: ${notes}`).toEqual(jungleOffsets(code, notes, spliced));
+    const active = route.map(([start, len]) => code.slice(start, start + len));
+    expect(active.includes("splice")).toBe(spliced);
+    expect(active.includes("three")).toBe(spliced);
+    expect(active.includes("four")).toBe(!halfTime && fill);
+  }
+});
+
+test("the Jungle kick and bass track spliced phrases through when, fills and harmony", async () => {
+  const run = await render(), piece = source("jungle"), blocks = parts("jungle");
+  const rows = ["Kick · splice", "Bass · lock"].map(title => blocks.findIndex(s => s.includes(title)));
+  for (let bar = 0; bar < 32; bar++) {
+    const { results } = run(piece, bar);
+    const spliced = (bar < 16 || bar >= 24) && bar % 8 !== 7;
+    for (const row of rows) {
+      const { patterns } = results[prelude.length + row];
+      const [{ voice, notes }] = patterns;
+      if (notes === ".".repeat(16)) continue; // Generated rest has no written glyphs.
+      const expected = jungleOffsets(blocks[row], notes, spliced);
+      expect(sourceSteps(blocks[row], patterns, bar), `${voice} bar ${bar}: ${notes}`).toEqual(expected);
+    }
+  }
+});
+
+test("a renamed helper selects the actual ending even with identical alternatives and a local override", async () => {
+  const run = await render();
+  const code = '"x..." [ "X..." "X..." ] finish kick';
+  const base = '{ finish ( one get + ) } enter';
+  for (const [definition, at] of [
+    [base, code.lastIndexOf("X")],
+    [base + ' { finish ( zero get + ) } enter', code.indexOf("X")],
+  ]) {
+    const { patterns } = run(definition + "\n\n" + code, 0, starter).results[prelude.length + 1];
+    const steps = sourceSteps(code, patterns, 0);
+    expect(steps[4]).toEqual([[at, 1]]);
+    expect(steps[15]).toEqual([[at + 3, 1]]);
+  }
+});
+
 test("playback follows identical branches, nested eval and literal arms without changing the program", async () => {
-  const { sourceSteps } = await import("../src/beats/pulse");
   const run = await render();
   for (const [code, last] of [
     ['#f [ "1." ] [ "1." ] if bass', true],

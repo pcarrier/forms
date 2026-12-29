@@ -189,6 +189,7 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
   for (const cmd of workspace.event<Command[]>(event, input)) {
     switch (cmd[0]) {
       case "page": {
+        player.display.cancel();
         presets.value = cmd[1] === "blank" ? "" : cmd[1];
         presets.disabled = false;
         picker.close();
@@ -229,7 +230,7 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
         status.value = cmd[1];
         status.className = cmd[2];
         break;
-      case "text": get(cmd[1]).textContent = cmd[2]; break;
+      case "text": player.display.show(() => { get(cmd[1]).textContent = cmd[2]; }); break;
       case "hidden": get(cmd[1]).hidden = cmd[2]; break;
       case "meters": meters(...cmd.slice(1) as View[]); break;
       case "sliders": sliders(cmd[1]); break;
@@ -249,17 +250,22 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
       case "playing": get("play").classList.toggle("playing", cmd[1]); break;
       case "render": render(cmd[1], cmd[2], cmd[3], cmd[4], cmd[5]); break;
       case "present":
-        present();
+        player.display.show(() => present());
         queued = undefined;
         current = frame;
         break;
       case "queue":
         queued = frame;
-        if (cmd[1]) preview(frame, cmd[1], cmd[2]);
+        if (cmd[1]) player.display.show(() => preview(frame, cmd[1], cmd[2]));
         break;
-      case "repeat": preview(current, cmd[1]); break;
+      case "repeat": {
+        const repeat = current;
+        player.display.show(() => preview(repeat, cmd[1]));
+        break;
+      }
       case "advance":
-        present(true);
+        if (event === "tick") player.display.defer();
+        player.display.show(() => present(true));
         current = queued;
         queued = undefined;
         if (cmd[1]) player.connect(current!.score.master);
@@ -270,13 +276,15 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
           stage?.hit(current!.score, step, at);
         }
         break;
-      case "position": setBar(cmd[1]); break;
+      case "position": player.display.show(() => setBar(cmd[1])); break;
       case "paint": {
         if (!current) break;
         const { words, results, score } = current;
-        if (updateVocabulary(words)) rows.forEach(row => row.repaint());
-        const [, ...rowsToPaint] = cmd;
-        for (const index of rowsToPaint) display(index, results[index], score.master);
+        player.display.show(() => {
+          if (updateVocabulary(words)) rows.forEach(row => row.repaint());
+          const [, ...rowsToPaint] = cmd;
+          for (const index of rowsToPaint) display(index, results[index], score.master);
+        });
         break;
       }
       case "inspect": display(cmd[1], frame!.results[cmd[1]], frame!.score.master); break;
