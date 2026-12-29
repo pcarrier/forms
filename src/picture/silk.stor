@@ -1,5 +1,12 @@
-y #f64 11 *
-x #f64 5 * t + sin +
-x #f64 3 * y + t - cos
-#f64 3 * + sin
-#f64 2 * y #f64 4 * + sea
+[ folds 1 36 1 ] #f64 11 slider
+[ ripple 0 16 1 ] #f64 5 slider
+[ slant -16 16 1 ] #f64 3 slider
+[ bend -8 8 0.1 ] #f64 3 slider
+[ shine 0 6 0.1 ] #f64 2 slider
+[ tint -12 12 0.5 ] #f64 4 slider
+
+y folds *
+x ripple * t + sin +
+x slant * y + t - cos
+bend * + sin
+shine * y tint * + sea

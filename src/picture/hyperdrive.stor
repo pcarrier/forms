@@ -1,0 +1,23 @@
+[ lanes 24 380 2 ] #f64 176 slider
+[ speed -4 5 1 ] #f64 2 slider
+[ streak 0.02 0.25 0.01 ] #f64 0.09 slider
+[ spin -1 1 0.05 ] #f64 0.15 slider
+[ core 0.05 0.5 0.01 ] #f64 0.24 slider
+
+#c "Give each ray its own starting distance."
+r angle t sin spin * + #f64 6.283185307179586 / lanes *
+dup floor #f64 1.2457 * sin #f64 334.21 * fract
+over2 #f64 0.001 + log #f64 0.78 * +
+t speed * #f64 6.283185307179586 / - fract
+#f64 1 swap - streak / sq
+
+#c "Narrow the wake and fade it into the vanishing point."
+over fract #f64 0.5 - #f64 11 * sq +
+#f64 1 + #f64 1 swap /
+rot sq dup core sq + / * #f64 2.8 *
+swap floor #f64 1.7 * cos #f64 0.85 > [
+  dup dup #f64 0.55 * swap sq #f64 0.34 *
+] [
+  dup sq #f64 0.44 * over #f64 0.74 * rot #f64 1.5 *
+] if
+#f64 0.055 +

@@ -22,10 +22,109 @@
         sequence [ #i8 -11 ] over size rpush lpush
         rot swap + swap
       ] [
-        words swap get untag
-        dup vec? [ swap + ] [ [ ] swap rpush #u8 0 rpush emit ] if
+        words swap get dup kind F64Kind = [
+          [ #i8 -48 ] swap rpush emit
+        ] [
+          untag dup vec? [ swap + ] [ [ ] swap rpush #u8 0 rpush emit ] if
+        ] if
       ] if ] if ] if
     ] while drop )
-  pack ( 'code get stor> <data { } swap 'tokens >sym swap set enter
-         clear-data tokens sequence leave )
+  pack ( dup 'vars "{ }" get-or stor> words swap +
+         { } swap 'words >sym swap set enter
+         'code get stor> <data { } swap 'tokens >sym swap set enter
+         clear-data tokens sequence leave leave )
+} enter
+
+#c "Check the packed program without running a pixel. Use the VM data stack
+    for the shader's abstract stack. A scalar is its U8 kind. A quotation
+    is the I32 address of its header, so even identical bodies stay distinct.
+    The limits match the uniform buffer, stacks and loop in shader.ts."
+{
+  stream-limit #i32 160
+  stack-limit #i32 16
+  step-limit #i32 512
+  require ( ! [ "Unsupported GPU program." fault ] when )
+  store ( >sym <contexts #u8 0 get swap rot set leave enter )
+
+  need-float ( F64Kind = require )
+  need-bool ( BoolKind = require )
+  binary ( need-float need-float F64Kind )
+  unary ( need-float F64Kind )
+  compare ( need-float need-float BoolKind )
+  logic ( need-bool need-bool BoolKind )
+  literal-float (
+    #c "Subtracting infinity or NaN from itself does not give zero."
+    operand >f32 dup - #f32 0 = require F64Kind )
+  literal-bool (
+    operand #u8 0 = operand #u8 1 = | require BoolKind )
+  quotation (
+    operand kind I32Kind = require
+    operand #i32 0 >= operand end pc - <= & require
+    pc #i32 1 -
+    pc operand + 'pc store )
+
+  #c "The budget covers all visited paths, including returns. Carry the
+      remaining count out of each frame. Reject recursion past the GLSL
+      frame limit even if the data stack stays small."
+  check-call (
+    dup kind I32Kind = require
+    #c "The body starts just after the header and spans its operand."
+    dup ops swap get #u8 1 get
+    swap #i32 1 + swap over +
+    { } swap 'end >sym swap set swap 'pc >sym swap set
+        'depth >sym depth #i32 1 + set enter
+    depth stack-limit <= require
+    walk
+    budget leave 'budget store )
+
+  #c "Both arms see the same incoming stack and must leave the same slots.
+      Only scalar kinds and checked addresses are replayed here. The false
+      arm of when leaves the input unchanged."
+  check-branch (
+    { } swap 'no >sym swap set swap 'yes >sym swap set enter
+    kind U8Kind = require
+    <data 'before store
+    yes check-call
+    <data 'after store
+    clear-data before eval
+    no #n = ! [ no check-call ] when
+    <data after = require
+    budget leave 'budget store )
+
+  #c "Only the fixed effects below are executable. STORK's own stack
+      words shuffle the slots, including checks for stack underflow."
+  effects {
+    #i8 -48 [ literal-float ] #i8 -3 [ literal-bool ] #i8 -11 [ quotation ]
+    #u8 1 [ ] #u8 2 [ check-call ]
+    #u8 36 [ dup ] #u8 37 [ over ] #u8 38 [ over2 ]
+    #u8 39 [ check-branch ] #u8 40 [ #n check-branch ]
+    #u8 48 [ drop ] #u8 50 [ rot ] #u8 51 [ swap ]
+    #u8 64 [ binary ] #u8 65 [ binary ] #u8 66 [ binary ] #u8 67 [ binary ]
+    #u8 72 [ compare ] #u8 73 [ compare ]
+    #u8 74 [ dup kind U8Kind = require = require BoolKind ]
+    #u8 75 [ compare ] #u8 76 [ compare ]
+    #u8 77 [ logic ] #u8 78 [ logic ] #u8 79 [ need-bool BoolKind ]
+    #u8 128 [ F64Kind ] #u8 129 [ F64Kind ] #u8 130 [ F64Kind ]
+    #u8 131 [ unary ] #u8 132 [ unary ] #u8 133 [ binary ]
+    #u8 134 [ unary ] #u8 135 [ unary ] #u8 136 [ unary ] #u8 137 [ unary ]
+  }
+  walk (
+    budget #i32 0 > require budget #i32 1 - 'budget store
+    pc end < [
+      ops pc get dup #u8 1 get 'operand store
+      pc #i32 1 + 'pc store
+      #u8 0 get effects swap get eval
+      <data size stack-limit <= require
+      walk
+    ] when )
+  validate (
+    dup size stream-limit <= require
+    { } swap 'ops >sym swap set enter
+    step-limit 'budget store #i32 0 'pc store
+    #i32 0 'depth store ops size 'end store
+    walk
+    need-float need-float need-float
+    <data size #i32 0 = require
+    ops leave )
+  validated-pack ( pack validate )
 } enter

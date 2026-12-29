@@ -1,0 +1,32 @@
+[ rows 1 8 0.5 ] #f64 2.5 slider
+[ radius 0.15 0.5 0.01 ] #f64 0.49 slider
+[ drift 0 0.5 0.01 ] #f64 0.12 slider
+[ film 1 25 0.5 ] #f64 6 slider
+
+#c "Stagger the rows as the bubbles rise."
+y rows * t #f64 3.141592654 / +
+dup floor #f64 3.141592654 *
+dup cos #f64 0.25 * x rows * +
+over t + sin drift * +
+
+#c "Each bubble swells in its own time."
+dup floor #f64 4 * over2 + t + cos
+#f64 0.18 * #f64 0.82 + radius *
+rot drop rot
+fract #f64 0.5 - rot fract #f64 0.5 -
+over2 / swap over2 / rot drop
+over over + rot sq rot sq +
+
+dup #f64 1 < [
+  over #f64 -1 < over #f64 0.76 < & [
+    drop drop #f64 0.86 #f64 0.97 #f64 1
+  ] [
+    swap #f64 3 * t + over film * +
+    swap sq #f64 0.49 * #f64 0.06 + swap
+    dup cos #f64 1 + over2 * rot rot
+    dup #f64 2.094 - cos #f64 1 + over2 * rot rot
+    #f64 2.094 + cos #f64 1 + *
+  ] if
+] [
+  drop drop #f64 0.015 #f64 0.055 #f64 0.1
+] if

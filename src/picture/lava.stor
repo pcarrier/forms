@@ -1,0 +1,29 @@
+[ radius 0.08 0.36 0.01 ] #f64 0.22 slider
+[ spread 0.2 0.8 0.01 ] #f64 0.57 slider
+[ rise 0.1 0.7 0.01 ] #f64 0.43 slider
+[ heat 0.1 2 0.05 ] #f64 1.65 slider
+
+#c "Add the influence of four moving drops."
+#f64 1 x spread + sq
+y t sin rise * - sq + #f64 0.009 + /
+
+#f64 0.8 x t cos spread * - sq
+y t cos rise * + sq + #f64 0.009 + / +
+
+#f64 0.65 x #f64 0.1 + sq
+y t sin rise * + sq + #f64 0.009 + / +
+
+#f64 0.48 x #f64 0.08 - sq
+y t cos rise * - sq + #f64 0.009 + / +
+
+radius sq *
+dup #f64 1 < [
+  dup sq #f64 0.58 * #f64 0.09 +
+  over #f64 0.04 * #f64 0.018 +
+  rot #f64 0.16 * #f64 0.22 +
+] [
+  #f64 1 swap /
+  dup sq sq #f64 0.55 *
+  swap #f64 1 swap - sq heat *
+  #f64 1 rot over2 + rot sq #f64 0.6 *
+] if

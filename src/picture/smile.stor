@@ -1,0 +1,44 @@
+[ blinks 0 8 1 ] #f64 3 slider
+[ spacing 0.1 0.34 0.01 ] #f64 0.22 slider
+[ eyes 0.04 0.09 0.005 ] #f64 0.065 slider
+[ grin 0.15 0.4 0.01 ] #f64 0.32 slider
+[ rays 2 32 1 ] #f64 14 slider
+
+r #f64 0.59 < [
+  #c "Mirror one eye and squash both for a blink."
+  x abs spacing - dup sq
+  y #f64 0.14 +
+  t blinks * cos #f64 -0.96 < [
+    #f64 0.14
+  ] [ #f64 1.55 ] if / sq +
+  eyes sq < [
+    #f64 0.02 + sq
+    y #f64 0.175 + sq + #f64 0.021 sq < [
+      #f64 1 #f64 1 #f64 1
+    ] [
+      #f64 0.14 #f64 0.05 #f64 0.12
+    ] if
+  ] [
+    #c "Cut the grin from a circle."
+    drop x sq y #f64 0.06 - sq + grin sq <
+    y #f64 0.095 > & [
+      x sq y grin - #f64 0.11 - sq + #f64 0.18 sq < [
+        #f64 1 #f64 0.24 #f64 0.38
+      ] [
+        #f64 0.26 #f64 0.05 #f64 0.15
+      ] if
+    ] [
+      x abs #f64 0.4 - sq
+      y #f64 0.06 - #f64 1.55 * sq +
+      #f64 0.088 sq < [
+        #f64 1 #f64 0.42 #f64 0.28
+      ] [
+        #f64 1 y #f64 -0.34 * #f64 0.78 + #f64 0.1
+      ] if
+    ] if
+  ] if
+] [
+  #f64 0.13
+  angle rays * t + cos #f64 0.065 * #f64 0.64 +
+  #f64 0.84
+] if

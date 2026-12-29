@@ -1,5 +1,6 @@
 {
   sq ( dup * )
+  fract ( dup floor - )
   r ( x sq y sq + sqrt )
   angle ( y x atan2 )
   wave ( cos #f64 0.5 * #f64 0.5 + )

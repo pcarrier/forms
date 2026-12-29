@@ -1,7 +1,12 @@
-x #f64 0.38 + sq y sq + sqrt
-#f64 27 * t - cos
+[ distance 0 1 0.01 ] #f64 0.38 slider
+[ waves 1 80 1 ] #f64 27 slider
+[ offset -3.2 3.2 0.1 ] #f64 0 slider
+[ contrast 0.1 6 0.1 ] #f64 1.8 slider
 
-x #f64 0.38 - sq y sq + sqrt
-#f64 27 * t - cos
+x distance + sq y sq + sqrt
+waves * t - cos
 
-+ #f64 1.8 * prism
+x distance - sq y sq + sqrt
+waves * t - offset + cos
+
++ contrast * prism

@@ -1,10 +1,13 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { createController } from "../src/evaluate";
-import { run } from "../src/studio-run";
+import { prepare, run } from "../src/studio-run";
+import { pack as packShader } from "../src/picture/gpu";
+import { maxDepth, maxOps, maxSteps } from "../src/picture/shader";
 import { runtime, stork } from "../wat/harness.mjs";
 
-const source = name => readFileSync(`src/picture/${name}.stor`, "utf8").trim();
+const read = path => readFileSync(`src/${path}.stor`, "utf8").trim();
+const source = name => read("picture/" + name);
 const library = source("library");
 
 async function compiler() {
@@ -35,6 +38,43 @@ test("pack preserves nested quotation boundaries and uses the loaded STORK defin
   expect(custom("pack", { code: "x twice" })).toEqual([[128, 0], [36, 0], [64, 0]]);
 });
 
+test("the checker honors the GLSL program, stack, call and execution limits", async () => {
+  const { vm } = await runtime();
+  const shader = [stork, library, source("pack")].join("\n");
+  const checked = code => packShader(vm, shader, code);
+  const slots = n => "x ".repeat(n) + "drop ".repeat(n - 3);
+  const calls = n => "[ ".repeat(n) + "x " + "] eval ".repeat(n) + "y t";
+  // Four calls each cost n noops, eval and return. Also count the header,
+  // three dups, three channels and the final return from the outer program.
+  const repeated = "[ " + "noop ".repeat((maxSteps - 8) / 4 - 2) + "] dup eval dup eval dup eval eval x y t";
+  const full = "x y t " + "noop ".repeat(maxOps - 3);
+  // Both arms consume the shared budget even though they reuse one body.
+  const branches = n => "[ " + "noop ".repeat(n) + "] #t [ dup eval dup eval dup eval ] dup if drop x y t";
+  for (const code of [full, slots(maxDepth), calls(maxDepth), repeated, branches(80)]) {
+    expect(checked(code), code).toBeDefined();
+  }
+  for (const code of [full + "noop", slots(maxDepth + 1), calls(maxDepth + 1), repeated + " noop", branches(81)]) {
+    expect(checked(code), code).toBeUndefined();
+  }
+});
+
+test("validation rejects malformed packed headers before the shader reads them", async () => {
+  const { vm } = await runtime();
+  const shader = [stork, library, source("pack")].join("\n");
+  function check(header) {
+    vm.init();
+    vm.recv(0, 0, shader + "\n[ " + header +
+      " [ #u8 48 #u8 0 ] [ #u8 128 #u8 0 ] [ #u8 129 #u8 0 ] [ #u8 130 #u8 0 ] ] validate");
+    vm.advance(0, 500_000);
+    return JSON.parse(vm.result(0))[0][1];
+  }
+  expect(check("[ #i8 -11 #i32 0 ]")).toBe("HALT");
+  for (const header of ["[ #i8 -11 #i32 -1 ]", "[ #i8 -11 #f64 0.5 ]", "[ #i8 -11 #i32 5 ]",
+    "[ #i8 -3 #u8 2 ]", "[ #i8 -48 #f64 -1e55 ]"]) {
+    expect(check(header), header).toBe("FAULT");
+  }
+});
+
 function expand(ops) {
   const result = [];
   for (let i = 0; i < ops.length; i++) {
@@ -48,17 +88,33 @@ function expand(ops) {
   return result.join(" ");
 }
 
-test("expanded opcodes reproduce every picture in STORM", async () => {
-  const pack = await compiler();
+test("packed opcodes reproduce every picture at default and extreme slider settings", async () => {
   const { vm } = await runtime();
-  const render = code => run(vm, {
-    program: `${stork}\n${library}\ndef shade ( ${code} ) raster`,
-    width: 16, time: 750,
-  });
-  for (const name of ["plasma", "tunnel", "iris", "ripples", "tiles", "silk", "eclipse", "loom"]) {
-    const code = source(name);
-    const expanded = expand(pack(code));
-    expect(render(expanded), name).toEqual(render(code));
+  const controller = createController(vm, stork, source("examples") + "\n" + read("studio"));
+  const files = Object.fromEntries(readdirSync("src/picture").filter(file => file.endsWith(".stor"))
+    .map(file => file.slice(0, -5)).map(key => [key, source(key)]));
+  const [, choices] = controller("init", files);
+  expect(choices).toHaveLength(24);
+  const worker = (await runtime()).vm;
+  const shader = [stork, library, source("pack")].join("\n");
+  const setup = [shader, read("plot/sliders"), source("controls")].join("\n");
+  const render = program => run(worker, { program: [stork, library, program].join("\n"), width: 16, time: 750 });
+  for (const [preset] of choices) {
+    function check(request) {
+      const { code, vars, program, controls } = prepare(worker, setup, request);
+      const ops = packShader(worker, shader, code, vars);
+      expect(ops, preset).toBeDefined();
+      expect(render(`def shade ( ${expand(ops)} ) raster`), preset).toEqual(render(program));
+      controller("accept", controls);
+      return controls;
+    }
+    const initial = check(controller("navigate", { preset })[4]);
+    expect(initial.length, preset).toBeGreaterThan(0);
+    for (const bound of [1, 2]) {
+      const values = Object.fromEntries(initial.map(row => [row[0], row[bound]]));
+      const changed = check(controller("adjust", values));
+      expect(Object.fromEntries(changed.map(row => [row[0], row[5]])), preset).toEqual(values);
+    }
   }
 });
 

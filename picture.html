@@ -13,13 +13,41 @@
     <a href="/">formic.id</a>
     <h1>Form a picture</h1>
     <div id="examples" role="group" aria-label="Example programs"></div>
-    <main>
-      <section aria-label="Result">
+    <main id="viewer">
+      <section id="frame" aria-label="Result">
         <canvas id="image" width="640" height="480" aria-label="Image produced by the pixel program"></canvas>
-        <div class="row controls">
+        <div class="row controls" id="transport">
           <button id="play" disabled>▶ Play</button>
-          <input type="range" id="time" min="0" max="6283" value="0" aria-label="Time in thousandths of a radian" />
+          <input type="range" id="time" min="0" max="12566" value="0" aria-label="Time in milliseconds" />
           <output id="clock" for="time"></output>
+          <button id="tune" aria-controls="panel" aria-expanded="false">Controls</button>
+          <button id="fullscreen" title="Toggle fullscreen (F)">Fullscreen</button>
+        </div>
+        <div class="row settings">
+          <label>Speed
+            <select id="speed">
+              <option value="-2">−2×</option><option value="-1">−1×</option><option value="-0.5">−½×</option>
+              <option value="0.1">0.1×</option><option value="0.25">¼×</option><option value="0.5">½×</option>
+              <option value="1" selected>1×</option><option value="1.5">1.5×</option>
+              <option value="2">2×</option><option value="4">4×</option>
+            </select>
+          </label>
+          <label>Resolution
+            <select id="resolution">
+              <option value="1">100%</option>
+              <option value="0.75">75%</option><option value="0.5">50%</option><option value="0.25">25%</option>
+              <option value="160">160 px</option><option value="320">320 px</option>
+              <option value="640">640 px</option><option value="960">960 px</option><option value="1280">1280 px</option>
+            </select>
+          </label>
+          <label>Frame
+            <select id="aspect">
+              <option value="0">Auto</option><option value="1">1∶1</option>
+              <option value="1.3333333333333333">4∶3</option>
+              <option value="1.7777777777777777">16∶9</option>
+              <option value="0.5625">9∶16</option>
+            </select>
+          </label>
         </div>
         <div class="row readout">
           <span id="point"></span>
@@ -37,11 +65,28 @@
           <p>The shader holds 160 instruction slots and uses 32-bit precision. Other programs run in the full WebAssembly VM. Uncheck WebGL to compare the 64-bit result.</p>
         </details>
       </section>
-      <!-- editor -->
+      <section id="panel" aria-label="Picture controls">
+        <div class="row heading">
+          <h2 id="title"></h2>
+          <select id="preset" aria-label="Choose a picture"></select>
+          <button id="shuffle" disabled>Shuffle</button>
+          <button id="defaults" disabled>Defaults</button>
+        </div>
+        <div id="sliders"></div>
+        <template id="slider">
+          <label><span></span><input type="range" /></label>
+          <input type="number" />
+          <span></span>
+        </template>
+        <!-- editor -->
+      </section>
       <details class="guide">
         <summary>How to color a pixel</summary>
         <p>STORM runs your program once per pixel. Leave three <code>#f64</code> values on the stack, in red, green, blue order. A channel at 0 is dark and 1 is full brightness. Try a simple gradient.</p>
         <pre>x wave   y wave   t wave</pre>
+        <p>To add a control, put a declaration at the top. Give it a name, minimum, maximum, step and optional unit. The number after <code>#f64</code> sets the default. Use the name anywhere in the shader.</p>
+        <pre>[ rings 1 50 1 ] #f64 12 slider
+r rings * t - prism</pre>
         <p>Try a warm circle on a cool background. Each pixel runs just one branch.</p>
         <pre>r #f64 0.5 &lt; [
   x t + dusk
@@ -49,10 +94,13 @@
   y t - sea
 ] if</pre>
         <dl>
-          <dt>x y</dt><dd>The center is (0, 0). The horizontal axis runs from −1 to 1. The vertical axis runs from −0.75 at the top to 0.75 at the bottom. Point at the picture to inspect a pixel.</dd>
-          <dt>t</dt><dd>Time loops from 0 to 2π in twelve seconds. Pause to render a detailed 640 × 480 still.</dd>
+          <dt>x y</dt><dd>The center is (0, 0). The vertical axis runs from −0.75 at the top to 0.75 at the bottom. The horizontal axis spans −1 to 1 in the 4∶3 frame and expands with the width. Point at the picture to inspect a pixel.</dd>
+          <dt>t</dt><dd>Time in seconds, looping at 4π. Choose a negative speed to play backwards.</dd>
+          <dt>Resolution</dt><dd>At 100%, each device pixel gets its own sample, even during playback. Pick a smaller percentage for faster frames or a fixed pixel width for the picture and its PNG.</dd>
+          <dt>Fullscreen</dt><dd>Press F or double-click the picture. Auto framing fills the screen. Move the pointer or tap to reveal the toolbar, then choose Controls to switch pictures or tune the shader. Escape exits.</dd>
           <dt>r angle</dt><dd>Distance and angle from the center. All angles use radians.</dd>
           <dt>sin cos wave</dt><dd>Sine, cosine and a cosine scaled to the range 0 to 1.</dd>
+          <dt>fract</dt><dd>Subtract the floor to repeat a shape at every integer.</dd>
           <dt>prism dusk sea</dt><dd>Turn a single number into three color channels. Swap the last word of a program to try another palette.</dd>
           <dt>if when</dt><dd>Use <code>test [ yes ] [ no ] if</code> or <code>test [ yes ] when</code>. For WebGL, both paths must leave the same stack types.</dd>
         </dl>

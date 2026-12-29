@@ -186,7 +186,7 @@ export default defineConfig(() => {
         Shapes: shapes.map(file => "src/plot/" + file),
         Sketches: readdirSync("src/plot").filter(file => file.endsWith(".stor") && !shapes.includes(file))
           .sort().map(file => "src/plot/" + file),
-        Page: ["plot.html", "src/plot.ts", "src/plot/drawing.ts", "src/plot.css", "src/beats/editor.ts", "src/editor.css", ...shared],
+        Page: ["plot.html", "src/plot.ts", "src/plot/drawing.ts", "src/slider.ts", "src/plot.css", "src/beats/editor.ts", "src/editor.css", ...shared],
       },
       runtime: programRuntime,
     },
@@ -194,13 +194,15 @@ export default defineConfig(() => {
   for (const page of studios) {
     const dir = "src/" + page + "/";
     const files = readdirSync(dir).filter(name => name.endsWith(".stor")).sort();
-    const library = ["examples.stor", "library.stor", "pack.stor"];
+    const library = ["examples.stor", "library.stor", "pack.stor", "controls.stor", "viewer.stor"];
     pages["/" + page + ".html"] = {
       main: {
-        Form: ["/stork.stor", "src/studio.stor", ...library.filter(name => files.includes(name)).map(name => dir + name)],
+        Form: ["/stork.stor", "src/studio.stor", ...(page === "picture" ? ["src/plot/sliders.stor"] : []),
+          ...library.filter(name => files.includes(name)).map(name => dir + name)],
         Examples: files.filter(name => !library.includes(name)).map(name => dir + name),
         ...(page === "picture" ? { WebGL: ["src/picture/gpu.ts", "src/picture/shader.ts"] } : {}),
         Page: [page + ".html", "src/studio.html", "src/studio.css", "src/studio.ts", "src/studio-worker.ts", "src/studio-run.ts",
+          ...(page === "picture" ? ["src/slider.ts", "src/picture/viewer.ts"] : []),
           "src/beats/editor.ts", "src/editor.css", ...shared],
       },
       runtime: studioRuntime,

@@ -1,3 +1,4 @@
+import { slider, type Slider } from "./slider";
 import createVM from "../wat/runtime.js";
 import { createController, createEvaluator } from "./evaluate";
 import type { Drawing } from "./plot/drawing";
@@ -25,7 +26,6 @@ const [vm, entries] = await Promise.all([createVM(), Promise.all([...links].map(
 const { workspace, ...sources } = Object.fromEntries(entries);
 const run = createController(vm, sources.stork, workspace);
 
-type Slider = [string, number, number, number, string, number, string];
 type Command =
   | ["words", string[]] | ["swatch", string, string] | ["sample", string, string, string, string]
   | ["page", string, string, string] | ["sliders", Slider[]] | ["ink", string, string[]]
@@ -128,7 +128,7 @@ function apply(commands: Command[], drawing?: Drawing) {
         get("sliders").replaceChildren();
         break;
       case "sliders":
-        get("sliders").replaceChildren(...cmd[1].map(slider));
+        get("sliders").replaceChildren(...cmd[1].map(row => slider(row, (key, value) => send("slider", { key, value }))));
         break;
       case "ink":
         select("inks", cmd[1]);
@@ -180,26 +180,6 @@ function apply(commands: Command[], drawing?: Drawing) {
   if (samples.length) void gallery(samples);
 }
 
-function slider([key, min, max, step, unit, value]: Slider) {
-  const row = get<HTMLTemplateElement>("slider").content.cloneNode(true) as DocumentFragment;
-  const [label, suffix] = row.querySelectorAll("span");
-  label.textContent = key;
-  suffix.textContent = unit;
-  const [range, number] = row.querySelectorAll("input");
-  for (const control of [range, number]) Object.assign(control, { min, max, step, value });
-  number.setAttribute("aria-label", "Set " + key);
-  range.oninput = () => {
-    number.value = range.value;
-    send("slider", { key, value: range.valueAsNumber });
-  };
-  number.oninput = () => {
-    if (!number.value || !number.validity.valid) return;
-    range.value = number.value;
-    send("slider", { key, value: range.valueAsNumber });
-  };
-  number.onblur = () => number.value = range.value;
-  return row;
-}
 code.oninput = () => send("edit", { code: code.value });
 get("reset").onclick = () => send("reset");
 seek.oninput = () => send("seek", { value: seek.valueAsNumber });

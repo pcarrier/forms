@@ -8,7 +8,7 @@
   put ( >sym <contexts #u8 0 get swap rot set leave enter )
   field ( draft swap get )
   update ( draft rot rot set 'draft put )
-  initial ( { 'past [ ] } 'code files preset get set 'value start set )
+  initial ( { 'past [ ] 'values { } 'bindings { } } 'code files preset get set 'value start set )
   view (
     [ ] preset rpush 'code field rpush 'value field rpush 'past field size rpush
     'code field size #i32 8192 > [ "" ] [ 'code field compile ] if rpush )
@@ -16,6 +16,7 @@
   navigate (
     dup 'preset first get-or examples over has ! [ drop first ] when 'preset put
     initial 'draft put
+    'values over 'values { } get-or update
     dup 'code has [ 'code over 'code get update ] when
     dup 'value has [ 'value over 'value get update ] when
     drop view )
@@ -28,5 +29,6 @@
   share (
     drop { } 'preset preset set
     'code field files preset get = ! [ 'code 'code field set ] when
-    'value field start = ! [ param 'value field >str set ] when >vec )
+    'value field start = ! [ param 'value field >str set ] when
+    'values field [ >str swap "v." swap + swap set ] each-kv >vec )
 } enter

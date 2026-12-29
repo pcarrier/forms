@@ -1,0 +1,32 @@
+[ columns 1 11 1 ] #f64 5 slider
+[ pixels 7 32 1 ] #f64 9 slider
+[ bob 0 0.4 0.01 ] #f64 0.12 slider
+[ pulse 0 0.16 0.01 ] #f64 0.07 slider
+[ tempo 1 7 1 ] #f64 3 slider
+
+#c "Offset each column, then snap to a coarse pixel grid."
+x columns * #f64 0.5 * #f64 0.5 +
+dup fract #f64 0.5 - pixels * #f64 0.5 + floor pixels / #f64 2 *
+swap floor #f64 1.57 * t + sin bob *
+y columns * #f64 0.5 * + #f64 0.5 + fract
+#f64 0.5 - pixels * #f64 0.5 + floor pixels / #f64 2 *
+
+#c "Bend the top of a circle into two lobes."
+over abs sqrt #f64 0.81 * over + #f64 0.28 - sq
+over2 sq + #f64 0.33 - t tempo * cos pulse * -
+
+dup #f64 0 < [
+  drop
+  over #f64 0.33 + sq over #f64 0.44 + sq + #f64 0.013 < [
+    drop drop #f64 1 #f64 0.92 #f64 0.79
+  ] [
+    swap drop
+    #f64 1 over #f64 -0.5 * #f64 0.24 +
+    rot #f64 0.28 * #f64 0.41 +
+  ] if
+] [
+  swap drop swap drop
+  #f64 4 * #f64 1 + sq #f64 1 swap /
+  dup #f64 0.46 * #f64 0.09 +
+  #f64 0.035 rot #f64 0.21 * #f64 0.19 +
+] if

@@ -1,0 +1,60 @@
+#c "The browser supplies physical dimensions and timestamps. All frame
+    calculations use the same units for WebGL, WebAssembly and saved PNGs."
+{
+  pixel-count ( #f64 0.5 + >i64 dup #i64 1 < [ drop #i64 1 ] when )
+  dimensions (
+    { } swap 'screen >sym swap set enter
+    { } 'w >sym screen 'width get >f64 set 'h >sym screen 'height get >f64 set
+        'scale >sym screen 'resolution get >f64 set
+        'aspect >sym screen 'aspect get >f64 set enter
+    [ ] scale #f64 1 > [
+      #c "A fixed output width. Auto uses the viewport ratio in fullscreen."
+      scale pixel-count rpush
+      scale aspect dup #f64 0 = [
+        drop screen 'full get [ w h / ] [ #f64 4 #f64 3 / ] if
+      ] when / pixel-count rpush
+    ] [
+      #c "Fit a chosen shape within the screen, then sample at the requested scale."
+      screen 'full get aspect #f64 0 > & [
+        w h aspect * > [ h aspect * h ] [ w w aspect / ] if
+      ] [ w h ] if
+      swap scale * pixel-count rot swap rpush swap scale * pixel-count rpush
+    ] if leave leave )
+  period #i64 12567
+  synchronize (
+    dup 'speed get >f64 'rate put
+    dup 'time get >f64 swap 'now get >f64 rate * - 'offset put )
+  frame-time ( 'now get >f64 rate * offset + >i64 period % period + period % )
+
+  #c "Walk the declared steps, drawing once per control. Each choice is
+      independent of the current slider position."
+  shuffle (
+    'seed get >u64 { } swap
+    knobs size >u32 [
+      { } 'row >sym knobs i get set enter
+      { } 'low >sym row #u8 1 get >f64 set
+          'high >sym row #u8 2 get >f64 set
+          'tick >sym row #u8 3 get >f64 set enter
+      xorshift64* high low - tick / #f64 1.00000001 + >u64 % >f64
+      tick * low + rot swap row #u8 0 get swap set swap
+      leave leave
+    ] each-index drop adjust )
+
+  #c "Recreate quotation boundaries from their lengths. ends holds the
+      last instruction of each open quotation, innermost first."
+  instructions (
+    { } swap 'ops >sym swap set enter
+    "" [ ] ops size >u32 [
+      { } 'op >sym ops i get #u8 0 get set 'arg >sym ops i get #u8 1 get set enter
+      op #i64 -11 = [
+        i arg >u32 + lpush "[ "
+      ] [ op #i64 -3 = [
+        arg #i64 0 = [ "#f " ] [ "#t " ] if
+      ] [ op #i64 -48 = [
+        arg >str " " +
+      ] [ "%" op >str + " " + ] if ] if ] if
+      rot swap + swap
+      [ dup #u8 0 #u get-or i = ] [ lpop drop swap "] " + swap ] while
+      leave
+    ] each-index drop leave )
+} enter

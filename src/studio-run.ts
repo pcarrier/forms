@@ -1,21 +1,33 @@
 import type { VM } from "../wat/runtime.js";
-import { Type } from "./sap";
+import { Type, unpack } from "./sap";
+import type { Slider } from "./slider";
 
 export type Job = {
-  program: string; width?: number; time?: number;
-  gpu?: { code: string; compiler: string };
+  program: string; width?: number; height?: number; time?: number;
+  picture?: { setup: string; library: string; compiler?: string };
 };
+
+// Evaluate the slider header once. Both renderers see identical bindings,
+// including any references inside branches or nested quotations.
+export function prepare(vm: VM, setup: string, program: string) {
+  vm.init();
+  vm.recv(0, 0, setup + "\n" + program);
+  vm.advance(0, 500_000);
+  const [status, error, stack] = JSON.parse(vm.result(0)!);
+  if (status[1] !== "HALT") throw Error(error[1] || "Could not read the shader.");
+  const [code, vars, controls, source] = unpack(stack[1]) as [string, string, Slider[], string];
+  return { code, vars, controls, program: source };
+}
 
 // In picture mode the only host functions read coordinates, do math or
 // write to the next pixel of a private buffer. The Form program drives the loop.
-export function run(vm: VM, { program, width = 0, time = 0 }: Job) {
+export function run(vm: VM, { program, width = 0, height = width * 3 / 4, time = 0 }: Job) {
   vm.init();
-  const height = width * 3 / 4;
   const pixels = new Uint8ClampedArray(width * height * 4);
   let i = 0;
   if (width) vm.bindFunctions({
-    x: () => (2 * (i % width) + 1 - width) / width,
-    y: () => (2 * Math.floor(i / width) + 1 - height) / width,
+    x: () => (2 * (i % width) + 1 - width) * 0.75 / height,
+    y: () => (2 * Math.floor(i / width) + 1 - height) * 0.75 / height,
     t: () => time / 1000,
     sin: Math.sin, cos: Math.cos, atan2: Math.atan2, sqrt: Math.sqrt,
     abs: Math.abs, floor: Math.floor, log: Math.log,
@@ -33,7 +45,7 @@ export function run(vm: VM, { program, width = 0, time = 0 }: Job) {
     },
   });
   vm.recv(0, 0, program);
-  vm.advance(0, 500_000 + width * height * 256);
+  vm.advance(0, Math.min(0x7fffffff, 500_000 + width * height * 256));
   const [status, error, stack] = JSON.parse(vm.result(0)!);
   if (status[1] !== "HALT") throw Error(error[1] || "Too many instructions.");
   if (width) {

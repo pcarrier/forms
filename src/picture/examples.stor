@@ -1,17 +1,51 @@
 {
-  first "plasma" start #i64 0 param "time"
+  first "hypnotoad" start #i64 0 param "time"
   words [ "x" "y" "t" "angle" "r" "sq" "sin" "cos" "wave" "atan2" "sqrt" "abs" "floor" "log"
-          "prism" "dusk" "sea" "if" "when" "eval" "dup" "over" "drop" "swap" "rot" "nip" ]
+          "prism" "dusk" "sea" "if" "when" "eval" "dup" "over" "over2" "drop" "swap" "rot" "nip"
+          "slider" "fract" ]
   examples {
-    'plasma [ "Plasma" "Three waves share one palette. Change 6 to 16 to squeeze more waves across the picture." ]
-    'tunnel [ "Tunnel" "Each turn winds six ribbons around the center. Reverse the spin by changing 6 to -6." ]
-    'iris [ "Iris" "Change 9 to 5 to reduce the number of petals. Try sea instead of prism." ]
-    'ripples [ "Ripples" "Two sources interfere. Move them apart by increasing both distances from 0.38 to 0.6." ]
-    'tiles [ "Tiles" "Give the two axes different frequencies. Try 24 in place of the first 12." ]
-    'silk [ "Silk" "Two horizontal waves fold the fabric. Change the final word from sea to dusk for warmer folds." ]
-    'eclipse [ "Eclipse" "Nested if blocks separate the moon, sun and corona. Change 0.36 to 0.28 to reveal a ring of sunlight." ]
-    'loom [ "Loom" "when swaps the threads at alternate crossings. Change both 14s to 24 for a tighter weave." ]
+    'hypnotoad [ "HypnoToad" "Three spirals run on two clocks. Set all three arm counts to 12, then reverse just the blue curl." ]
+    'sunset [ "Sunset" "Set surf to zero, then raise it to break the reflection apart." ]
+    'mirrors [ "Mirrors" "Set facets to 5 and twist to 1.5 to wind the mirrored wedges into a pinwheel." ]
+    'smile [ "Smile" "Widen the grin and raise blinks to eight. Set blinks to zero for a staring contest." ]
+    'overdrive [ "Neon grid" "Set bank and sway to zero for a straight run, then reverse speed." ]
+    'saturn [ "Saturn" "Narrow the opening, tip the rings and move the light across the planet." ]
+    'hearts [ "Hearts" "Set columns to 1 and bob to zero for a single beating pixel heart." ]
+    'lava [ "Lava" "Increase radius to 0.3 to make the drops merge. Turn up heat to give them white-hot centers." ]
+    'hyperdrive [ "Warp" "Increase streak to stretch the stars into trails. Negative speed pulls them inward." ]
+    'bubbles [ "Bubbles" "Set rows to 1.5 for giant bubbles. Increase film to 16 to reveal more bands of color." ]
+    'portal [ "Portal" "Reverse swirl and change the number of petals inside the doorway." ]
+    'radar [ "Radar" "Move a blip with east and south. Negative turns reverse the sweep." ]
+    'mosaic [ "Mosaic" "Set bend to zero to see the triangular grid. Raise joints to 0.1 for thicker seams." ]
+    'equalizer [ "Equalizer" "Raise gain to light up the top rows. Change hue to shift the whole spectrum." ]
+    'grooves [ "Grooves" "Set bend to zero for straight beams, then raise it to 4 to curl the rainbow across the grooves." ]
+    'testcard [ "Test card" "Set jitter to zero to fix the signal, then make the color bars roll." ]
+    'plasma [ "Plasma" "Three waves share one palette. Increase horizontal to squeeze more waves across the picture." ]
+    'tunnel [ "Tunnel" "Set arms to zero to travel through rings. Try a negative spin to reverse the rotation." ]
+    'iris [ "Iris" "Try five petals. Swap prism for sea in the program to give the flower a cooler palette." ]
+    'ripples [ "Ripples" "Move the sources together. Set offset to 3.1 to see their waves almost cancel out." ]
+    'tiles [ "Tiles" "Double the columns and reverse drift to send narrow tiles in the other direction." ]
+    'silk [ "Silk" "Two waves fold the fabric. Swap sea for dusk in the program for warmer folds." ]
+    'eclipse [ "Eclipse" "Nested if blocks separate the moon, sun and corona. Set moon to 0.28 to reveal a ring of sunlight." ]
+    'loom [ "Loom" "The threads swap at alternate crossings. Raise warp and weft to 24 for a tighter weave." ]
   }
-  compile ( files 'library get "\ndef shade (\n" + swap + "\n) raster" + )
-  sample ( 'key get files swap get compile )
+  #c "The worker reads this map once per edit, before shading any pixels."
+  request ( 'code rot set >stor " prepare" + )
+  compile ( { } 'values 'values field set 'bindings 'bindings field set request )
+  sample ( 'key get files swap get { 'values { } 'bindings { } } request )
+  adjust ( 'values 'values field rot + update 'code field compile )
+  defaults ( drop 'values { } update 'code field compile )
+  accept (
+    dup 'knobs put
+    { } swap 'rows >sym swap set enter
+    { } { } rows size >u32 [
+      { } 'name >sym rows i get #u8 0 get set
+          'signature >sym rows i get #u8 6 get set enter
+      name signature set
+      'values field name has 'bindings field name signature get-or signature = & [
+        swap name rows i get #u8 5 get set swap
+      ] when leave
+    ] each-index leave
+    'bindings swap update 'values swap update
+    words knobs [ #u8 0 get ] map + )
 } enter

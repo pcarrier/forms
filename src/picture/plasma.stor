@@ -1,4 +1,9 @@
-x #f64 6 * t + sin
-y #f64 7 * t - sin +
-r #f64 9 * t + cos +
-#f64 2 * t + dusk
+[ horizontal -24 24 1 ] #f64 6 slider
+[ vertical -24 24 1 ] #f64 7 slider
+[ rings 0 32 1 ] #f64 9 slider
+[ contrast 0 6 0.1 ] #f64 2 slider
+
+x horizontal * t + sin
+y vertical * t - sin +
+r rings * t + cos +
+contrast * t + dusk

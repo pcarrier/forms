@@ -1,15 +1,21 @@
-x #f64 14 * y #f64 3 * t + sin + sin
-y #f64 14 * x #f64 3 * t - sin + sin
+[ warp 2 50 1 ] #f64 14 slider
+[ weft 2 50 1 ] #f64 14 slider
+[ bend -10 10 0.5 ] #f64 3 slider
+[ gap 0 0.95 0.01 ] #f64 0.55 slider
+[ shadow 0 1 0.01 ] #f64 0.45 slider
 
-over abs #f64 0.55 < over abs #f64 0.55 < & [
+x warp * y bend * t + sin + sin
+y weft * x bend * t - sin + sin
+
+over abs gap < over abs gap < & [
   drop drop #f64 0.04 #f64 0.03 #f64 0.08
 ] [
   #c "Swap at every other crossing."
   over over * #f64 0 > [ swap ] when
 
   #c "In a gap, shade the lower thread."
-  dup abs #f64 0.55 < [
-    dup abs #f64 0.45 * #f64 1 - rot *
+  dup abs gap < [
+    dup abs shadow * #f64 1 - rot *
   ] when
 
   over over * #f64 0 > [

@@ -1,0 +1,29 @@
+[ bands 4 64 1 ] #f64 25 slider
+[ rows 6 36 1 ] #f64 18 slider
+[ gain 0.2 1.6 0.05 ] #f64 1.1 slider
+[ tempo 1 5 1 ] #f64 1 slider
+[ hue 0 6.3 0.1 ] #f64 3.3 slider
+
+#c "Separate the lamps and fold a reflection below the baseline."
+x #f64 1 + #f64 0.5 * bands *
+#f64 0.32 y - dup abs rows *
+over2 fract #f64 0.86 > over fract #f64 0.79 > | [
+  drop drop drop #f64 0.016 #f64 0.022 #f64 0.046
+] [
+  #c "Each band samples three overlapping oscillators."
+  floor rot floor
+  dup #f64 1.65 * t tempo * #f64 3 * + wave
+  over #f64 0.79 * t tempo * #f64 4 * - wave +
+  swap #f64 3.26 * t tempo * + wave +
+  #f64 0.29 * gain * #f64 0.08 + rows * floor over -
+
+  dup #f64 -1 = [ drop #f64 1.35 ] [
+    #f64 0 > [ #f64 1 ] [ #f64 0.075 ] if
+  ] if
+  rot dup #f64 0 < [ #f64 0.84 * #f64 0.42 + * ] [ drop ] if
+
+  swap rows / #f64 -3.7 * hue + swap
+  over wave over * rot rot
+  over #f64 2.094 - wave over * rot rot
+  swap #f64 2.094 + wave *
+] if

@@ -1,3 +1,8 @@
-x #f64 12 * t + sin
-y #f64 12 * t - cos *
-#f64 4 * t + dusk
+[ columns 1 40 1 ] #f64 12 slider
+[ rows 1 40 1 ] #f64 12 slider
+[ drift -6 6 1 ] #f64 1 slider
+[ contrast 0 16 0.1 ] #f64 4 slider
+
+x columns * t drift * + sin
+y rows * t - cos *
+contrast * t + dusk

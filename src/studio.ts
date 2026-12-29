@@ -4,6 +4,8 @@ import { editor, updateVocabulary } from "./beats/editor";
 import { source } from "./sources";
 import StudioWorker from "./studio-worker.ts?worker";
 import type { Job } from "./studio-run";
+import { viewer } from "./picture/viewer";
+import type { Slider } from "./slider";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const canvas = get<HTMLCanvasElement>("image"), time = get<HTMLInputElement>("time"), play = get("play");
@@ -44,16 +46,22 @@ const [vm, entries] = await Promise.all([createVM(), Promise.all([...links].map(
   const name = link.pathname.split("/").pop()!.slice(0, -5);
   return [name, (await source(link.pathname)).trim()] as const;
 }))]).catch(e => { problem(e.message); throw e; });
-const { studio, examples, stork, pack, ...files } = Object.fromEntries(entries);
-const compiler = [stork, files.library, pack].join("\n");
-const run = createController(vm, stork, examples + "\n" + studio);
+const { studio, examples, stork, pack, sliders, controls, viewer: display, ...files } = Object.fromEntries(entries);
+const library = [stork, files.library].join("\n");
+const compiler = [library, pack].join("\n");
+const setup = [compiler, sliders, controls].join("\n");
+const run = createController(vm, stork, [examples, display, studio].join("\n"));
 const [words, menu] = run<[string[], [string, string[]][]]>("init", files);
 const choices = new Map(menu);
 updateVocabulary(words);
+const picture = canvas && viewer(run, menu, key => show("choose", { key }), adjust, refresh);
+let rebuild = false, dirty = false;
+let inspected: string | undefined;
 
 // Only one frame can be outstanding. Superseding a slow edit also stops its VM.
 let worker: Worker | undefined, busy = false, timeout = 0;
 function cancel() {
+  dirty = false;
   clearTimeout(timeout);
   if (busy) {
     worker?.terminate();
@@ -69,58 +77,73 @@ function submit(job: Job, done: (result: string | Uint8ClampedArray<ArrayBuffer>
     pause();
     problem(message);
   }
-  timeout = window.setTimeout(() => failed("The program took too long."), 8000);
+  timeout = window.setTimeout(() => failed("The program took too long."), (job.width ?? 0) > 640 ? 30000 : 8000);
   worker.onerror = () => failed("The VM stopped. Edit or reset to retry.");
   worker.onmessage = ({ data }) => {
     if (data.error) return failed(data.error);
     clearTimeout(timeout);
     busy = false;
-    if (canvas && job.width !== 64) {
-      const ops = data.ops as [number, number][] | undefined;
-      get("engine").textContent = ops ? "WebGL 2 · " + ops.length + " ops" : "WebAssembly";
-      get("ops").textContent = ops ? format(ops) :
-        "This frame ran in WebAssembly.";
+    if (dirty) {
+      draw(canvas, data.result, data.width);
+      return refresh();
+    }
+    if (canvas) {
+      if (rebuild) {
+        const rows = data.controls as Slider[];
+        const vocabulary = run<string[]>("accept", rows);
+        picture.controls(rows);
+        if (updateVocabulary(vocabulary)) paint();
+        rebuild = false;
+      }
+      const { ops } = data;
+      const stream = ops ? program : "";
+      if (inspected !== stream) {
+        inspected = stream;
+        get("engine").textContent = ops ? "WebGL 2 · " + ops.length + " ops" : "WebAssembly";
+        get("ops").textContent = ops ? run<string>("instructions", ops) : "This frame ran in WebAssembly.";
+      }
     }
     done(data.result, data.width);
   };
-  worker.postMessage({ ...job, program: stork + "\n" + job.program });
-}
-
-function format(ops: [number, number][]) {
-  const words = [], ends: number[] = [];
-  for (const [i, [op, value]] of ops.entries()) {
-    if (op === -11) {
-      ends.push(i + value);
-      words.push("[");
-    } else if (op === -3) words.push(value ? "#t" : "#f");
-    else words.push(op === -48 ? String(value) : "%" + op);
-    while (ends[ends.length - 1] === i) {
-      words.push("]");
-      ends.pop();
-    }
-  }
-  return words.join(" ");
+  worker.postMessage(job);
 }
 
 function draw(target: HTMLCanvasElement, bytes: Uint8ClampedArray<ArrayBuffer>, width: number) {
-  target.width = width;
-  target.height = width * 3 / 4;
+  const height = bytes.length / (4 * width);
+  if (target.width !== width) target.width = width;
+  if (target.height !== height) target.height = height;
   target.getContext("2d", { willReadFrequently: true })!.putImageData(new ImageData(bytes, width), 0, 0);
 }
 
-let preset = "", program = "", playing = false, epoch = 0, animation = 0;
+let preset = "", program = "", playing = false, animation = 0;
+function adjust(event: string, data?: object) {
+  program = run<string>(event, data);
+  if (event !== "adjust") rebuild = true;
+  refresh();
+}
+function refresh() {
+  if (!program || status.textContent === "Check code") return;
+  if (playing) picture.synchronize(time.valueAsNumber);
+  dirty = busy;
+  share.disabled = save.disabled = true;
+  if (busy) return;
+  cancelAnimationFrame(animation);
+  clearTimeout(timeout);
+  render(time.valueAsNumber);
+}
 function pause() {
   cancelAnimationFrame(animation);
   playing = false;
   if (play) play.textContent = "▶ Play";
 }
-function frame() {
-  render(Math.floor((performance.now() - epoch) * 6284 / 12000) % 6284);
+function frame(now: number) {
+  render(run<number>("frame-time", { now }));
 }
 function render(value: number, after?: () => void) {
-  const width = canvas ? playing ? 160 : 640 : 0;
-  const shader = gpu?.checked ? { code: code.value, compiler } : undefined;
-  submit({ program, width, time: value, gpu: shader }, (result, renderedWidth) => {
+  const job: Job = picture ? { program, ...picture.size(), time: value,
+    picture: { setup, library, compiler: gpu.checked ? compiler : undefined } }
+    : { program: stork + "\n" + program };
+  submit(job, (result, renderedWidth) => {
     if (typeof result === "string") {
       if (result.length > 65536) return problem("Keep the result under 65,536 characters.");
       if (seed && result.includes("→ ")) showText(result);
@@ -160,7 +183,9 @@ function showChange(before: string, after: string) {
 
 function show(event: string, data = {}) {
   cancel();
+  const resume = playing && event === "choose";
   pause();
+  playing = resume;
   const [key, draft, value, previous, source] = run<[string, string, number, number, string]>(event, data);
   preset = key;
   program = source;
@@ -186,7 +211,15 @@ function show(event: string, data = {}) {
     get("generation").textContent = "Generation " + value;
   }
   if (time) {
+    if (event !== "parameter") {
+      rebuild = true;
+      picture.select(key);
+    }
     time.value = String(value);
+    if (playing) {
+      picture.synchronize(value);
+      play.textContent = "Ⅱ Pause";
+    }
     play.disabled = true;
   }
   status.textContent = "Running…";
@@ -205,8 +238,8 @@ function inspect() {
   const x = Math.floor(px * canvas.width), y = Math.floor(py * canvas.height);
   const bytes = canvas.getContext("2d")!.getImageData(x, y, 1, 1).data;
   const hex = "#" + [...bytes.slice(0, 3)].map(v => v.toString(16).padStart(2, "0")).join("");
-  get("point").textContent = "x " + ((2 * x + 1 - canvas.width) / canvas.width).toFixed(3) +
-    "   y " + ((2 * y + 1 - canvas.height) / canvas.width).toFixed(3);
+  get("point").textContent = "x " + ((2 * x + 1 - canvas.width) * 0.75 / canvas.height).toFixed(3) +
+    "   y " + ((2 * y + 1 - canvas.height) * 0.75 / canvas.height).toFixed(3);
   get("swatch").style.backgroundColor = get("color").textContent = hex;
 }
 
@@ -230,11 +263,15 @@ function navigate() {
   if (gpu) gpu.checked = params.get("renderer") !== "wasm";
   const key = time ? "time" : seed ? "seed" : "generation";
   const n = Number(params.get(key));
-  const value = params.has(key) && Number.isInteger(n) && n >= 0 && n <= (time ? 6283 : 0xffffffff) ? n : undefined;
-  show("navigate", { preset: params.get("preset") ?? undefined, code: params.get("code") ?? undefined, value });
+  const value = params.has(key) && Number.isInteger(n) && n >= 0 && n <= (time ? Number(time.max) : 0xffffffff) ? n : undefined;
+  picture?.load(params);
+  const values = picture ? Object.fromEntries([...params].filter(([k, v]) => k.startsWith("v.") && Number.isFinite(+v))
+    .map(([k, v]) => [k.slice(2), Number(v)])) : undefined;
+  show("navigate", { preset: params.get("preset") ?? undefined, code: params.get("code") ?? undefined, value, values });
 }
 
 const buttons = document.createDocumentFragment();
+const previews: HTMLCanvasElement[] = [];
 for (const [key, [name, , symbol, ornament]] of menu) {
   const button = document.createElement("button");
   button.value = key;
@@ -243,17 +280,28 @@ for (const [key, [name, , symbol, ornament]] of menu) {
   if (canvas) {
     const preview = document.createElement("canvas");
     icon.append(preview);
-    const sample = run<string>("sample", { key });
-    await new Promise<void>(resolve => submit({ program: sample, width: 64 }, pixels => {
-      if (typeof pixels !== "string") draw(preview, pixels, 64);
-      resolve();
-    }));
+    preview.width = 64;
+    preview.height = 48;
+    previews.push(preview);
   } else icon.textContent = ornament || symbol;
   button.append(icon, name);
   button.onclick = () => show("choose", { key });
   buttons.append(button);
 }
 get("examples").append(buttons);
+if (picture) {
+  // Render thumbnails independently so the selected shader is usable immediately.
+  const gallery = new StudioWorker();
+  gallery.onmessage = ({ data }) => {
+    const preview = previews.shift()!;
+    if (data.result) draw(preview, data.result, 64);
+    if (!previews.length) gallery.terminate();
+  };
+  for (const [key] of menu) {
+    gallery.postMessage({ program: run("sample", { key }), width: 64, height: 48,
+      picture: { setup, library } });
+  }
+}
 code.disabled = get("reset").disabled = false;
 code.oninput = () => show("edit", { code: code.value });
 get("reset").onclick = () => show("reset");
@@ -276,17 +324,18 @@ if (canvas) {
   play.onclick = () => {
     if (playing) return show("parameter", { value: time.valueAsNumber });
     playing = true;
-    epoch = performance.now() - time.valueAsNumber * 12000 / 6284;
     play.textContent = "Ⅱ Pause";
-    animation = requestAnimationFrame(frame);
+    refresh();
   };
-  time.oninput = gpu.onchange = () => show("parameter", { value: time.valueAsNumber });
+  time.oninput = () => show("parameter", { value: time.valueAsNumber });
+  gpu.onchange = refresh;
 }
 share.onclick = () => {
   if (time) run("parameter", { value: time.valueAsNumber });
   const url = new URL(location.href);
   const params = new URLSearchParams(run<string[][]>("share"));
   if (gpu && !gpu.checked) params.set("renderer", "wasm");
+  picture?.save(params);
   url.hash = params.toString();
   void copy(share, url.href);
 };

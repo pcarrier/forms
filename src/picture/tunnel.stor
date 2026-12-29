@@ -1,5 +1,10 @@
-angle #f64 6 *
-r log #f64 12 * +
-t #f64 3 * + sin
-r log #f64 7 * +
+[ arms -24 24 1 ] #f64 6 slider
+[ twist -24 24 1 ] #f64 12 slider
+[ spin -8 8 1 ] #f64 3 slider
+[ depth -18 18 1 ] #f64 7 slider
+
+angle arms *
+r dup #f64 0 = [ drop #f64 0.0001 ] when log twist * +
+t spin * + sin
+r dup #f64 0 = [ drop #f64 0.0001 ] when log depth * +
 t + sea

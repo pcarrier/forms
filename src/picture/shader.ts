@@ -18,7 +18,7 @@ out vec4 color;
 
 void main() {
   // readPixels returns the first row at y=0, just like ImageData.
-  vec2 point = (gl_FragCoord.xy * 2.0 - size) / size.x;
+  vec2 point = (gl_FragCoord.xy * 2.0 - size) * (0.75 / size.y);
   float stack[${maxDepth}];
   ivec2 frames[${maxDepth}];
   int sp = 0, depth = 0, pc = 0, end = count;
@@ -99,8 +99,9 @@ void main() {
       case 132: stack[sp-1] = cos(stack[sp-1]); break;
       case 133:
         --sp;
-        if (stack[sp] == 0.0) return;
-        stack[sp-1] = atan(stack[sp-1], stack[sp]);
+        // Odd widths sample the vertical axis, where GLSL atan(y, x) is undefined.
+        stack[sp-1] = stack[sp] == 0.0 ? sign(stack[sp-1]) * 1.570796327
+                                       : atan(stack[sp-1], stack[sp]);
         break;
       case 134:
         if (stack[sp-1] < 0.0) return;
