@@ -1,10 +1,10 @@
-#c "Animation clock in milliseconds. Cap catch-up after a stall. Only an
-    active game advances gravity, and only the idle sky needs 30 Hz."
+#c "Gravity uses milliseconds. Both shaders animate in seconds.
+    Cap catch-up after a stall and limit the idle sky to 30 Hz."
 {
   playing? ( mode playing = )
   idle ( mode ready = reduced ! & now rendered - #u32 32 >= & )
 } enter
 playing? [ now previous - dup #u32 250 > [ drop #u32 250 ] when >i32 ] [ #i32 -1 ] if
 dirty playing? | idle |
-reduced [ #u32 0 ] [ now ] if
+reduced [ #f64 0 ] [ now >f64 #f64 1000 / ] if
 leave

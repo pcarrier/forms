@@ -301,14 +301,14 @@ test("Prism throttles the idle sky and advances gravity only while playing", () 
   const { frame } = new WebAssembly.Instance(new WebAssembly.Module(wasmAsset("prism"))).exports;
   const tick = (mode, now, dirty = false, reduced = false) =>
     frame(0, 0, mode, now, 90, 70, Number(dirty), Number(reduced));
-  // Results are gravity milliseconds (-1 skips the tick), paint flag and shader clock.
-  expect(tick(0, 100)).toEqual([-1, 0, 100]);
-  expect(tick(0, 102)).toEqual([-1, 1, 102]);
+  // Gravity milliseconds (-1 skips the tick), paint flag and shader seconds.
+  expect(tick(0, 100)).toEqual([-1, 0, 0.1]);
+  expect(tick(0, 102)).toEqual([-1, 1, 0.102]);
   expect(tick(0, 102, false, true)).toEqual([-1, 0, 0]);
-  expect(tick(1, 106)).toEqual([16, 1, 106]);
+  expect(tick(1, 106)).toEqual([16, 1, 0.106]);
   expect(tick(1, 1000, false, true)).toEqual([250, 1, 0]);
-  expect(tick(2, 1000)).toEqual([-1, 0, 1000]);
-  expect(tick(2, 1000, true)).toEqual([-1, 1, 1000]);
+  expect(tick(2, 1000)).toEqual([-1, 0, 1]);
+  expect(tick(2, 1000, true)).toEqual([-1, 1, 1]);
 });
 
 test("Life links only to original sources", () => {

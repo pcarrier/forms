@@ -194,10 +194,10 @@ async function start() {
       for (const command of order) if (mask & 1 << command) send(command);
     } else game.resetPad();
 
-    const [elapsed, paint, clock] = wasm.frame(0, 0, mode, time, previous, rendered, Number(dirty), Number(reduced.matches));
+    const [elapsed, paint, seconds] = wasm.frame(0, 0, mode, time, previous, rendered, Number(dirty), Number(reduced.matches));
     if (visible && paint) {
       if (elapsed >= 0) send(commands.pulse, elapsed);
-      game.screen[2] = clock >>> 0;
+      game.screen[2] = seconds;
       draw();
       rendered = time;
       dirty = false;
