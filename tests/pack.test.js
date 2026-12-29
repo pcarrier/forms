@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { createController } from "../src/evaluate";
 import { prepare, run } from "../src/studio-run";
-import { pack as packShader } from "../src/picture/gpu";
+import { compile as compileShader } from "../src/picture/gpu";
 import { maxDepth, maxOps, maxSteps } from "../src/picture/shader";
 import { runtime, stork } from "../wat/harness.mjs";
 
@@ -38,10 +38,25 @@ test("pack preserves nested quotation boundaries and uses the loaded STORK defin
   expect(custom("pack", { code: "x twice" })).toEqual([[128, 0], [36, 0], [64, 0]]);
 });
 
+test("the compiler resolves quotations and emits native branches with fixed stack slots", async () => {
+  const { vm } = await runtime();
+  const shader = [stork, library, source("pack")].join("\n");
+  const compile = code => compileShader(vm, shader, code).source;
+  const branch = compile("x y < [ x ] [ y ] if [ dup ] eval t");
+  expect(branch).toContain("if (s0 >= 1.0) {");
+  expect(branch).toContain("} else {");
+  expect(branch).toContain("s1 = s0;");
+  expect(branch).not.toMatch(/switch\s*\(|for\s*\(|stack\[/);
+  expect(compile("x [ dup ] eval t")).toBe(compile("x dup t"));
+  expect(compile("x #f64 0.1 / y t")).toContain("if (s1 == 0.0) return;");
+  expect(compile("x sqrt y t")).toContain("if (s0 < 0.0) return;");
+  expect(compile("x log y t")).toContain("if (s0 <= 0.0) return;");
+});
+
 test("the checker honors the GLSL program, stack, call and execution limits", async () => {
   const { vm } = await runtime();
   const shader = [stork, library, source("pack")].join("\n");
-  const checked = code => packShader(vm, shader, code);
+  const checked = code => compileShader(vm, shader, code);
   const slots = n => "x ".repeat(n) + "drop ".repeat(n - 3);
   const calls = n => "[ ".repeat(n) + "x " + "] eval ".repeat(n) + "y t";
   // Four calls each cost n noops, eval and return. Also count the header,
@@ -100,10 +115,15 @@ test("packed opcodes reproduce every picture at default and extreme slider setti
   const setup = [shader, read("plot/sliders"), source("controls")].join("\n");
   const render = program => run(worker, { program: [stork, library, program].join("\n"), width: 16, time: 750 });
   for (const [preset] of choices) {
+    let linkedSource;
     function check(request) {
       const { code, vars, program, controls } = prepare(worker, setup, request);
-      const ops = packShader(worker, shader, code, vars);
-      expect(ops, preset).toBeDefined();
+      const compiled = compileShader(worker, shader, code, vars);
+      expect(compiled, preset).toBeDefined();
+      const { source, ops } = compiled;
+      // Slider edits only change uniforms, so WebGL can reuse the linked program.
+      linkedSource ??= source;
+      expect(source, preset).toBe(linkedSource);
       expect(render(`def shade ( ${expand(ops)} ) raster`), preset).toEqual(render(program));
       controller("accept", controls);
       return controls;

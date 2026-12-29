@@ -1,12 +1,12 @@
 import createVM from "../wat/runtime.js";
-import type { renderer, Instruction } from "./picture/gpu";
+import type { renderer, Shader } from "./picture/gpu";
 import { prepare, run, type Job } from "./studio-run";
 
 // Edited and shared programs never run on the UI thread.
 const ready = createVM();
 let draw: ReturnType<typeof renderer>, unavailable = false;
 let lastRequest: string | undefined, prepared: ReturnType<typeof prepare>;
-let ops: Instruction[] | undefined;
+let shader: Shader | null | undefined;
 onmessage = async ({ data }: MessageEvent<Job>) => {
   try {
     const vm = await ready;
@@ -19,25 +19,25 @@ onmessage = async ({ data }: MessageEvent<Job>) => {
     if (lastRequest !== data.program) {
       prepared = prepare(vm, setup, data.program);
       lastRequest = data.program;
-      ops = undefined;
+      shader = undefined;
     }
     const { code, vars, controls, program } = prepared;
-    if (compiler && !unavailable) {
+    if (compiler && !unavailable && shader !== null) {
       try {
-        const { pack, renderer } = await import("./picture/gpu");
-        ops ??= pack(vm, compiler, code, vars);
-        if (ops) {
+        const { compile, renderer } = await import("./picture/gpu");
+        shader ??= compile(vm, compiler, code, vars) ?? null;
+        if (shader) {
           draw ??= renderer();
           unavailable = !draw;
-          const result = draw?.(ops, width, time, height);
+          const result = await draw?.(shader, width, time, height);
           if (result) {
-            self.postMessage({ result, ops, width, controls }, { transfer: [result.buffer] });
+            self.postMessage({ result, width, controls, ...shader }, { transfer: [result] });
             return;
           }
         }
       } catch (error) {
-        unavailable = true;
-        console.warn("WebGL renderer unavailable", error);
+        shader = null;
+        console.warn("Could not render this shader in WebGL", error);
       }
     }
     const result = run(vm, { program: library + "\n" + program, width, height, time });

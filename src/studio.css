@@ -204,7 +204,7 @@ mark { color: #ffed50; background: #524d20; }
 #gpu { margin: 0 .25em 0 0; vertical-align: middle; accent-color: var(--yellow); }
 #engine { color: var(--mint); }
 .instructions summary { cursor: pointer; color: var(--yellow); }
-#ops { padding: .8em; box-sizing: border-box; line-height: 1.5; color: var(--mint); }
+#ops, #glsl { padding: .8em; box-sizing: border-box; line-height: 1.5; color: var(--mint); }
 
 .picture #examples { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .45em; }
 .picture #examples button { font-size: 13px; gap: .5em; padding: 4px; justify-content: start; }

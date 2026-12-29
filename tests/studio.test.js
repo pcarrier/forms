@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
 import { createController } from "../src/evaluate";
 import { prepare, run } from "../src/studio-run";
-import { pack } from "../src/picture/gpu";
+import { compile } from "../src/picture/gpu";
 
 const read = path => readFileSync("src/" + path + ".stor", "utf8").trim();
 const library = [stork, read("picture/library")].join("\n");
@@ -161,14 +161,14 @@ test("invalid slider drafts fail before shading, then valid edits and shared val
 test("shader validation accounts for every pop, push, rotation and stack limit", async () => {
   const { vm } = await runtime();
   for (const code of ["x y t", "x y t rot", "x y over swap", "x #f64 2 * cos sea"]) {
-    expect(pack(vm, compiler, code), code).toBeDefined();
+    expect(compile(vm, compiler, code), code).toBeDefined();
   }
   for (const code of ["", "x y", "x y t x", "x over y", "x y rot x", "x swap y t", "dup x y",
     "drop x y t x", "x + x y t", "sin x y t", "x eval y t", "x ".repeat(17) + "drop ".repeat(14),
     "x y t " + "abs ".repeat(158)]) {
-    expect(pack(vm, compiler, code), code).toBeUndefined();
+    expect(compile(vm, compiler, code), code).toBeUndefined();
   }
-  expect(pack(vm, compiler, "#f64 1e55 x y")).toBeUndefined();
+  expect(compile(vm, compiler, "#f64 1e55 x y")).toBeUndefined();
 });
 
 test("the shader can evaluate and reuse quotations without executing the other branch", async () => {
@@ -183,7 +183,7 @@ test("the shader can evaluate and reuse quotations without executing the other b
     "x y t #t #f | [ swap ] when",
     "x y t #t [ ] [ ] if",
     "#f [ #f64 -1 sqrt ] [ x ] if y t",
-  ]) expect(pack(vm, compiler, code), code).toBeDefined();
+  ]) expect(compile(vm, compiler, code), code).toBeDefined();
   for (const code of [
     "x y t if", "x y t #f [ drop ] when", "x y = [ x ] [ #t ] if y t",
     "x y t #t [ ] [ drop drop drop drop ] if", "[ dup eval ] dup eval",
@@ -191,7 +191,7 @@ test("the shader can evaluate and reuse quotations without executing the other b
     "x y t [ ] [ ] = [ ] when",
     "x y t #t [ " + "x ".repeat(15) + "drop ".repeat(15) + " ] when",
     "x #f y", "x y < sin x y", "x y & x t", "x y t halt",
-  ]) expect(pack(vm, compiler, code), code).toBeUndefined();
+  ]) expect(compile(vm, compiler, code), code).toBeUndefined();
 });
 
 test("a worker resets between bad drafts and valid pictures", async () => {

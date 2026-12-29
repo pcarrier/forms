@@ -59,10 +59,14 @@
         </div>
         <details class="instructions">
           <summary>Inside the shader</summary>
-          <p>STORM expands the picture words into instructions. A WebGL 2 fragment shader runs the same instructions at every pixel, with a separate stack of 16 floats. Each <code>%</code> number is an opcode. Other numbers go directly onto the stack.</p>
+          <p>STORM expands the picture words into instructions and checks the stack on every path. Each <code>%</code> number is an opcode. Other numbers go directly onto the stack.</p>
           <pre id="ops"></pre>
-          <p>Brackets hold quotations. Each pixel chooses which quotation to run with <code>if</code> (%39) or <code>when</code> (%40). <code>eval</code> (%2) runs the quotation on top of the stack.</p>
-          <p>The shader holds 160 instruction slots and uses 32-bit precision. Other programs run in the full WebAssembly VM. Uncheck WebGL to compare the 64-bit result.</p>
+          <p>STORM turns stack slots into GLSL variables, inlines quotations for <code>eval</code> and emits branches for <code>if</code> and <code>when</code>. WebGL 2 compiles the result. Sliders update the values in <code>stream</code> without recompiling the shader.</p>
+          <details id="generated" hidden>
+            <summary>Generated GLSL</summary>
+            <pre id="glsl"></pre>
+          </details>
+          <p>The compiler accepts up to 160 packed instructions and 16 stack slots. WebGL uses 32-bit precision. Other programs run in WebAssembly. Uncheck WebGL to compare the 64-bit result.</p>
         </details>
       </section>
       <section id="panel" aria-label="Picture controls">

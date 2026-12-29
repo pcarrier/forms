@@ -69,7 +69,8 @@ function cancel() {
     busy = false;
   }
 }
-function submit(job: Job, done: (result: string | Uint8ClampedArray<ArrayBuffer>, width: number) => void) {
+type Pixels = ImageBitmap | Uint8ClampedArray<ArrayBuffer>;
+function submit(job: Job, done: (result: string | Pixels, width: number) => void) {
   worker ??= new StudioWorker();
   busy = true;
   function failed(message: string) {
@@ -101,6 +102,8 @@ function submit(job: Job, done: (result: string | Uint8ClampedArray<ArrayBuffer>
         inspected = stream;
         get("engine").textContent = ops ? "WebGL 2 · " + ops.length + " ops" : "WebAssembly";
         get("ops").textContent = ops ? run<string>("instructions", ops) : "This frame ran in WebAssembly.";
+        get("glsl").textContent = data.source ?? "";
+        get("generated").hidden = !ops;
       }
     }
     done(data.result, data.width);
@@ -108,11 +111,16 @@ function submit(job: Job, done: (result: string | Uint8ClampedArray<ArrayBuffer>
   worker.postMessage(job);
 }
 
-function draw(target: HTMLCanvasElement, bytes: Uint8ClampedArray<ArrayBuffer>, width: number) {
-  const height = bytes.length / (4 * width);
+function draw(target: HTMLCanvasElement, pixels: Pixels, width: number) {
+  const height = pixels instanceof Uint8ClampedArray ? pixels.length / (4 * width) : pixels.height;
   if (target.width !== width) target.width = width;
   if (target.height !== height) target.height = height;
-  target.getContext("2d", { willReadFrequently: true })!.putImageData(new ImageData(bytes, width), 0, 0);
+  const ctx = target.getContext("2d", { willReadFrequently: false })!;
+  if (pixels instanceof Uint8ClampedArray) ctx.putImageData(new ImageData(pixels, width), 0, 0);
+  else {
+    ctx.drawImage(pixels, 0, 0);
+    pixels.close();
+  }
 }
 
 let preset = "", program = "", playing = false, animation = 0;
@@ -159,7 +167,7 @@ function render(value: number, after?: () => void) {
       draw(canvas, result, renderedWidth);
       time.value = String(value);
       get("clock").textContent = "t " + (value / 1000).toFixed(2);
-      inspect();
+      if (!playing || (canvas.matches(":hover") && !get("viewer").classList.contains("expanded"))) inspect();
       play.disabled = false;
       if (playing) animation = requestAnimationFrame(frame);
     }
@@ -317,6 +325,7 @@ if (seed) {
 }
 if (canvas) {
   canvas.onpointermove = event => {
+    if (get("viewer").classList.contains("expanded")) return;
     px = Math.min(0.99999, Math.max(0, event.offsetX / canvas.clientWidth));
     py = Math.min(0.99999, Math.max(0, event.offsetY / canvas.clientHeight));
     inspect();
