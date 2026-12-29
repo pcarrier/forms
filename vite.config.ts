@@ -146,7 +146,7 @@ export default defineConfig(() => {
   const debuggerFiles = ["src/inspect.ts", "src/debug.ts", "src/debugger.tsx", ...inspector];
   const shared = ["src/style.css", "src/sources.ts", "src/syntax.ts"];
   const workspace = ["src/url.ts", ...shared];
-  const editing = ["src/editor.ts", "src/complete.ts", "src/editor.css", ...shared];
+  const editing = ["src/editor.ts", "src/complete.ts", ...shared];
   const editors = ["src/url.ts", ...editing];
   const programRuntime = {
     Browser: ["src/evaluate.ts", "src/worker-client.ts", "src/worker.ts", ...browser],
@@ -184,7 +184,7 @@ export default defineConfig(() => {
         Form: ["/stork.stor", "/automaton.stor", "/rule30.cbor"],
         Examples: readdirSync("src/examples").filter(file => file.endsWith(".stor"))
           .sort().map(file => "src/examples/" + file),
-        Page: ["toy.html", "src/main.tsx", "src/app.tsx", "src/examples.ts", "src/toy.css", ...editing],
+        Page: ["toy.html", "src/main.tsx", "src/app.tsx", "src/examples.ts", ...editing],
       },
       runtime: {
         Browser: ["src/toy-worker.ts", "src/toy-compiler.ts", "src/toy-compiler-worker.ts",
@@ -201,7 +201,7 @@ export default defineConfig(() => {
           "src/prism/frame.stor", "src/prism/view.stor", "src/prism/layout.stor"],
         Shaders: ["src/prism/shader.stor", "src/prism/vertex.stor", "src/prism/horizon.stor", "src/prism/fragment.stor"],
         Music: ["src/prism/music.stor", "src/prism/effects.stor", "src/prism/transport.stor", "src/prism/music.ts", "src/beats/audio.ts"],
-        Page: ["prism.html", "src/prism.ts", "src/prism/renderer.ts", "src/prism.css", ...shared],
+        Page: ["prism.html", "src/prism.ts", "src/prism/renderer.ts", ...shared],
       },
       runtime: {},
       build: {
@@ -214,7 +214,7 @@ export default defineConfig(() => {
       ...interpreted,
       main: {
         Form: ["/stork.stor", "src/factory/workspace.stor"],
-        Page: ["factory.html", "src/factory.ts", "src/factory.css", ...workspace],
+        Page: ["factory.html", "src/factory.ts", ...workspace],
       },
       runtime: studioRuntime,
     },
@@ -236,7 +236,7 @@ export default defineConfig(() => {
         Music: ["/stork.stor", "src/plot/sliders.stor",
           ...["notebook", "library", "sound", "perform", "plots", "lyrics", "blocks", "reference"].map(music)],
         Presets: presets.map(music),
-        Page: ["beats.html", "src/beats.css", ...editors],
+        Page: ["beats.html", ...editors],
         Editor: ["src/beats.ts", "src/beats/workspace.stor", "src/beats/workspace.ts",
           "src/beats/notebook.ts", "src/beats/pulse.ts", "src/beats/session.ts"],
         Audio: ["src/beats/score.stor", "src/beats/score.ts", "src/beats/player.ts", "src/synth.ts", "src/beats/audio.ts",
@@ -251,7 +251,7 @@ export default defineConfig(() => {
         Programs: ["/forage.stor", "/couriers.stor", "/orbits.stor", "/lace.stor", "/weave.stor"],
         Colony: ["src/ants-simulation.ts", "src/ants/world.ts", "src/ants/model.ts",
           "src/ants/fields.ts", "src/ants/grid.ts", "src/ants/clock.ts", "src/ants/draw.ts", "src/ants/share.ts"],
-        Page: ["ants.html", "src/ants.ts", "src/ants.css", ...editors],
+        Page: ["ants.html", "src/ants.ts", ...editors],
       },
       runtime: {
         Interpreter: ["src/ants/policy.ts", "src/ants-worker.ts", "src/sap.ts", "wat/runtime.js"],
@@ -267,7 +267,7 @@ export default defineConfig(() => {
         Sketches: readdirSync("src/plot").filter(file => file.endsWith(".stor") && !shapes.includes(file))
           .sort().map(file => "src/plot/" + file),
         Page: ["plot.html", "src/plot.ts", "src/plot/drawing.ts", "src/plot/series.ts",
-          "src/slider.ts", "src/plot.css", "src/fullscreen.ts", ...editors],
+          "src/slider.ts", "src/fullscreen.ts", ...editors],
       },
       runtime: { ...programRuntime, Compiler: compiler },
     },
@@ -279,7 +279,7 @@ export default defineConfig(() => {
   pages["/concert.html"] = {
     ...beats,
     main: {
-      Concert: ["concert.html", "src/concert.ts", "src/concert.css", "src/concert/stage.stor"],
+      Concert: ["concert.html", "src/concert.ts", "src/concert/stage.stor"],
       Visuals: readdirSync("src/concert").filter(file => file.endsWith(".stor") && file !== "stage.stor")
         .sort().map(file => "src/concert/" + file),
       Picture: ["src/studio.stor", ...studio, ...pictureRuntime,
@@ -298,16 +298,16 @@ export default defineConfig(() => {
           ...library.filter(name => files.includes(name)).map(name => dir + name)],
         Examples: files.filter(name => !library.includes(name)).map(name => dir + name),
         ...(page === "picture" ? { Renderers: pictureRuntime } : {}),
-        Page: [page + ".html", "src/studio.html", "src/studio.css", "src/studio.ts", ...studio, ...editors],
+        Page: [page + ".html", "src/studio.html", "src/studio.ts", ...studio, ...editors],
       },
       runtime: page === "picture" ? { ...studioRuntime, Compiler: compiler } : studioRuntime,
     };
   }
   // Keep the reference script-free. The standalone markup demo has no VM either.
   const standalone: Record<string, string[]> = {
-    "/index.html": ["index.html", "src/home.css", "src/style.css", "vite.config.ts",
+    "/index.html": ["index.html", "src/style.css", "vite.config.ts",
       "src/home.ts", "src/syntax.ts", "src/complete.ts", "/stork.stor", "form.js"],
-    "/demo.html": ["demo.html", "/stork.stor", "src/sources.ts", "src/syntax.ts", "vite.config.ts"],
+    "/demo.html": ["demo.html", "/stork.stor", ...shared, "vite.config.ts"],
   };
   // Absolute URLs already point at files served from public/.
   const files = Object.values(pages).flatMap(pageFiles);

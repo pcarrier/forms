@@ -62,6 +62,16 @@ test("Demos groups all eleven playgrounds under one folded disclosure", () => {
   expect(demos).not.toContain('id="interop"');
 });
 
+test("all site pages share one fingerprinted stylesheet", () => {
+  const styles = [...files.keys()].filter(path => /^assets\/.*\.css$/.test(path));
+  expect(styles).toEqual([expect.stringMatching(/^assets\/[^/]+-[\w-]{8,}\.css$/)]);
+  for (const [page, file] of files) {
+    if (!/^[^/]+\.html$/.test(page)) continue;
+    const links = file.source.matchAll(/<link\b(?=[^>]*\brel="stylesheet")[^>]*\bhref="([^"]+)"/g);
+    expect(Array.from(links, ([, href]) => href), page).toEqual(["/" + styles[0]]);
+  }
+});
+
 test("only fingerprinted assets get immutable caching", () => {
   const headers = readFileSync("public/xmit.toml", "utf8").split("[[headers]]")
     .find(block => block.includes('name = "cache-control"'));
@@ -435,7 +445,7 @@ test("Beats shows the page, editor and audio sources and folds the runtime", () 
   const visible = checkLinks(main);
   expect(visible.sort()).toEqual([
     ...readdirSync("src/beats").filter(file => /\.(ts|stor)$/.test(file)).map(file => `sources/src/beats/${file}`),
-    "sources/beats.html", "sources/src/beats.css", "sources/src/editor.css", "sources/src/style.css", "sources/src/sources.ts",
+    "sources/beats.html", "sources/src/style.css", "sources/src/sources.ts",
     "sources/src/syntax.ts", "sources/src/editor.ts", "sources/src/complete.ts", "sources/src/url.ts",
     "sources/src/beats.ts", "sources/src/synth.ts", "stork.stor", "sources/src/plot/sliders.stor",
   ].sort());
@@ -582,8 +592,8 @@ test("the reference and standalone demo publish their own files and all referenc
   for (const name of ["index", "demo"]) {
     const html = files.get(name + ".html").source;
     const section = html.match(/<details id="sources">(.*?)<\/details>/s)[1];
-    const expected = name === "index" ? ["index.html", "src/home.css", "src/style.css"] :
-      ["demo.html", "src/sources.ts", "src/syntax.ts"];
+    const expected = name === "index" ? ["index.html", "src/style.css"] :
+      ["demo.html", "src/style.css", "src/sources.ts", "src/syntax.ts"];
     for (const file of expected) expect(section).toContain('href="/sources/' + file + '"');
     for (const [, path] of html.matchAll(/href="\/(sources\/[^"]+)"/g)) {
       expect(Buffer.from(files.get(path).source), path).toEqual(readFileSync(path.slice("sources/".length)));

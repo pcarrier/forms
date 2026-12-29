@@ -53,6 +53,9 @@ Prism keeps the current game local too.
   these settings and resume. **Shuffle** deals all seven shapes once
   per bag by default. **Random** draws each piece independently, so
   shapes can repeat. To switch during play, choose **Restart**.
+  The **Key bar** hides when you use a gamepad and returns on a keypress
+  or tap. Set it to **Off** to keep it hidden. This preference stays on
+  your device and leaves keyboard shortcuts enabled.
 
   To compete on the same sequence, enter a seed from 0 to 4294967295
   before playing and choose **Apply**. **Auto** picks a fresh seed on

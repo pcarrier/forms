@@ -1,5 +1,3 @@
-import "./style.css";
-import "./toy.css";
 import { StrictMode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";

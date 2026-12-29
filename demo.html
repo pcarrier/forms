@@ -1,26 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="demo">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Demo</title>
-    <style>
-      html { color: #fff; background-color: #000; font-family: system-ui; }
-      details { margin-top: 1em; }
-      summary { cursor: pointer; }
-      a { color: #ff0; }
-      textarea, [contenteditable=true] { font-family: ui-monospace, monospace; box-sizing: border-box; overflow: auto; }
-      span.code { display: inline-block; white-space: pre; }
-      span.cont { display: inline-flex; align-items: last baseline; }
-      span.del, span.undel { font-size: 0; }
-      span.cont.curly { border: 3pt solid; border-top: none; border-bottom: none; border-radius: 6pt; padding: 1pt; margin: 1pt; }
-      span.cont.bracket { border: 1pt solid; padding: 1pt; margin: 1pt; }
-      span.cont.paren { border: 1pt solid; border-radius: 6pt; padding: 1pt; margin: 1pt; }
-    </style>
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <p><textarea id="src" style="width:100%;height:5em;" spellcheck="false"></textarea></p>
-    <div contenteditable="true" spellcheck="false" style="padding: 0.5em;"><span id="dest"></span></div>
+    <p><textarea id="src" spellcheck="false"></textarea></p>
+    <div contenteditable="true" spellcheck="false"><span id="dest"></span></div>
     <details id="sources">
       <summary>Sources</summary>
       <p><!-- sources --></p>

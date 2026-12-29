@@ -176,8 +176,38 @@ function matchLink(rules: Rules, value?: number) {
   return url;
 }
 
+// Only the explicit preference survives a reload. An idle connected pad
+// shouldn't hide the touch controls or change the rules in a shared link.
+function keyBar(resize: () => void) {
+  const bar = document.querySelector<HTMLElement>(".keys")!;
+  const setting = form.elements.namedItem("keybar") as RadioNodeList;
+  let auto = true, usingPad = false;
+  try { auto = localStorage.getItem("prism.keybar") !== "off"; } catch { /* Session only. */ }
+  function update(pad: boolean) {
+    usingPad = pad;
+    const hidden = usingPad || !auto;
+    if (bar.hidden === hidden) return;
+    bar.hidden = hidden;
+    resize();
+  }
+  update(false);
+  window.addEventListener("keydown", () => update(false));
+  main.addEventListener("click", event => { if (event.isTrusted) update(false); });
+  return {
+    update,
+    open() { setting.value = auto ? "auto" : "off"; },
+    apply() {
+      if (auto === (setting.value === "auto")) return;
+      auto = setting.value === "auto";
+      try { localStorage.setItem("prism.keybar", setting.value); } catch { /* Session only. */ }
+      update(usingPad);
+    },
+  };
+}
+
 function optionsControls(
   send: Send, commands: Bindings["commands"],
+  bar: ReturnType<typeof keyBar>,
   current: () => { rules: Rules; fixed?: number },
   change: (rules: Rules, value: number | undefined, restart: boolean) => void,
 ) {
@@ -213,6 +243,7 @@ function optionsControls(
     group("hold").value = String(Number(rules.hold));
     group("next").value = String(rules.preview);
     group("pieces").value = rules.pieces;
+    bar.open();
     random.hidden = seed.readOnly = startLevel.disabled;
     seed.value = seed.readOnly || fixed != null ? seed.defaultValue : "";
     seed.placeholder = seed.defaultValue;
@@ -241,8 +272,12 @@ function optionsControls(
       copy.textContent = "Copied!";
     } catch { window.prompt("Copy this match link", url); }
   };
-  restart.onclick = () => change(selection(), current().fixed, true);
+  restart.onclick = () => {
+    bar.apply();
+    change(selection(), current().fixed, true);
+  };
   form.onsubmit = () => {
+    bar.apply();
     const next = selection();
     // Resume must never discard a running game or change its piece sequence.
     if (!restart.hidden) next.pieces = current().rules.pieces;
@@ -344,8 +379,10 @@ async function start() {
   try { preferences = localStorage.getItem("prism.options") ?? ""; } catch { /* Session only. */ }
   let mode = -1, dirty = true, initial = 1;
 
-  game.resize();
-  new ResizeObserver(() => { game.resize(); dirty = true; }).observe(main);
+  function resize() { game.resize(); dirty = true; }
+  const bar = keyBar(resize);
+  new ResizeObserver(resize).observe(main);
+  resize();
   const draw = await renderer(game.frame, section, failed);
   const soundtrack = music(wasm.memory, wasm.transport, () => section("music"), error => {
     console.warn("Prism audio unavailable", error);
@@ -379,7 +416,7 @@ async function start() {
       queue.hidden = next.preview === 0;
       queue.style.setProperty("--next", String(next.preview));
       document.querySelectorAll<HTMLElement>("#preview > div").forEach((box, i) => box.hidden = i >= next.preview);
-      game.resize();
+      resize();
     }
     rules = next;
     fixed = value;
@@ -395,7 +432,7 @@ async function start() {
     const level = parseU32(params.get("level") ?? "");
     send(commands["select-level"], level && level <= startLevel.length ? level : 1);
   }
-  const menu = optionsControls(send, commands, () => ({ rules, fixed }), (next, value, fresh) => {
+  const menu = optionsControls(send, commands, bar, () => ({ rules, fixed }), (next, value, fresh) => {
     const redeal = value !== fixed || next.pieces !== rules.pieces;
     const params = ruleParams(next);
     if (params !== ruleParams(rules)) {
@@ -431,11 +468,15 @@ async function start() {
       // The same menu bindings apply before play and during pause.
       const inMenu = challenge.open;
       const mask = game.poll(pad, inMenu ? 2 : mode, time);
+      if (mask) bar.update(true);
       for (const command of order) {
         if (mask & 1 << command) input.press(command);
         if (challenge.open !== inMenu) break;
       }
-    } else game.resetPad();
+    } else {
+      if (input.available()) bar.update(false);
+      game.resetPad();
+    }
 
     const [elapsed, paint, seconds] = wasm.frame(0, 0, mode, time, previous, rendered, Number(dirty), Number(reduced.matches));
     if (input.visible() && paint) {

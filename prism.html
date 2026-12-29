@@ -7,7 +7,6 @@
     <meta name="description" content="Fit falling crystals together and clear rows in Prism, a 3D puzzle game written in Form." />
     <link rel="icon" href="/favicon.svg" />
     <link rel="stylesheet" href="/src/style.css" />
-    <link rel="stylesheet" href="/src/prism.css" />
   </head>
   <body>
     <main>
@@ -115,6 +114,7 @@
           <h2 id="help">How to play</h2>
           <p>Choose a level and press Play. Fill a row to clear it. Pieces fall faster every ten rows.</p>
           <p>Open Options or pause to change the ghost, hold, piece order and preview count. Copy the link to share your sequence, starting level and options.</p>
+          <p>The key bar hides automatically when you use a gamepad. Set it to Off to keep it hidden. Keyboard shortcuts still work.</p>
           <p>The outline shows where the piece will land. Hold saves or swaps a piece once per turn. Clear four rows at once, chain clears or try a T-spin for bonus points.</p>
           <dl>
             <dt>Move</dt><dd>J K</dd>
@@ -189,6 +189,7 @@
                 <button type="button" id="random">Auto</button>
               </div>
               <p id="seed-hint"></p>
+              <button id="copy" type="button" aria-live="polite">Copy link</button>
             </div>
             <div>
               <div class="rule" role="group" aria-label="Ghost piece">
@@ -224,10 +225,16 @@
                 </div>
               </div>
               <p id="piece-hint" aria-live="polite"></p>
+              <div class="rule" role="group" aria-label="Key bar">
+                Key bar
+                <div>
+                  <label><input type="radio" name="keybar" value="auto" checked />Auto</label>
+                  <label><input type="radio" name="keybar" value="off" />Off</label>
+                </div>
+              </div>
             </div>
           </div>
           <div class="actions">
-            <button id="copy" type="button" aria-live="polite">Copy link</button>
             <button id="restart" type="button" hidden>Restart <small>R / Back</small></button>
             <button id="apply" type="submit">Apply</button>
           </div>
