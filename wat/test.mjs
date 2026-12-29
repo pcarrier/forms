@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
-import { runtime, life } from "./harness.mjs";
-import Module from "./runtime.js";
+import { example, runtime, life } from "./harness.mjs";
 
 async function evaluate(program) {
   const vm = await runtime();
@@ -13,6 +11,34 @@ async function evaluate(program) {
   assert.equal(status[1], "HALT", error[1]);
   return data.slice(1);
 }
+
+test("single stepping exposes each alias lookup across nested scopes", async () => {
+  const vm = await runtime();
+  vm.recv("{ x 'outer alias x read-x ( alias ) } %8 [ read-x { x 'inner } %8 read-x %9 read-x ] %2 %9");
+  const symbols = [];
+  for (let step = 0; ; step++) {
+    assert.ok(step < 50);
+    vm.vm.collect();
+    vm.advance(1);
+    const [, status, , , error, , data, stream] = vm.snapshot();
+    if (status[1] === "HALT") {
+      assert.deepEqual(data, [11, [9, "outer"], [9, "inner"], [9, "outer"]]);
+      break;
+    }
+    assert.equal(status[1], "RUNNING", error[1]);
+    if (stream[1][0] === 8) symbols.push(stream[1][1]);
+  }
+  assert.deepEqual(symbols, Array(3).fill(["read-x", "alias", "x"]).flat());
+});
+
+test("playground examples return the expected numeric results", async () => {
+  assert.deepEqual(await evaluate(example("numerals")), [[18, "43"], [18, "2"]]);
+  assert.deepEqual(await evaluate(example("factorial")), [[16, "2432902008176640000"]]);
+  assert.deepEqual(await evaluate(example("fibonacci")), [[16, "75025"]]);
+  const words = await evaluate(example("prng"));
+  assert.equal(words.length, 10);
+  assert.deepEqual(words.at(-1), [16, "13833565160122170005"]);
+});
 
 test("symbol caches follow the current scope and survive collection", async () => {
   const vm = await runtime();
@@ -156,11 +182,9 @@ test("canvas preserves signed decimal fields and reports the first invalid argum
 });
 
 test("stepFrame keeps partial drawing until yield and shares the nextFrame cursor", async () => {
-  const { cwrap } = await Module(readFileSync(new URL("../wasm/storm.wasm", import.meta.url)));
-  cwrap("enableCanvas", null)();
-  const recv = cwrap("recv", null, ["number", "number", "string"]);
-  const step = cwrap("stepFrame", "string", ["number"]);
-  const next = cwrap("nextFrame", "string", []);
+  const { vm } = await runtime();
+  vm.enableCanvas();
+  const { recv, stepFrame: step, nextFrame: next } = vm;
   recv(0, 0, '#u32 2 #u32 3 canvas-size "#abcdef" canvas-clear #u32 4 frame #u32 5 frame');
   assert.equal(step(9), null);
   assert.deepEqual(JSON.parse(step(1)), ["YIELDED", "", {
@@ -175,7 +199,7 @@ test("stepFrame keeps partial drawing until yield and shares the nextFrame curso
   assert.deepEqual(JSON.parse(step(2)).slice(0, 2), ["FAULT", "oops"]);
 });
 
-test("Life keeps all four corners distinct on a 1024 × 1024 torus", async () => {
+test("Life responds to playback controls and keeps all four corners distinct on a 1024 × 1024 torus", async () => {
   const vm = await runtime();
   vm.bootstrap();
   vm.canvas();
@@ -190,6 +214,12 @@ test("Life keeps all four corners distinct on a 1024 × 1024 torus", async () =>
   const first = frame();
   assert.equal(first.delay, 0);
   assert.equal(Object.fromEntries(first.labels).population, "387");
+  const second = frame();
+  assert.equal(Object.fromEntries(second.labels).generation, "1");
+  assert.deepEqual(frame("pause").rects, second.rects);
+  assert.equal(Object.fromEntries(frame("step").labels).generation, "2");
+  assert.equal(Object.fromEntries(frame("reset").labels).generation, "0");
+  assert.equal(vm.scripts.length, 1);
   frame("clear");
   assert.equal(frame("width", 1024).height, 512);
   frame("height", 1024);

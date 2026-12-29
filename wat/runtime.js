@@ -1,6 +1,3 @@
-// Same worker-facing API as formicid.js. Only the script callback and
-// floating-point library functions cross the Wasm boundary during execution.
-
 // JavaScript's shortest decimal represents a binary64. For binary32,
 // choose the shortest decimal that rounds back to the original value.
 // Check both neighbors because spacing changes at powers of two.
@@ -13,7 +10,7 @@ function shortestFloat32(x) {
   for (let n = 1; n <= 9 && n < digits.length; n++) {
     const lo = Number(digits.slice(0, n));
     const tail = digits.slice(n);
-    // Break decimal ties toward the even last digit, as Nim does.
+    // Break decimal ties toward the even last digit.
     const up = tail > "5" || (tail === "5" && lo % 2 === 1);
     const scale = "e" + (Number(exponent) - n + 1);
     const near = sign * Number((up ? lo + 1 : lo) + scale);
@@ -38,15 +35,14 @@ function floatText(x, bits) {
 
 function parseFloatText(text) {
   if (/^[+-]?inf$/i.test(text)) return text[0] === "-" ? -Infinity : Infinity;
-  // Nim accepts underscores after digits, including in the exponent.
+  // STOR allows underscores after digits, including in the exponent.
   if (/(?:^|[^0-9_])_/.test(text)) return NaN;
   const s = text.replaceAll("_", "");
   const parts = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(s);
   if (!parts) return NaN;
   const [, sign, whole, fraction, exponent = "0"] = parts;
   if (!whole && fraction === undefined) return NaN;
-  // Nim's fast decimal parser treats a bare point as zero. Its fallback
-  // to strtod outside this exponent range loses the sign without digits.
+  // A bare point denotes zero. Preserve its sign for exponents from −22 to 37.
   if (!whole && !fraction) return sign === "-" && +exponent >= -22 && +exponent <= 37 ? -0 : 0;
   // The parser also short-circuits zero with an extreme exponent to +0.
   const places = fraction?.length ?? 0;
@@ -55,7 +51,7 @@ function parseFloatText(text) {
   return Number(s);
 }
 
-export default async function Module(bytes, post = js => self.postMessage({ js })) {
+export default async function createVM(bytes, post = js => self.postMessage({ js })) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const read = (p, n) => decoder.decode(new Uint8Array(vm.memory.buffer, p, n));
@@ -72,26 +68,31 @@ export default async function Module(bytes, post = js => self.postMessage({ js }
   const vm = instance.exports;
   vm.init();
 
-  function send(fn, args, text) {
+  function write(text) {
     const encoded = encoder.encode(text);
     const ptr = vm.alloc(encoded.length);
     new Uint8Array(vm.memory.buffer, ptr, encoded.length).set(encoded);
-    return fn(...args, ptr, encoded.length);
+    return [ptr, encoded.length];
+  }
+
+  function readForm(ptr) {
+    if (!ptr) return null;
+    const header = new DataView(vm.memory.buffer, ptr, 12);
+    return read(header.getUint32(8, true), header.getUint32(4, true));
   }
 
   return {
-    vm,
-    cwrap(name, result) {
-      const fn = vm[name];
-      if (name === "recv") return (slot, mode, text) => send(fn, [slot, mode], text);
-      if (name === "canvasInput") return text => send(fn, [], text);
-      if (result !== "string") return fn;
-      return (...args) => {
-        const f = fn(...args);
-        if (!f) return null;
-        const header = new DataView(vm.memory.buffer, f, 12);
-        return read(header.getUint32(8, true), header.getUint32(4, true));
-      };
-    },
+    init: vm.init,
+    collect: vm.collect,
+    deFault: vm.deFault,
+    enableJavaScript: vm.enableJavaScript,
+    enableFetch: vm.enableFetch,
+    enableCanvas: vm.enableCanvas,
+    recv: (slot, mode, text) => vm.recv(slot, mode, ...write(text)),
+    advance: (slot, steps) => readForm(vm.advance(slot, steps)),
+    displayVM: slot => readForm(vm.displayVM(slot)),
+    canvasInput: text => vm.canvasInput(...write(text)),
+    stepFrame: count => readForm(vm.stepFrame(count)),
+    nextFrame: () => readForm(vm.nextFrame()),
   };
 }

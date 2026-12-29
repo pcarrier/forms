@@ -33,8 +33,8 @@ function sources(html) {
 function checkLinks(html) {
   const links = [...html.matchAll(/href="\/([^"]+)"/g)].map((match) => match[1]);
   expect(new Set(links).size).toBe(links.length);
-  expect(links.some((path) => path.endsWith(".nim") || path.endsWith(".wasm"))).toBe(false);
   for (const path of links) {
+    expect(path).toMatch(/\.(?:html|css|tsx?|js|wat|stor)$/);
     if (path.startsWith("sources/")) {
       const original = readFileSync(path.slice("sources/".length));
       expect(Buffer.from(files.get(path).source), path).toEqual(original);

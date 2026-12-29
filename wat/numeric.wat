@@ -1,4 +1,3 @@
-;; STORM numeric forms use the kind numbers in src/form.nim.
 ;; U64..U8 = 16..19, I64..I8 = 32..35, F64..F16 = 48..50.
 ;; Keep the low N bits in the heap. Sign extend only on the way into a register.
 (func $numIsInt (param $k i32) (result i32)
@@ -34,7 +33,7 @@
     (then (return (f64.reinterpret_i64 (call $bits (local.get $f))))))
   (f64.promote_f32 (f32.reinterpret_i32 (i32.wrap_i64 (call $bits (local.get $f))))))
 
-;; Form.toInt is also used for indexes, bit shifts and canvas coordinates.
+;; Convert indexes, bit shifts and canvas coordinates to i32.
 (func $integer (param $f i32) (result i32)
   (local $k i32)
   (local.set $k (call $kind (local.get $f)))
@@ -165,8 +164,8 @@
       (local.set $x (call $numReal (local.get $v)))
       (if (i32.ge_u (local.get $k) (i32.const 48))
         (then (return (call $numFloat (local.get $k) (local.get $x)))))
-      ;; The Nim web target truncates through the source's native signed
-      ;; width (at least the destination width), then narrows the result.
+      ;; For signed targets, truncate at the wider of the source and
+      ;; destination widths (at least 32 bits), then narrow the result.
       (if (i32.and (i32.gt_u (local.get $k) (i32.const 32)) (i32.ne (local.get $from) (i32.const 48)))
         (then (return (call $numInt (local.get $k) (i64.extend_i32_s (i32.trunc_sat_f64_s (local.get $x)))))))
       (if (i32.ge_u (local.get $k) (i32.const 32))
@@ -259,7 +258,7 @@
     (then (return (call $numFloat (local.get $k) (f64.div (local.get $x) (local.get $y))))))
   (if (i32.eq (local.get $op) (i32.const 71))
     (then
-      ;; C pow returns 1 for 1^NaN and (+/-1)^(+/-Inf). JS returns NaN.
+      ;; STORM returns 1 for 1^NaN and (+/-1)^(+/-Inf). JS returns NaN.
       (if (i32.or (f64.eq (local.get $x) (f64.const 1))
                   (i32.and (f64.eq (local.get $x) (f64.const -1))
                            (f64.eq (f64.abs (local.get $y)) (f64.const inf))))
@@ -336,7 +335,7 @@
 
 (func $numShift (param $op i32) (param $k i32) (param $x i64) (param $n i32) (result i32)
   (local $amount i64)
-  ;; Nim reduces shift counts modulo the width of the left operand.
+  ;; Reduce shift counts modulo the width of the left operand.
   (local.set $amount (i64.and (i64.extend_i32_u (local.get $n))
                              (i64.sub (call $numWidth (local.get $k)) (i64.const 1))))
   (if (i32.eq (local.get $op) (i32.const 80))

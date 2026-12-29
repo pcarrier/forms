@@ -511,8 +511,8 @@
   (call $storPrintItem (local.get $out) (local.get $f) (i32.const 0))
   (local.get $out))
 
-;; JSON input is also used for canvas events. Like src/json.nim, map keys are
-;; strings, integers are I64 whenever possible, and other numbers are F64.
+;; JSON input is also used for canvas events. Map keys are strings,
+;; integers are I64 whenever possible, and other numbers are F64.
 (func $txtJsonAtom (result i32)
   (local $p i32) (local $c i32) (local $n i32) (local $atom i32)
   (local.set $p (global.get $txtPos))

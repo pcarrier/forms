@@ -1,5 +1,5 @@
-;; STORM state lives in one Wasm instance per worker. Status values match
-;; src/storm.nim: running 0, fault 1, halt 2, yielded 3.
+;; STORM state lives in one Wasm instance per worker.
+;; Status codes are 0 running, 1 fault, 2 halt and 3 yielded.
 (global $data (mut i32) (i32.const 0))
 (global $stream (mut i32) (i32.const 0))
 (global $contexts (mut i32) (i32.const 0))
@@ -434,7 +434,7 @@
 (func (export "enableJavaScript") (param $enabled i32)
   local.get $enabled global.set $allowJS)
 ;; A worker runs either the playground or an embedded canvas program.
-;; As in Nim's addBindings, the first host word in each VM gets code 128.
+;; The first host word in each VM gets code 128.
 (func $bind (param $ctx i32) (param $name i32)
   (local $key i32)
   i32.const 8 call $empty local.tee $key local.get $name call $writeLiteral

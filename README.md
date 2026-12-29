@@ -5,7 +5,7 @@
 ## Running Form in the browser
 
 Use Node.js 24 and pnpm 12. Run `pnpm install`, then `pnpm dev`.
-The default VM is written in WebAssembly Text (WAT). The build assembles
+The STORM VM is written in WebAssembly Text (WAT). The build assembles
 it with Binaryen. Run `pnpm build` for the static site in `dist/` and
 `pnpm preview` to serve it locally. Restart the dev server after editing WAT.
 
@@ -220,13 +220,13 @@ The kernel provides these general operations for [stork](src/stork.stor).
 | `frequencies` | `vector → map` | Count occurrences of each distinct form as unsigned 64-bit integers. |
 | `dissoc` | `map key → map` | Return the map without the key. Missing keys leave the map unchanged. |
 
-### The two VMs
+### Building and testing STORM
 
 The [build script](wat/build.mjs) combines the WAT files into `wasm/storm.wat`
 and packs UTF-8 literals into one data segment. Short strings can share
 storage with longer strings. Binaryen assembles `wasm/storm.wasm` with
 debug names for `pnpm dev` and optimizes for size with `wasm-opt -Oz` for
-production and tests. The homepage reports the selected Wasm module's
+production and tests. The homepage reports the Wasm module's
 raw size and the smallest Brotli result from all three modes at quality 11
 with 64 KiB and 4 MiB windows. Both sizes use decimal kB. Hover over
 either number to see the exact byte count.
@@ -237,23 +237,15 @@ and [SAP snapshots](wat/snapshot.wat). The [JavaScript host](wat/runtime.js)
 transfers UTF-8 data, forwards script requests, and provides floating-point
 parsing, formatting and exponentiation.
 
-The [Nim VM](src/storm.nim) uses Nim 2.4.4 or newer and Emscripten.
-Use `pnpm dev:nim` to develop with it or `pnpm build:nim` and
-`pnpm preview:nim` for a separate build in `dist-nim/`. Both VMs run
-the same Form programs and use the same worker protocol.
+Run `pnpm test run` for the site and `pnpm test:wat` for the VM.
+Both commands rebuild the Wasm module before running the tests.
 
-Run `pnpm test run` for the site and `pnpm test:wat` for the WAT VM.
-With the Nim tools installed, `nimble test` runs the native tests.
-After `pnpm build:nim`, `pnpm test:compare` compares stepping, example
-results, script requests and complete Life frames across both builds.
-Some error messages differ. The WAT parser limits nesting to 256 levels,
-and floating-point powers can differ in the last digit.
+### Benchmarking STORM
 
-### Benchmarking the VMs
-
-After building both versions, run `node benchmarks/vm.mjs` to compare
-the factorial, PRNG and Fibonacci examples. This times execution after
-parsing and checks the resulting VM snapshots.
+Run `node wat/build.mjs` followed by `node benchmarks/vm.mjs` to time
+the factorial, PRNG and Fibonacci examples. The benchmark excludes parsing,
+checks that the data stack is consistent across runs and reports the median
+of ten samples after two warmups.
 
 To compare Form interpreted by the WAT VM with direct CRuby methods, put
 CRuby 3.1 or later on your path and run the following commands.
@@ -274,8 +266,8 @@ Serve a production build on localhost and run [benchmarks/life.cjs](benchmarks/l
 with Chromium and Playwright Core. Setup commands are at the top of the file.
 Pass one preview URL to measure five fresh page loads, or multiple URLs
 for ten runs per build in alternating order. For example, start
-`pnpm preview:nim --port 4174` and `pnpm preview --port 4173` in separate
-terminals and run `node benchmarks/life.cjs http://localhost:4174 http://localhost:4173`.
+`pnpm preview --port 4173` and run `node benchmarks/life.cjs http://localhost:4173`
+in another terminal.
 The benchmark reports the median at 128 × 128, 4 px and ∞.
 Each run times 50 generation intervals from generation 2 to 52,
 checks each population and verifies all three color counts at generation 52.
@@ -308,7 +300,8 @@ Quoting is preserved by parsers and printers, and meaningful in some circumstanc
 
 ## Simple Textual Object Representation (STOR)
 
-Builds on [BEST](#barely-even-structured-text-best).
+Builds on [BEST](#barely-even-structured-text-best). The [parser](wat/stor.wat)
+limits nesting to 256 levels.
 
 Treats some symbols specially.
 
@@ -338,7 +331,8 @@ Treats some symbols specially.
   - `[0-9]*` CBOR-style tag following
 - Unquoted `%i` where `i` is an integer is `#6 %u8 i` (a shorthand for STORM primitives)
 
-Numbers can take the forms `0` `+3.14` `6.626068e-34` `+299_792_458` `0xdeadbeef` `+inf`, `-inf`, `nan`. Whatever Nim parses today (to be better specified later).
+Write numbers in decimal after a type prefix, as in `#u64 0`, `#i32 +299_792_458`,
+`#f32 +3.14` or `#f64 6.626068e-34`. Floats also accept `+inf`, `-inf` and `nan`.
 
 ## Binary Equal Alternative to Structured Text (BEAST)
 

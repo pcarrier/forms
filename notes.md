@@ -35,7 +35,9 @@ Forms are handled according to the following rules:
 - Symbols are replaced by look ups, then handling restarts;
 - All other values are pushed to the data stack.
 
-Lookups traverse the context stack from top to bottom until a form is found. If no form is available, the machine halts with an error. Only map contexts are supported today. The `lookup` comment in [storm.nim](src/storm.nim) sketches how a quotation could resolve a name dynamically.
+[Symbol lookup](wat/storm.wat) traverses the context stack from top to bottom until it finds a form. If no form is available, the machine halts with an error. Only map contexts are supported today.
+
+A possible extension would let a quotation resolve a symbol at lookup time.
 
 ```stor
 [ { hello 'world } swap #u get-or dup undef? ! [ halt ] when ] >immediate enter hello leave
