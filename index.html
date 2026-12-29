@@ -7,7 +7,7 @@
     <title>formic.id</title>
     <meta
       name="description"
-      content="formic, a naive but expressive concatenative homoiconic language for interactive computing"
+      content="Form is a concatenative language. BEST defines its tokens, STOR represents programs and data, STORM executes them and STORK supplies the initial vocabulary."
     />
     <meta
       name="viewport"
@@ -27,19 +27,47 @@
       <h2><a href="/ants">Teach the ants to forage →</a></h2>
       <h2><a href="/plot">Draw with Form Plotter →</a></h2>
     </nav>
+    <main>
+      <h2><a href="https://nothing.pcarrier.com/posts/best/">BEST</a> · Barely Even Structured Text</h2>
+      <p>
+        BEST tokenizes a byte stream into symbols and strings. It decodes
+        backslash escapes and preserves quoting. The bare symbol <code>%36</code>,
+        the quoted symbol <code>\'%36</code> and the string <code>"%36"</code>
+        all carry the same three bytes.
+      </p>
+      <h2><a href="/sources/wat/stor.wat">STOR</a> · Simple Textual Object Representation</h2>
+      <p>
+        STOR gives unquoted BEST symbols syntactic meaning.
+        <code>[ … ]</code> delimits a vector and <code>{ … }</code> a map.
+        Numbers have explicit types and widths, as in <code>#i32 -1</code>.
+        Two shorthands use <a href="https://cbor.io/">CBOR</a>-style tags.
+        <code>%36</code> expands to <code>#6 #u8 36</code> and
+        <code>( … )</code> to <code>#6 [ … ]</code>.
+      </p>
+      <h2><a href="/sources/wat/storm.wat">STORM</a> · STOR Machine</h2>
+      <p>
+        STORM is a concatenative VM. Its instruction stream, data stack and
+        context stack all hold Form values. For each symbol in the stream,
+        STORM searches the context stack from the top and evaluates the first
+        binding it finds. A byte tagged <code>6</code> selects a primitive.
+        A vector tagged <code>6</code> prepends its elements to the stream.
+        Other values go on the data stack.
+      </p>
+      <p>
+        The WebAssembly module is <!-- wasm size --> (<!-- wasm brotli --> with Brotli).
+      </p>
+      <h2><a href="/stork.stor">STORK</a> · STOR Kernel</h2>
+      <p>
+        STORK is a STOR map followed by <code>%8</code> (<code>enter</code>),
+        which pushes the map onto the context stack. The map binds
+        <code>dup</code> to <code>%36</code> and <code>nip</code> to
+        <code>( swap drop )</code>. It also defines <code>def</code>,
+        <code>while</code> and <code>cond</code> in Form.
+      </p>
+    </main>
     <p>
-      The <samp>formic</samp> languages are in their infancy. Intended to be
-      <a href="https://en.wikipedia.org/wiki/Interpreter_(computing)">interpreted</a>
-      on the Web, behind and beyond.<br />
-      Interactive, dynamic,
-      <a href="https://en.wikipedia.org/wiki/Homoiconicity">homoiconic</a> and
-      built on immutable data structures close to <a href="https://cbor.io">CBOR</a>.<br />
-      Mostly <a href="https://github.com/pcarrier/formicid/blob/main/README.md">a bunch of documents</a>
-      and vague aspirations. Not pragmatic at all, and as slow as it gets.<br />
-      The WebAssembly VM is <!-- wasm size --> (<!-- wasm brotli --> with Brotli).
-      It loads <a href="/stork.stor">stork</a> for a simple vocabulary.<br />
       Inspired by <a href="https://pcarrier.com/words">words</a>,
-      <a href="https://h3rald.com/mn/">mn</a>, <a href="https://clojure.org/">Clojure</a>.
+      <a href="https://h3rald.com/mn/">mn</a> and <a href="https://clojure.org/">Clojure</a>.
     </p>
     <footer>
       © 2023–2027 <a href="https://github.com/pcarrier/forms/graphs/contributors">forms contributors</a>.<br />

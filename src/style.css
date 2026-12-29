@@ -29,6 +29,30 @@ html.home {
   margin-top: 0;
 }
 
+.home main {
+  max-width: 76ch;
+  margin: 2.25em auto;
+  padding-inline: .5em;
+  line-height: 1.45;
+}
+
+.home main h2 {
+  margin: 1.25em 0 .25em;
+  font-size: 1.15em;
+  text-align: left;
+  text-wrap: balance;
+}
+
+.home main p {
+  margin: 0 0 .5em;
+  text-align: left;
+}
+
+.home code {
+  color: #fff;
+  white-space: nowrap;
+}
+
 .home footer {
   margin-bottom: 0;
 }
