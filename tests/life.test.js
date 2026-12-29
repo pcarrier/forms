@@ -19,6 +19,7 @@ test("the homepage reports raw and Brotli sizes for the emitted WebAssembly modu
       brotliCompressSync(wasm, { params: {
         [z.BROTLI_PARAM_QUALITY]: 11, [z.BROTLI_PARAM_LGWIN]: window, [z.BROTLI_PARAM_MODE]: mode,
       } }).byteLength)));
+  expect(compressed).toBeLessThan(8 * 1024);
   const home = files.get("index.html").source;
   expect(home).toContain(`${bytes.toLocaleString("en-US")} bytes uncompressed`);
   expect(home).toContain(`${(bytes / 1000).toFixed(1)}&nbsp;kB`);
@@ -88,7 +89,7 @@ test("Form an ant colony links to each program, simulation and debugger", () => 
   expect(presets).toEqual(["forage", "couriers", "orbits", "lace", "weave"]);
   expect(checkLinks(section)).toEqual(expect.arrayContaining([
     "stork.stor", "colony.stor", "terrain.stor", ...presets.map(name => name + ".stor"), "sources/ants.html",
-    "sources/src/ants-simulation.ts", "sources/src/ants/model.ts", "sources/wat/field.wat", "sources/wat/grid.wat",
+    "sources/src/ants-simulation.ts", "sources/src/ants/model.ts", "sources/src/ants/fields.ts", "sources/src/ants/grid.ts",
     "sources/src/ants/policy.ts", "sources/src/ants/clock.ts",
     "sources/src/ants/world.ts", "sources/src/ants-worker.ts", "sources/src/debugger.tsx",
   ]));

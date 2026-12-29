@@ -2,11 +2,11 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const parts = ["form", "heap", "numeric", "stor", "snapshot", "canvas", "field", "grid", "storm"];
+const parts = ["form", "heap", "numeric", "stor", "snapshot", "canvas", "storm"];
 const source = parts.map(name => readFileSync(new URL("./" + name + ".wat", import.meta.url), "utf8")).join("\n");
 
-// Keep one UTF-8 pool above I/O scratch and the symbol epochs. Drop substrings so
-// "canvas-size" can point into "canvas-size needs width and height".
+// Keep one UTF-8 pool above I/O scratch and the symbol epochs.
+// Shorter literals can point into longer ones.
 const base = 1024;
 const macro = /\(@(text|fail|addr|ref) ("(?:[^"\\]|\\.)*")\)/g;
 const literals = [...new Set(Array.from(source.matchAll(macro), match => JSON.parse(match[2])))];
@@ -14,7 +14,7 @@ const pool = literals.filter(value =>
   !literals.some(other => other !== value && other.includes(value))
 ).join("");
 const bytes = Buffer.from(pool);
-if (base + bytes.length > 65536) throw Error("WAT literals exceed the first page");
+if (base + bytes.length > 4096) throw Error("WAT literals overlap the host arguments");
 
 const code = source.replace(macro, (_, op, literal) => {
   const value = JSON.parse(literal);
@@ -30,9 +30,7 @@ const wat = [
   "(module",
   '(import "host" "postScript" (func $postScript (param i32 i32)))',
   '(import "host" "pow" (func $pow (param f64 f64) (result f64)))',
-  '(import "host" "sin" (func $sin (param f64) (result f64)))',
-  '(import "host" "cos" (func $cos (param f64) (result f64)))',
-  '(import "host" "atan2" (func $atan2 (param f64 f64) (result f64)))',
+  '(import "host" "invoke" (func $invoke (param i32) (result i32)))',
   '(import "host" "parseFloat" (func $parseFloat (param i32 i32) (result f64)))',
   '(import "host" "formatFloat" (func $formatFloat (param f64 i32 i32) (result i32)))',
   code,

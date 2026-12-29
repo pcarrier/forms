@@ -20,12 +20,11 @@ async function colony(count = 1, layout = defaultLayout()) {
   const w = new World(vm, source);
   w.reset(layout, count);
   w.policy(forage);
-  // Only the fixtures write VM fields. Reacquire memory after every VM call.
   function place(index, x, y, loaded = false) {
-    vm.fields().set([x, y, 0, Number(loaded), 2], fields["ant-start"] + fields["ant-size"] * index);
+    w.slots.set([x, y, 0, Number(loaded), 2], fields["ant-start"] + fields["ant-size"] * index);
   }
   function scent(x, y, strength) {
-    const state = vm.fields();
+    const state = w.slots;
     state[fields.trail + cell(x, y, state[fields["width-slot"]])] = strength;
   }
   return { w, place, scent };

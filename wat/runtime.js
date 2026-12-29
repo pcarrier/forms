@@ -24,16 +24,25 @@ function shortestFloat32(x) {
 function floatText(x, bits) {
   if (!Number.isFinite(x)) return Number.isNaN(x) ? "nan" : x < 0 ? "-inf" : "inf";
   if (Object.is(x, -0)) return "-0.0";
-  if (bits === 32) x = shortestFloat32(x);
-  const scientific = x.toExponential();
-  const [mantissa, exponent] = scientific.split("e");
-  const e = Number(exponent);
-  if (e < (bits === 64 ? -7 : -5) || e > (bits === 64 ? 16 : 8)) return scientific;
-  if (e === -7) return (x < 0 ? "-" : "") + "0.000000" + mantissa.replace(/[-.]/g, "");
+  // Below 2^24, distinct integers remain distinct in binary32.
+  if (bits === 32 && (!Number.isInteger(x) || Math.abs(x) >= 2 ** 24)) x = shortestFloat32(x);
+  const magnitude = Math.abs(x);
+  if (magnitude >= (bits === 64 ? 1e17 : 1e9) || (magnitude && magnitude < (bits === 64 ? 1e-7 : 1e-5))) {
+    return x.toExponential();
+  }
+  if (magnitude && magnitude < 1e-6) {
+    // At exponent -7 JavaScript uses scientific notation, while STOR still uses decimal.
+    return (x < 0 ? "-" : "") + "0.000000" + magnitude.toExponential().split("e")[0].replace(".", "");
+  }
   return String(x) + (Number.isInteger(x) ? ".0" : "");
 }
 
 function parseFloatText(text) {
+  // JS and STOR agree on plain decimal literals except for some forms of -0.
+  if (text && !/[^0-9eE+.-]/.test(text)) {
+    const value = Number(text);
+    if (!Number.isNaN(value) && !Object.is(value, -0)) return value;
+  }
   if (/^[+-]?inf$/i.test(text)) return text[0] === "-" ? -Infinity : Infinity;
   // STOR allows underscores after digits, including in the exponent.
   if (/(?:^|[^0-9_])_/.test(text)) return NaN;
@@ -55,15 +64,40 @@ export default async function createVM(bytes, post = js => self.postMessage({ js
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const read = (p, n) => decoder.decode(new Uint8Array(vm.memory.buffer, p, n));
+  // Scratch space shared with $host. Memory growth detaches the old views.
+  let functions, values, output;
   const host = {
     pow: Math.pow,
-    sin: Math.sin,
-    cos: Math.cos,
-    atan2: Math.atan2,
+    invoke(index) {
+      if (!values?.length) values = new Float64Array(vm.memory.buffer, 4096, 255);
+      const { fn, args } = functions[index];
+      try {
+        let value;
+        if (args.length === 1) value = fn(values[0]);
+        else if (args.length === 2) value = fn(values[0], values[1]);
+        else {
+          for (let i = 0; i < args.length; i++) args[i] = values[i];
+          value = fn(...args);
+        }
+        if (typeof value === "number") {
+          values[0] = value;
+          return 3;
+        }
+        if (typeof value === "boolean") return value ? 2 : 1;
+        if (value !== undefined) throw TypeError("Invalid host result");
+      } catch (error) {
+        vm.fail(...write(String(error?.message ?? error)));
+      }
+      return 0;
+    },
     postScript: (p, n) => post(read(p, n)),
     parseFloat: (p, n) => parseFloatText(read(p, n)),
     formatFloat(value, ptr, bits) {
-      return encoder.encodeInto(floatText(value, bits), new Uint8Array(vm.memory.buffer, ptr, 64)).written;
+      // Numeric spellings are ASCII. Avoid a new view and encoder call per value.
+      const text = floatText(value, bits);
+      if (!output?.length) output = new Uint8Array(vm.memory.buffer);
+      for (let i = 0; i < text.length; i++) output[ptr + i] = text.charCodeAt(i);
+      return text.length;
     },
   };
   bytes ??= await (await fetch(new URL("../wasm/storm.wasm", import.meta.url))).arrayBuffer();
@@ -72,6 +106,12 @@ export default async function createVM(bytes, post = js => self.postMessage({ js
   vm.init();
 
   function write(text) {
+    // ASCII occupies exactly one byte per code unit. Encode straight into Wasm.
+    if (!/[^\x00-\x7f]/.test(text)) {
+      const ptr = vm.alloc(text.length);
+      encoder.encodeInto(text, new Uint8Array(vm.memory.buffer, ptr, text.length));
+      return [ptr, text.length];
+    }
     const encoded = encoder.encode(text);
     const ptr = vm.alloc(encoded.length);
     new Uint8Array(vm.memory.buffer, ptr, encoded.length).set(encoded);
@@ -84,40 +124,58 @@ export default async function createVM(bytes, post = js => self.postMessage({ js
     return read(header.getUint32(8, true), header.getUint32(4, true));
   }
 
+  function bind(kind, names) {
+    if (!Array.isArray(names) || !names.length || names.length > 128) {
+      throw RangeError("Expected 1 to 128 command names");
+    }
+    const words = new Set();
+    for (const name of names) {
+      if (typeof name !== "string" || !name || /[\s\p{Cc}\p{Cs}%#"'\\()[\]{}]/u.test(name) || words.has(name)) {
+        throw TypeError("Expected distinct command names without STOR delimiters");
+      }
+      words.add(name);
+    }
+    // Names are single symbols without STOR delimiters. All host bindings
+    // use the same map format, with the first word at %128.
+    const entries = [...words].map((name, i) => name + " %" + (128 + i));
+    return !!vm.bind(kind, ...write("{ " + entries.join(" ") + " }"));
+  }
+
   return {
-    init: vm.init,
+    init() {
+      functions = undefined;
+      vm.init();
+    },
     collect: vm.collect,
     deFault: vm.deFault,
     enableJavaScript: vm.enableJavaScript,
-    enableFetch: vm.enableFetch,
-    enableCanvas: vm.enableCanvas,
-    enableFields(count) {
-      if (!Number.isInteger(count) || count < 1 || count > 2 ** 25) throw RangeError("Invalid field size");
-      vm.enableFields(count);
+    enableFetch() { bind(1, ["fetch"]); },
+    enableCanvas() {
+      bind(2, ["canvas-size", "canvas-clear", "canvas-rect", "canvas-label", "canvas-event", "frame"]);
     },
-    fields: () => new Float64Array(vm.memory.buffer, 65536, vm.fieldCount()),
     status: vm.status,
     recv: (slot, mode, text) => vm.recv(slot, mode, ...write(text)),
     recvJSON: (slot, text) => vm.recvJSON(slot, ...write(text)),
     advance: (slot, steps) => readForm(vm.advance(slot, steps)),
     displayVM: slot => readForm(vm.displayVM(slot)),
     result: slot => readForm(vm.result(slot)),
-    bindCommands(names) {
-      if (!Array.isArray(names) || !names.length || names.length > 128) {
-        throw RangeError("Expected 1 to 128 command names");
-      }
-      const words = new Set();
-      for (const name of names) {
-        if (typeof name !== "string" || !name || /[\s\p{Cc}\p{Cs}%#"'\\()[\]{}]/u.test(name) || words.has(name)) {
-          throw TypeError("Expected distinct command names without STOR delimiters");
-        }
-        words.add(name);
-      }
-      vm.bindCommands(...write(JSON.stringify([...words])));
+    bindCommands(names) { bind(3, names); },
+    bindFunctions(words) {
+      const entries = Object.entries(words);
+      const fns = entries.map(([, fn]) => {
+        if (typeof fn !== "function") throw TypeError("Expected host functions");
+        const n = fn.length;
+        if (!Number.isInteger(n) || n < 0 || n > 255) throw RangeError("Expected 0 to 255 arguments");
+        return { fn, args: new Array(n) };
+      });
+      if (!bind(4, entries.map(([name]) => name))) return false;
+      new Uint8Array(vm.memory.buffer, 256, 128).set(fns.map(({ args }) => args.length));
+      functions = fns;
+      return true;
     },
     takeCommands: () => readForm(vm.takeCommands()),
     canvasInput: text => vm.canvasInput(...write(text)),
     stepFrame: count => readForm(vm.stepFrame(count)),
-    nextFrame: () => readForm(vm.nextFrame()),
+    nextFrame: () => readForm(vm.stepFrame(500000)),
   };
 }

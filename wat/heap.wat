@@ -1,6 +1,6 @@
 ;; Copy live Forms into a contiguous scratch area above the allocation
 ;; frontier. All rewritten pointers refer to their final addresses, so
-;; one memory.copy slides the compacted heap back past any numeric fields.
+;; one memory.copy slides the compacted heap back to the first free page.
 ;; Only the stacks, current fault, and I/O buffers survive an advance step.
 (global $relocation (mut i32) (i32.const 0))
 
@@ -58,12 +58,15 @@
   end)
 (func $collect (export "collect")
   (local $p i32) (local $start i32)
-  global.get $heap local.tee $start local.tee $p call $heapStart i32.sub global.set $relocation
+  global.get $heap local.tee $start local.tee $p i32.const 65536 i32.sub global.set $relocation
   global.get $data call $copy global.set $data
   global.get $stream call $copy global.set $stream
   global.get $contexts call $copy global.set $contexts
   global.get $faultMsg call $copy global.set $faultMsg
   global.get $commands call $copy global.set $commands
+  global.get $literalOp call $copy global.set $literalOp
+  global.get $lpushOp call $copy global.set $lpushOp
+  global.get $mapOp call $copy global.set $mapOp
   call $ioGC
   block $end loop $scan
     local.get $p global.get $heap i32.ge_u br_if $end
@@ -71,8 +74,8 @@
     local.get $p i32.const 24 i32.add local.get $p call $storage i32.add local.set $p
     br $scan
   end end
-  call $heapStart local.get $start local.get $p local.get $start i32.sub memory.copy
+  i32.const 65536 local.get $start local.get $p local.get $start i32.sub memory.copy
   local.get $p global.get $relocation i32.sub global.set $heap
-  global.get $heap i32.const 2 i32.mul call $heapStart i32.sub i32.const 4259840 i32.add global.set $limit)
+  global.get $heap i32.const 2 i32.mul i32.const 4194304 i32.add global.set $limit)
 (func $checkHeap
   global.get $heap global.get $limit i32.ge_u if call $collect end)

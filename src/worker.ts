@@ -105,10 +105,8 @@ let ready = createVM().then((vm) => {
 
   function play(count = budget) {
     vm.advance(0, count);
-    const [status, error, stack] = JSON.parse(vm.result(0)!);
-    halted = status[1] === "HALT";
+    halted = vm.status() === 2;
     if (debugging) readState();
-    return { error, stack };
   }
 
   let reader: ReturnType<typeof createReader>;
@@ -118,16 +116,19 @@ let ready = createVM().then((vm) => {
       lastProgram = program;
       budget = data.mode === "plot" ? 0x7fffffff : 500_000;
       load(program);
-      const { error, stack } = play();
+      play();
+      const result = vm.result(0)!;
+      if (data.mode === "beats" && halted) {
+        self.postMessage({ id, frame: reader(result, data.count, data.inspecting) });
+        return;
+      }
+      const [, error, stack] = JSON.parse(result);
       if (data.mode === "plot") {
         self.postMessage({ id, stack, error: halted ? undefined : error[1] || "Too many instructions." });
         return;
       }
-      if (!halted) {
-        const index = Array.isArray(stack[1]) ? Math.min(stack[1].length + 1, data.count - 1) : 0;
-        throw new Fault(index, error[1] || "Too many instructions.");
-      }
-      self.postMessage({ id, frame: reader(stack, data.count, data.inspecting) });
+      const index = Array.isArray(stack[1]) ? Math.min(stack[1].length + 1, data.count - 1) : 0;
+      throw new Fault(index, error[1] || "Too many instructions.");
     } catch (error) {
       self.postMessage({ id, index: error instanceof Fault ? error.index : 0, error: (error as Error).message });
     }

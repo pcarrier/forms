@@ -104,13 +104,13 @@ export default defineConfig(() => {
         Simulation: ["/colony.stor", "/terrain.stor", "/stork.stor"],
         Programs: ["/forage.stor", "/couriers.stor", "/orbits.stor", "/lace.stor", "/weave.stor"],
         Colony: ["src/ants-simulation.ts", "src/ants/world.ts", "src/ants/model.ts",
-          "src/ants/clock.ts", "src/ants/draw.ts", "src/ants/share.ts"],
+          "src/ants/fields.ts", "src/ants/grid.ts", "src/ants/clock.ts", "src/ants/draw.ts", "src/ants/share.ts"],
         Page: ["ants.html", "src/ants.ts", "src/ants.css", "src/beats/editor.ts", "src/editor.css", ...shared],
       },
       runtime: {
         Interpreter: ["src/ants/policy.ts", "src/ants-worker.ts", "src/sap.ts", "wat/runtime.js"],
         Debugger: debuggerFiles.slice(1),
-        VM: [...vm, "wat/field.wat", "wat/grid.wat"],
+        VM: vm,
       },
     },
     "/plot.html": {

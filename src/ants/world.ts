@@ -1,11 +1,11 @@
 import type { VM } from "../../wat/runtime.js";
+import { fieldWords } from "./fields";
 import { actions } from "./policy";
 import {
   CELL, MAX_FOOD, MAX_PILES, brushRadius, limits, defaults, type Layout, type Settings, type Tool, type Ant, type Food,
 } from "./model";
 
-// Exchange records directly with STORM. Only the public part of the numeric
-// field is defined here. Slots 32–255 belong to the simulation programs.
+// Slots 33–255 belong to the simulation programs.
 const sizes = {
   "cell-size": CELL, "ant-size": 9, "food-start": 256,
   "max-piles": MAX_PILES, "max-food": MAX_FOOD,
@@ -15,22 +15,76 @@ const walls = ants + sizes["ant-size"] * limits.count[1];
 const area = limits.width[1] * limits.height[1] / CELL ** 2;
 const trail = walls + area, scratch = trail + area;
 const controls = 16, controlKeys = Object.keys(defaults) as (keyof Settings)[];
-const slots = {
+const offsets = {
   "width-slot": 0, "height-slot": 1, "nest-x-slot": 2, "nest-y-slot": 3,
   "piles-slot": 4, "population-slot": 5, "tick-slot": 6, "delivered-slot": 7,
-  "observed-slot": 8, "route-slot": 9,
+  "observed-slot": 8, "route-slot": 9, "current-slot": 32,
 };
 export const fields = {
-  ...sizes, ...slots, "ant-start": ants, walls, trail, scratch,
+  ...sizes, ...offsets, "ant-start": ants, walls, trail, scratch,
   ...Object.fromEntries(controlKeys.map((key, i) => [key + "-slot", controls + i])),
   ...Object.fromEntries(Object.entries(brushRadius).map(([key, r]) => [key + "-radius", r])),
 };
 const bindings = Object.entries(fields).map(([name, value]) => name + " #f64 " + value).join(" ");
 const tools: Record<Tool, number> = { food: 0, wall: 1, erase: 2, nest: 3 };
 
+function colonyWords(state: Float64Array) {
+  // Only scan needs these two queries. Keep them out of the host vocabulary.
+  const { "nearest-visible": nearest, "ray@": ray, ...words } = fieldWords(state);
+  const current = () => state[offsets["current-slot"]];
+
+  function blocked(x: number, y: number) {
+    const width = state[offsets["width-slot"]], height = state[offsets["height-slot"]];
+    return x < 0 || y < 0 || x >= width || y >= height ||
+      state[walls + Math.floor(y / CELL) * (width / CELL) + Math.floor(x / CELL)] > 0;
+  }
+
+  // Take the food, scent and obstacle readings together, before any ant moves.
+  function scan(smell: number, reach: number) {
+    const width = state[offsets["width-slot"]], height = state[offsets["height-slot"]];
+    const cols = width / CELL, rows = height / CELL, piles = state[offsets["piles-slot"]];
+    const p = current();
+    const x = state[p], y = state[p + 1], angle = state[p + 2];
+    const food = nearest(walls, cols, rows, CELL, x, y, smell, sizes["food-start"], piles, 3);
+    state[p + 6] = Math.max(0, food);
+
+    // The strongest scent wins. On ties prefer straight ahead, then left.
+    const threshold = 0.015;
+    let best = threshold;
+    for (const direction of [angle, angle - 0.62, angle + 0.62]) {
+      const strength = ray(walls, cols, rows, CELL, x, y, direction, reach, trail);
+      if (strength > best) {
+        best = strength;
+        state[p + 7] = direction;
+      }
+    }
+
+    const aheadX = x + Math.cos(angle) * 8, aheadY = y + Math.sin(angle) * 8;
+    return (food > 0 ? 2 : 0) | (best > threshold ? 4 : 0) | (blocked(aheadX, aheadY) ? 8 : 0);
+  }
+  return {
+    ...words,
+    scan,
+    "blocked?": blocked,
+    "try-step!"(distance: number) {
+      const p = current();
+      const angle = state[p + 2];
+      const x = state[p] + Math.cos(angle) * distance, y = state[p + 1] + Math.sin(angle) * distance;
+      if (blocked(x, y)) return false;
+      state[p] = x;
+      state[p + 1] = y;
+      return true;
+    },
+    "ant@"(offset: number) { return words["at@"](current() + offset); },
+    "ant!"(value: number, offset: number) { words["at!"](value, current() + offset); },
+  };
+}
+
 export class World {
+  readonly slots = new Float64Array(scratch + area);
+
   constructor(private vm: VM, source: string) {
-    vm.enableFields(scratch + area);
+    if (!vm.bindFunctions(colonyWords(this.slots))) throw Error("Colony needs an unbound VM");
     this.run("{ " + bindings + " } %8\n" + source + "\n{ } enter");
   }
 
@@ -38,11 +92,11 @@ export class World {
     const { vm } = this;
     vm.recv(0, 0, args.map(value => "#f64 " + value + " ").join("") + command);
     vm.advance(0, -1);
-    if (vm.status() !== 2) throw Error(JSON.parse(vm.displayVM(0)!)[4][1] || "Colony program failed.");
+    if (vm.status() !== 2) throw Error(JSON.parse(vm.result(0)!)[1][1] || "Colony program failed.");
   }
 
   reset(layout: Layout, count: number) {
-    const state = this.vm.fields();
+    const state = this.slots;
     state.fill(0);
     const { width, height, nest, food } = layout;
     state.set([width, height, nest.x, nest.y, food.length]);
@@ -53,7 +107,7 @@ export class World {
   }
 
   settings(values: Settings) {
-    this.vm.fields().set(controlKeys.map(key => values[key]), controls);
+    this.slots.set(controlKeys.map(key => values[key]), controls);
   }
 
   // The trusted VM only sees validated action words. User code runs in
@@ -75,11 +129,11 @@ export class World {
 
   sense(index: number) {
     this.run("inspect", index);
-    return this.vm.fields()[slots["observed-slot"]];
+    return this.slots[offsets["observed-slot"]];
   }
 
   snapshot() {
-    const state = this.vm.fields();
+    const state = this.slots;
     const [width, height, x, y, piles, count, tick, delivered] = state;
     const cells = width * height / CELL ** 2;
     const food: Food[] = Array.from({ length: piles }, (_, i) => {

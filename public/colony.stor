@@ -1,4 +1,4 @@
-#c "Colony state lives in STORM's numeric field. All offsets are in f64 slots."
+#c "Colony state lives in the simulation worker's numeric field. All offsets are in f64 slots."
 #c "The host supplies the named record and grid bases, settings and map dimensions."
 {
   zero #f64 0  one #f64 1  two #f64 2  half #f64 0.5
@@ -13,26 +13,21 @@
   cell ( cell-size / floor cols * swap cell-size / floor + )
   point-x ( dup cols / floor cols * - half + cell-size * )
   point-y ( cols / floor half + cell-size * )
-  #c "outside? leaves both coordinates in place."
-  outside? ( dup zero < over2 zero < | over height >= | over2 width >= | )
-  blocked? ( outside? [ drop drop #t ] [ cell walls + at@ zero > ] if )
 
   #c "Pile records are x, y, amount. Ants add direction, load, gait, curiosity and readings."
   pile-base ( #f64 3 * food-start + )
   ant-base ( ant-size * ant-start + )
   x@ ( at@ ) y@ ( one + at@ ) amount@ ( two + at@ )
   x! ( at! ) y! ( one + at! ) amount! ( two + at! )
-  current-slot #f64 32
-  here ( current-slot at@ )
-  ax ( here x@ ) ay ( here y@ )
-  angle ( here two + at@ ) face ( here two + at! )
+  ax ( zero ant@ ) ay ( one ant@ )
+  angle ( two ant@ ) face ( two ant! )
   rotate ( angle + face )
-  load-slot ( here #f64 3 + ) loaded? ( load-slot at@ zero > )
-  speed-slot ( here #f64 4 + )
-  explorer-slot ( here #f64 5 + )
-  food-slot ( here #f64 6 + ) food ( food-slot at@ )
-  heading-slot ( here #f64 7 + )
-  mask-slot ( here #f64 8 + )
+  load-slot #f64 3  loaded? ( load-slot ant@ zero > )
+  speed-slot #f64 4
+  explorer-slot #f64 5
+  food-slot #f64 6  food ( food-slot ant@ )
+  heading-slot #f64 7
+  mask-slot #f64 8
   current ( ant-base current-slot at! )
 
   seed-slot #f64 33
@@ -50,16 +45,16 @@
     random fraction-slot at!
     dup carriers-slot at@ < [
       >u32 piles >u32 % >f64 pile-base
-      nest-x over x@ along here x!
-      nest-y swap y@ along here y!
-      one load-slot at!
+      nest-x over x@ along zero ant!
+      nest-y swap y@ along one ant!
+      one load-slot ant!
     ] [
-      drop random width * here x! random height * here y! zero load-slot at!
+      drop random width * zero ant! random height * one ant! zero load-slot ant!
     ] if
-    ax ay blocked? [ nest-x here x! nest-y here y! ] when
+    ax ay blocked? [ nest-x zero ant! nest-y one ant! ] when
     loaded? [ nest-x nest-y bearing ] [ random pi * two * ] if face
-    #f64 1.7 random #f64 0.7 * + speed-slot at!
-    random #f64 100 * explorer-slot at! )
+    #f64 1.7 random #f64 0.7 * + speed-slot ant!
+    random #f64 100 * explorer-slot ant! )
   populate (
     population [ over over > ] [ dup spawn one + ] while drop population-slot at! )
   start (
@@ -78,29 +73,16 @@
       ] [ drop ] if one +
     ] while drop kept-slot at@ piles-slot at! )
 
-  #c "Sense from a single position. Keep the chosen pile address until all ants have moved."
+  #c "scan saves the chosen pile and heading. Combine its food, scent and
+      obstacle bits with carrying (1) and curiosity (16) for the policy."
   viewpoint ( walls cols rows cell-size ax ay )
-  closest-food (
-    viewpoint smell-slot at@ food-start piles #f64 3 nearest-visible zero max )
-  #c "Sample three points ahead. Stronger scent wins, with a bias toward going straight."
-  best #f64 38
-  probe (
-    viewpoint #u8 6 pick reach-slot at@ trail ray@
-    dup best at@ > [ best at! heading-slot at! ] [ drop drop ] if )
-  obstacle? (
-    angle cos #f64 8 * ax + angle sin #f64 8 * ay + blocked? )
   sense (
     current
-    closest-food food-slot at!
-    #f64 0.015 best at!
-    angle probe angle #f64 0.62 - probe angle #f64 0.62 + probe
-    load-slot at@
-    food zero > >f64 two * +
-    best at@ #f64 0.015 > >f64 #f64 4 * +
-    obstacle? >f64 #f64 8 * +
-    explorer-slot at@ curiosity-slot at@ < >f64 #f64 16 * +
-    mask-slot at! )
-  inspect ( sense mask-slot at@ observed-slot at! )
+    smell-slot at@ reach-slot at@ scan
+    load-slot ant@ +
+    explorer-slot ant@ curiosity-slot at@ < >f64 #f64 16 * +
+    mask-slot ant! )
+  inspect ( sense mask-slot ant@ observed-slot at! )
   observe ( dup population < [ dup sense one + observe ] [ drop ] if )
 
   #c "Aim for a visible waypoint while the nest is hidden. Reuse the field until a map edit."
@@ -123,7 +105,7 @@
     viewpoint nest-x nest-y line-clear? [ nest-x nest-y bearing ] [ route ] if
     drift-slot at@ + steer )
   toward-food ( food zero > [ food x@ food y@ bearing steer ] [ wander ] if )
-  follow-trail ( mask-slot at@ >u32 #u32 4 & #u32 0 > [ heading-slot at@ steer ] [ wander ] if )
+  follow-trail ( mask-slot ant@ >u32 #u32 4 & #u32 0 > [ heading-slot ant@ steer ] [ wander ] if )
   turn-angle ( turn-slot at@ pi * #f64 180 / )
   right ( turn-angle rotate )
   left ( angle turn-angle - face )
@@ -135,29 +117,26 @@
   arrive (
     loaded? [
       nest-x nest-y from-ant #f64 256 < [
-        zero load-slot at! delivered-slot at@ one + delivered-slot at!
+        zero load-slot ant! delivered-slot at@ one + delivered-slot at!
         pi random half - #f64 1.6 * + rotate
       ] when
     ] [
       food zero > [
         food amount@ zero > food x@ food y@ from-ant food-radius square < & [
-          food amount@ one - food amount! one load-slot at! pi rotate
+          food amount@ one - food amount! one load-slot ant! pi rotate
         ] when
       ] when
     ] if )
   forward (
-    speed-slot at@ stride-slot at@ * #f64 100 /
-    dup angle cos * ax + swap angle sin * ay +
-    over over blocked? [
-      drop drop random half < [ #f64 1.7 ] [ #f64 -1.7 ] if rotate
-    ] [ here y! here x! arrive ] if )
+    speed-slot ant@ stride-slot at@ * #f64 100 / try-step!
+    [ arrive ] [ random half < [ #f64 1.7 ] [ #f64 -1.7 ] if rotate ] if )
 
   #c "Each validated policy entry is an executable quotation of action words."
   act (
     dup current
     random half - #f64 0.8 memory-slot at@ #f64 0.006 * - * noise-slot at!
-    policy mask-slot at@ >u32 get eval
-    ticks + >u32 #u32 40 % #u32 0 = [ random #f64 100 * explorer-slot at! ] when )
+    policy mask-slot ant@ >u32 get eval
+    ticks + >u32 #u32 40 % #u32 0 = [ random #f64 100 * explorer-slot ant! ] when )
   move ( dup population < [ dup act one + move ] [ drop ] if )
   tick (
     zero observe

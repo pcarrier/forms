@@ -210,6 +210,68 @@ test("a fault pauses queued work until deFault, including prepended input", asyn
   assert.deepEqual(vm.snapshot()[6], [11, [9, "first"], [9, "last"]]);
 });
 
+test("host functions pop F64 arguments in order and return numbers, booleans or nothing", async () => {
+  const m = await runtime();
+  const seen = [];
+  assert.equal(m.vm.bindFunctions({
+    start: () => 10,
+    minus: (a, b) => a - b,
+    record: (a, b, c) => { seen.push([a, b, c]); },
+    positive: x => x > 0,
+  }), true);
+  m.vm.bindCommands(["ignored"]);
+  m.recv("start #f64 3 minus #f64 1 #f64 2 #f64 3 record #f64 -1 %131");
+  m.advance();
+  assert.deepEqual(seen, [[1, 2, 3]]);
+  assert.deepEqual(m.snapshot()[6], [11, [48, "7.0"], [3, false]]);
+  assert.equal(m.vm.takeCommands(), null);
+  m.vm.init();
+  m.recv("%128");
+  m.advance();
+  assert.equal(m.snapshot()[4][1], "unbound op %128");
+});
+
+test("host argument storage and decimal output survive memory growth, GC and rebinding", async () => {
+  const m = await runtime();
+  const all = (...args) => args.every((n, i) => n === i);
+  Object.defineProperty(all, "length", { value: 256, configurable: true });
+  assert.throws(() => m.vm.bindFunctions({ all }), RangeError);
+  Object.defineProperty(all, "length", { value: 255 });
+  m.vm.bindFunctions({ all, negate: x => -x });
+  m.recv("#f64 0 negate");
+  m.advance();
+  assert.deepEqual(m.snapshot()[6], [11, [48, "-0.0"]]);
+  m.recv('"' + "x".repeat(1024 * 1024) + '" %48');
+  m.recv(Array.from({ length: 255 }, (_, i) => "#f64 " + i).join(" ") + " all #f64 2.5 negate");
+  m.vm.collect();
+  m.advance();
+  assert.deepEqual(m.snapshot()[6], [11, [48, "-0.0"], [3, true], [48, "-2.5"]]);
+  m.vm.init();
+  m.vm.bindFunctions({ first: () => 1 });
+  m.recv("%128");
+  m.advance();
+  assert.deepEqual(m.snapshot()[6], [11, [48, "1.0"]]);
+});
+
+test("invalid inputs never invoke a callback and host errors become recoverable faults", async () => {
+  const m = await runtime();
+  let calls = 0;
+  assert.throws(() => m.vm.bindFunctions({ "x %13": () => 1 }), /command names/);
+  assert.throws(() => m.vm.bindFunctions({ x: 1 }), TypeError);
+  m.vm.bindFunctions({
+    send: x => { calls++; throw Error("rejected " + x); },
+    invalid: () => "wrong type",
+  });
+  for (const [source, error] of [["send", "stack underflow"], ["#f32 1 send", "kind mismatch"],
+    ["#f64 2 send", "rejected 2"], ["invalid", "Invalid host result"]]) {
+    m.recv(source);
+    m.advance();
+    assert.equal(m.snapshot()[4][1], error);
+    m.deFault();
+  }
+  assert.equal(calls, 1);
+});
+
 test("host commands batch in binding order per VM, preserve aliases and drain once", async () => {
   for (const [names, tone, gate] of [[["tone", "gate!"], "0", "1"], [["gate!", "tone"], "1", "0"]]) {
     const vm = await runtime();

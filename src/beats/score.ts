@@ -1,5 +1,5 @@
 import type { VM } from "../../wat/runtime.js";
-import { unpack, type Sap } from "../sap";
+import { unpack } from "../sap";
 import type { Master, Patch } from "../synth";
 
 export type Plot = {
@@ -34,15 +34,18 @@ export class Fault extends Error {
 // On failure discard pending work, including any partially checked values.
 export function createReader(vm: VM, stork: string, reader: string) {
   let ready = false;
-  return (stack: Sap, count: number, inspecting = false): Frame => {
+  return (result: string, count: number, inspecting = false): Frame => {
     if (!ready) {
       vm.init();
       vm.recv(0, 0, stork);
       vm.recv(0, 0, reader);
     } else vm.recv(0, 0, "clear-data");
     ready = false;
-    vm.recvJSON(0, JSON.stringify({ stack, count, inspecting }));
-    vm.recv(0, 0, "read-frame");
+    // The producer's result is [status, error, stack]. Pass that JSON directly
+    // to the isolated reader and attach only the stack to the metadata.
+    vm.recvJSON(0, JSON.stringify({ count, inspecting }));
+    vm.recvJSON(0, result);
+    vm.recv(0, 0, "#u8 2 get 'stack swap set read-frame");
     vm.advance(0, 4000000);
     const [status, error, data] = JSON.parse(vm.result(0)!);
     if (status[1] !== "HALT") throw new Fault(Number(data[1]?.[1]) || 1, error[1] || "Score too complex.");

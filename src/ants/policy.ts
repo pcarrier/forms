@@ -29,7 +29,7 @@ export function compile(vm: VM, stork: string, source: string): string[][] {
   return Array.from({ length: 1 << sensors.length }, (_, mask) => {
     prepare(vm, stork, source, mask);
     vm.advance(0, 4096);
-    const [, status, , , error, , stack] = JSON.parse(vm.displayVM(0)!);
+    const [status, error, stack] = JSON.parse(vm.result(0)!);
     if (status[1] !== "HALT") throw Error(error[1] || "Use at most 4096 instructions per decision.");
     if (stack.length - 1 > 16) throw Error("Leave at most 16 actions on the stack.");
     return stack.slice(1).map((value: Sap) => {

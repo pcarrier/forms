@@ -8,9 +8,8 @@
 (global $status (mut i32) (i32.const 0))
 (global $faultMsg (mut i32) (i32.const 0))
 (global $allowJS (mut i32) (i32.const 0))
-(global $hasCanvas (mut i32) (i32.const 0))
-(global $hasFetch (mut i32) (i32.const 0))
-(global $commandCount (mut i32) (i32.const 0))
+(global $binding (mut i32) (i32.const 0))
+(global $boundCount (mut i32) (i32.const 0))
 (global $commands (mut i32) (i32.const 0))
 (global $request (mut i32) (i32.const 0))
 
@@ -64,6 +63,10 @@
   i32.const 1)
 (func $opcode (param $op i32) (result i32)
   i64.const 6 i32.const 19 local.get $op i64.extend_i32_u call $num call $tag)
+;; Share the three immutable opcodes used for map continuations.
+(global $literalOp (mut i32) (i32.const 0))
+(global $lpushOp (mut i32) (i32.const 0))
+(global $mapOp (mut i32) (i32.const 0))
 (func $prepend (param $code i32)
   (local $i i32) (local $head i32) (local $cap i32) (local $stream i32)
   local.get $code call $len local.tee $i i32.eqz if return end
@@ -184,22 +187,21 @@
 
 ;; Key/value iteration expands into ordinary quotation executions. Symbols
 ;; and tagged forms need a preceding literal so they arrive as data.
-(func $quote (param $value i32) (param $literal i32)
+(func $quote (param $value i32)
   (local $k i32)
   global.get $stream local.get $value call $vunshift
   local.get $value call $kind local.tee $k i32.eqz local.get $k i32.const 8 i32.eq i32.or
-  if global.get $stream local.get $literal call $vunshift end)
+  if global.get $stream global.get $literalOp call $vunshift end)
 (func $eachKV (param $entries i32) (param $body i32)
-  (local $i i32) (local $action i32) (local $literal i32)
-  i32.const 19 call $opcode local.set $literal
+  (local $i i32) (local $action i32)
   i64.const 6 local.get $body call $tag local.set $action
   local.get $entries call $len local.set $i
   block $end loop $again
     local.get $i i32.eqz br_if $end
     local.get $i i32.const 1 i32.sub local.set $i
     global.get $stream local.get $action call $vunshift
-    local.get $entries local.get $i call $mval local.get $literal call $quote
-    local.get $entries local.get $i call $mkey local.get $literal call $quote
+    local.get $entries local.get $i call $mval call $quote
+    local.get $entries local.get $i call $mkey call $quote
     br $again
   end end)
 ;; Map executes one ordinary quotation at a time. Leave its continuation
@@ -219,11 +221,11 @@
   call $pop drop call $pop drop
   local.get $i if
     i32.const 1 call $need i32.eqz if return end
-    global.get $stream i32.const 22 call $opcode call $vunshift
-    call $pop i32.const 19 call $opcode call $quote
+    global.get $stream global.get $lpushOp call $vunshift
+    call $pop call $quote
   end
   local.get $i local.get $input call $len i32.eq if call $vec call $push return end
-  global.get $stream i32.const 41 call $opcode call $vunshift
+  global.get $stream global.get $mapOp call $vunshift
   global.get $stream i32.const 33 local.get $i i32.const 1 i32.add i64.extend_i32_u call $num call $vunshift
   global.get $stream local.get $body call $vunshift
   global.get $stream local.get $input call $vunshift
@@ -338,28 +340,22 @@
 ;; Keep the less frequent operations out of the hot dispatch function.
 (func $dispatchOther (param $op i32)
   (local $a i32) (local $b i32) (local $c i32) (local $n i32)
-  local.get $op i32.const 128 i32.ge_u if
-    global.get $fieldCount if
-      local.get $op i32.const 146 i32.le_u if
-        local.get $op i32.const 128 i32.sub call $field return
-      end
-    end
-    global.get $hasCanvas local.get $op i32.const 133 i32.le_u i32.and
-    if local.get $op call $canvas return end
-    global.get $hasFetch local.get $op i32.const 128 i32.eq i32.and if
+  ;; Unsigned subtraction also excludes all the kernel opcodes below 128.
+  local.get $op i32.const 128 i32.sub local.tee $n global.get $boundCount i32.lt_u if
+    global.get $binding i32.const 1 i32.eq if
       global.get $data call $len i32.eqz if (@fail "fetch needs a request") return end
       call $pop call $sap global.set $request
       i32.const 3 global.set $status return
     end
-    local.get $op i32.const 128 i32.sub local.tee $n global.get $commandCount i32.lt_u if
-      ;; Preserve aliases of the argument vector when prefixing its command index.
-      call $pop local.tee $a i32.const 11 call $is if
-        local.get $a call $edit local.tee $a
-        i32.const 19 local.get $n i64.extend_i32_u call $num call $vunshift
-        global.get $commands local.get $a call $venqueue
-      end
-      return
+    global.get $binding i32.const 2 i32.eq if local.get $op call $canvas return end
+    global.get $commands i32.eqz if local.get $n call $host return end
+    ;; Preserve aliases of the argument vector when prefixing its command index.
+    call $pop local.tee $a i32.const 11 call $is if
+      local.get $a call $edit local.tee $a
+      i32.const 19 local.get $n i64.extend_i32_u call $num call $vunshift
+      global.get $commands local.get $a call $venqueue
     end
+    return
   end
   local.get $op i32.eqz if i32.const 2 global.set $status return end
   local.get $op i32.const 1 i32.eq if return end
@@ -459,9 +455,9 @@
     end return
   end
   local.get $op i32.const 58 i32.eq if call $pop call $sap call $push return end
-  (@text "invalid op %") (@text "unbound op %") local.get $op i32.const 96 i32.le_u select
-  i32.const 19 local.get $op i64.extend_i32_u call $num call $numberText
-  call $concat call $fault)
+  (@ref "invalid op %") (@ref "unbound op %") local.get $op i32.const 96 i32.le_u select
+  call $textLiteral local.tee $a local.get $op call $ioInt
+  local.get $a call $fault)
 
 ;; Match the Stork condition's >u8 conversion and two-element indexing.
 ;; A false when skips evaluation. A true branch can be any Form, just as
@@ -568,10 +564,11 @@
   i64.const 0 global.set $step
   i32.const 0 global.set $allowJS
   i32.const 0 global.set $commands
-  i32.const 0 global.set $commandCount
-  i32.const 0 global.set $hasCanvas
-  i32.const 0 global.set $hasFetch
-  i32.const 0 global.set $fieldCount
+  i32.const 0 global.set $binding
+  i32.const 0 global.set $boundCount
+  i32.const 19 call $opcode global.set $literalOp
+  i32.const 22 call $opcode global.set $lpushOp
+  i32.const 41 call $opcode global.set $mapOp
   call $vec global.set $data
   call $vec global.set $stream
   call $vec global.set $contexts
@@ -581,43 +578,48 @@
   local.get $slot i32.eqz if i32.const 0 global.set $status i32.const 0 global.set $faultMsg end)
 (func (export "enableJavaScript") (param $enabled i32)
   local.get $enabled global.set $allowJS)
-;; Fetch, canvas, numeric fields and batched commands share the host opcode range.
-(func $hostBound (result i32)
-  global.get $hasFetch global.get $hasCanvas i32.or
-  global.get $fieldCount i32.or global.get $commandCount i32.or)
-;; The first host word in each VM gets code 128.
-(func $bindKey (param $ctx i32) (param $key i32)
-  local.get $ctx local.get $key
-  local.get $ctx call $len i32.const 128 i32.add call $opcode call $mset)
-(func $bind (param $ctx i32) (param $name i32)
-  (local $key i32)
-  i32.const 8 call $empty local.tee $key local.get $name call $writeLiteral
-  local.get $ctx local.get $key call $bindKey)
-(func (export "bindCommands") (param $p i32) (param $n i32)
-  (local $ctx i32) (local $names i32) (local $i i32)
-  call $hostBound if return end
-  ;; The host supplies a JSON array of 1..128 distinct word names.
-  local.get $p local.get $n call $json local.set $names
-  global.get $status i32.const 1 i32.eq if return end
-  call $map local.set $ctx
-  loop $next
-    local.get $ctx local.get $names local.get $i call $vget call $sym call $bindKey
-    local.get $i i32.const 1 i32.add local.tee $i local.get $names call $len i32.lt_u br_if $next
+;; Each VM binds one of fetch (1), canvas (2), commands (3) or functions (4).
+;; The host supplies a STOR map of validated names to consecutive opcodes
+;; starting at %128. Binding must preserve a pending fault just like recv.
+(func (export "bind") (param $kind i32) (param $p i32) (param $n i32) (result i32)
+  (local $ctx i32) (local $previous i32)
+  global.get $binding if i32.const 0 return end
+  global.get $status local.set $previous
+  i32.const 0 global.set $status
+  local.get $p local.get $n call $parse i32.const 0 call $vget local.set $ctx
+  global.get $status i32.const 1 i32.eq if i32.const 0 return end
+  local.get $previous global.set $status
+  local.get $kind global.set $binding
+  local.get $ctx call $len global.set $boundCount
+  local.get $kind i32.const 2 i32.eq if call $setupCanvas end
+  local.get $kind i32.const 3 i32.eq if call $vec global.set $commands end
+  global.get $contexts local.get $ctx call $vunshift call $invalidate
+  i32.const 1)
+;; The host sets one arity byte per binding at 256..383. Pop into a
+;; reusable array of up to 255 F64s at 4096 in argument order, so even
+;; a many-argument function crosses the Wasm/JS boundary just once.
+;; invoke returns 0 for no result, 1/2 for false/true, 3 for F64 in slot 0.
+(func $host (param $index i32)
+  (local $n i32) (local $v i32)
+  local.get $index i32.load8_u offset=256 local.set $n
+  block $done loop $next
+    local.get $n i32.eqz br_if $done
+    call $pop local.tee $v i32.const 48 call $is i32.eqz if return end
+    local.get $n i32.const 1 i32.sub local.tee $n i32.const 3 i32.shl
+    local.get $v f64.load offset=8 f64.store offset=4096
+    br $next
+  end end
+  local.get $index call $invoke local.tee $v i32.const 3 i32.eq if
+    i32.const 48 i32.const 4096 i64.load call $num call $push return
   end
-  local.get $i global.set $commandCount
-  call $vec global.set $commands
-  global.get $contexts local.get $ctx call $vunshift call $invalidate)
+  local.get $v if local.get $v i32.const 1 i32.sub call $bool call $push end)
+(func (export "fail") (param $p i32) (param $n i32)
+  local.get $p local.get $n call $str call $fault)
 (func (export "takeCommands") (result i32)
   global.get $commands i32.eqz if i32.const 0 return end
   call $checkHeap
   global.get $commands call $sap
   global.get $commands i32.const 0 call $setLen)
-(func (export "enableFetch")
-  (local $ctx i32)
-  call $hostBound if return end
-  call $map local.tee $ctx (@ref "fetch") call $bind
-  global.get $contexts local.get $ctx call $vunshift
-  i32.const 1 global.set $hasFetch call $invalidate)
 (func (export "advance") (param $slot i32) (param $steps i32) (result i32)
   ;; A request is copied by the host immediately on yield, before the next GC.
   i32.const 0 global.set $request
@@ -653,29 +655,14 @@
 (func (export "result") (param $slot i32) (result i32)
   local.get $slot if i32.const 0 return end
   call $checkHeap call $result)
-(func (export "enableCanvas")
-  (local $ctx i32)
-  call $hostBound if return end
-  call $setupCanvas
-  call $map local.set $ctx
-  local.get $ctx (@ref "canvas-size") call $bind
-  local.get $ctx (@ref "canvas-clear") call $bind
-  local.get $ctx (@ref "canvas-rect") call $bind
-  local.get $ctx (@ref "canvas-label") call $bind
-  local.get $ctx (@ref "canvas-event") call $bind
-  local.get $ctx (@ref "frame") call $bind
-  global.get $contexts local.get $ctx call $vunshift
-  i32.const 1 global.set $hasCanvas call $invalidate)
 (func (export "canvasInput") (param $p i32) (param $n i32)
   (local $input i32)
-  global.get $hasCanvas i32.eqz if (@fail "canvas disabled") return end
+  global.get $binding i32.const 2 i32.ne if (@fail "canvas disabled") return end
   local.get $p local.get $n call $json local.set $input
   global.get $status i32.const 1 i32.ne if local.get $input call $event end)
-(func $stepFrame (export "stepFrame") (param $count i32) (result i32)
+(func (export "stepFrame") (param $count i32) (result i32)
   local.get $count i32.const 0 i32.le_s if i32.const 0 return end
-  global.get $hasCanvas i32.eqz if (@fail "canvas disabled") i32.const 0 return end
+  global.get $binding i32.const 2 i32.ne if (@fail "canvas disabled") i32.const 0 return end
   i32.const 0 local.get $count call $advance
   global.get $status i32.eqz if i32.const 0 return end
   call $packet)
-(func (export "nextFrame") (result i32)
-  i32.const 500000 call $stepFrame)

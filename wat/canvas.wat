@@ -179,8 +179,7 @@
       (local.set $input (call $vshift (global.get $ioEvents)))
       (call $push (if (result i32) (local.get $input) (then (local.get $input)) (else (call $undef))))
       (return)))
-  (if (i32.eq (local.get $op) (i32.const 133)) (then (call $ioFrame) (return)))
-  (@fail "unknown canvas op"))
+  (call $ioFrame)) ;; %133 is the last canvas word
 
 ;; Deliver [status, error, frame] as one string. Only the dimensions,
 ;; input queue and private buffer capacity survive across frames.

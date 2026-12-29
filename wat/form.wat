@@ -341,7 +341,8 @@
 (func $concat (param $a i32) (param $b i32) (result i32)
   (local $out i32) (local $k i32)
   local.get $a call $kind local.tee $k i32.const 11 i32.lt_u if
-    local.get $k call $empty local.tee $out local.get $a call $append
+    ;; Both Str + Str and Bin + Bin produce a fresh Str.
+    call $buffer local.tee $out local.get $a call $append
     local.get $out local.get $b call $append
   else
     local.get $a call $edit local.set $out

@@ -33,6 +33,9 @@ check("narrow arithmetic wraps at the operand width",
   "#i8 127 #i8 1 +  #u16 2 #u16 3 -  #i16 256 #i16 256 *",
   [[35, "-128"], [18, "65535"], [34, "0"]]);
 
+check("binary concatenation returns a string and preserves the original bytes",
+  "#b 'left dup #b 'right +", [[10, "left"], [9, "leftright"]]);
+
 test("narrow literals must fit the signed or unsigned 32-bit parser before wrapping", async () => {
   const { data } = await run("#i8 -2147483648 #i16 2147483647 #u8 4294967295");
   assert.deepEqual(data, [[35, "0"], [34, "-1"], [19, "255"]]);
@@ -60,6 +63,11 @@ check("JSON, STOR and SAP preserve signed zero and use the VM exponent threshold
 check("floating division produces infinities and NaN",
   "#f64 1_000.0e-1  #f32 1 #f32 -0 /  #f64 0 #f64 0 /",
   [[48, "100.0"], [49, "-inf"], [48, "nan"]]);
+
+check("scalar and tag serialization preserves full-width numbers across adjacent writes",
+  "[ #i64 -9223372036854775808 #18446744073709551615 #f64 -0.0 #f32 16777215 ] dup >sap swap >stor",
+  [[9, '[11,[32,"-9223372036854775808"],[0,"18446744073709551615",[48,"-0.0"]],[49,"16777215.0"]]'],
+   [9, "[ #i64 -9223372036854775808 #18446744073709551615 #f64 -0.0 #f32 16777215.0 ]"]]);
 
 test("invalid numeric operations fault without trapping WebAssembly", async () => {
   for (const source of ["#i32 1 #i32 0 /", "#u8 1 #i8 2 +", "#f64 0x2", "#f32 1e_1"]) {

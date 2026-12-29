@@ -8,8 +8,8 @@
   (if (i32.eq (global.get $status) (i32.const 2)) (then (return (@text "HALT"))))
   (@text "YIELDED"))
 
-;; IO scratch space occupies 128..191. Canvas appends several fields
-;; backwards, while a standalone number always ends at 192.
+;; I/O scratch occupies 128..255. Canvas appends fields backwards.
+;; Integer digits end at 192 and floating-point digits start there.
 (func $ioPrependInt (param $end i32) (param $n i32) (result i32)
   (call $prependDecimal (local.get $end) (i64.extend_i32_s (local.get $n)) (i32.const 1)))
 
@@ -95,7 +95,7 @@
 
 (func $ioSapNumber (param $out i32) (param $f i32)
   (call $byte (local.get $out) (i32.const 34))
-  (call $append (local.get $out) (call $numberText (local.get $f)))
+  (call $writeNumber (local.get $out) (local.get $f) (i32.const 0))
   (call $byte (local.get $out) (i32.const 34)))
 
 (func $ioSapItem (param $out i32) (param $f i32)
@@ -105,13 +105,15 @@
 (func $ioSap (param $out i32) (param $f i32)
   (local $k i32) (local $i i32)
   (local.set $k (call $kind (local.get $f)))
+  (if (i32.ge_u (local.get $k) (i32.const 16))
+    (then (call $writeNumber (local.get $out) (local.get $f) (i32.const 1)) (return)))
   (call $byte (local.get $out) (i32.const 91))
   (call $ioInt (local.get $out) (local.get $k))
   (block $close
     (if (i32.eqz (local.get $k))
       (then
         (call $byte (local.get $out) (i32.const 44))
-        (call $ioSapNumber (local.get $out) (call $num (i32.const 16) (call $tagNumber (local.get $f))))
+        (call $ioSapNumber (local.get $out) (local.get $f))
         (call $ioSapItem (local.get $out) (call $child (local.get $f)))
         (br $close)))
     (br_if $close (i32.lt_u (local.get $k) (i32.const 3))) ;; undef, null
@@ -125,11 +127,6 @@
       (then
         (call $byte (local.get $out) (i32.const 44))
         (call $ioQuote (local.get $out) (local.get $f))
-        (br $close)))
-    (if (i32.ge_u (local.get $k) (i32.const 16))
-      (then
-        (call $byte (local.get $out) (i32.const 44))
-        (call $ioSapNumber (local.get $out) (local.get $f))
         (br $close)))
     ;; Vectors are flat lists of values, maps alternate keys and values.
     (loop $items

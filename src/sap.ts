@@ -65,18 +65,23 @@ export type Sap =
   | F16;
 
 // Only the trusted score reader emits records. Edited programs return vectors and primitives.
-export function unpack([kind, ...items]: Sap, records = false): unknown {
-  if (kind === Type.Vec) return (items as Sap[]).map(item => unpack(item, records));
+export function unpack(value: Sap, records = false): unknown {
+  const kind = value[0];
+  if (kind === Type.Vec) {
+    const items = [];
+    for (let i = 1; i < value.length; i++) items.push(unpack(value[i] as Sap, records));
+    return items;
+  }
   if (records && kind === Type.Map) {
     const entries = [];
-    for (let i = 0; i < items.length; i += 2) {
-      entries.push([unpack(items[i] as Sap), unpack(items[i + 1] as Sap, true)]);
+    for (let i = 1; i < value.length; i += 2) {
+      entries.push([unpack(value[i] as Sap), unpack(value[i + 1] as Sap, true)]);
     }
     return Object.fromEntries(entries);
   }
-  if (kind === Type.Str || kind === Type.Bool) return items[0];
+  if (kind === Type.Str || kind === Type.Bool) return value[1];
   if (kind === Type.Undef) return undefined;
   if (kind === Type.Null) return null;
-  if (kind >= Type.U64) return Number(items[0]);
+  if (kind >= Type.U64) return Number(value[1]);
   throw Error("Unexpected value from STORM.");
 }

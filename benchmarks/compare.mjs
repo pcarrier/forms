@@ -21,7 +21,11 @@ async function techno(dir, { runtime, stork }) {
   const editor = await runtime();
   editor.bootstrap();
   editor.recv(source("workspace"));
-  editor.recv(JSON.stringify(JSON.stringify({ lines, bar: 0, inspecting: false })) + " editor-input compile leave");
+  const input = JSON.stringify({ lines, bar: 0, inspecting: false });
+  // Older workspaces parsed a JSON string inside editor-input.
+  if (editor.vm.recvJSON) editor.vm.recvJSON(0, input);
+  else editor.recv(JSON.stringify(input));
+  editor.recv("editor-input compile leave");
   editor.advance();
   const [, [kind, code]] = answer(editor);
   assert.equal(kind, 9);
@@ -52,6 +56,22 @@ async function workloads(dir) {
 
   for (const [name, batch] of [["factorial", 500], ["prng", 300], ["fibonacci", 1], ["fizzbuzz", 50]]) {
     program(name, harness.example(name), batch);
+  }
+  // Time the complete host round trip, including UTF-8 transfer in both
+  // directions. Keep input generation and comparison outside the interval.
+  if (vm.vm.recvJSON && vm.vm.result) {
+    const input = JSON.stringify(Array.from({ length: 1000 }, (_, i) => i / 53));
+    jobs.set("JSON round trip", () => {
+      vm.vm.init();
+      const start = performance.now();
+      vm.vm.recvJSON(0, input);
+      vm.advance();
+      const result = JSON.parse(vm.vm.result(0));
+      const elapsed = performance.now() - start;
+      assert.equal(result[0][1], "HALT", result[1][1]);
+      assert.equal(result[2][1].length, 1001);
+      return [elapsed, result];
+    });
   }
   jobs.set("Life frame", () => {
     vm.vm.init();

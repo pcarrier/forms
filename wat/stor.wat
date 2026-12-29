@@ -451,7 +451,7 @@
           (i32.lt_u (local.get $k) (i32.const 32))))
       (call $ioInt (local.get $out) (i32.wrap_i64 (call $numWidth (local.get $k))))
       (call $byte (local.get $out) (i32.const 32))))
-  (call $append (local.get $out) (call $numberText (local.get $f))))
+  (call $writeNumber (local.get $out) (local.get $f) (i32.const 0)))
 
 (func $storPrintItem (param $out i32) (param $f i32) (param $depth i32)
   (local $k i32) (local $child i32) (local $open i32) (local $i i32)
@@ -467,15 +467,14 @@
           (if (i32.eq (call $kind (local.get $child)) (i32.const 19))
             (then
               (call $byte (local.get $out) (i32.const 37))
-              (call $append (local.get $out) (call $numberText (local.get $child)))
+              (call $writeNumber (local.get $out) (local.get $child) (i32.const 0))
               (return)))
           (if (i32.eq (call $kind (local.get $child)) (i32.const 11))
             (then (local.set $open (i32.const 40))))))
       (if (i32.eqz (local.get $open))
         (then
           (call $byte (local.get $out) (i32.const 35))
-          (call $append (local.get $out)
-            (call $numberText (call $num (i32.const 16) (call $tagNumber (local.get $f)))))
+          (call $writeNumber (local.get $out) (local.get $f) (i32.const 0))
           (call $byte (local.get $out) (i32.const 32))
           (call $storPrintItem (local.get $out) (local.get $child) (local.get $depth))
           (return)))

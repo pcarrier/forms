@@ -30,8 +30,8 @@
 
 (func $numReal (param $f i32) (result f64)
   (if (i32.eq (call $kind (local.get $f)) (i32.const 48))
-    (then (return (f64.reinterpret_i64 (call $bits (local.get $f))))))
-  (f64.promote_f32 (f32.reinterpret_i32 (i32.wrap_i64 (call $bits (local.get $f))))))
+    (then (return (f64.load offset=8 (local.get $f)))))
+  (f64.promote_f32 (f32.load offset=8 (local.get $f))))
 
 ;; Convert indexes, bit shifts and canvas coordinates to i32.
 (func $integer (param $f i32) (result i32)
@@ -64,26 +64,41 @@
     (then (i32.store8 (local.tee $end (i32.sub (local.get $end) (i32.const 1))) (i32.const 45))))
   (local.get $end))
 
-(func $numberText (param $f i32) (result i32)
-  (local $k i32) (local $p i32) (local $n i32)
+;; Emit scalar spellings directly into the destination. Tags carry their
+;; unsigned number in the same slot as U64. Only STOR and SAP pass tags.
+;; Integer scratch ends at 192. The host writes floats into bytes 192..255.
+(func $writeNumber (param $out i32) (param $f i32) (param $sap i32)
+  (local $k i32) (local $p i32) (local $end i32)
   (local.set $k (call $kind (local.get $f)))
-  (if (i32.eq (local.get $k) (i32.const 1)) (then (return (@text "#u"))))
-  (if (i32.eq (local.get $k) (i32.const 2)) (then (return (@text "#n"))))
+  (if (i32.eq (local.get $k) (i32.const 1))
+    (then (call $writeLiteral (local.get $out) (@ref "#u")) (return)))
+  (if (i32.eq (local.get $k) (i32.const 2))
+    (then (call $writeLiteral (local.get $out) (@ref "#n")) (return)))
   (if (i32.eq (local.get $k) (i32.const 3))
     (then
-      (if (i64.eqz (call $bits (local.get $f))) (then (return (@text "#f"))))
-      (return (@text "#t"))))
+      (call $writeLiteral (local.get $out)
+        (select (@ref "#f") (@ref "#t") (i64.eqz (call $bits (local.get $f)))))
+      (return)))
+  (local.set $end (i32.const 192))
   (if (i32.ge_u (local.get $k) (i32.const 48))
     (then
-      (local.set $p (call $alloc (i32.const 64)))
-      (local.set $n (call $formatFloat (call $numReal (local.get $f)) (local.get $p)
-        (select (i32.const 64) (i32.const 32) (i32.eq (local.get $k) (i32.const 48)))))
-      (return (call $str (local.get $p) (local.get $n)))))
-  (if (i32.eqz (call $numIsInt (local.get $k)))
-    (then (@fail "expected number") (return (call $undef))))
-  (local.set $p (call $prependDecimal (i32.const 192) (call $numWord (local.get $f))
-                  (i32.ge_u (local.get $k) (i32.const 32))))
-  (call $str (local.get $p) (i32.sub (i32.const 192) (local.get $p))))
+      (local.set $p (local.get $end))
+      (local.set $end (i32.add (local.get $p)
+        (call $formatFloat (call $numReal (local.get $f)) (local.get $p)
+          (select (i32.const 64) (i32.const 32) (i32.eq (local.get $k) (i32.const 48)))))))
+    (else
+      (local.set $p (call $prependDecimal (local.get $end) (call $numWord (local.get $f))
+                      (i32.ge_u (local.get $k) (i32.const 32))))))
+  ;; For a numeric SAP node, surround the payload with [kind,"..."] before
+  ;; appending it so the output buffer only has to check capacity once.
+  (if (local.get $sap)
+    (then
+      (i32.store16 (local.get $end) (i32.const 0x5d22)) ;; "]
+      (local.set $end (i32.add (local.get $end) (i32.const 2)))
+      (i32.store16 (local.tee $p (i32.sub (local.get $p) (i32.const 2))) (i32.const 0x222c)) ;; ,"
+      (local.set $p (call $ioPrependInt (local.get $p) (local.get $k)))
+      (i32.store8 (local.tee $p (i32.sub (local.get $p) (i32.const 1))) (i32.const 91))))
+  (call $write (local.get $out) (local.get $p) (i32.sub (local.get $end) (local.get $p))))
 
 ;; NaN is also the host parser's failure sentinel. Recognize an explicit
 ;; case-insensitive nan, +nan or -nan before accepting that value.
@@ -210,7 +225,7 @@
   (local.get $out))
 
 (func $numConvert (param $op i32) (param $v i32) (result i32)
-  (local $k i32) (local $target i32)
+  (local $k i32) (local $target i32) (local $out i32)
   ;; For each numeric family, conversion opcodes run from narrow to
   ;; wide, while the corresponding kind numbers run from wide to narrow.
   (if (i32.le_u (local.get $op) (i32.const 92))
@@ -229,10 +244,12 @@
     (then (return (call $bytes (local.get $target) (call $ptr (local.get $v)) (call $len (local.get $v))))))
   (if (i32.eq (local.get $op) (i32.const 95))
     (then (@fail "invalid Bin cast") (return (call $undef))))
-  (local.set $v (call $numberText (local.get $v)))
-  (if (i32.eq (global.get $status) (i32.const 1)) (then (return (local.get $v))))
-  (if (i32.eq (local.get $op) (i32.const 94)) (then (return (call $sym (local.get $v)))))
-  (local.get $v))
+  ;; Only scalars have a text cast. Tags and containers require >stor.
+  (if (i32.and (i32.lt_u (local.get $k) (i32.const 16))
+               (i32.gt_u (i32.sub (local.get $k) (i32.const 1)) (i32.const 2)))
+    (then (@fail "expected number") (return (call $undef))))
+  (call $writeNumber (local.tee $out (call $empty (local.get $target))) (local.get $v) (i32.const 0))
+  (local.get $out))
 
 ;; Exponentiation by squaring in the same integer ring as multiplication.
 (func $numPower (param $x i64) (param $exponent i64) (result i64)
@@ -328,10 +345,8 @@
                                       (i64.ge_u (local.get $x) (local.get $y)) (local.get $signed))))))
   (if (i32.eq (local.get $op) (i32.const 77))
     (then (return (call $numInt (local.get $k) (i64.and (local.get $x) (local.get $y))))))
-  (if (i32.eq (local.get $op) (i32.const 78))
-    (then (return (call $numInt (local.get $k) (i64.or (local.get $x) (local.get $y))))))
-  (@fail "unknown math op")
-  (call $undef))
+  ;; %78 is the last binary integer operation.
+  (call $numInt (local.get $k) (i64.or (local.get $x) (local.get $y))))
 
 (func $numShift (param $op i32) (param $k i32) (param $x i64) (param $n i32) (result i32)
   (local $amount i64)
@@ -374,14 +389,7 @@
       (f64.promote_f32 (f32.load offset=8 (local.get $b)))))))
   (if (i32.and (i32.eq (local.get $op) (i32.const 64))
                (i32.le_u (i32.sub (local.get $k) (i32.const 9)) (i32.const 3)))
-    (then
-      ;; STORM's Bin + Bin concatenates the raw bytes into a Str.
-      (if (i32.eq (local.get $k) (i32.const 10))
-        (then
-          (local.set $a (call $str (call $ptr (local.get $a)) (call $len (local.get $a))))
-          (call $append (local.get $a) (local.get $b))
-          (return (local.get $a))))
-      (return (call $concat (local.get $a) (local.get $b)))))
+    (then (return (call $concat (local.get $a) (local.get $b)))))
   (if (i32.eq (local.get $k) (i32.const 3))
     (then
       (if (i32.eq (local.get $op) (i32.const 77))

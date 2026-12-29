@@ -164,12 +164,13 @@ The colony receives only the resulting quotations of known action words.
 A failed edit leaves the previous program running. The inspector replays
 the selected ant’s inputs in a separate VM.
 
-The [simulation worker](src/ants-simulation.ts) gives the colony VM a
-[numeric field](wat/field.wat), a bounded array of doubles for ant
-records, food and grids. Only this VM has access to the field.
-The [grid operations](wat/grid.wat) find the closest visible food,
-sample scent along a ray, build a cached map of visible waypoints
-and resample walls and scent when the map changes size. The browser
+The [simulation worker](src/ants-simulation.ts) owns a `Float64Array` for
+ant records, food and grids. It binds [field operations](src/ants/fields.ts)
+and [grid queries](src/ants/grid.ts) only to the colony VM. One
+[`scan` call](src/ants/world.ts) per ant finds the closest visible food,
+samples scent in three directions and checks for an obstacle ahead.
+The worker also builds the waypoint map and resamples walls and scent
+when the map changes size. The browser
 sends input and timing changes to the worker and draws snapshots as
 the display refreshes. The worker keeps at most one snapshot in flight.
 
@@ -351,11 +352,12 @@ as text so you can still share a program with a syntax error. The 64 KiB
 limit counts the UTF-8 bytes in the blocks before the workspace quotes them.
 
 The music worker evaluates each edit with browser bindings disabled.
-The debugger shows this VM. In the same worker, a second VM runs the
-[score reader](src/beats/score.stor) to check the timing, previews and
-audio graph. It receives the score as data. The workspace switches to a
-successful edit at the next bar. If an edit fails, the last good program
-keeps playing.
+The debugger shows this instance. An isolated instance of the same STORM
+module runs the [score reader](src/beats/score.stor) to check the timing,
+previews and audio graph. The worker passes the result directly to
+`recvJSON` as inert data, so JavaScript can skip decoding and re-encoding
+the whole score. The workspace switches to a successful edit at the next
+bar. If an edit fails, the last good program keeps playing.
 
 Edit `master-nodes` in [sound.stor](src/beats/sound.stor) to change the
 mix. For example, send `'clip` to `'reverb` and `'reverb` to `'speakers`
@@ -413,13 +415,24 @@ debug names for `pnpm dev` and optimizes for speed with `wasm-opt -O3` for
 production and tests. The homepage reports the Wasm module's
 raw size and the smallest Brotli result from all three modes at quality 11
 with 64 KiB and 4 MiB windows. Both sizes use decimal kB. Hover over
-either number to see the exact byte count.
+either number to see the exact byte count. The site tests check that all
+pages share one Wasm module and that it stays under 8 KiB with Brotli.
 
 Each worker owns a VM with a [moving heap](wat/heap.wat), [Form values](wat/form.wat), the
 [STOR and JSON readers](wat/stor.wat), [numeric primitives](wat/numeric.wat)
 and [SAP snapshots](wat/snapshot.wat). The [JavaScript host](wat/runtime.js)
 transfers UTF-8 data, forwards script requests, and provides floating-point
-parsing, formatting, exponentiation and trigonometry.
+parsing, formatting and exponentiation.
+
+Each instance can bind one host vocabulary until `init()` resets it.
+Fetch, canvas, batched commands and synchronous functions all use
+consecutive opcodes starting at `%128`. For example,
+`vm.bindFunctions({ atan2: Math.atan2 })` makes `#f64 1 #f64 0 atan2`
+push π/2. Functions take one F64 per declared parameter in stack order.
+The VM checks up to 255 arguments and passes them in one call through
+a reusable buffer. The kernel assigns no permanent opcodes to these words.
+A number pushes an F64, a boolean pushes a Bool, and returning nothing
+leaves no result. Type errors and thrown exceptions fault the VM.
 
 Vectors and maps use copy-on-write storage. Reading through a temporary
 second stack reference with `get`, `has` or `size` allows the next edit to
@@ -449,8 +462,9 @@ Both revisions must support the Beats workspace compiler. The comparison
 uses each checkout's own VM, Stork and examples. It alternates execution
 order, checks the data stacks or Life frames for equality and reports the
 median of 12 samples after six warmups. `--raw` also prints each sample in
-milliseconds. Timing starts after input parsing. Life includes frame
-transfer, and Beats runs one compiled techno bar including its in-program
+milliseconds. The JSON round trip times input, evaluation, serialization
+and JS decoding of 1,000 numbers. Other timings start after input parsing.
+Life includes frame transfer, and Beats runs one compiled techno bar including its in-program
 parsing. Drawing and audio playback are excluded. History cases keep 257
 versions of a 4,096-entry collection, then force collection and check the
 edit boundaries outside the timed interval.

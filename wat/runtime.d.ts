@@ -5,10 +5,8 @@ export interface VM {
   enableJavaScript(enabled: number): void;
   enableFetch(): void;
   enableCanvas(): void;
-  /** Reserve 1 to 2^25 numeric slots. Only the first host binding applies until init(). */
-  enableFields(count: number): void;
-  /** The view expires on init() or any call that grows Wasm memory. */
-  fields(): Float64Array;
+  /** Synchronous functions take 0–255 F64s (function.length). False if already bound. */
+  bindFunctions(words: Record<string, (...args: number[]) => number | boolean | void>): boolean;
   /** 0 running, 1 fault, 2 halt, 3 yielded. */
   status(): number;
   recv(slot: number, mode: number, text: string): void;
