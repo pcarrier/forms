@@ -65,6 +65,17 @@ test("a rotated vector becomes a contiguous data stack and survives GC", async (
   assert.deepEqual(vm.snapshot()[6], [11, [19, "5"], [19, "7"]]);
 });
 
+test("rot moves the third form to the top and leaves the rest in place", async () => {
+  assert.deepEqual(await evaluate("'below 'a [ 'b ] 'c rot"), [[9, "below"], [11, [9, "b"]], [9, "c"], [9, "a"]]);
+  assert.deepEqual(await evaluate("'a 'b 'c rot rot rot"), [[9, "a"], [9, "b"], [9, "c"]]);
+  const vm = await runtime();
+  vm.recv("#u8 1 #u8 2 %50");
+  vm.advance();
+  const state = vm.snapshot();
+  assert.equal(state[1][1], "FAULT");
+  assert.deepEqual(state[6], [11, [19, "1"], [19, "2"]]);
+});
+
 test("frequencies handles duplicates at capacity and grows beyond the reservation", async () => {
   const keys = Array.from({ length: 8192 }, (_, i) => "#u32 " + i);
   const [counts] = await evaluate("[ " + keys.join(" ") + " #u32 0 #u32 8192 #u32 8192 ] frequencies");
