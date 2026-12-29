@@ -1,0 +1,4 @@
+#c "Rule 90 grows a Sierpiński triangle. Try seed 5 or rule 110."
+#c seed #u64 1   #c rows #u8 16
+[ #u64 90 swap >> #u64 1 & ]
+'/automaton.stor fetch 'body get stor> eval

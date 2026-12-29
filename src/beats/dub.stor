@@ -1,53 +1,63 @@
-#u32 82 bpm D dorian
+#u32 82 bpm D dorian  #u32 808 seed!
 
-"14171145" progression
+[ "14171145" "14411157" "14171174" ] eight one held progression
 
-{ section ( bar four / four % ) } enter
+{ section ( bar four / four % )
+  #c "The engineer mutes the band to leave a single echo hanging."
+  space? ( four every two #u32 55 chance & )
+  answer? ( bar two % one = ) } enter
 [ "Offbeats" "Echo" "Bass break" "Return" ]
 section get say
 
-#c "Kick · leave only beat three in the echo."
-section one =
+#c "Kick · change the pickup without moving the downbeat."
+section one = space? |
   [ "........X......." ]
-  [ "X.....x...X....." "X.....x...X...x." four fill ]
+  [ "X......." [ "..X....." "..X..x.." "X......." ] three choose +
+    "......x.......x." four #u32 42 lace ]
 if kick
 
 #c "Snare · half time with a pickup."
 section two =
   [ rest ]
-  [ "........X......." "........X....x.x" eight fill ]
+  [ "........X......." space? ! answer? & [
+      [ "......x........." ".............x.x" "................" ] five choose
+      #u32 20 #u32 68 lace
+    ] when ]
 if snare
 
 #c "Hat · three against four in the bass break."
-[ [ "..X...x." twice ]
+[ [ "..X...x." twice ".x.x" #u32 40 #u32 29 lace ]
   [ rest ]
-  [ "x" three euclid ]
-  [ "..X...x." twice ]
-] section get eval hat
+  [ "Xxx" three euclid six vary ]
+  [ "..X...x." twice ".x.." #u32 60 #u32 70 lace ]
+] section get eval space? [ drop rest ] when hat
 
-#c "Air · bring the spring back on the beat."
-section three =
-  [ "X..x....X......." ]
-  [ [ "...x.........X.." ".......x........" ] cycle ]
-if air
+#c "Air · catch the gap with a spring hit. Otherwise drift in groups of seven."
+space? [ ".............X.." ] [
+  seven #u32 38 chance [ rest ] [ "...x..X" ] if
+] if air
 
-#c "Bass · two bars of roots and answers."
-[ "1.....5...8..5.." "1..3....5.....1." ]
-cycle harmony bass
+#c "Bass · write a two-bar hook. Keep its opening for a whole section."
+answer? [
+  "1..3...." [ "5.....1." "..5..31." "8..5..7." ] eight choose +
+] [
+  [ "1.....5." "1...3..5" "1..5...." ] four nine held
+  [ "..8..5.." "....3.5." "..5..3.." ] four ten held +
+] if space? [ drop "1..............." ] when harmony bass
 
 #c "Chord · leave room between the offbeats."
-[ [ [ "..1...1.......1." "..1.......1....." ] cycle ]
+[ [ [ "..1...1.......1." "..1.......1....." "......1...1...1." ] eleven choose ]
   [ "......1........." ]
   [ rest ]
   [ "..1." four-times "..1...1........." four fill ]
-] section get eval harmony chord
+] section get eval space? [ drop rest ] when harmony chord
 
-#c "Pluck · let the echoes finish each phrase."
-[ ".....5..3......." ".............8.."
-  "....3..5........" "................"
-  "..8.....5......." ".......3........"
-  "..........5..3.." "................" ]
-cycle harmony pluck
+#c "Pluck · call in thirds, then answer with the last note through the tape."
+[ "53" "85" "31" "75" ] two twelve held
+space? [ drop rest ] [
+  answer? [ one note one euclid ] [ two euclid ] if
+  [ #u32 3 #u32 6 #u32 7 ] thirteen choose shift
+] if harmony pluck
 
 #c "Kick · deep dub drum"
 'kick-sound layers
@@ -77,7 +87,8 @@ set 'patch 'hat set
 
 #c "Air · bouncing spring"
 'air-sound layers
-  sine #u32 505 pitch #f64 2.1 bend #u32 75 sweep
+  sine [ #u32 505 #u32 758 #u32 1010 ] four fourteen held pitch
+    #f64 2.1 bend #u32 75 sweep
     #f64 0.043 gain #u32 310 ms #f64 0.66 room echoes
   noise #u32 2100 bandpass #f64 7 resonance
     #f64 0.11 gain #u32 138 ms echoes
@@ -106,7 +117,8 @@ set 'patch 'chord set
 
 #c "Pluck · tape echoes"
 'pluck-sound layers
-  square #f64 0.5 pitch #u32 1580 lowpass
+  square #f64 0.5 pitch
+    [ #u32 960 #u32 1580 #u32 2250 ] two fifteen held lowpass
     #u32 520 toward #f64 0.052 gain #u32 450 ms
     #f64 0.26 room echoes
   sine #f64 1.001 pitch #f64 0.055 gain #u32 580 ms

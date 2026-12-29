@@ -1,7 +1,6 @@
 # From the repository root: nim r -d:release --path:src benchmarks/bench.nim
 import std/[algorithm, deques, monotimes, strutils, times], best, form, sap, stor, storm
 
-const examples = staticRead("../src/examples.ts")
 const stork = staticRead("../src/stork.stor")
 let prelude = stork.parse.parse[0]
 
@@ -17,13 +16,9 @@ template measure(label: string, iterations: int, body: untyped) =
     samples.sort()
     echo label, " median: ", samples[3].float / iterations.float / 1000, " us"
 
-proc benchmark(name: string, iterations: int, expected: uint64) =
-  # Read the playground's literal programs once, outside the timed loop.
-  let marker = name & ": `"
-  let start = examples.find(marker)
-  doAssert start >= 0, "Missing example: " & name
-  let first = start + marker.len
-  let program = examples[first ..< examples.find('`', first)].parse.parse[0]
+proc benchmark(name: static string, iterations: int, expected: uint64) =
+  const source = staticRead("../src/examples/" & name & ".stor")
+  let program = source.parse.parse[0]
   var vm = initVM()
   vm.addr.stream_in(prelude)
   vm.addr.advance()

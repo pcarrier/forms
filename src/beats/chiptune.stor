@@ -1,70 +1,78 @@
-#u32 160 bpm C harmonic-minor
+#u32 160 bpm C harmonic-minor #u32 89 seed!
 
 "164516454645651512156451" progression
 
-{ stage ( bar four / six % ) } enter
+#c "Six levels. Pick a new set of jumps every four bars."
+{ stage ( bar four / six % )
+  secret? ( stage two = )
+  boss? ( stage four = )
+  jump ( bar four / one draw four % )
+} enter
 [ "Start" "Moving platforms" "Secret room"
   "Lava rising" "Boss fight" "High score" ]
 stage get say
 
-[ "X.......X.x....." "X.....X.X....x.." ] cycle
-stage two = [ drop rest ] when
+#c "Kick · a different pickup on each landing."
+"X......." [ "X.x....." "X....x.." "X..X...." ] two choose +
+secret? [ drop rest ] when
 stage three = [ drop "X..." four-times ] when
-stage four = [ drop "X.x.X..X" twice ] when
+boss? [ drop "X.x.X..X" twice ] when
 "X.....X.X..X...." eight fill kick
 
-stage two = [ rest ] [
-  "....X..." twice "....X.....x.X.xx" four fill
-  stage four = [
-    drop "....X..x....X.xx"
-         "....X...X.x.Xxxx" four fill
-  ] when
+#c "Snare · keep the backbeat, then roll into the next level."
+secret? [ rest ] [
+  "....X..." [ "....X..." "..x.X..." "....X..x" ] three choose +
+  boss? [ drop "....X..x....X.xx" ] when
+  [ "....X.....x.X.xx" "....X...X.x.Xxxx" "....X...x..xX..X" ]
+  four choose four fill
 ] if snare
 
-[ "x.X." "x.Xx" ] cycle four-times
-stage two = [ drop "..x....." twice ] when
-stage three = [
-  drop "x" bar four % ten + euclid
-] when
-stage four = [ drop "Xxxx" four-times ] when
+#c "Hat · speed up as the lava rises."
+"x.X." [ "x.Xx" "x.X." "xxX." ] five choose + twice
+secret? [ drop "..x....." twice ] when
+stage three = [ drop "x" bar four % ten + euclid ] when
+boss? [ drop "Xxxx" four-times ] when
 "x.X.x.X.x......." #u32 24 fill hat
 
-stage two = [
-  [ "....x.........X." "..x.......X....." ] cycle
-] [
-  [ "..............x." "......X........."
-    "..........x....." ".......X.......X" ] cycle
-] if
-stage four = [ drop "X..x....X.x....." ] when air
+#c "Air · collect a coin, or dodge a pair of laser bolts."
+"X..............." six vary
+secret? [ drop "x.......X......." seven vary ] when
+boss? [
+  drop [ "X..x....X.x....." "X..x..X.....x..." ] eight choose
+  bar four % shift
+] when air
 
-[ "1.1.5.1.8.1.5.1." "1..15.3.1..15.3." ] cycle
-stage two = [ drop "1.......5......." ] when
+#c "Bass · vary the octave answer without losing the root."
+"1.1.5.1." [ "8.1.5.1." "8..15.3." "5.3.8.5." ] nine choose +
+secret? [ drop "1.......5......." ] when
 stage three = [ drop "1.235.35" twice ] when
-stage four = [ drop "1151" four-times ] when
+boss? [ drop "1151" four-times ] when
 "1.5.1.5.1..1...." #u32 24 fill harmony bass
 
-stage two = [
-  [ "1......1....1..." "1.....1....1...." ] cycle
-] [
-  [ "..1...1." ".1...1.1" ] cycle twice
-  stage three = [ drop ".1" four-times twice ] when
-  stage four = [ drop "1..1..1." twice ] when
-] if
+#c "Chord · stab between bass notes. Let the secret room ring."
+[ "..1...1." ".1...1.1" "..1.1..." "...1..1." ] jump get twice
+secret? [ drop "1......1....1..." ] when
+stage three = [ drop ".1" four-times twice ] when
+boss? [ drop "1..1..1." twice ] when
 "1...1...1......." #u32 24 fill harmony chord
 
-[ [ "1.3.5..3..1.7.8." "6..5.3..1..3.5.."
-    "4.6.8..6..4.3.2." "5..7.8.7..5.2.7." ]
-  [ "8.5.3.5.1.3.578." "6.3.1.3.6..5.3.."
-    "4.6.8.6.4.3.2.1." "2.5.7.8.757.5..." ]
-  [ "4.....6.....8..." "..6.....3......."
-    "1...4.....6...5." "..2...5...7....." ]
-  [ "1.3.6.1.3.6.1.36" "2.5.7.2.5.7.2.57"
-    "3.5.8.3.5.8.3.58" "5.7.8.7.5.2.5757" ]
-  [ "8..87.5.3..35.7." "6..64.2.6.4.2.4."
-    "8..87.5.3..31.3." "2.257.755.522.77" ]
-  [ "6.8.6..5..3.1.3." "4.6.8..6..4.3.2."
-    "5..7.8.7..5.2.7." "1.3.5.7.8......." ]
-] stage get cycle pluck
+#c "Lead · each digit picks a rung on a five-note ladder."
+{ ladder [ "13578" "15378" "13568" "13548" ]
+  jumps [ "1.2.3..2..1.4.5." "5.3.2.3.1.2.345."
+          "1.....2.....3..." "1.2.4.1.2.4.1.24"
+          "5..54.3.2..23.4." "1.3.5..3..2.1.2." ]
+  jumping ( jumps stage get swap note
+            dup "." = ! [
+              zero get #u8 49 - >u32 ladder jump get swap note
+            ] when )
+} enter
+[ jumping ] steps
+#c "End a level with a walk back down the scale."
+four every [
+  drop seven [ #i32 -2 #i32 -1 #i32 -1 #i32 1 ] eight ten walk
+  [ #u32 8 #u32 9 #u32 11 ] eleven choose euclid
+] when
+harmony "1.3.5.7.8......." #u32 24 fill pluck
 
 #c "Kick · triangle dive with a two-tick attack"
 'kick-sound layers
@@ -97,7 +105,7 @@ set 'patch 'hat set
 
 #c "Air · collect a coin or dodge the boss"
 'air-sound layers
-  stage four = [
+  boss? [
     square #u32 98 pitch #f64 9 bend #u32 123 sweep
            #f64 0.046 gain #u32 98 hold #u32 173 ms
            #f64 -0.24 pan mix
@@ -105,9 +113,11 @@ set 'patch 'hat set
           #u32 93 glide #f64 0.092 gain
           #u32 156 ms mix
   ] [
-    square #u32 1047 pitch #f64 0.032 gain
+    square [ #u32 1047 #u32 1245 #u32 1568 #u32 2093 ] jump get
+           pitch #f64 0.032 gain
            #u32 30 hold #u32 48 ms #f64 -0.37 pan mix
-    square #u32 1568 pitch #f64 0.026 gain
+    square [ #u32 1568 #u32 2093 #u32 2349 #u32 3136 ] jump get
+           pitch #f64 0.026 gain
            #f64 0.5 behind #u32 43 hold #u32 98 ms
            #f64 0.27 pan mix
   ] if
@@ -116,9 +126,12 @@ set 'patch 'air set
 #c "Bass · triangle gate opens in the secret room"
 'bass-sound layers
   triangle #f64 0.19 gain one attack
-           stage two = [ four ] [ #f64 0.73 ] if
+           secret? [ four ] [ #f64 0.73 ] if
            sustain #u32 26 ms mix
-  square two pitch #u32 680 lowpass #f64 0.027 gain
+  square two pitch
+         [ #u32 680 #u32 920 #u32 320
+           #u32 1430 #u32 1970 #u32 870 ]
+         stage get lowpass #f64 0.027 gain
          #u32 16 hold #u32 49 ms mix
 set 'patch 'bass set
 
@@ -140,11 +153,13 @@ set 'patch 'chord set
 #c "Lead · pulse melody and a quieter answering line"
 'pluck-sound layers
   square #f64 0.082 gain two attack
-         stage two = [ #f64 2.4 ] [ #f64 0.76 ] if
+         boss? [ #f64 1.12 bend sixteen sweep ] when
+         secret? [ #f64 2.4 ] [ #f64 0.76 ] if
          sustain #u32 31 ms #f64 -0.09 pan mix
   triangle #f64 0.5 pitch #f64 0.061 gain
            #u32 46 hold #u32 123 ms mix
   square #f64 0.5 pitch #f64 0.023 gain
-         three behind #u32 48 hold #u32 93 ms
+         [ #u32 3 #u32 2 #u32 5 #u32 1 ] jump get behind
+         #u32 48 hold #u32 93 ms
          #f64 0.44 pan mix
 set 'patch 'pluck set

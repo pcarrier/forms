@@ -103,6 +103,45 @@
   cycle ( bar at )
   every ( bar one + swap % zero = )
   fill  ( every [ nip ] [ drop ] if )
+  #c "The same bar and seed always give the same answer, even after a jump."
+  seed #u32 1
+  seed! ( dup kind U32Kind = ! [ "Use #u32 for the seed." fault ] when
+          { } swap 'seed >sym swap set enter )
+  #c "Give each musical decision its own number. Adding one leaves the others alone."
+  draw ( >u64 #u8 32 << swap >u64 +
+         seed >u64 #u64 11400714819323198485 * +
+         xorshift64* nip #u8 32 >> >u32 )
+  roll ( dup zero = [ "Choose from a nonempty range." fault ] when
+         swap bar swap draw swap % )
+  chance ( swap #u32 100 roll swap < )
+  choose ( over size >u32 roll get )
+  vary ( over size >u32 roll shift )
+  #c "Keep a choice for a phrase. Give held a vector, bar count and decision number."
+  held ( swap dup zero = [ "Hold for at least one bar." fault ] when
+         bar swap / swap draw over size >u32 % get )
+  #c "Fill only the gaps in a pattern, with a separate chance on each step."
+  lace (
+    { } swap 'percent >sym swap set swap 'salt >sym swap set
+        swap 'ornaments >sym swap set swap 'line >sym swap set enter
+    [ dup line swap note dup "." = [
+        over salt + percent chance [ drop ornaments over note ] when
+      ] when nip ] steps leave )
+  #c "Walk up and down the scale. Reflect at each end instead of jumping an octave."
+  walk (
+    { } swap 'salt >sym swap set swap 'count >sym swap set
+        swap 'intervals >sym swap set enter
+    dup one < over eight > | [ "Start a walk on a degree from 1 to 8." fault ] when
+    count one < count #u32 64 > | [ "Walk for 1 to 64 notes." fault ] when
+    intervals frequencies [
+      drop dup #i32 -7 < swap #i32 7 > | [ "Use walk intervals from -7 to 7." fault ] when
+    ] each-kv
+    dup >str swap one - >i32
+    [ over size >u32 count < ] [
+      intervals over2 size >u32 salt + choose +
+      dup #i32 0 < [ #i32 0 swap - ] when
+      dup #i32 7 > [ #i32 14 swap - ] when
+      swap over #i32 1 + >str + swap
+    ] while drop leave )
   #c "Read one character at a wrapping index."
   chars { #u8 46 "." #u8 120 "x" #u8 88 "X"
           #u8 49 "1" #u8 50 "2" #u8 51 "3" #u8 52 "4"

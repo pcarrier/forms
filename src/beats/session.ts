@@ -45,9 +45,12 @@ const evaluate = session(true);
 const editor = session(false);
 
 export async function arrange(parts: string[]) {
+  if (parts.some(part => new TextEncoder().encode(part).length > 65536)) {
+    throw Error("Use up to 64 KiB of code.");
+  }
   const { stack, error } = await editor(parts);
   if (error || !stack) throw Error(error || "Missing editor result.");
-  return vector(vector(stack, 1)[0], 64);
+  return vector(vector(stack, 1)[0], 65);
 }
 
 export async function render(lines: string[], bar: number, inspecting = false): Promise<Frame> {

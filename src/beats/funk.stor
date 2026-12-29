@@ -1,58 +1,73 @@
-#u32 106 bpm E dorian #u32 57 swing
+#u32 106 bpm E dorian #u32 57 swing #u32 76 seed!
 
 "1141114744117415" progression
 
-{ section ( bar four / four % ) } enter
+#c "Keep the rhythm section together for two bars at a time."
+{ section ( bar four / four % )
+  pocket ( two one held )
+  solo? ( section two = )
+  shout? ( section three = )
+} enter
 [ "In the pocket" "Horn answers"
   "Stop time · bass solo" "Shout chorus" ]
 section get say
 
-[ "X..x..X...x..X.." "X....x.X..X...x." ] cycle
+#c "Kick · anticipate beat three, then catch the bass."
+[ "X..x..X." "X....x.X" "X..x..xX" ] pocket
+[ "..x..X.." "..X...x." ".x.X..x." ] two choose +
 "X..x..X.X..x...." four fill
-section two = [ drop "X.....X........." ] when
+solo? [ drop "X.....X........." ] when
 "X..X..X...X....." sixteen fill kick
 
-section two = [
+#c "Snare · ghost strokes around two and four."
+solo? [
   "......X........." "......X..x.xX.xx" four fill
 ] [
-  [ "....X..x.x..X..." "...xX.....x.X..x" ] cycle
-  "....X..x..x.XX.x" four fill
+  [ "....X..x" "...xX..." "....X.x." ] three choose
+  [ ".x..X..." "..x.X..x" "....X.x." ] four choose +
+  [ "....X..x..x.XX.x" "....X...x.xxX.xx" ] five choose four fill
 ] if
 "...X..X...X....." sixteen fill snare
 
-[ "X.xxX.x.Xx.xX.x." "X.x.Xx.xX.xxX.xx" ] cycle
-section two = [ drop "..x...X........." ] when
-section three = [ drop "X.xx" four-times ] when
+#c "Hat · open the pedal every third bar."
+[ "X.xxX.x.Xx.xX.x." "X.x.Xx.xX.xxX.xx" "x.Xxx.X.x.X.x.X." ] cycle
+solo? [ drop "..x...X........." ] when
+shout? [ drop "X.xx" four-times ] when
 "X..X..X...X....." sixteen fill hat
 
+#c "Air · congas answer the rhythm guitar."
 [ ".......x..X....." "..x.....x.....X."
-  ".....x...X....x." "...x..X.......Xx" ] cycle
-section two = [ drop rest ] when
+  ".....x...X....x." ] pocket
+six #u32 28 chance [ drop "xXx" five euclid three shift ] when
+solo? [ drop rest ] when
 "..........X....." sixteen fill air
 
-section two = [
-  [ "4..4..6.1.24..6." "4..1..4.56.5.421"
-    "1..8..5.7.8..5.3" "1..13.4.5.66.7.8" ] cycle
+#c "Bass · lock with the kick, then trade two-beat solo licks."
+solo? [
+  [ "1..1..3." "1..5..8." "1..8..5." "1..13.4." ] cycle
+  [ "5.71..3." "57.5.421" "7.8..5.3" "5.66.7.8" ] seven choose +
 ] [
-  [ "1..1..8...5..7.5" "1....5.8..7.5.3."
-    "1..5..1..3.5.7.." "1..1..8.7..5.3.2" ] cycle
-  harmony
+  [ "1..1..8." "1....5.8" "1..5..78" ] pocket
+  [ "..5..7.5" "..7.5.3." ".3.5.7.." "7..5.3.2" ] eight choose +
 ] if
-"5..5..7...2....." sixteen fill bass
+"1..1..3...5....." sixteen fill harmony bass
 
-[ "..1..1...1.1...1" ".1....1..1.1..1." ] cycle
-section two = [ drop "1.....1........." ] when
-section three = [ drop ".1.1..1..1.1..1." ] when
+#c "Chord · stab in the holes between the low notes."
+[ "..1..1...1.1...1" ".1....1..1.1..1." ".1...1..1.1..1.." ] pocket
+solo? [ drop "1.....1........." ] when
+shout? [ drop ".1.1..1..1.1..1." ] when
 "1..1..1...1....." sixteen fill harmony chord
 
-[ [ "......5.7..8...." ".....75..3......"
-    "...4..6...5.4..." "............3.4." ]
-  [ "5..5..7.8..7.5.." "..3.4..5.....3.."
-    "4..4..6.8..6.5.." "..4.3..2.....3.4" ]
-  [ "................" ]
-  [ "7..7..5.4..3.2.." "4..4..6.8..6.4.."
-    "5..5..7.8..7.5.3" "2..2..4...5....." ]
-] section get cycle pluck
+#c "Horns · a pickup, a reply, then the whole band in unison."
+[ [ "......5." [ "7..8...." "75..3..." "7.8..5.." ] nine choose +
+    "............3.4." four fill ]
+  [ [ "5..5..7." "4..4..6." ] bar two / at
+    [ "8..7.5.." "8..6.5.." "8.7.5..3" ] ten choose +
+    [ "..3.4..5.....3.." "..4.3..2.....3.4" ] eleven choose two fill ]
+  [ rest ]
+  [ [ "7..7..5.4..3.2.." "4..4..6.8..6.4.."
+      "5..5..7.8..7.5.3" "5..5..7...2....." ] cycle ]
+] section get eval pluck
 
 #c "Kick · damped skin and the knock of the beater"
 'kick-sound layers
@@ -112,9 +127,10 @@ set 'patch 'air set
         #u32 27 ms mix
 set 'patch 'bass set
 
-#c "Chords · clipped ninths through a wah pedal"
+#c "Chords · sweep the wah pedal over five bars of clipped ninths."
 'chord-sound layers
-  saw two above #u32 640 bandpass #u32 2650 toward
+  saw two above #u32 640 bandpass
+      [ #u32 2650 #u32 1840 #u32 2250 #u32 3200 #u32 1500 ] cycle toward
       #u32 79 glide #f64 2.3 resonance #f64 0.079 gain
       #u32 44 hold #u32 160 ms #f64 -0.34 pan mix
   square six above #u32 1850 lowpass #u32 620 toward
@@ -125,13 +141,14 @@ set 'patch 'bass set
       #f64 -0.44 pan #f64 0.16 room mix
 set 'patch 'chord set
 
-#c "Lead · two brass players scoop into unison"
+#c "Horns · scoop into unison, split into thirds on the shout."
 'pluck-sound layers
   saw #f64 0.5 pitch #f64 0.928 bend #u32 41 sweep
       #u32 820 lowpass #u32 2570 toward #u32 69 glide
       #f64 0.086 gain #u32 14 attack #u32 95 hold
       #u32 264 ms #f64 0.14 pan #f64 0.18 room mix
-  square #f64 0.503 pitch #f64 0.963 bend
+  square #f64 0.503 pitch shout? [ two above ] when
+         #f64 0.963 bend #f64 0.065 behind
          #u32 1430 lowpass #f64 0.048 gain
          #u32 21 attack #u32 79 hold #u32 289 ms
          #f64 0.39 pan #f64 0.2 room mix

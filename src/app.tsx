@@ -60,7 +60,7 @@ function App({ worker }: { worker: Worker }) {
               href="#"
               onClick={(e) => {
                 e.preventDefault();
-                streamEl.current!.innerText = code;
+                streamEl.current!.innerText = code.trimEnd();
               }}
             >
               {name}

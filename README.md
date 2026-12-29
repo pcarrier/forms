@@ -94,7 +94,7 @@ with `'status` and `'body`. The body is a string for UTF-8 text or binary
 for `application/cbor+form`. Request errors and unsuccessful HTTP responses
 fault the VM. The body limit is 32 KiB, or 48 KiB after STOR escaping.
 
-The [rule30 example](src/examples.ts) defines a small `cbor>` decoder
+The [rule30 example](src/examples/rule30.stor) defines a small `cbor>` decoder
 for arrays of unsigned integers and tag-6 instructions. The bytes
 `85 18 1e c6 18 33 c6 18 51 01 c6 18 4d` encode
 `[ #u64 30 swap >> #u64 1 & ]`. The renderer runs this quotation for

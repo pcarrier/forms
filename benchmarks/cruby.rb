@@ -20,17 +20,13 @@ end
 MASK = (1 << 64) - 1
 
 def prng
-  # The example uses OR at each shift and retains the seed and all ten words.
-  words = [0]
-  10.times do
-    x = words.last
-    x = 1 if x.zero?
-    x = (x | (x << 12)) & MASK
-    x |= x >> 25
-    x = (x | (x << 27)) & MASK
-    words << ((x * 2_685_821_657_736_338_717) & MASK)
+  x = 1
+  Array.new(10) do
+    x ^= x >> 12
+    x ^= (x << 25) & MASK
+    x ^= x >> 27
+    (x * 2_685_821_657_736_338_717) & MASK
   end
-  words
 end
 
 SIZE = 128

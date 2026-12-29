@@ -1,33 +1,54 @@
-#u32 106 bpm C major
+#u32 106 bpm C major #u32 73 seed!
 
 "11664455" progression
 
-{ section ( bar two / four % ) } enter
+#c "Let each pair of bars share a colour."
+{ section ( bar two / four % )
+  light ( [ #u32 1850 #u32 2400 #u32 3200 #u32 1350 ]
+          two one held )
+  density ( [ #u32 3 #u32 5 #u32 7 #u32 4 ] section get )
+} enter
 [ "Drift" "Rise" "Bloom" "Fade" ] section get say
 
-#c "Kick · a soft pulse every other bar."
-"x......." twice rest two fill kick
+#c "Kick · a soft downbeat. Let the mallet bounce at the crest."
+"x.......x......." rest two fill
+section two = [ drop "x....x..x......." ] when
+eight every [ drop rest ] when kick
 
-#c "Snare · brush across the last beat."
-"............x..." rest two fill snare
+#c "Snare · one brush stroke before the next breath."
+"............x..." rest two fill
+two #u32 30 chance [ drop "..........x....." ] when
+"......x........x" eight fill snare
 
-#c "Hat · rise from three pulses to seven."
-"Xxx" [ [ three ] [ five ] [ seven ] [ five ] ]
-section get eval euclid one shift hat
+#c "Hat · move a ring of tines by one step every three bars."
+"Xxx" density three #u32 30 chance [ one + ] when euclid
+bar three / one + shift hat
 
-#c "Air · accent every other breath."
-"x..............." "........X......." two fill air
+#c "Air · leave a bar of silence before the return."
+[ "x..............." "........X......." "....x..........." ]
+four choose rest eight fill air
 
-#c "Bass · swell from one note to three."
-"1" [ [ one ] [ two ] [ three ] [ one ] ]
-section get eval euclid harmony bass
+#c "Bass · one note, then a fifth, then a third on the way down."
+[ "1..............." "1.......5......."
+  "1.....5.....3..." "1..............." ]
+section get five #u32 28 chance [ drop "1.........5....." ] when
+harmony bass
 
-#c "Chord · move the pad between beats two and one."
-[ "....1..........." "1..............." ]
-cycle harmony chord
+#c "Chord · a slow pad arrives on one of the first three beats."
+[ "....1..........." "1..............." "........1......." ]
+six choose "1..............." eight fill harmony chord
 
-#c "Pluck · carry 13 steps across the bar line."
-"1..5.3..7..8." continuous harmony pluck
+#c "Pluck · five hammers, a 13-step wheel and 19 bells."
+{ bells-in-order "1537815378153642357"
+  hammer ( dup "1..2.3..4..5." swap note
+           dup "." = [ nip ] [
+             zero get #u8 49 - >u32 swap thirteen / five * +
+             bells-in-order swap note
+           ] if )
+} enter
+[ bar bar-steps * + hammer ] steps
+section two = [ "....3...7...5..." #u32 40 #u32 42 lace ] when
+harmony pluck
 
 #c "Kick · soft mallet"
 'kick-sound layers
@@ -46,7 +67,8 @@ set 'patch 'snare set
 
 #c "Hat · high glass tine"
 'hat-sound layers
-  sine #u32 3136 pitch #f64 0.019 gain #u32 320 ms
+  sine [ #u32 3136 #u32 3520 #u32 2637 ] seven choose pitch
+    #f64 0.019 gain #u32 320 ms
     #f64 0.55 room wander mix
   noise #u32 7600 highpass #f64 0.048 gain #u32 145 ms
     #f64 0.36 room mix
@@ -54,7 +76,7 @@ set 'patch 'hat set
 
 #c "Air · a breath of filtered noise"
 'air-sound layers
-  noise #u32 510 bandpass #u32 5500 toward
+  noise #u32 510 bandpass light two * toward
     #u32 1900 glide #f64 2 resonance #f64 0.079 gain
     #u32 720 attack #u32 2730 ms #f64 0.66 room
     wander mix
@@ -75,7 +97,7 @@ set 'patch 'air set
 set 'patch 'bass set
 
 #c "Chord · slowly opening pad"
-{ halo ( saw #u32 380 lowpass #u32 1850 toward
+{ halo ( saw #u32 380 lowpass light toward
          #u32 1240 glide #f64 0.028 gain bloom
          #u32 460 attack #u32 2840 ms ) } enter
 'chord-sound layers
@@ -96,7 +118,8 @@ set 'patch 'chord set
     #f64 -0.42 pan mix
   sine #f64 2.756 pitch #f64 0.021 gain #u32 440 ms
     #f64 0.35 room mix
-  sine #f64 4.07 pitch #f64 0.015 gain #u32 160 ms mix
+  sine #f64 4.07 pitch #f64 0.015 gain
+    density #u32 35 * ms mix
   noise #u32 3800 bandpass #f64 0.052 gain
     #u32 28 ms mix
 set 'patch 'pluck set

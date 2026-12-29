@@ -34,18 +34,18 @@ export class Player {
     bus.connect(master);
     let profile = JSON.stringify(score.master);
     let sound = createSynth(ctx, bus, score.master);
-    let at = ctx.currentTime + 0.025;
+    let start = ctx.currentTime + score.clock.start;
     let step = 0;
-    // The audio clock sets the beat. Timers only feed the next few notes
-    // and align the visual playhead with their scheduled start times.
+    // STOR supplies the boundaries, including the end of the bar. If the
+    // browser slept past the next step, move the whole bar forward together.
     const schedule = () => {
-      if (at < ctx.currentTime) at = ctx.currentTime;
-      while (at < ctx.currentTime + 0.09) {
+      start = Math.max(start, ctx.currentTime - score.clock.offsets[step]);
+      while (start + score.clock.offsets[step] < ctx.currentTime + score.clock.ahead) {
+        const at = start + score.clock.offsets[step];
         if (step === score.steps.length) {
           const ready = nextBar();
-          // Give the worker another 25 ms tick if there's time. Otherwise
-          // repeat this bar on the beat while the next one finishes.
-          if (!ready && at - ctx.currentTime > 0.035) break;
+          if (!ready && at - ctx.currentTime > score.clock.repeat) break;
+          start = at;
           score = ready ?? score;
           const next = JSON.stringify(score.master);
           if (profile !== next) {
@@ -59,7 +59,6 @@ export class Player {
         window.setTimeout(() => {
           if (this.bus === bus) highlight(position);
         }, (at - ctx.currentTime) * 1000);
-        at += score.seconds[position];
       }
     };
     schedule();

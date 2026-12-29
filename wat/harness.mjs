@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import WAT from "./runtime.js";
 
 const read = name => readFileSync(new URL("../" + name, import.meta.url));
+export const example = name => read("src/examples/" + name + ".stor").toString().trimEnd();
 export const stork = read("src/stork.stor").toString();
 export const life = read("public/life.stor").toString();
 const binary = read("wasm/storm.wasm");

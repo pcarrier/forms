@@ -35,4 +35,8 @@ Forms are handled according to the following rules:
 - Symbols are replaced by look ups, then handling restarts;
 - All other values are pushed to the data stack.
 
-Look ups traverse the context stack from top to bottom until a form is found. If no form is available, the machine halts with an error. Only map contexts are supported today, but one could eg evaluate vectors (see `lookup` comment in [storm.nim](src/storm.nim) and the accompanying example in [examples.ts](src/examples.ts)).
+Lookups traverse the context stack from top to bottom until a form is found. If no form is available, the machine halts with an error. Only map contexts are supported today. The `lookup` comment in [storm.nim](src/storm.nim) sketches how a quotation could resolve a name dynamically.
+
+```stor
+[ { hello 'world } swap #u get-or dup undef? ! [ halt ] when ] >immediate enter hello leave
+```

@@ -3,8 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import examples from "../src/examples.ts";
-import { runtime, life, stork } from "./harness.mjs";
+import { example, runtime, life, stork } from "./harness.mjs";
 
 async function pair() {
   const machines = [await runtime("nim"), await runtime()];
@@ -20,7 +19,7 @@ test("single stepping matches Nim across aliases, nested eval and scope changes"
     "[ [ #t ] #n rpush dup lpop ] eval <data <stream <contexts",
     "{ a ( 'no ) b [ 'yes ] } [ ] each-kv",
     "[ 'b 'a 'b ] frequencies dup 'b #u64 3 set 'a dissoc",
-    examples.numerals,
+    example("numerals"),
     "[ [ 'new ] [ { x 'answer } ] [ x ] ] become 'unused",
   ]) {
     for (const vm of [nim, wat]) vm.recv(text);
@@ -39,7 +38,7 @@ test("single stepping matches Nim across aliases, nested eval and scope changes"
 test("example programs and serialized data match Nim", async () => {
   const [nim, wat] = await pair();
   for (const text of [
-    examples.factorial, examples.prng, examples.fibonacci,
+    example("factorial"), example("prng"), example("fibonacci"),
     "[ #n #t #i8 -128 #f64 0.125 ( dup ) ] >stor stor> >sap",
     "#b 'bytes >sap",
     "'[true,null,2,0.625] json> >sap",
@@ -57,7 +56,7 @@ test("the playground yields the same requests and resumes the same program in bo
   const [nim, wat] = await pair();
   for (const vm of [nim, wat]) {
     vm.enableFetch();
-    vm.recv(examples.rule30);
+    vm.recv(example("rule30"));
   }
   for (const body of [
     '#B "' + readFileSync("public/rule30.cbor", "base64") + '"',

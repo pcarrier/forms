@@ -63,24 +63,117 @@ test("the notebook orders blocks and round-trips sparse edits with a legacy lead
   expect(restore(edits.flat().map(item => JSON.stringify(item)).join(" "))).toEqual(lines);
 });
 
-test("techno evolves across 48 bars and brings the drum fills back on time", async () => {
-  const run = await render(), code = source("techno");
-  const bars = Array.from({ length: 48 }, (_, bar) => run(code, bar));
+const instruments = ["kick", "snare", "hat", "air", "bass", "chord", "pluck"];
+const notes = bar => instruments.map(name => bar[name]);
+
+test("xorshift64* advances its state separately from its output", async () => {
+  const run = await render();
+  const word = code => run(code + " >str say").results.at(-1).text;
+  expect(word("#u64 1 xorshift64* drop")).toBe("33554433");
+  expect(word("#u64 1 xorshift64* nip")).toBe("5180492295206395165");
+  expect(word("#u64 1 xorshift64* drop xorshift64* nip")).toBe("12380297144915551517");
+  expect(word("#u64 0 xorshift64* nip")).toBe(word("#u64 1 xorshift64* nip"));
+});
+
+test("seeded choices can last several bars and ignore unrelated draws", async () => {
+  const run = await render();
+  const pick = (code, bar) => run(code + " say", bar).results.at(-1).text;
+  const pool = '[ "a" "b" "c" "d" "e" ]';
+  const choices = Array.from({ length: 4 }, (_, i) => pick(pool + " five choose", i));
+  expect(new Set(choices).size).toBeGreaterThan(1);
+  for (const i of [8, 0, 10, 5, 6, 2, 1, 4, 9, 7, 3, 11]) {
+    expect(pick("one nine roll drop " + pool + " three five held", i)).toBe(choices[Math.floor(i / 3)]);
+  }
+  expect(pick('"1234" six vary', 8)).toBe(pick('"1234" six four roll shift', 8));
+  expect(() => run("#u64 1 seed!")).toThrow("seed");
+  expect(() => run("one zero roll")).toThrow("nonempty");
+  expect(() => run("[ ] one choose")).toThrow("nonempty");
+  expect(() => run(pool + " zero five held")).toThrow("one bar");
+});
+
+test("lace preserves accents and tests each gap independently", async () => {
+  const run = await render();
+  const lace = percent => run('"X..." "x" four #u32 ' + percent + " lace say").results.at(-1).text;
+  expect(lace(0)).toBe("X...".repeat(4));
+  expect(lace(100)).toBe("Xxxx".repeat(4));
+  const mask = run('[ four + #u32 50 chance [ "x" ] [ "." ] if ] steps say').results.at(-1).text;
+  const decorated = lace(50);
+  expect(decorated).toBe(mask.replace(/.(...)/g, "X$1"));
+  expect(decorated).toMatch(/x/);
+  expect(decorated).toMatch(/\./);
+  expect(() => run('"1..." "x" zero #u32 100 lace pluck')).toThrow("notes");
+});
+
+test("walk reflects at both ends of the scale and rejects out-of-range degrees", async () => {
+  const run = await render();
+  const line = code => run(code + " one walk say").results.at(-1).text;
+  expect(line("one [ #i32 -2 ] four")).toBe("1313");
+  expect(line("eight [ #i32 2 ] four")).toBe("8686");
+  expect(line("five [ #i32 7 #i32 -7 #i32 1 ] #u32 64")).toMatch(/^5[1-8]{63}$/);
+  expect(() => line("zero [ #i32 1 ] four")).toThrow("degree");
+  expect(() => line("nine [ #i32 1 ] four")).toThrow("degree");
+  expect(() => line("one [ #i32 1 #i32 -8 ] two")).toThrow("interval");
+  expect(() => line("one [ #i32 8 ] two")).toThrow("interval");
+  expect(() => line("one [ #i32 1 ] #u32 65")).toThrow("64 notes");
+  expect(() => line("one [ #i32 1 ] zero")).toThrow("64 notes");
+});
+
+const arrangements = [
+  ["techno", 134, 48, 6], ["dub", 82, 16, 4], ["glass", 106, 8, 4], ["jungle", 168, 32, 4],
+  ["bossa", 94, 16, 4], ["funk", 106, 16, 4], ["chiptune", 160, 24, 6], ["orbit", 112, 11, 3],
+];
+test.each(arrangements)("%s varies its parts and reproduces them after a seek", async (name, bpm, length, sections) => {
+  const run = await render(), code = source(name);
+  const steps = name === "orbit" ? 14 : 16;
+  const titles = new Set();
+  const opening = Array.from({ length }, (_, i) => {
+    const bar = run(code, i), patterns = notes(bar);
+    titles.add(bar.results[prelude.length + 2].text);
+    expect(bar.score.bpm).toBe(bpm);
+    expect(bar.score.next).toBe(i + 1);
+    expect(bar.score.steps).toHaveLength(steps);
+    expect(bar.score.seconds.reduce((a, b) => a + b)).toBeCloseTo(steps * 15 / bpm);
+    for (const [voice, part] of patterns.entries()) {
+      expect(part).toHaveLength(steps);
+      expect(part).toMatch(voice < 4 ? /^[.xX]+$/ : /^[.1-8]+$/);
+    }
+    expect(bar.score.steps.flat().length).toBeGreaterThan(0);
+    expect(bar.score.steps.map(hits => hits.length)).toEqual(
+      Array.from({ length: steps }, (_, j) => patterns.filter(part => part[j] !== ".").length));
+    return patterns.join("");
+  });
+  expect(titles.size).toBe(sections);
+  expect(new Set(opening).size).toBe(length);
+
+  const changed = parts(name);
+  changed[0] += " #u32 541 seed!";
+  const phrase = text => [length, length + 1, length + 2].map(bar => notes(run(text, bar)).join(""));
+  const later = phrase(code);
+  expect(later).not.toEqual(opening.slice(0, 3));
+  expect(phrase(changed.join("\n\n"))).not.toEqual(later);
+  const jump = run(code, length * 9 + 1);
+  expect(notes(run(code, 1)).join("")).toBe(opening[1]);
+  expect(run(code, length * 9 + 1).score).toEqual(jump.score);
+});
+
+test("techno keeps its downbeats, fills and breakdown across 48 bars", async () => {
+  const run = await render();
+  const bars = Array.from({ length: 48 }, (_, bar) => run(techno, bar));
   expect(new Set(bars.map(b => b.pluck + b.bass + b.hat + b.snare)).size).toBe(48);
-  expect(run(code, 48).score.steps).toEqual(bars[0].score.steps);
   for (const [i, bar] of bars.entries()) {
-    expect(bar.score.bpm).toBe(134);
     expect(bar.score.seconds[0]).toBeCloseTo(15 / 134);
     if (i < 16 || (i >= 32 && i < 47)) expect(bar.kick).toBe("X...".repeat(4));
     if (i >= 16 && i < 32) expect(bar.kick + bar.bass).toBe(".".repeat(32));
     expect(bar.pluck.replaceAll(".", "")).toHaveLength(5);
-    if (i < 8) expect(bar.hat !== bars[0].hat).toBe(i % 4 === 3);
-    if (i < 8) expect(bar.snare !== bars[0].snare).toBe(i % 8 === 7);
-    for (const [step, hits] of bar.score.steps.entries()) {
-      const voices = [bar.kick, bar.snare, bar.hat, bar.bass, bar.pluck, bar.chord, bar.air];
-      expect(hits.length).toBe(voices.filter(pattern => pattern[step] !== ".").length);
+    if (i < 8) {
+      expect(bar.hat !== bars[0].hat).toBe(i % 4 === 3);
+      expect(bar.snare[4]).toBe("x");
+      expect(bar.snare[12]).toBe(i === 7 ? "X" : "x");
     }
   }
+  expect(bars[0].snare).toBe("....x...".repeat(2));
+  expect(bars[7].snare).toMatch(/x\.X[.x]xx$/);
+  expect(bars[47].kick).toBe("X...X...X.......");
 });
 
 test("glass crosses bar lines and dub answers every other bar", async () => {
@@ -91,17 +184,30 @@ test("glass crosses bar lines and dub answers every other bar", async () => {
   expect(run(dub).bass).toBe(run(dub, 2).bass);
 });
 
+test("the rhythm sections leave space for solos and resolve their fills together", async () => {
+  const run = await render(), rest = ".".repeat(16);
+  expect(run(source("jungle"), 19)).toMatchObject({ kick: rest, snare: "........X....x.." });
+  expect(run(source("jungle"), 31).kick).toBe("X...............");
+  const bossa = source("bossa");
+  expect(run(bossa).snare).toBe("X.....x.....X...");
+  expect(run(bossa, 1).snare.slice(0, 11)).toBe("....X.....x");
+  expect(run(source("funk"), 8)).toMatchObject({ air: rest, pluck: rest, kick: "X.....X........." });
+  const ending = run(source("funk"), 15);
+  expect(ending.bass).toBe(ending.pluck);
+  expect(run(source("chiptune"), 9)).toMatchObject({ kick: rest, snare: rest });
+  expect(run(source("chiptune"), 23).pluck).toBe("1.3.5.7.8.......");
+});
+
 test("each piece exposes seven independent patterns and seven matching instruments", async () => {
   const run = await render();
-  const voices = ["kick", "snare", "hat", "air", "bass", "chord", "pluck"];
   const sounds = new Set();
-  for (const name of ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit"]) {
+  for (const [name] of arrangements) {
     const { plots, results } = run(source(name));
     const music = results.slice(prelude.length);
     expect(music).toHaveLength(17);
     expect(music.slice(3, 10).map(row => row.patterns.map(pattern => pattern.voice)))
-      .toEqual(voices.map(voice => [voice]));
-    expect(music.slice(10).map(row => row.plot.voice)).toEqual(voices);
+      .toEqual(instruments.map(voice => [voice]));
+    expect(music.slice(10).map(row => row.plot.voice)).toEqual(instruments);
     expect(Object.keys(plots)).toHaveLength(7);
     sounds.add(JSON.stringify(plots));
   }
@@ -114,25 +220,6 @@ test("each piece exposes seven independent patterns and seven matching instrumen
   const changed = run(techno, 0, ["'hat mute 'pluck three '8 hit"]);
   expect(changed.hat).toBe(".".repeat(16));
   expect(changed.pluck[2]).toBe("8");
-});
-
-test("the new arrangements develop over a full cycle and return to the first bar", async () => {
-  const run = await render();
-  for (const [name, length, sections] of [
-    ["jungle", 32, 4], ["bossa", 16, 4], ["funk", 16, 4], ["chiptune", 24, 6],
-  ]) {
-    const code = source(name);
-    const bars = Array.from({ length }, (_, i) => run(code, i));
-    expect(new Set(bars.map(b => b.results[prelude.length + 2].text)).size, name).toBe(sections);
-    const patterns = bars.map(({ kick, snare, hat, air, bass, chord, pluck }) =>
-      kick + snare + hat + air + bass + chord + pluck);
-    expect(new Set(patterns).size, name).toBe(length);
-    expect(run(code, length).score.steps, name).toEqual(bars[0].score.steps);
-    for (const { score } of bars) {
-      expect(score.seconds.reduce((a, b) => a + b)).toBeCloseTo(240 / score.bpm);
-      expect(score.steps.flat().length).toBeGreaterThan(0);
-    }
-  }
 });
 
 test("replacing a part or an instrument affects only that voice", async () => {
@@ -165,6 +252,21 @@ test("swing delays alternate sixteenths without changing bar duration", async ()
   }
   expect(() => run("#u32 49 swing")).toThrow("50 to 75");
   expect(() => run("#u32 76 swing")).toThrow("50 to 75");
+});
+
+test("the editable audio clock supplies all step onsets, bar end and scheduling limits", async () => {
+  const run = await render();
+  const grid = "three sixteen meter #u32 75 swing";
+  const clock = code => run(grid, 0, ["{ " + code + " } enter"]).score.clock;
+  expect(clock("start-ahead #f64 0.05 queue-ahead #f64 0.12 repeat-ahead #f64 0.04")).toEqual({
+    offsets: [0, 0.1875, 0.25, 0.375], start: 0.05, ahead: 0.12, repeat: 0.04,
+  });
+  expect(clock("timeline ( drop [ #f64 0 #f64 0.1 #f64 0.2 #f64 0.375 ] )").offsets)
+    .toEqual([0, 0.1, 0.2, 0.375]);
+  expect(clock("clock ( timing )")).toEqual(clock(""));
+  expect(() => clock("timeline ( drop [ #f64 0 #f64 0.1 #f64 0.1 #f64 0.375 ] )")).toThrow("per step");
+  expect(() => clock("queue-ahead #f64 1")).toThrow("0.25");
+  expect(() => clock("repeat-ahead #f64 1")).toThrow("0.09");
 });
 
 test("the editable STORM evaluator captures values, definitions and inline output", async () => {
@@ -374,7 +476,9 @@ test("Orbit cycles an eleven-bar melody over five- and nine-step patterns in 7/8
   expect(run(code, 11).pluck).toBe(first.pluck);
   expect(run(code, 11).air).not.toBe(first.air);
   expect(run(code, 55).chord).not.toBe(first.chord);
-  expect(run(code, 495).score.steps).toEqual(first.score.steps);
+  const reunion = run(code, 495);
+  for (const voice of ["air", "chord", "pluck"]) expect(reunion[voice]).toBe(first[voice]);
+  expect(reunion.kick + reunion.snare + reunion.hat).not.toBe(first.kick + first.snare + first.hat);
 });
 
 test("spectrograms use the played patches and span the envelope including delayed layers", async () => {
@@ -397,7 +501,36 @@ test("STORM shares 128 logarithmic frequency bands from 20 Hz to 16 kHz", async 
   for (const [i, bin] of bins.entries()) {
     expect(bin).toBeCloseTo(20 * 800 ** (i / 128) * 2048 / 44100, 10);
   }
-  for (const plot of Object.values(plots)) expect(plot.spectrum).toEqual(plots.kick.spectrum);
+  for (const plot of Object.values(plots)) expect(plot.spectrum).toBe(plots.kick.spectrum);
+});
+
+test("editing the FFT block changes the sampling grid, frequency labels and palette together", async () => {
+  const run = await render();
+  const edit = `{ fft-size #u32 1024 sample-rate #u32 48000 column-limit #u32 48
+    spectrum-rows #i32 60 low-hz #f64 40 high-hz #f64 12000
+    palette [ [ #f64 0 "#000" ] [ #f64 1 "voice" ] ] } enter`;
+  const { plots } = run(techno, 0, [edit]);
+  const { kick } = plots;
+  expect(kick.spectrum.bands).toHaveLength(61);
+  expect(kick.spectrum.bands[0]).toEqual({ k: 0, mix: 40 * 1024 / 48000, label: "40 Hz" });
+  expect(kick.spectrum.palette).toEqual([[0, "#000"], [1, "voice"]]);
+  expect(spectrogramCursor(kick, 0, 0, 300, 130)).toBe("0 ms · 12000 Hz");
+  for (const { duration, scan } of Object.values(plots)) {
+    const frames = Math.ceil(duration * 48000);
+    const hop = 128 * Math.ceil(frames / (128 * 48));
+    expect(scan).toEqual({
+      frames: frames + 1024, width: Math.ceil(frames / hop), start: 512.5 / 48000, stride: hop / 48000,
+    });
+  }
+});
+
+test("replacing the FFT compiler cannot exceed browser buffer or scheduling limits", async () => {
+  const run = await render();
+  const edit = body => run(techno, 0, [`{ ${body} } enter`]);
+  expect(() => edit("fft-size #u32 1023")).toThrow("power of two");
+  expect(() => edit("spectrum-rows #i32 257")).toThrow("256 spectrum rows");
+  expect(() => edit("scan ( drop [ #u32 1024 #u32 513 #f64 0 #f64 0.01 ] )")).toThrow("512");
+  expect(() => edit("scan ( drop [ #u32 1024 #u32 2 #f64 0 #f64 0.1 ] )")).toThrow("outside");
 });
 
 test("the spectrogram cursor stays on scale at fractional pixel edges", async () => {

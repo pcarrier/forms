@@ -2,8 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { runtime } from "../wat/harness.mjs";
-import examples from "../src/examples.ts";
+import { example, runtime } from "../wat/harness.mjs";
 
 const machines = [await runtime("nim"), await runtime("wat")];
 for (const vm of machines) vm.bootstrap();
@@ -18,7 +17,7 @@ for (const file of ["formicid", "storm"]) {
 }
 
 for (const [name, batch] of [["factorial", 500], ["prng", 300], ["fibonacci", 1]]) {
-  const program = "clear-data\n" + examples[name];
+  const program = "clear-data\n" + example(name);
   const times = [[], []];
   for (let i = 0; i < 12; i++) {
     for (const index of i % 2 ? [1, 0] : [0, 1]) {

@@ -4,8 +4,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import examples from "../src/examples.ts";
-import { life, runtime } from "../wat/harness.mjs";
+import { example, life, runtime } from "../wat/harness.mjs";
 
 // Leave the definitions in scope and time only the calls in both languages.
 function split(source, entry) {
@@ -14,11 +13,10 @@ function split(source, entry) {
   return [source.slice(0, i), source.slice(i)];
 }
 
-const prng = examples.prng.replace(/^locally \( /, "").replace(/\) drop$/, "drop");
 const jobs = [
-  ["factorial", 2000, ...split(examples.factorial.replace(/leave$/, ""), "#u64 20")],
-  ["prng", 500, ...split(prng, "#u64 0 #u8 0")],
-  ["fibonacci", 1, ...split(examples.fibonacci, "#u64 25")],
+  ["factorial", 2000, ...split(example("factorial").replace(/leave$/, ""), "#u64 20")],
+  ["prng", 500, "", example("prng")],
+  ["fibonacci", 1, ...split(example("fibonacci"), "#u64 25")],
   ["life", 50],
 ];
 const vm = await runtime();

@@ -1,0 +1,5 @@
+#c "Keep ten outputs. Feed the internal state into the next step."
+#u64 1 #u8 0
+[ dup #u8 10 < ] [
+  swap xorshift64* swap rot #u8 1 +
+] while drop drop

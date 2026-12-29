@@ -6,8 +6,7 @@ const score = document.getElementById("score")!;
 export const rows: { input: HTMLTextAreaElement; result: HTMLOutputElement; box: HTMLElement; repaint: () => void }[] = [];
 let step = -1;
 
-export function addPhrase(index: number, text: string, run: () => void, definition: boolean) {
-  const name = "Block " + (score.childElementCount + 1);
+export function addPhrase(index: number, name: string, text: string, run: () => void, definition: boolean) {
   const box = document.createElement("div");
   box.className = "phrase";
   const button = document.createElement("button");
@@ -126,7 +125,7 @@ function drawPatch(plot: Plot, master: Master) {
   };
   canvas.onpointerleave = () => { delete panel.dataset.cursor; };
   panel.append(svg, canvas);
-  const key = JSON.stringify([plot.voice, plot.patch, plot.duration, plot.spectrum, master]);
+  const key = JSON.stringify([plot.voice, plot.patch, plot.duration, plot.spectrum, plot.scan, master]);
   queueMicrotask(async () => {
     if (!panel.isConnected) return;
     if (!spectra.has(key)) {
