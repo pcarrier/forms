@@ -3,11 +3,13 @@ import { brotliCompressSync, constants as z } from "node:zlib";
 import { build } from "vite";
 import { beforeAll, expect, test } from "vitest";
 
+// Both the build and the independent size check compress every source six ways at quality 11.
+const brotliTimeout = 30_000;
 let files;
 beforeAll(async () => {
   const { output } = await build({ build: { write: false }, logLevel: "silent" });
   files = new Map(output.map((file) => [file.fileName, file]));
-});
+}, brotliTimeout);
 
 function brotliBytes(data) {
   return Math.min(...[16, 22].flatMap(window =>
@@ -51,7 +53,7 @@ function checkLinks(html) {
   return links;
 }
 
-test("each demo has separate Brotli bars for page sources and runtime", () => {
+test("each demo has separate Brotli bars for page sources and runtime", { timeout: brotliTimeout }, () => {
   const wasm = brotliBytes([...files.values()].find(file => file.fileName.endsWith(".wasm")).source);
   const sizes = new Map();
   const nav = files.get("index.html").source.match(/<nav>(.*?)<\/nav>/s)[1];
