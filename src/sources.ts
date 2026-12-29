@@ -23,7 +23,7 @@ const script = pattern({
   type: /\b(?:bigint|boolean|number|string|unknown|[A-Z]\w*)\b|<\/?[a-z][\w-]*/,
 });
 const patterns: Record<string, RegExp> = {
-  ts: script, tsx: script, js: script,
+  ts: script, tsx: script, js: script, mjs: script,
   html: pattern({
     comment: /<!--[\s\S]*?-->/,
     literal: /"[^"<]*"|'[^'<]*'/,

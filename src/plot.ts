@@ -11,7 +11,6 @@ const path = art.querySelector("path")!, pen = art.querySelector("circle")!;
 const code = get<HTMLTextAreaElement>("code"), paint = editor(code);
 const status = get<HTMLElement>("status"), error = get<HTMLElement>("error");
 const play = get("play"), seek = get<HTMLInputElement>("seek"), share = get("share"), save = get("save");
-const evaluate = createEvaluator("plot");
 
 // Run exactly the programs linked in Sources.
 const links = document.querySelectorAll<HTMLAnchorElement>('.sources a[href$=".stor"]');
@@ -23,9 +22,10 @@ const [vm, entries] = await Promise.all([createVM(), Promise.all([...links].map(
   error.textContent = problem.message;
   throw problem;
 });
-const { workspace, ...sources } = Object.fromEntries(entries);
-setPrelude(sources.stork, sources.pen, sources.sliders);
-const run = createController(vm, sources.stork, workspace);
+const { workspace, stork, series, ...sources } = Object.fromEntries(entries);
+setPrelude(stork, series, sources.pen, sources.sliders);
+const run = createController(vm, stork, workspace);
+const evaluate = createEvaluator("plot", [stork, series]);
 
 type Command =
   | ["words", string[]] | ["swatch", string, string] | ["sample", string, string, string, string]

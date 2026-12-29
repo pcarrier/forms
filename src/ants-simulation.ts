@@ -1,6 +1,7 @@
 import createVM from "../wat/runtime.js";
+import { getCompiler } from "./compiler";
 import { clock } from "./ants/clock";
-import { World, type Snapshot } from "./ants/world";
+import { compileDistance, World, type Snapshot } from "./ants/world";
 import type { Layout, Settings, Tool } from "./ants/model";
 
 export type Update = {
@@ -16,7 +17,7 @@ export type Update = {
 };
 export type Frame = { revision: number; world: Snapshot; mask?: number };
 
-const ready = createVM();
+const ready = Promise.all([createVM(), getCompiler()]);
 let colony: World;
 let revision = 0, selected = -1;
 let dirty = false, waiting = false;
@@ -39,11 +40,13 @@ const setRate = clock(() => {
   present();
 });
 
-type Request = string | { revision: number; selected: number; update: Update } | null;
+type Request = { stork: string; colony: string; terrain: string }
+  | { revision: number; selected: number; update: Update } | null;
 async function receive(data: Request) {
-  const vm = await ready;
-  if (typeof data === "string") {
-    colony = new World(vm, data);
+  const [vm, compile] = await ready;
+  if (data && "colony" in data) {
+    const source = [data.stork, data.colony, data.terrain].join("\n");
+    colony = new World(vm, source, compileDistance(compile, data.colony));
     return;
   }
   if (!data) {

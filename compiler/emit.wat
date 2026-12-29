@@ -1,0 +1,115 @@
+;; Write a WebAssembly binary. The generated function takes two output
+;; parameters (address, capacity), then one argument per declared input.
+;; A scalar descriptor stores the index of its Wasm local in the payload.
+(global $body (mut i32) (i32.const 0))
+(global $params (mut i32) (i32.const 0))
+(global $locals (mut i32) (i32.const 0))
+(global $resultKind (export "resultKind") (mut i32) (i32.const 0))
+
+(func $uleb (param $dst i32) (param $n i32)
+  loop $more
+    local.get $n i32.const 128 i32.lt_u if
+      local.get $dst local.get $n call $byte return
+    end
+    local.get $dst local.get $n i32.const 128 i32.or call $byte
+    local.get $n i32.const 7 i32.shr_u local.set $n br $more
+  end)
+(func $emit (param $op i32)
+  global.get $body local.get $op call $byte)
+(func $indexed (param $op i32) (param $index i32)
+  local.get $op call $emit global.get $body local.get $index call $uleb)
+(func $invoke (param $index i32)
+  i32.const 0x10 local.get $index call $indexed)
+(func $sleb (param $n i64)
+  loop $more
+    local.get $n i64.const 64 i64.add i64.const 128 i64.lt_u if
+      local.get $n i32.wrap_i64 i32.const 127 i32.and call $emit return
+    end
+    local.get $n i32.wrap_i64 i32.const 128 i32.or call $emit
+    local.get $n i64.const 7 i64.shr_s local.set $n br $more
+  end)
+
+(func $wasmType (param $k i32) (result i32)
+  local.get $k i32.const 48 i32.eq if i32.const 0x7c return end
+  local.get $k i32.const 49 i32.eq if i32.const 0x7d return end
+  local.get $k i32.const 16 i32.eq local.get $k i32.const 32 i32.eq i32.or
+  if i32.const 0x7e return end
+  i32.const 0x7f)
+(func $loadLocal (param $x i32)
+  ;; Only emit a literal when the generated program actually consumes it.
+  ;; Literal depths used by pick/roll therefore disappear completely.
+  local.get $x call $kind i32.const 11 i32.sub i32.const 1 i32.le_u if
+    (@fail "expected a runtime value") return
+  end
+  local.get $x call $child if local.get $x call $child call $constant return end
+  i32.const 0x20 local.get $x call $bits i32.wrap_i64 call $indexed)
+(func $saveLocal (param $x i32)
+  i32.const 0x21 local.get $x call $bits i32.wrap_i64 call $indexed)
+(func $capture (param $k i32) (result i32)
+  (local $x i32)
+  local.get $k global.get $params call $len global.get $locals call $len i32.const 1 i32.shr_u
+  i32.add i64.extend_i32_u call $num local.tee $x call $saveLocal
+  global.get $locals i32.const 1 call $byte
+  global.get $locals local.get $k call $wasmType call $byte
+  local.get $x)
+(func $produce (param $k i32)
+  local.get $k call $capture call $push)
+(func $literal (param $v i32)
+  (local $slot i32)
+  local.get $v call $kind i64.const 0 call $num local.tee $slot local.get $v i32.store offset=4
+  local.get $slot call $push)
+(func $constant (param $v i32)
+  (local $k i32) (local $t i32)
+  local.get $v call $kind local.tee $k call $wasmType local.set $t
+  i32.const 0xc0 local.get $t i32.sub call $emit ;; i32.const through f64.const
+  local.get $t i32.const 0x7e i32.ge_u if
+    local.get $t i32.const 0x7e i32.eq if
+      local.get $v call $bits call $sleb
+    else
+      local.get $v call $numWord i32.wrap_i64 i64.extend_i32_s call $sleb
+    end
+  else
+    global.get $body local.get $v i32.const 8 i32.add
+    i32.const 8 i32.const 4 local.get $k i32.const 48 i32.eq select call $write
+  end)
+
+(func $sized (param $out i32) (param $src i32)
+  local.get $out local.get $src call $len call $uleb
+  local.get $out local.get $src call $append)
+(func $section (param $out i32) (param $id i32) (param $src i32)
+  local.get $out local.get $id call $byte
+  local.get $out local.get $src call $sized)
+
+(data (i32.const 512) "\00asm\01\00\00\00")
+(data (i32.const 520) "\02\06memory\02\00\03run\00")
+(func $functionBody (result i32)
+  (local $function i32)
+  call $buffer local.tee $function global.get $locals call $len i32.const 1 i32.shr_u call $uleb
+  local.get $function global.get $locals call $append
+  local.get $function global.get $body call $append
+  local.get $function)
+
+(func $moduleBytes (param $kind i32) (result i32)
+  (local $out i32) (local $s i32)
+  i32.const 512 i32.const 8 call $str local.set $out
+  call $buffer local.tee $s global.get $nTypes i32.const 1 i32.add call $uleb
+  local.get $s call $copyTypes
+  local.get $s i32.const 0x60 call $byte
+  local.get $s global.get $params call $sized
+  local.get $s i32.const 1 call $byte
+  local.get $s local.get $kind call $wasmType call $byte
+  local.get $out i32.const 1 local.get $s call $section
+
+  call $buffer local.tee $s global.get $nFuncs i32.const 1 i32.add call $uleb
+  local.get $s call $copyFunctions
+  local.get $s global.get $nTypes call $uleb
+  local.get $out i32.const 3 local.get $s call $section
+  local.get $out call $copyStorage
+  i32.const 520 i32.const 15 call $str local.tee $s global.get $nFuncs call $uleb
+  local.get $out i32.const 7 local.get $s call $section
+
+  call $buffer local.tee $s global.get $nFuncs i32.const 1 i32.add call $uleb
+  local.get $s call $copyCode
+  local.get $s call $functionBody call $sized
+  local.get $out i32.const 10 local.get $s call $section
+  local.get $out)

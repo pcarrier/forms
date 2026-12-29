@@ -3,7 +3,7 @@ import { createController } from "./evaluate";
 import { editor, editorWords } from "./editor";
 import { source } from "./sources";
 import { slider, type Slider } from "./slider";
-import { draw, type Job } from "./studio-run";
+import { draw, shaderDownload, type Job } from "./studio-run";
 import StudioWorker from "./studio-worker.ts?worker";
 import { signalCount, signalNames, spectrumSize } from "./picture/signals";
 import { watchPixels } from "./picture/viewer";
@@ -17,19 +17,18 @@ const stor = (path: string) => source("/sources/src/" + path + ".stor");
 type Step = [number, number, number, number, Score["cues"][number]];
 
 export async function concert(stork: string, sliders: string) {
-  const [vm, examples, studio, stage, pixels, pack, controls] = await Promise.all([
+  const [vm, examples, studio, stage, library, pack, controls] = await Promise.all([
     createVM(), stor("picture/examples"), stor("studio"), stor("concert/stage"),
     stor("picture/library"), stor("picture/pack"), stor("picture/controls"),
   ]);
   const run = createController(vm, stork, [examples, studio, stage].join("\n"));
-  const library = [stork, pixels].join("\n");
-  const compiler = [library, pack].join("\n");
+  const compiler = [stork, library, pack].join("\n");
   const setup = [compiler, sliders, controls].join("\n");
   const files = await Promise.all([...document.querySelectorAll<HTMLAnchorElement>('.sources a[href*="/src/concert/"]')]
     .filter(a => !a.pathname.endsWith("/stage.stor")).map(async a =>
       [a.pathname.split("/").pop()!.slice(0, -5), (await source(a.pathname)).trim()] as const));
   const [words, menu] = run<[string[], [string, string][]]>("init", Object.fromEntries(files));
-  const scope = editorWords(stork, pixels);
+  const scope = editorWords(stork, library);
   for (const word of words) scope.set(word, "picture");
   for (const word of [...signalNames, "spectrum", "screen-x"]) scope.set(word, "music");
   const paint = editor(code, undefined, scope);
@@ -59,7 +58,7 @@ export async function concert(stork: string, sliders: string) {
 
   // One in-flight frame. Controls can change while compiling a pipeline.
   let worker: Worker | undefined, busy = false, animation = 0, timeout = 0;
-  let program = "", revision = 0, rebuild = true, engine = "";
+  let program = "", revision = 0, rebuild = true, engine = "", inspected = "";
   function wake() {
     if (!animation && !busy && program) animation = requestAnimationFrame(render);
   }
@@ -68,9 +67,10 @@ export async function concert(stork: string, sliders: string) {
     worker?.terminate();
     worker = undefined;
     busy = false;
-    program = "";
+    program = inspected = engine = "";
     get("engine").textContent = "";
     get("generated").hidden = true;
+    shaderDownload(get<HTMLAnchorElement>("wasm"));
     error.textContent = reason;
   }
   function render() {
@@ -104,8 +104,10 @@ export async function concert(stork: string, sliders: string) {
       }
       if (data.error) return failed(data.error);
       draw(canvas, data.result, data.width);
-      const active = data.ops ? data.wgsl ? "WebGPU" : "WebGL 2" : "WASM";
-      if (rebuild || active !== engine) {
+      const active = data.ops ? data.wgsl ? "WebGPU" : "WebGL 2" : "Compiled Wasm";
+      if (rebuild || active !== engine || inspected !== program) {
+        inspected = program;
+        shaderDownload(get<HTMLAnchorElement>("wasm"), data.wasm);
         engine = active;
         get("generated").hidden = !data.ops;
         get("glsl").textContent = data.source ?? "";

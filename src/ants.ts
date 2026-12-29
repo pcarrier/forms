@@ -63,7 +63,7 @@ let selected = -1;
 let cursor: Point | undefined;
 let redraw = false, received = false, revision = 0, shown = -1;
 const simulation = new Simulation();
-simulation.postMessage([stork, colony, terrain].join("\n"));
+simulation.postMessage({ stork, colony, terrain });
 canvas.inert = true;
 function update(update: Update) {
   simulation.postMessage({ revision: ++revision, selected, update });

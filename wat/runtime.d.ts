@@ -1,6 +1,8 @@
 export const YIELD: unique symbol;
 export const UNDEF: unique symbol;
 export function roundHalf(value: number): number;
+export function floatText(value: number, bits: 16 | 32 | 64): string;
+export function parseFloatText(text: string, kind: number): number;
 
 type Value = typeof UNDEF | null | boolean | number | bigint | string | Uint8Array | { stor: string };
 type Kept = { keep: number };

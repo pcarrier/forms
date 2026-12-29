@@ -1,35 +1,7 @@
-#c "Angles in degrees, clockwise from north. Fold a turn into the
-    interval from -90 to 90 before evaluating sin(x) through x^13."
+#c "Angles in degrees, clockwise from north. Remove whole turns before
+    calling the sine approximation in series.stor."
 {
-  ~series~ (
-    #f64 0.017453292519943295 *
-    dup dup * #f64 1.6059043836821613e-10
-    over * #f64 2.505210838544172e-8 -
-    over * #f64 2.7557319223985893e-6 +
-    over * #f64 0.0001984126984126984 -
-    over * #f64 0.008333333333333333 +
-    over * #f64 0.16666666666666666 -
-    swap * #f64 1 + * )
-} enter
-
-#c "Many sketches turn by multiples of 15°. Evaluate those angles once
-    with the same series as arbitrary turns, without rounding headings."
-{ } #u32 13 [
-  i >f64 #f64 15 * #f64 90 - dup ~series~ set
-] each-index
-{ } swap '~sines~ >sym swap set enter
-
-{
-  sine (
-    dup #f64 360 / >i64 >f64 #f64 360 * -
-    dup #f64 0 < [ #f64 360 + ] when
-    dup #f64 270 > [ #f64 360 - ] [
-      dup #f64 90 > [ #f64 180 swap - ] when
-    ] if
-    #c "The map treats signed zeros as equal. Leave zero unchanged."
-    dup #f64 0 = [ ] [
-      ~sines~ over has [ ~sines~ swap get ] [ ~series~ ] if
-    ] if )
+  sine ( dup #f64 360 / >i64 >f64 #f64 360 * - ~series~ )
 } enter
 
 #c "The stack holds a vector of SVG strokes and a pen [x y heading].

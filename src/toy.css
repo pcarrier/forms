@@ -16,3 +16,27 @@
   min-height: 6em;
   max-height: min(50vh, 32em);
 }
+
+.toy-compiler {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .5em 1em;
+  padding-bottom: .85em;
+  border-bottom: 1px solid #444;
+}
+
+.toy-compiler button {
+  cursor: pointer;
+  padding: .2em .65em;
+}
+
+.toy-compiler output {
+  overflow-wrap: anywhere;
+  max-height: 10em;
+  overflow: auto;
+}
+
+.toy-compiler output.error { color: #ff9478; }
+.toy-compiler output.result { color: #a2e8ca; font-family: var(--mono); }

@@ -1,5 +1,5 @@
 #c "Read only leading slider declarations. The rest of the draft stays
-    inert until raster runs it, or pack resolves it for the GPU."
+    inert until the selected renderer compiles it."
 {
   declaration? ( dup #u8 2 #u get-or 'slider >sym = )
   prepare (
@@ -19,7 +19,6 @@
     ] each-index
     "" pixels size >u32 [ pixels i get >stor + " " + ] each-index
     { } swap 'code >sym swap set swap >stor 'vars >sym swap set enter
-    [ ] code rpush vars rpush rows rpush
-    vars " enter\ndef shade " + pixels >immediate >stor + " raster" + rpush leave
+    [ ] code rpush vars rpush rows rpush leave
     leave leave leave leave )
 } enter

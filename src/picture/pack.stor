@@ -1,5 +1,5 @@
 #c "Capture the actual STORK and picture dictionaries before introducing
-    any compiler words. The host bindings follow studio-run.ts."
+    any compiler words. The host bindings match compiler/shader.wat."
 { x %128 y %129 t %130 sin %131 cos %132
   atan2 %133 sqrt %134 abs %135 floor %136 log %137 }
 <contexts #u8 1 get + <contexts #u8 0 get +

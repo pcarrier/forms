@@ -129,6 +129,8 @@ export async function spectrogram(plot: Plot, master: Master, color: string, aud
   const { low, high, rate, size, bins, bands } = plot.spectrum;
   const { frames, width, start, stride } = plot.scan;
   const height = bands.length - 1;
+  const [{ getCompiler }, { bandReader }] = await Promise.all([import("./compiler"), import("./beats/band")]);
+  const reader = bandReader(await getCompiler(), size / 2);
   const context = new OfflineAudioContext(1, frames, rate);
   const analyser = context.createAnalyser();
   analyser.fftSize = size;
@@ -162,11 +164,10 @@ export async function spectrogram(plot: Plot, master: Master, color: string, aud
       for (let k = 0; k < peak.length; k++) peak[k] = Math.max(peak[k], spectrum[k]);
     }
     analyser.getByteFrequencyData(spectrum);
+    reader.update(spectrum);
     for (let y = 0; y < height; y++) {
       const { k, mix } = bands[y];
-      // Interpolate narrow bands in the bass and keep peaks in wider bands.
-      let value = spectrum[k] + mix * ((spectrum[k + 1] ?? spectrum[k]) - spectrum[k]);
-      for (let i = k + 1; i < bins[y + 1]; i++) value = Math.max(value, spectrum[i]);
+      const value = reader.level(k, mix, bins[y + 1]);
       pixels[(height - 1 - y) * width + x] = colors[Math.round(value)];
     }
   }

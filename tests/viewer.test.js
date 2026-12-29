@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
 import { createController } from "../src/evaluate";
-import { prepare, run } from "../src/studio-run";
+import { prepare } from "../src/studio-run";
+import { raster } from "./raster";
 
 const read = name => readFileSync("src/" + name + ".stor", "utf8").trim();
 const library = [stork, read("picture/library")].join("\n");
@@ -26,8 +27,8 @@ test("100% preserves odd physical dimensions and a fixed frame fits inside fulls
   expect(resolution(1, 2)).toEqual([813, 407]);
   expect(resolution(320, 4 / 3)).toEqual([320, 240]);
   const { vm } = await runtime();
-  const { program } = prepare(vm, setup, control("navigate", { preset: "tunnel" })[4]);
-  const pixels = run(vm, { program: library + "\n" + program, width: 17, height: 13 });
+  const shader = prepare(vm, setup, control("navigate", { preset: "tunnel" })[4]);
+  const pixels = raster(shader).draw(17, 13);
   expect(pixels.length).toBe(17 * 13 * 4);
 });
 

@@ -1,0 +1,6 @@
+#c "Collect the first ten squares. The stack holds the vector and n."
+[ ] #f64 1
+[ dup #f64 10 <= ] [
+  dup dup * rot swap rpush
+  swap #f64 1 +
+] while drop

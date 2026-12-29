@@ -8,7 +8,7 @@
     <title>formic.id</title>
     <meta
       name="description"
-      content="Try Form in ten playgrounds. Read the reference for BEST and BEAST tokens, STOR syntax, the STORM virtual machine and the STORK vocabulary."
+      content="Try Form in ten playgrounds. Explore BEST and BEAST tokens, STOR syntax, the STORM virtual machine, the STORK vocabulary and the WebAssembly compiler."
     />
     <meta
       name="viewport"
@@ -60,7 +60,7 @@
       </div>
       <div>
         <a href="/toy">Open the interactive VM →</a>
-        <p>Step through a program and watch the stack change.</p>
+        <p>Step through a program or compile it and download the Wasm.</p>
       </div>
     </nav>
     <main aria-label="Language reference">
@@ -666,6 +666,111 @@ dup 'error has [ 'error get ] [ 'body get size ] if</code></pre>
             and discards its remaining instructions. With <code>drain</code> enabled,
             the third value is the command queue, which the call empties.
             Without a command binding, a drain request returns <code>null</code>.
+          </p>
+        </details>
+      </details>
+      <details>
+        <summary><h2>Compiler <span>· Form to WebAssembly</span></h2></summary>
+        <p id="compiler">
+          The <a href="https://github.com/pcarrier/forms/tree/main/compiler">Form compiler</a>
+          is a separate module written in WebAssembly Text. It shares STORM’s
+          STOR reader at build time and uses the definitions in STORK.
+          The browser loads <code>compiler.wasm</code> (<!-- compiler brotli --> bytes
+          with Brotli) on demand.
+          It tracks the types on the stack as it reads a program and writes
+          a WebAssembly binary. Paste this loop into the
+          <a href="/toy">interactive VM</a> and choose
+          <strong>compile &amp; run Wasm</strong>.
+        </p>
+        <pre><code>#u32 1
+[ dup #u32 100 &lt; ] [ dup + ] while</code>
+<samp>#u32 128</samp></pre>
+        <p>
+          The loop doubles 1 until it reaches or passes 100. The compiler
+          keeps the running value in a Wasm local. Each <code>dup</code>
+          gives the compiler a second reference to that local. The test
+          uses <code>i32.lt_u</code> and the body uses <code>i32.add</code>.
+          Choose <strong>download .wasm</strong> to keep the module.
+          Calling its exported <code>run(0, 0)</code> returns 128 without
+          loading STORM.
+        </p>
+        <details>
+          <summary>What can I compile?</summary>
+          <p>
+            The browser compiles the editor contents as a standalone
+            program with no inputs and one result. The
+            <a href="https://github.com/pcarrier/forms/tree/main/compiler#try-it">command-line tools</a>
+            also let you declare typed inputs. The module exports
+            <code>memory</code> and
+            <code>run(out, capacity, …inputs)</code>. The first two arguments
+            give the output buffer’s byte address and capacity in elements.
+            Pass zeros for a scalar.
+          </p>
+          <ul>
+            <li>Scalars include booleans, signed and unsigned 8-, 16-, 32-
+              and 64-bit integers, <code>#f32</code> and <code>#f64</code>.
+              Arithmetic and comparisons require matching types. Integer
+              <code>+</code>, <code>-</code> and <code>*</code> wrap at the
+              declared width. Division requires floats.</li>
+            <li>Use <code>enter</code> and <code>leave</code> with static
+              maps to define words. The compiler inlines known quotations.
+              STORK names are reserved. <code>pick</code> and <code>roll</code>
+              need a literal <code>#u8</code> depth.</li>
+            <li>Both arms of <code>if</code> must leave the same stack types.
+              A <code>while</code> test must preserve its inputs and add a
+              boolean. Its body must preserve stack height and types.</li>
+            <li><code>get</code> reads vectors of doubles or strings by
+              <code>#u32</code> index. Build one output vector of doubles
+              with <code>rpush</code> or a map from strings to
+              <code>#u32</code> values with <code>set</code>. A write requires
+              that no other reference to the old collection survives.</li>
+          </ul>
+          <p>
+            The compiler rejects recursion and code constructed at runtime.
+            Reading a missing key or invalid index, or exceeding the output
+            capacity, traps in Wasm.
+            Compiled loops have no instruction budget. The browser demo
+            stops a run after five seconds. Use STORM to step through a
+            program and inspect its instruction stream.
+          </p>
+        </details>
+        <details>
+          <summary>Compiling a single word</summary>
+          <p>
+            In <a href="/plot">Shapes</a>, every pen move needs a sine
+            and a cosine. The drawing worker compiles the
+            <a href="https://github.com/pcarrier/forms/blob/main/src/plot/series.stor">sine series</a>
+            once and binds the generated function to <code>~series~</code>.
+            STORM runs the rest of the sketch. Open the debugger to replay
+            it with the original Form definition and step through the math.
+          </p>
+          <p>
+            In the <a href="/ants">ant colony</a>, the ants and terrain
+            brushes share a compiled <code>distance2</code> word. It takes
+            two pairs of coordinates and returns the squared distance.
+            In <a href="/beats">Beats</a> and <a href="/concert">Concert</a>,
+            the spectrogram uses a compiled Form loop to interpolate between
+            FFT bins and pick the strongest signal in each frequency band.
+          </p>
+        </details>
+        <details>
+          <summary>Compiling a pixel</summary>
+          <p>
+            In <a href="/picture">Picture</a>, select WebAssembly and try
+            <code>r t - prism</code>. The shader leaves three
+            <code>#f64</code> channels for each pixel. In
+            <a href="/concert">Concert</a>, try <code>kick bass hat</code>
+            to drive red, green and blue with three instruments.
+          </p>
+          <p>
+            Both pages use <code>compiler.wasm</code> for the WebAssembly
+            renderer. It compiles the shader with its named words, slider
+            values, math functions and any music inputs. The generated
+            module samples pixel centers and writes RGBA bytes. Download
+            <code>shader.wasm</code> under <strong>Inside the shader</strong>
+            or <strong>Edit shader</strong>. Unsupported
+            code produces a compilation error. The GPU renderers compile
+            Form to WGSL for WebGPU or GLSL for WebGL 2.
           </p>
         </details>
       </details>

@@ -1,0 +1,16 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { createCompiler } from "./index.mjs";
+
+const [file, out, ...args] = process.argv.slice(2);
+if (!file || !out) throw Error("Usage: node compiler/compile.mjs in.stor out.wasm [name=type ...]");
+const signature = Object.fromEntries(args.map(arg => {
+  const pos = arg.lastIndexOf("=");
+  if (pos < 1) throw Error("Expected name=type, got " + arg);
+  return [arg.slice(0, pos), arg.slice(pos + 1)];
+}));
+if (Object.keys(signature).length !== args.length) throw Error("Duplicate input name");
+const compile = createCompiler(readFileSync(new URL("../wasm/compiler.wasm", import.meta.url)));
+const { bytes, resultKind } = compile(readFileSync(file, "utf8"), signature);
+if (!WebAssembly.validate(bytes)) throw Error("Compiler emitted invalid Wasm");
+writeFileSync(out, bytes);
+console.log(out, bytes.length, "bytes, result kind", resultKind);

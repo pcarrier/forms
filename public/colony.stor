@@ -4,6 +4,7 @@
   zero #f64 0  one #f64 1  two #f64 2  half #f64 0.5
   pi #f64 3.141592653589793
   square ( dup * )
+  #c "x1 y1 x2 y2 -- squared distance. Shared by the ants and terrain brushes."
   distance2 ( #u8 2 pick - square swap #u8 3 pick - square + nip nip )
   width ( width-slot at@ )  height ( height-slot at@ )
   cols ( width cell-size / ) rows ( height cell-size / ) cells ( cols rows * )
@@ -34,7 +35,7 @@
   draw ( #u32 1664525 * #u32 1013904223 + dup >f64 #f64 4294967296 / )
   random ( seed-slot at@ >u32 draw swap >f64 seed-slot at! )
   bearing ( ay - swap ax - atan2 )
-  from-ant ( ay - square swap ax - square + )
+  from-ant ( ax ay distance2 )
 
   #c "Spawn scouts across the map and seed a few routes with returning carriers."
   carriers-slot #f64 34  fraction-slot #f64 35

@@ -1,0 +1,101 @@
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+const align = n => Math.ceil(n / 8) * 8;
+
+function scalar(name, type, value) {
+  if (type === "bool" && typeof value === "boolean") return Number(value);
+  if ((type === "f64" || type === "f32") && typeof value === "number") return value;
+  if (type === "u64" || type === "i64") {
+    if (Number.isSafeInteger(value)) value = BigInt(value);
+    const narrow = type === "u64" ? BigInt.asUintN : BigInt.asIntN;
+    if (typeof value === "bigint" && narrow(64, value) === value) return value;
+  } else if (/^[iu](8|16|32)$/.test(type)) {
+    const range = 2 ** Number(type.slice(1));
+    const min = type[0] === "i" ? -range / 2 : 0;
+    if (Number.isInteger(value) && value >= min && value < min + range) return value;
+  }
+  throw new TypeError(`Expected ${type} for ${name}`);
+}
+
+// Inputs and the output share one memory. Prepare once, run repeatedly, and
+// read the result before the next run. A new preparation replaces the inputs.
+export function instantiate(bytes, signature, resultKind) {
+  const params = Object.entries(signature);
+  if (![3, 11, 12, 16, 17, 18, 19, 32, 33, 34, 35, 48, 49].includes(resultKind)) {
+    throw new TypeError(`Unsupported result kind ${resultKind}`);
+  }
+  const { exports } = new WebAssembly.Instance(new WebAssembly.Module(bytes));
+  const { memory } = exports;
+
+  function prepare(inputs, options = {}) {
+    let size = 0, longest = 0;
+    const vectors = [];
+    const args = params.map(([name, type]) => {
+      if (!Object.hasOwn(inputs, name)) throw new TypeError(`Missing input ${name}`);
+      const value = inputs[name];
+      if (type !== "f64[]" && type !== "str[]") return scalar(name, type, value);
+      const floats = type === "f64[]";
+      if (!Array.isArray(value) && !(floats && value instanceof Float64Array)) {
+        throw new TypeError(`Expected ${type} for ${name}`);
+      }
+      const start = align(size);
+      longest = Math.max(longest, value.length);
+      size = start + 8 + value.length * (floats ? 8 : 4);
+      const data = [];
+      for (const item of value) {
+        if (floats) {
+          if (typeof item !== "number") throw new TypeError(`Expected f64[] for ${name}`);
+        } else {
+          if (typeof item !== "string" || !item.isWellFormed()) throw new TypeError(`Expected str[] for ${name}`);
+          const bytes = encoder.encode(item);
+          data.push(bytes);
+          size += 4 + bytes.length;
+        }
+      }
+      vectors.push({ start, floats, value: floats ? value : data });
+      return start;
+    });
+    if (Object.keys(inputs).length !== params.length) throw new TypeError("Unexpected input");
+
+    const out = align(size);
+    let capacity = options.capacity ?? (resultKind === 12 ? 2 * longest + 1 : Math.max(longest, 16));
+    if (!Number.isSafeInteger(capacity) || capacity < 0) throw new RangeError("Invalid output capacity");
+    if (resultKind === 12) capacity = 2 ** Math.ceil(Math.log2(Math.max(1, capacity)));
+    const end = out + (resultKind === 12 ? 4 + 12 * capacity : resultKind === 11 ? 8 + 8 * capacity : 0);
+    if (end > 2 ** 32) throw new RangeError("Data exceeds Wasm32 memory");
+    const extra = end - memory.buffer.byteLength;
+    if (extra > 0) memory.grow(Math.ceil(extra / 65536));
+    const view = new DataView(memory.buffer);
+    for (const { start, floats, value } of vectors) {
+      view.setUint32(start, value.length, true);
+      const width = floats ? 8 : 4;
+      let next = start + 8 + width * value.length;
+      for (let i = 0; i < value.length; i++) {
+        const p = start + 8 + width * i;
+        if (floats) view.setFloat64(p, value[i], true);
+        else {
+          view.setUint32(p, next, true);
+          view.setUint32(next, value[i].length, true);
+          new Uint8Array(view.buffer, next + 4, value[i].length).set(value[i]);
+          next += 4 + value[i].length;
+        }
+      }
+    }
+
+    const u32 = p => view.getUint32(p, true);
+    function read(raw) {
+      if (resultKind === 3) return Boolean(raw);
+      if (resultKind === 16) return BigInt.asUintN(64, raw);
+      if (resultKind === 17) return raw >>> 0;
+      if (resultKind !== 11 && resultKind !== 12) return raw;
+      const p = raw >>> 0;
+      if (resultKind === 11) return Array.from({ length: u32(p) }, (_, i) => view.getFloat64(p + 8 + i * 8, true));
+      return Object.fromEntries(Array.from({ length: u32(p) }, (_, i) => {
+        const key = u32(p + 4 + i * 8);
+        return [decoder.decode(new Uint8Array(view.buffer, key + 4, u32(key))), u32(p + 8 + i * 8)];
+      }));
+    }
+    return { run: () => exports.run(out, capacity, ...args), read };
+  }
+  return { exports, prepare };
+}

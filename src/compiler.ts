@@ -1,0 +1,17 @@
+import { createCompiler, type Compiler } from "../compiler/index.mjs";
+export { instantiate, type Compiler, type Signature } from "../compiler/index.mjs";
+
+async function load() {
+  const response = await fetch(new URL("../wasm/compiler.wasm", import.meta.url));
+  if (!response.ok) throw Error("Could not load the Form compiler.");
+  return createCompiler(await response.arrayBuffer());
+}
+
+// Share one compiler per worker. Allow a retry after a failed download.
+let pending: Promise<Compiler> | undefined;
+export function getCompiler(): Promise<Compiler> {
+  return pending ??= load().catch(error => {
+    pending = undefined;
+    throw error;
+  });
+}

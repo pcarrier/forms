@@ -18,6 +18,4 @@
     dup #f64 1.6 + wave sq
     over wave #f64 0.9 *
     rot #f64 0.8 - wave #f64 0.87 * #f64 0.13 + )
-  raster ( [ shade rgb <data size #i32 1 = !
-    [ "Leave three #f64 channels per pixel." fault ] when ] do-while )
 } enter

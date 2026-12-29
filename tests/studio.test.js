@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
 import { createController } from "../src/evaluate";
 import { prepare, run } from "../src/studio-run";
+import { raster } from "./raster";
 import { compile } from "../src/picture/gpu";
 
 const read = path => readFileSync("src/" + path + ".stor", "utf8").trim();
@@ -19,7 +20,7 @@ async function studio(page) {
   const worker = (await runtime()).vm;
   const picture = request => prepare(worker, setup, request);
   const render = ([, , time, , source], frame = {}) => page === "picture"
-    ? run(worker, { program: library + "\n" + picture(source).program, width: 16, time, ...frame })
+    ? raster(picture(source)).draw(frame.width ?? 16, frame.height ?? 12, frame.time ?? time)
     : run(worker, { program: stork + "\n" + source });
   return { controller, choices, render, picture };
 }
@@ -189,7 +190,10 @@ test("the shader can evaluate and reuse quotations without executing the other b
     "x y t #t #f | [ swap ] when",
     "x y t #t [ ] [ ] if",
     "#f [ #f64 -1 sqrt ] [ x ] if y t",
-  ]) expect(compile(vm, compiler, code), code).toBeDefined();
+  ]) {
+    expect(compile(vm, compiler, code), code).toBeDefined();
+    expect(raster({ code }).draw(5, 3)).toHaveLength(60);
+  }
   for (const code of [
     "x y t if", "x y t #f [ drop ] when", "x y = [ x ] [ #t ] if y t",
     "x y t #t [ ] [ drop drop drop drop ] if", "[ dup eval ] dup eval",
@@ -202,8 +206,7 @@ test("the shader can evaluate and reuse quotations without executing the other b
 
 test("a worker resets between bad drafts and valid pictures", async () => {
   const { vm } = await runtime();
-  const draw = code => run(vm, { program: stork + "\n" + read("picture/library") +
-    "\ndef shade ( " + code + " ) raster", width: 4 });
+  const draw = code => raster({ code }).draw(4, 3);
   expect(() => draw("x x y t")).toThrow(/three/);
   expect(() => draw("x y #f64 0 #f64 0 /")).toThrow();
   // Pixel centers span ±1 horizontally and ±2/3 vertically at 4 × 3.

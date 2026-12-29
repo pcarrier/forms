@@ -1,0 +1,10 @@
+#c "Interpolate the lower edge between FFT bins. For a wider band,
+    also keep the strongest bin below its upper edge."
+spectrum first get
+spectrum first #u32 1 + get over - blend * +
+first #u32 1 +
+[ dup stop < ] [
+  swap spectrum over2 get
+  over over < [ swap ] when drop
+  swap #u32 1 +
+] while drop

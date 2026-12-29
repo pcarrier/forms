@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { brotliCompressSync, constants } from "node:zlib";
@@ -40,11 +41,13 @@ const format = (bytes: number) => bytes.toLocaleString("en-US");
 function sourceChart(label: string, files: string[]) {
   const sum = (pattern: RegExp) => files.filter(file => pattern.test(file))
     .reduce((total, file) => total + brotliSize(file), 0);
+  const vm = files.includes("wat/storm.wat") ? brotliSize("wasm/storm.wasm") : 0;
+  const compiler = files.includes("compiler/compile.wat") ? brotliSize("wasm/compiler.wasm") : 0;
   const parts = ([
-    ["WASM", "#be9aff", files.some(file => file.endsWith(".wat")) ? brotliSize("wasm/storm.wasm") : 0],
+    ["WASM", "#be9aff", vm + compiler],
     ["HTML", "#ff9478", sum(/\.html$/)],
     ["CSS", "#76bbff", sum(/\.css$/)],
-    ["TS/JS", "#65e9c5", sum(/\.(tsx?|js)$/)],
+    ["TS/JS", "#65e9c5", sum(/\.(tsx?|m?js)$/)],
     ["STOR", "#ffed50", sum(/\.stor$/)],
   ] as const).filter(([, , bytes]) => bytes > 0);
   const total = parts.reduce((sum, [, , bytes]) => sum + bytes, 0);
@@ -122,9 +125,11 @@ export default defineConfig(() => {
   const presets = ["blank", "jam", "voices", "drone", "techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit"];
   const programs = ["notebook", "library", "sound", "perform", "plots", "lyrics", "blocks", "reference", ...presets]
     .map(name => `src/beats/${name}.stor`);
-  const shapes = ["pen.stor", "sliders.stor", "workspace.stor"];
+  const shapes = ["series.stor", "pen.stor", "sliders.stor", "workspace.stor"];
   const studios = ["picture", "text", "yourself"];
   const studioRuntime = { Browser: ["src/evaluate.ts", "src/sap.ts", "wat/runtime.js"], VM: vm };
+  const compiler = ["src/compiler.ts", "compiler/index.mjs", "compiler/io.mjs",
+    ...readdirSync("compiler").filter(name => name.endsWith(".wat")).sort().map(name => "compiler/" + name)];
   const pages: Record<string, SourcePage> = {
     "/toy.html": {
       main: {
@@ -134,9 +139,11 @@ export default defineConfig(() => {
         Page: ["toy.html", "src/main.tsx", "src/app.tsx", "src/examples.ts", "src/toy.css", ...editing],
       },
       runtime: {
-        Browser: ["src/toy-worker.ts", "src/script.ts", "wat/browser.js", "src/fetch.ts", ...browser],
+        Browser: ["src/toy-worker.ts", "src/toy-compiler.ts", "src/toy-compiler-worker.ts",
+          "src/script.ts", "wat/browser.js", "src/fetch.ts", ...browser],
         Inspector: inspector,
         VM: vm,
+        Compiler: compiler,
       },
     },
     "/factory.html": {
@@ -163,9 +170,10 @@ export default defineConfig(() => {
         Page: ["beats.html", "src/beats.css", ...editing],
         Editor: ["src/beats.ts", "src/beats/workspace.stor",
           "src/beats/notebook.ts", "src/beats/pulse.ts", "src/beats/session.ts"],
-        Audio: ["src/beats/score.stor", "src/beats/score.ts", "src/beats/player.ts", "src/synth.ts"],
+        Audio: ["src/beats/score.stor", "src/beats/score.ts", "src/beats/player.ts", "src/synth.ts",
+          "src/beats/band.ts", "src/beats/band.stor"],
       },
-      runtime: programRuntime,
+      runtime: { ...programRuntime, Compiler: compiler },
     },
     "/ants.html": {
       main: {
@@ -178,7 +186,7 @@ export default defineConfig(() => {
       runtime: {
         Interpreter: ["src/ants/policy.ts", "src/ants-worker.ts", "src/sap.ts", "wat/runtime.js"],
         Debugger: ["src/debugger.tsx", ...inspector],
-        VM: vm,
+        VM: vm, Compiler: compiler,
       },
     },
     "/plot.html": {
@@ -187,14 +195,15 @@ export default defineConfig(() => {
         Shapes: shapes.map(file => "src/plot/" + file),
         Sketches: readdirSync("src/plot").filter(file => file.endsWith(".stor") && !shapes.includes(file))
           .sort().map(file => "src/plot/" + file),
-        Page: ["plot.html", "src/plot.ts", "src/plot/drawing.ts", "src/slider.ts", "src/plot.css", ...editing],
+        Page: ["plot.html", "src/plot.ts", "src/plot/drawing.ts", "src/plot/series.ts",
+          "src/slider.ts", "src/plot.css", ...editing],
       },
-      runtime: programRuntime,
+      runtime: { ...programRuntime, Compiler: compiler },
     },
   };
   const beats = pages["/beats.html"];
   const studio = ["src/studio-worker.ts", "src/studio-run.ts", "src/picture/signals.ts"];
-  const pictureRuntime = ["src/picture/gpu.ts", "src/picture/webgpu.ts", "src/picture/shader.ts"];
+  const pictureRuntime = ["src/picture/gpu.ts", "src/picture/webgpu.ts", "src/picture/shader.ts", "src/picture/wasm.ts"];
   pages["/concert.html"] = {
     main: {
       Concert: ["concert.html", "src/concert.ts", "src/concert.css", "src/concert/stage.stor"],
@@ -216,12 +225,12 @@ export default defineConfig(() => {
         Form: ["/stork.stor", "src/studio.stor", ...(page === "picture" ? ["src/plot/sliders.stor"] : []),
           ...library.filter(name => files.includes(name)).map(name => dir + name)],
         Examples: files.filter(name => !library.includes(name)).map(name => dir + name),
-        ...(page === "picture" ? { GPU: pictureRuntime } : {}),
+        ...(page === "picture" ? { Renderers: pictureRuntime } : {}),
         Page: [page + ".html", "src/studio.html", "src/studio.css", "src/studio.ts", ...studio,
           ...(page === "picture" ? ["src/slider.ts", "src/picture/viewer.ts"] : []),
           ...editing],
       },
-      runtime: studioRuntime,
+      runtime: page === "picture" ? { ...studioRuntime, Compiler: compiler } : studioRuntime,
     };
   }
   // Absolute URLs already point at files served from public/.
@@ -236,6 +245,12 @@ export default defineConfig(() => {
     },
     plugins: [
       { name: "html-routes", configureServer: routes, configurePreviewServer: routes },
+      {
+        name: "form-compiler",
+        buildStart() {
+          execFileSync(process.execPath, ["compiler/build.mjs"], { stdio: "inherit" });
+        },
+      },
       {
         name: "vm-sources",
         configureServer({ middlewares }) {
@@ -253,7 +268,8 @@ export default defineConfig(() => {
         },
         transformIndexHtml(html, { path }) {
           if (path === "/index.html") {
-            return html.replace("<!-- wasm brotli -->", brotliSize("wasm/storm.wasm").toLocaleString("en-US"));
+            return html.replace("<!-- wasm brotli -->", format(brotliSize("wasm/storm.wasm")))
+              .replace("<!-- compiler brotli -->", format(brotliSize("wasm/compiler.wasm")));
           }
           if (!pages[path]) return;
           if (html.includes("<!-- editor -->")) {

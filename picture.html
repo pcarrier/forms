@@ -65,14 +65,16 @@
         </div>
         <details class="instructions">
           <summary>Inside the shader</summary>
-          <p>STORM expands the picture words into instructions and checks the stack on every path. Each <code>%</code> number is an opcode. Other numbers go directly onto the stack.</p>
+          <p>On the GPU path, STORM expands the picture words into instructions and checks the stack on every path. Each <code>%</code> number is an opcode. Other numbers go directly onto the stack.</p>
           <pre id="ops"></pre>
           <p>STORM turns stack slots into shader variables, inlines quotations for <code>eval</code> and emits branches for <code>if</code> and <code>when</code>. WebGL 2 compiles GLSL and WebGPU compiles WGSL. Sliders update the values in <code>stream</code> without recompiling the shader.</p>
+          <a id="wasm" download="shader.wasm" hidden></a>
           <details id="generated" hidden>
             <summary>Generated <span id="language">WGSL</span></summary>
             <pre id="glsl"></pre>
           </details>
-          <p>The compiler accepts up to 160 packed instructions and 16 stack slots. Both GPU renderers use native 32-bit math in one pass. Invalid operations such as division by zero can produce different colors on different GPUs. The browser tries WebGPU first, then WebGL 2, then WebAssembly. Choose WebAssembly to compare the 64-bit result at the same resolution.</p>
+          <p>The GPU compiler accepts up to 160 packed instructions and 16 stack slots. Both GPU renderers use native 32-bit math in one pass. Invalid operations such as division by zero can produce different colors on different GPUs.</p>
+          <p>The browser tries WebGPU first, then WebGL 2, then WebAssembly. Choose WebAssembly to compare the 64-bit result at the same resolution. The <a href="/#compiler">Form compiler</a> compiles the pixel loop and shader together. Changing the code or sliders rebuilds the module. Time and frame size are inputs to each draw.</p>
         </details>
       </section>
       <section id="panel" aria-label="Picture controls">
@@ -92,7 +94,7 @@
       </section>
       <details class="guide">
         <summary>How to color a pixel</summary>
-        <p>STORM compiles your Form program to GLSL or WGSL when possible. The shader computes a color for each pixel. Leave three <code>#f64</code> values on the stack, in red, green, blue order. A channel at 0 is dark and 1 is full brightness. Try a simple gradient.</p>
+        <p>Your Form program compiles to WGSL, GLSL or WebAssembly. The shader computes a color for each pixel. Leave three <code>#f64</code> values on the stack, in red, green, blue order. A channel at 0 is dark and 1 is full brightness. Try a simple gradient.</p>
         <pre>x wave   y wave   t wave</pre>
         <p>To add a control, put a declaration at the top. Give it a name, minimum, maximum, step and optional unit. The number after <code>#f64</code> sets the default. Use the name anywhere in the shader.</p>
         <pre>[ rings 1 50 1 ] #f64 12 slider

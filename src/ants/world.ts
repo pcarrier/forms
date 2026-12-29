@@ -1,4 +1,5 @@
 import type { VM } from "../../wat/runtime.js";
+import type { Compiler } from "../compiler";
 import { fieldWords } from "./fields";
 import { actions } from "./policy";
 import {
@@ -27,6 +28,16 @@ export const fields = {
 };
 const bindings = Object.entries(fields).map(([name, value]) => name + " #f64 " + value).join(" ");
 const tools: Record<Tool, number> = { food: 0, wall: 1, erase: 2, nest: 3 };
+
+// Only the shipped colony definitions reach the compiler. Policy edits
+// run in a separate, bounded VM, including while stepping through an ant.
+export function compileDistance(compile: Compiler, colony: string) {
+  const { bytes } = compile(colony + "\nx1 y1 x2 y2 distance2 leave",
+    { x1: "f64", y1: "f64", x2: "f64", y2: "f64" });
+  const { exports } = new WebAssembly.Instance(new WebAssembly.Module(bytes));
+  const run = exports.run as (out: number, capacity: number, x1: number, y1: number, x2: number, y2: number) => number;
+  return run.bind(null, 0, 0);
+}
 
 function colonyWords(state: Float64Array) {
   // Only scan needs these two queries. Keep them out of the host vocabulary.
@@ -83,9 +94,12 @@ function colonyWords(state: Float64Array) {
 export class World {
   readonly slots = new Float64Array(scratch + area);
 
-  constructor(private vm: VM, source: string) {
-    if (!vm.bindFunctions(colonyWords(this.slots))) throw Error("Colony needs an unbound VM");
-    this.run("{ " + bindings + " } %8\n" + source + "\n{ } enter");
+  constructor(private vm: VM, source: string, distance2?: ReturnType<typeof compileDistance>) {
+    this.run("{ " + bindings + " } %8\n" + source);
+    // Install the compiled word above its Form definition and below the policy.
+    const words = colonyWords(this.slots);
+    if (!vm.bindFunctions(distance2 ? { ...words, distance2 } : words)) throw Error("Colony needs an unbound VM");
+    this.run("{ } enter");
   }
 
   private run(command: string, ...args: number[]) {

@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { createController } from "../src/evaluate";
-import { prepare, run } from "../src/studio-run";
+import { prepare } from "../src/studio-run";
+import { raster } from "./raster";
+import { reference } from "./reference-raster";
 import { compile as compileShader } from "../src/picture/gpu";
 import { maxDepth, maxOps, maxSteps } from "../src/picture/shader";
 import { runtime, stork } from "../wat/harness.mjs";
@@ -180,11 +182,10 @@ test("packed opcodes reproduce every picture at default and extreme slider setti
   const worker = (await runtime()).vm;
   const shader = [stork, library, source("pack")].join("\n");
   const setup = [shader, read("plot/sliders"), source("controls")].join("\n");
-  const render = program => run(worker, { program: [stork, library, program].join("\n"), width: 16, time: 750 });
   for (const [preset] of choices) {
     let linkedSource, linkedWGSL;
     function check(request) {
-      const { code, vars, program, controls } = prepare(worker, setup, request);
+      const { code, vars, controls } = prepare(worker, setup, request);
       const compiled = compileShader(worker, shader, code, vars);
       expect(compiled, preset).toBeDefined();
       const { source, ops } = compiled;
@@ -197,7 +198,10 @@ test("packed opcodes reproduce every picture at default and extreme slider setti
       expect(gpu.source, preset).toContain("@fragment fn fragment");
       linkedWGSL ??= gpu.source;
       expect(gpu.source, preset).toBe(linkedWGSL);
-      expect(render(`def shade ( ${expand(ops)} ) raster`), preset).toEqual(render(program));
+      const render = (src, bindings) => reference(worker, stork + "\n" + library, src, bindings, 16, 12, 750);
+      const expected = render(code, vars);
+      expect(render(expand(ops), "{ }"), preset).toEqual(expected);
+      expect(raster({ code, vars }).draw(16, 12, 750), preset).toEqual(expected);
       controller("accept", controls);
       return controls;
     }

@@ -3,7 +3,7 @@ import { createController } from "./evaluate";
 import { editor, setPrelude, updateVocabulary } from "./editor";
 import { source } from "./sources";
 import StudioWorker from "./studio-worker.ts?worker";
-import { type Job, type Pixels, draw, pictureX, pictureY } from "./studio-run";
+import { type Job, type Pixels, draw, pictureX, pictureY, shaderDownload } from "./studio-run";
 import { viewer } from "./picture/viewer";
 import type { Slider } from "./slider";
 
@@ -15,6 +15,7 @@ const seed = get<HTMLInputElement>("seed"), next = get("next"), back = get("back
 const code = get<HTMLTextAreaElement>("code"), paint = editor(code);
 const status = get("status"), error = get("error"), share = get("share"), save = get("save");
 const output = get("output");
+let inspected: string | undefined;
 
 // A Form link can only select a seed in this draft. Keep all other text literal.
 function showText(text: string) {
@@ -36,6 +37,12 @@ function showText(text: string) {
 }
 
 function problem(message: string) {
+  if (canvas) {
+    inspected = undefined;
+    get("generated").hidden = get("ops").hidden = true;
+    get("engine").textContent = "";
+    shaderDownload(get<HTMLAnchorElement>("wasm"));
+  }
   status.textContent = "Check code";
   error.textContent = message;
   share.disabled = save.disabled = true;
@@ -48,8 +55,8 @@ const [vm, entries] = await Promise.all([createVM(), Promise.all([...links].map(
   return [name, (await source(link.pathname)).trim()] as const;
 }))]).catch(e => { problem(e.message); throw e; });
 const { studio, examples, stork, pack, sliders, controls, viewer: display, ...files } = Object.fromEntries(entries);
-const library = [stork, files.library].join("\n");
-const compiler = [library, pack].join("\n");
+const library = files.library;
+const compiler = [stork, library, pack].join("\n");
 const setup = [compiler, sliders, controls].join("\n");
 const run = createController(vm, stork, [examples, display, studio].join("\n"));
 const [words, menu] = run<[string[], [string, string[]][]]>("init", files);
@@ -58,7 +65,6 @@ setPrelude(stork, files.library ?? "");
 updateVocabulary(words);
 const picture = canvas && viewer(run, menu, key => show("choose", { key }), adjust, refresh);
 let rebuild = false, dirty = false;
-let inspected: string | undefined;
 
 // Only one frame can be outstanding. Superseding a slow edit also stops its VM.
 let worker: Worker | undefined, busy = false, timeout = 0;
@@ -107,13 +113,15 @@ function submit(job: Job, done: (result: string | Pixels, width: number) => void
         rebuild = false;
       }
       const { ops } = data;
-      const stream = ops ? (data.wgsl ? "wgsl" : "glsl") + program : "";
+      const stream = ops ? (data.wgsl ? "wgsl" : "glsl") + program : "wasm" + program;
       if (inspected !== stream) {
         inspected = stream;
         const engine = data.wgsl ? "WebGPU" : "WebGL 2";
-        get("engine").textContent = ops ? engine + " · " + ops.length + " ops" : "WebAssembly";
+        get("engine").textContent = ops ? engine + " · " + ops.length + " ops" : "Compiled WebAssembly";
         get("language").textContent = data.wgsl ? "WGSL" : "GLSL";
-        get("ops").textContent = ops ? run<string>("instructions", ops) : "This frame ran in WebAssembly.";
+        get("ops").hidden = !ops;
+        get("ops").textContent = ops ? run<string>("instructions", ops) : "";
+        shaderDownload(get<HTMLAnchorElement>("wasm"), data.wasm);
         get("glsl").textContent = data.source ?? "";
         get("generated").hidden = !ops;
       }
@@ -317,15 +325,18 @@ get("examples").append(buttons);
 if (picture) {
   // Render thumbnails independently so the selected shader is usable immediately.
   const gallery = new StudioWorker();
+  const keys = [...choices.keys()];
+  function sample() {
+    gallery.postMessage({ program: run("sample", { key: keys.shift() }), width: 64, height: 48,
+      picture: { setup, library } });
+  }
   gallery.onmessage = ({ data }) => {
     const preview = previews.shift()!;
     if (data.result) draw(preview, data.result, 64);
-    if (!previews.length) gallery.terminate();
+    if (previews.length) sample();
+    else gallery.terminate();
   };
-  for (const [key] of menu) {
-    gallery.postMessage({ program: run("sample", { key }), width: 64, height: 48,
-      picture: { setup, library } });
-  }
+  sample();
 }
 code.disabled = get("reset").disabled = false;
 code.oninput = () => show("edit", { code: code.value });

@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { stork } from "../wat/harness.mjs";
 import createVM from "../wat/runtime.js";
+import { createCompiler } from "../compiler/index.mjs";
 import { CELL, DEFAULT_COUNT, WIDTH, defaultLayout, defaults, limits } from "../src/ants/model";
 import { compile } from "../src/ants/policy";
-import { World, fields } from "../src/ants/world";
+import { World, compileDistance, fields } from "../src/ants/world";
 
 const wasm = readFileSync("wasm/storm.wasm");
 const read = name => readFileSync("public/" + name + ".stor", "utf8");
@@ -34,6 +35,35 @@ function advance(w, ticks = 1) {
   for (let i = 0; i < ticks; i++) w.step();
   return w.snapshot();
 }
+
+test("compiled distances preserve every field bit through movement and map edits", async () => {
+  const distance2 = compileDistance(createCompiler(readFileSync("wasm/compiler.wasm")), read("colony"));
+  expect(distance2.length).toBe(4); // bindFunctions reads the arity from the bound Wasm export.
+  expect(distance2(1, 2, 4, 6)).toBe(25);
+  let calls = 0;
+  const compiled = new World(await createVM(wasm), source, (x, y, a, b) => {
+    calls++;
+    return distance2(x, y, a, b);
+  });
+  const interpreted = new World(await createVM(wasm), source);
+  function compare(update) {
+    calls = 0;
+    update(compiled);
+    update(interpreted);
+    expect(calls).toBeGreaterThan(0);
+    expect(Buffer.from(compiled.slots.buffer).equals(Buffer.from(interpreted.slots.buffer))).toBe(true);
+  }
+  for (const world of [compiled, interpreted]) {
+    world.reset(defaultLayout(), 48);
+    world.policy(forage);
+  }
+  compare(world => advance(world, 20));
+  compare(world => world.stroke("wall", 250, 90, 321, 295));
+  compare(world => world.paint("food", 110, 150));
+  compare(world => world.stroke("erase", 315, 225, 260, 145));
+  compare(world => world.resize(512, 640));
+  compare(world => advance(world, 30));
+});
 
 test("the default policy reproduces deliveries and trails after reset", { timeout: 15000 }, async () => {
   const layout = defaultLayout();

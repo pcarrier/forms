@@ -5,6 +5,7 @@ import examples from "./examples";
 import { type Sap, scopeNames, Type } from "./sap";
 import { destroyEditor, editor, updateVocabulary } from "./editor";
 import { highlightForm } from "./syntax";
+import { compileToy, type Compilation } from "./toy-compiler";
 
 function App({ worker }: { worker: Worker }) {
   const [tuck, setTuck] = useState(true);
@@ -17,11 +18,21 @@ function App({ worker }: { worker: Worker }) {
   const streamEl = useRef<HTMLTextAreaElement>(null);
   const repaint = useRef<() => void>(null);
   const logsEl = useRef<HTMLDivElement>(null);
+  const [compilation, setCompilation] = useState<Compilation>();
+  const dispose = useRef<() => void>(null);
+  function resetCompilation() {
+    dispose.current?.();
+    dispose.current = null;
+    setCompilation(undefined);
+  }
 
   useEffect(() => {
     const input = streamEl.current!;
     repaint.current = editor(input);
-    return () => destroyEditor(input);
+    return () => {
+      dispose.current?.();
+      destroyEditor(input);
+    };
   }, []);
 
   // Snapshots reuse the same contexts until a binding or scope changes.
@@ -87,6 +98,7 @@ function App({ worker }: { worker: Worker }) {
               onClick={(e) => {
                 e.preventDefault();
                 const input = streamEl.current!;
+                resetCompilation();
                 input.value = code.trimEnd();
                 input.setSelectionRange(0, 0);
                 input.scrollTop = input.scrollLeft = 0;
@@ -108,6 +120,7 @@ function App({ worker }: { worker: Worker }) {
             autoComplete="off"
             rows={7}
             wrap="off"
+            onInput={resetCompilation}
             onKeyDown={(e) => {
               if (!e.defaultPrevented && e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault();
@@ -116,6 +129,22 @@ function App({ worker }: { worker: Worker }) {
             }}
             ref={streamEl}
           />
+        </div>
+        <div className="toy-compiler">
+          <button type="button" onClick={() => {
+            resetCompilation();
+            if (!compilation?.busy) dispose.current = compileToy(streamEl.current!.value, setCompilation);
+          }}>
+            {compilation?.busy ? "cancel" : "compile & run Wasm"}
+          </button>
+          <output className={compilation?.error ? "error" : compilation && !compilation.busy ? "result" : undefined}>
+            {compilation?.text ?? "Try factorial or squares. Leave one result on a fresh stack."}
+          </output>
+          {compilation?.download && (
+            <a href={compilation.download.url} download="program.wasm">
+              download .wasm ({compilation.download.size} bytes)
+            </a>
+          )}
         </div>
         <p>
           <input
@@ -141,7 +170,7 @@ function App({ worker }: { worker: Worker }) {
           <label htmlFor="allowJS" title="Only enable this for programs you trust">
             allow page JavaScript
           </label>{" "}
-          <input type="submit" value="submit" />
+          <input type="submit" value="submit to STORM" />
         </p>
       </form>
       <p>

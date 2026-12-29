@@ -3,7 +3,8 @@
 [Notes](notes.md) · Language reference on formic.id
 ([Form](https://formic.id/#form), [BEST](https://formic.id/#best), [BEAST](https://formic.id/#beast),
 [STOR](https://formic.id/#stor), [STORM](https://formic.id/#storm),
-[STORK](https://formic.id/#stork), [host bindings](https://formic.id/#host))
+[STORK](https://formic.id/#stork), [host bindings](https://formic.id/#host),
+[compiler](https://formic.id/#compiler))
 
 ## Running Form in the browser
 
@@ -12,6 +13,12 @@ The STORM VM is written in WebAssembly Text (WAT). The build assembles
 it with Binaryen. Run `pnpm build` for the static site in `dist/` and
 `pnpm preview` to serve it locally. Restart the dev server after editing WAT.
 
+The [experimental Form compiler](compiler/README.md) is a separate Wasm
+module. The browser loads it on demand for [standalone programs](#compiling-form-to-webassembly)
+in the interactive VM, the pen’s sine function in Shapes, distance calculations
+in the ant colony, spectrograms in Beats and Concert, and WebAssembly
+shaders in Picture and Concert.
+
 The [homepage](https://formic.id/) lists ten playgrounds. The language
 reference follows the examples. Open a topic there or jump straight to
 it using the links above.
@@ -19,7 +26,7 @@ it using the links above.
 - [`/concert`](https://formic.id/concert) pairs the Beats notebook with a
   live shader. Load [Jam](https://formic.id/concert#preset=jam) and press
   **play** to watch the kick drum open a spiral of petals.
-- `/picture` compiles Form to GLSL or WGSL. Change `dusk` to `sea` in
+- `/picture` compiles Form to WGSL, GLSL or WebAssembly. Change `dusk` to `sea` in
   [Plasma](src/picture/plasma.stor), press **Play** and adjust the rings.
 - `/beats` is a live coding notebook with a prefilled, editable
   [Form library](src/beats/library.stor). Use **Load example…** or add a block.
@@ -67,6 +74,8 @@ it using the links above.
   reproduces all 33 bytes. **Run output** feeds the result back as the next
   program. Try [Tick tock](src/yourself/clock.stor) and add a third word.
 - `/toy` opens the interactive VM with examples, stepping and stack inspection.
+  Select **factorial** or **squares** and **compile & run Wasm** to produce
+  a standalone module. Choose **download .wasm** to save it.
   Try [fizzbuzz](src/examples/fizzbuzz.stor) to see how `cond` handles
   numbers divisible by both three and five.
   Select **rule90** and submit to grow a Sierpiński triangle in the
@@ -98,9 +107,10 @@ Expand a file in **Sources** to see it with syntax highlighting. The arrow
 opens the original file. **Sources** shows separate Brotli sizes for the page
 and its runtime. **Page**
 counts the main file list, examples and editable STOR blocks. **Runtime** counts
-the files in the folded list, including any debugger, with the compiled WASM
-module counted once in place of its WAT files. Each bar shows the language
-mix within that group. TS/JS includes TSX. The build compresses each original
+the files in the folded list, including any debugger, with compiled Wasm
+counted in place of WAT source. The runtime bars on `/toy`, `/plot`, `/ants`,
+`/beats`, `/picture` and `/concert` include both `storm.wasm` and `compiler.wasm`. Each bar shows the
+language mix within that group. TS/JS includes TSX. The build compresses each original
 file separately at quality 11 and excludes third-party dependencies.
 
 Open **Interactive VM debugger** at the bottom of `/life`, `/beats`, `/concert` or `/plot` to
@@ -133,20 +143,21 @@ Give it a name, minimum, maximum, step, optional unit and a default of type `#f6
 r rings * t - prism
 ```
 
-In a worker, STORM runs a [compiler written in Form](src/picture/pack.stor).
-It resolves words against [STORK](src/stork.stor), the
+The browser tries [WebGPU](src/picture/webgpu.ts) with WGSL first, then
+[WebGL 2](src/picture/gpu.ts) with GLSL, then WebAssembly. Choosing WebGL 2
+skips WebGPU. Choosing WebAssembly skips both GPU renderers.
+The active renderer appears beside the selector.
+
+For either GPU renderer, STORM runs a [compiler written in Form](src/picture/pack.stor)
+in a worker. It resolves words against [STORK](src/stork.stor), the
 [picture library](src/picture/library.stor) and the slider bindings.
 It expands immediate definitions, inlines quotations for `eval` and emits
 native branches for `if` and `when`. Both paths must leave the same stack
 types. Try [Eclipse](src/picture/eclipse.stor) for nested branches or
 [Loom](src/picture/loom.stor) to see `when` alternate the threads.
 
-Choose a renderer and open **Inside the shader** to see the packed
-instructions and the [generated shader](src/picture/shader.ts).
-The browser tries [WebGPU](src/picture/webgpu.ts) with WGSL first, then
-[WebGL 2](src/picture/gpu.ts) with GLSL, then WebAssembly. Choosing WebGL 2
-skips WebGPU. Choosing WebAssembly skips both GPU renderers.
-The active renderer appears beside the selector. Each stack slot becomes
+Open **Inside the shader** on a GPU renderer to see the packed instructions
+and the [generated shader](src/picture/shader.ts). Each stack slot becomes
 a local variable. The compiler checks literal U8 depths for `pick` and
 `roll` and emits assignments between those variables. In [`x dup y`](https://formic.id/picture#code=x+dup+y),
 `dup` becomes `s1 = s0;`. Slider values travel as uniforms, so moving a
@@ -155,12 +166,25 @@ slider reuses the pipeline.
 Both GPU renderers draw one triangle in a single pass using native 32-bit math.
 They skip per-pixel domain checks and error readbacks. Division by zero,
 a negative square root or a nonpositive logarithm can produce different
-colors on different GPUs. Select **WebAssembly** for the 64-bit VM.
-It also runs programs outside the GPU subset. The WebAssembly renderer
-allows 500,000 steps plus 512 per pixel. The worker runs large frames in
-batches and keeps going while the shader produces pixels.
+colors on different GPUs.
 The GPU compiler allows 160 packed instructions, 16 stack slots, 16
 nested calls and 512 steps across all the paths it checks.
+
+Select **WebAssembly** to render on the CPU with 64-bit floats. The
+worker uses [`compiler.wasm`](compiler/README.md) to compile the pixel
+program, including named definitions, slider values, branches and math
+words. For example, `r t - prism` uses the library definition of `r`
+to compute the distance from the center and `prism` to produce the three
+channels. If the shader cannot compile, the worker reports an error.
+There is no interpreter fallback. The gallery thumbnails use the same
+compiler. Open **Inside the shader** to download the
+[compiled module](compiler/README.md#pixel-shaders).
+
+The generated module includes a [rasterizer](compiler/raster.wat) that
+computes pixel coordinates, runs the shader and writes RGBA bytes to
+memory. It imports `sin`, `cos`, `atan2` and `log` from the host. A
+nonfinite color channel traps. Finite channels are clamped to 0–1 and
+rounded to the nearest byte, with ties going to the even value.
 
 Press **F** for fullscreen. **Auto** framing fills the screen.
 **Resolution** defaults to 100%, one sample per device pixel. Pick a
@@ -207,8 +231,13 @@ doubling it with each fold, then draws the curve with one `eval`.
 [Dragon](src/plot/dragon.stor) reaches 32,768 strokes at 15 folds.
 
 The [pen library](src/plot/pen.stor) calculates rotations and emits SVG
-path segments in a worker with browser bindings disabled. The
-[workspace](src/plot/workspace.stor) keeps a draft per example, fits the
+path segments in a worker with browser bindings disabled. The worker
+compiles the [sine series](src/plot/series.stor) once and binds the
+generated Wasm function as `~series~` in STORM. Opening the debugger
+replays the sketch with the same Form source so you can step through
+the angle reduction and each term of the polynomial.
+
+The [workspace](src/plot/workspace.stor) keeps a draft per example, fits the
 drawing, controls playback and prepares shared links. The worker validates
 and joins the strokes into one path and transfers offsets for seeking. The
 workspace fits all the gallery thumbnails in one call. Edits run live with
@@ -226,6 +255,10 @@ nest, [Lace](public/lace.stor) traces loops, and [Weave](public/weave.stor)
 turns away from fresh trails. Each example keeps its own edits until you
 reload the page or open a shared colony. Press **Apply** or Ctrl/Command +
 Enter to run an edit. **Restore code** brings back the selected example.
+
+The simulation compiles [`distance2`](public/colony.stor) once. Ants and
+terrain brushes call the same Wasm function to compute squared distance
+between points. Policy edits run separately in STORM.
 
 The map ranges from 256 × 192 to 1536 × 1024 in steps of 32. Resizing
 scales the map, ants and trails together. Set the population to 1–2,000.
@@ -401,7 +434,10 @@ Concert uses the same renderer order as Picture. It tries WebGPU, then
 WebGL 2, then WebAssembly. All three default to one sample per device
 pixel. Lower **Resolution** if a frame takes too long. The browser passes
 changing signals to GPU shaders as uniforms. Expand **Compiled shader**
-to see the generated code.
+to see the generated GPU code. WebAssembly uses the same `compiler.wasm`
+as Picture, with the additional signal words and FFT bins available to
+the compiled shader. **Edit shader** offers a `shader.wasm` download.
+STORM still runs the music program.
 
 ### Form beats
 
@@ -504,6 +540,11 @@ pointer over a spectrogram to read the time in milliseconds and frequency
 in hertz. The logarithmic scale runs from 20 Hz at the bottom to 16 kHz
 at the top. Tap the graph or its play button to audition the instrument.
 This works during playback too and leaves the bar counter alone.
+
+The browser supplies FFT samples for each column. A
+[compiled Form loop](src/beats/band.stor) interpolates between samples
+at the lower edge of a frequency band, then keeps the strongest signal
+through the rest of the band. Each preview has its own Wasm memory.
 
 #### Patterns that fit the bar
 
@@ -1021,6 +1062,54 @@ For programs that used raw opcodes, replace `%26`, `%27` and `%28` with
 `each-kv`, `frequencies` and `dissoc` respectively. Use `map` for a full
 traversal. Its former internal step `%41` is retired.
 
+### Compiling Form to WebAssembly
+
+In the [interactive VM](https://formic.id/toy), choose **factorial** and
+**compile & run Wasm**. The compiler takes only the source in the editor.
+It has no access to the VM’s stack, loaded definitions or browser bindings.
+The worker allows 30 seconds to compile and five seconds to run. The
+**download .wasm** link remains available even if execution times out.
+Try [squares](src/examples/squares.stor) for a vector result. The demo
+reserves 65,536 slots for a collection.
+
+The [compiler](compiler/compile.wat) reads STOR with the same
+[reader](wat/stor.wat) as STORM and uses the dictionary from
+[STORK](src/stork.stor). The [emitter](compiler/emit.wat) writes the
+Wasm binary directly. A standalone program leaves one result. Its module
+has no imports and runs without the interpreter or the compiler.
+The browser demo takes no inputs. The command line and JavaScript API
+let you declare a fixed input signature.
+
+Try the [factorial example](src/examples/factorial.stor) from the
+repository root after `pnpm install`.
+
+```sh
+node compiler/build.mjs
+node compiler/compile.mjs src/examples/factorial.stor wasm/factorial.wasm
+node --input-type=module <<'JS'
+import { readFileSync } from "node:fs";
+const { instance } = await WebAssembly.instantiate(readFileSync("wasm/factorial.wasm"));
+console.log(instance.exports.run(0, 0)); // 2432902008176640000n
+JS
+```
+
+In the factorial loop, `over` and `swap` rearrange references to Wasm
+locals at compile time. The multiplication becomes `i64.mul`. The two
+zeroes in `run(0, 0)` stand for the output buffer address and capacity.
+This program returns a scalar, so it needs no buffer.
+
+The compiler checks both branches of `if` for matching stack types.
+A `while` test must leave its inputs intact and add a boolean. Its body
+must preserve stack height and types. Use balanced `enter` and `leave`
+with static dictionaries. Recursion, dynamic code construction and
+continuations are unsupported. Compiled loops have no step budget.
+Use STORM for single stepping and inspecting the instruction stream.
+
+See the [compiler guide](compiler/README.md) for the supported types,
+collection layout and JavaScript API. Run `node --test compiler/test.mjs`
+to check the compiler or `node compiler/bench.mjs` to compare compiled and
+interpreted versions of the same audio and word count programs.
+
 ### Building and testing STORM
 
 The [build script](wat/build.mjs) combines the WAT files into `wasm/storm.wat`
@@ -1029,10 +1118,11 @@ storage with longer strings. Binaryen assembles `wasm/storm.wasm` with
 debug names for `pnpm dev` and uses `wasm-opt -O3` with limited inlining and
 local coalescing for production and tests. The homepage shows the exact
 Brotli byte count for the smallest result across all three modes at quality
-11 with 64 KiB and 4 MiB windows. The site tests check that all pages
-share one Wasm module and that it stays under 8 KiB with Brotli.
+11 with 64 KiB and 4 MiB windows. The site tests check that the shared
+STORM module stays under 8 KiB with Brotli. Vite builds `wasm/compiler.wasm`
+separately with [the compiler build script](compiler/build.mjs).
 
-Each worker owns a VM with a [moving heap](wat/heap.wat), [Form values](wat/form.wat), the
+Each STORM instance has a [moving heap](wat/heap.wat), [Form values](wat/form.wat), the
 [STOR and JSON readers](wat/stor.wat), [numeric primitives](wat/numeric.wat)
 and [SAP snapshots](wat/snapshot.wat). The [JavaScript host](wat/runtime.js)
 transfers data, binds host words and provides floating-point

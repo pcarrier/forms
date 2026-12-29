@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createController, unpack } from "../src/evaluate";
 import { drawing } from "../src/plot/drawing";
+import { penPrelude } from "../src/plot/series";
+import { createCompiler } from "../compiler/index.mjs";
 import { runtime, stork } from "../wat/harness.mjs";
 
 const source = name => readFileSync("src/plot/" + name + ".stor", "utf8").trim();
@@ -13,12 +15,14 @@ const lines = {
   carpet: [2344, 18728], fern: [2242, 2242], crystal: [6 * 7 ** 3, 6 * 7 ** 4],
 };
 const files = Object.fromEntries([...Object.keys(lines), "pen", "sliders"].map(name => [name, source(name)]));
+const compile = createCompiler(readFileSync("wasm/compiler.wasm"));
+const loadPen = penPrelude(compile, stork, source("series"));
 const command = (commands, name) => commands.find(([type]) => type === name)?.slice(1);
 
 async function editor() {
   const { vm } = await runtime();
   const run = createController(vm, stork, source("workspace"));
-  const gallery = run("init", { ...files, stork });
+  const gallery = run("init", files);
   const send = (event, data = {}) => run("handle", { event, ...data });
   async function draw(event, data) {
     const [id, program] = command(send(event, data), "render");
@@ -34,8 +38,9 @@ async function editor() {
   return { gallery, send, draw, share };
 }
 
-async function plot(program) {
+async function plot(program, compiled = true) {
   const vm = await runtime();
+  loadPen(vm.vm, compiled);
   vm.recv(program);
   vm.advance(0x7fffffff);
   const [, status, , , error, , stack] = vm.snapshot();
@@ -44,7 +49,7 @@ async function plot(program) {
 }
 
 test("jump leaves no mark and nested branches restore position and heading, preserving ink", async () => {
-  const [path, [x, y, angle]] = await plot(`${stork}\n${files.pen}
+  const [path, [x, y, angle]] = await plot(`${files.pen}
     #u32 2 jump
     [ #f64 90 turn #u32 3 forward
       [ #f64 -180 turn #u32 2 forward ] branch
@@ -58,11 +63,58 @@ test("jump leaves no mark and nested branches restore position and heading, pres
 
 test("fractional moves keep full precision through multiple revolutions", async () => {
   for (const angle of [-756.3, -120, 0, 90, 225, 1087.5]) {
-    const [, [x, y]] = await plot(`${stork}\n${files.pen}
+    const [, [x, y]] = await plot(`${files.pen}
       #f64 ${angle} turn #u32 100 [ #f64 0.01 forward ] repeat`);
     const radians = angle * Math.PI / 180;
     expect(x).toBeCloseTo(Math.sin(radians), 8);
     expect(y).toBeCloseTo(-Math.cos(radians), 8);
+  }
+});
+
+test("the compiled sine agrees with the Form definition at quadrant boundaries and fractional angles", async () => {
+  const angles = ["-0", "0", "-360", "-270", "-180", "-90", "90", "180", "270", "360",
+    "89.99999", "90.00001", "-1314.25", "768.5", "1087.25"];
+  const program = files.pen + "\n" + angles.map(x => `#f64 ${x} sine`).join(" ");
+  expect(await plot(program)).toEqual(await plot(program, false));
+});
+
+test("the plot worker reuses its compiler and replays the Form sine for debugging", async () => {
+  const replies = [];
+  let downloads = 0;
+  vi.stubGlobal("fetch", async url => {
+    const name = String(url).includes("compiler") ? "compiler" : "storm";
+    if (name === "compiler" && ++downloads === 1) return new Response(null, { status: 503 });
+    return new Response(readFileSync("wasm/" + name + ".wasm"));
+  });
+  vi.stubGlobal("self", { postMessage: reply => replies.push(reply) });
+  vi.stubGlobal("onmessage", null);
+  try {
+    await import("../src/worker");
+    const send = data => onmessage({ data });
+    // A sketch may shadow an operator used inside the compiled helper.
+    const program = files.pen + ' { < ( "shadowed" fault ) } enter #f64 37 turn #u8 2 forward [ ] [ ]';
+    const draw = id => send({ id, mode: "plot", program });
+    send({ plot: [stork, source("series")] });
+    draw(1);
+    draw(2);
+    send({ debug: "open" });
+    send({ debug: "step" });
+    send({ debug: "run" });
+    send({ debug: "close" });
+    draw(3);
+    await vi.waitFor(() => expect(replies).toHaveLength(6), { interval: 5 });
+    const [error, first, opened, step, run, last] = replies;
+    expect(error.error).toContain("compiler");
+    expect(downloads).toBe(2);
+    expect(first.drawing.path).toBe(last.drawing.path);
+    expect(opened.debug[1][1]).toBe("HALT");
+    expect(opened.debug[6][1][1][1]).toBe(first.drawing.path);
+    const scope = opened.debug[5].find(c => c[1]?.[1] === "~series~");
+    expect(scope[2][2][0]).toBe(11); // Quotation, visible down to each operation.
+    expect(Number(step.debug[2][1])).toBe(1);
+    expect(run.debug[6]).toEqual(opened.debug[6]);
+  } finally {
+    vi.unstubAllGlobals();
   }
 });
 
@@ -71,7 +123,9 @@ test("every gallery sample and its largest setting draw within the worker budget
   const samples = gallery.filter(([type]) => type === "sample");
   expect(samples.map(([, key]) => key).sort()).toEqual(Object.keys(lines).sort());
   for (const [, preset, , , program] of samples) {
-    const [sample, , controls, words] = await plot(program);
+    const result = await plot(program);
+    expect(result, preset).toEqual(await plot(program, false));
+    const [sample, , controls, words] = result;
     expect(words).toEqual([]);
     const values = Object.fromEntries(controls.map(([key, , max]) => [key, String(max)]));
     const { path } = await draw("navigate", { preset, values });
@@ -99,7 +153,7 @@ test("suggestions follow live sketch bindings even when the sketch shadows STORK
 });
 
 test("subdivide restores depth for siblings and the caller", async () => {
-  const [path, [, y], depth] = await plot(`${stork}\n${files.pen}
+  const [path, [, y], depth] = await plot(`${files.pen}
     { depth #u32 3 } enter
     def split ( [ #u8 1 forward ] [ split split ] subdivide )
     split depth`);
@@ -207,7 +261,8 @@ test("a stale reply runs only the latest draft and failures preserve the last dr
 
 test("the worker packs a seekable path and rejects malformed drawing data", async () => {
   const { vm, recv, advance } = await runtime();
-  recv(`${stork}\n${files.pen} #u8 1 forward #f64 90 turn #u8 2 forward [ ] [ "forward" ]`);
+  loadPen(vm, true);
+  recv(`${files.pen} #u8 1 forward #f64 90 turn #u8 2 forward [ ] [ "forward" ]`);
   advance();
   const [, , stack] = JSON.parse(vm.result(0));
   const { path, offsets, controls, words } = drawing(stack);
@@ -228,7 +283,7 @@ test("the worker packs a seekable path and rejects malformed drawing data", asyn
 test("the gallery fits a batch of thumbnails in order without changing the main drawing", async () => {
   const { vm } = await runtime();
   const run = createController(vm, stork, source("workspace"));
-  run("init", { ...files, stork });
+  run("init", files);
   const point = { x: 4, y: -3, width: 0, height: 0, small: true };
   const wide = { x: -1, y: 1, width: 50, height: 0, small: true };
   const main = run("fit", { ...wide, small: false });

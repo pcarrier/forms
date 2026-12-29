@@ -35,7 +35,7 @@ export const roundHalf = Math.f16round ?? (x => {
   return Math.sign(x) * ((Math.abs(x) + bias) - bias);
 });
 
-function floatText(x, bits) {
+export function floatText(x, bits) {
   if (!Number.isFinite(x)) return Number.isNaN(x) ? "nan" : x < 0 ? "-inf" : "inf";
   if (Object.is(x, -0)) return "-0.0";
   // Below 2^24, distinct integers remain distinct in binary32.
@@ -52,7 +52,7 @@ function floatText(x, bits) {
   return String(x) + (Number.isInteger(x) ? ".0" : "");
 }
 
-function parseFloatText(text, kind) {
+export function parseFloatText(text, kind) {
   if (!text) return NaN;
   if (/[^0-9eE+.-]/.test(text)) {
     if (/^[+-]?inf$/i.test(text)) return text[0] === "-" ? -Infinity : Infinity;

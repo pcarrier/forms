@@ -69,7 +69,7 @@
           key original compile " [ ]" + rpush rpush leave
     ] each-kv )
   init (
-    dup 'stork get "\n" + over 'sliders get + "\n" + over 'pen get + "\n" +
+    dup 'sliders get "\n" + over 'pen get + "\n" +
     { } swap 'prelude >sym swap set swap 'files >sym swap set enter
     { serial #i64 0 busy #f preset "" drafts { } playing #f
       visible #i64 0 total #i64 0 } enter gallery )

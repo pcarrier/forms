@@ -27,7 +27,7 @@ export function createController(vm: VM, stork: string, workspace: string) {
 type Reply = { id: number; drawing?: Drawing; frame?: Frame; index?: number; error?: string };
 
 // Each page evaluates edits in its own worker, keeping the VM for inspection.
-export function createEvaluator(mode: "beats" | "plot", reader?: [string, string]) {
+export function createEvaluator(mode: "beats" | "plot", setup: [string, string]) {
   let worker: Worker | undefined;
   let detach: (() => void) | undefined;
   const pending = new Map<number, (reply: Reply) => void>();
@@ -46,7 +46,7 @@ export function createEvaluator(mode: "beats" | "plot", reader?: [string, string
       worker = new ProgramWorker();
       worker.onmessage = ({ data }: MessageEvent<Reply>) => pending.get(data.id)?.(data);
       worker.onerror = restart;
-      if (reader) worker.postMessage({ reader });
+      worker.postMessage(mode === "beats" ? { reader: setup } : { plot: setup });
       detach = attachDebugger(worker, mode);
     }
     return new Promise<Reply>(resolve => {
