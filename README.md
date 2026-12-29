@@ -93,12 +93,30 @@ all tests fail. Without it, execution continues after `cond`.
 forward
 ```
 
-The [simulation](src/ants/world.ts) gives each ant five boolean inputs
-on each tick. The VM [evaluates the program](src/ants/policy.ts) for all
-32 combinations when you apply an edit. Each decision leaves a sequence
-of actions on the stack. The simulation looks up those actions for each
-ant and executes them in order. A failed edit leaves the previous program
-running. The inspector replays the selected ant’s inputs in a separate VM.
+### Running the colony
+
+[colony.stor](public/colony.stor) runs every tick in STORM. First all
+ants sense the same food, walls and trails. Then the trails fade and
+the ants execute their actions in order. `homeward` steers toward the
+nest when the path is clear. Behind a wall it steers toward a visible
+waypoint along a detour. The ants lay trails as they move.
+[terrain.stor](public/terrain.stor) handles brush strokes, moving the
+nest, resizing the map and freeing ants trapped in new walls.
+
+Each ant has five boolean inputs. When you apply an edit, an isolated
+VM [checks the program](src/ants/policy.ts) with all 32 combinations.
+The colony receives only the resulting quotations of known action words.
+A failed edit leaves the previous program running. The inspector replays
+the selected ant’s inputs in a separate VM.
+
+The [simulation worker](src/ants-simulation.ts) gives the colony VM a
+[numeric field](wat/field.wat), a bounded array of doubles for ant
+records, food and grids. Only this VM has access to the field.
+The [grid operations](wat/grid.wat) find the closest visible food,
+sample scent along a ray, build a cached map of visible waypoints
+and resample walls and scent when the map changes size. The browser
+sends input and timing changes to the worker and draws snapshots as
+the display refreshes. The worker keeps at most one snapshot in flight.
 
 ### Running Life
 
@@ -334,7 +352,7 @@ Each worker owns a VM with a [moving heap](wat/heap.wat), [Form values](wat/form
 [STOR and JSON readers](wat/stor.wat), [numeric primitives](wat/numeric.wat)
 and [SAP snapshots](wat/snapshot.wat). The [JavaScript host](wat/runtime.js)
 transfers UTF-8 data, forwards script requests, and provides floating-point
-parsing, formatting and exponentiation.
+parsing, formatting, exponentiation and trigonometry.
 
 Vectors and maps use copy-on-write storage. Reading through a temporary
 second stack reference with `get`, `has` or `size` allows the next edit to
@@ -396,6 +414,12 @@ Each run times 50 generation intervals from generation 2 to 52,
 checks each population and verifies all three color counts at generation 52.
 The result measures simulation frames delivered to the page, independent of
 the monitor’s refresh rate.
+
+With the same Chromium setup, run
+`node benchmarks/ants.cjs http://localhost:4173 240 forage` to measure
+the colony at 240 ticks/s and at ∞. The last two arguments select
+the ant count and program. Each run starts on a fresh map, warms up
+for 120 ticks and times at least 2,400 ticks using the displayed count.
 
 ## Barely Even Structured Text (BEST)
 

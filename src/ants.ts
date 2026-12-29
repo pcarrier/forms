@@ -3,8 +3,10 @@ import { editor, updateVocabulary } from "./beats/editor";
 import { actions, sensors } from "./ants/policy";
 import { decode, encode } from "./ants/share";
 import { renderer } from "./ants/draw";
-import { clock, speeds } from "./ants/clock";
-import { World, brushRadius, defaults, limits, type Point, type Settings, type Tool } from "./ants/world";
+import { speeds } from "./ants/clock";
+import { brushRadius, defaults, limits, type Point, type Settings, type Tool } from "./ants/model";
+import Simulation from "./ants-simulation.ts?worker";
+import type { Update, Frame } from "./ants-simulation";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const canvas = document.querySelector("canvas")!;
@@ -33,8 +35,8 @@ async function load(path: string) {
   if (!response.ok) throw Error("Could not load " + path);
   return (await response.text()).trimEnd();
 }
-const [stork, sources] = await Promise.all([
-  load("/stork.stor"),
+const [stork, colony, terrain, sources] = await Promise.all([
+  load("/stork.stor"), load("/colony.stor"), load("/terrain.stor"),
   Promise.all(Array.from(preset.options, async ({ value }) => [value, await load("/" + value + ".stor")] as const)),
 ]).catch(problem => {
   message("Error", "error");
@@ -54,23 +56,46 @@ const hints = {
 
 let tool: Tool | "inspect" = "food";
 let initial: ReturnType<typeof decode>;
-let world: World;
+let world: Frame["world"];
 let settings: Settings;
-let active: { source: string; policy: string[][] } | undefined;
+let active: { source: string; policy: string[][]; pending: boolean } | undefined;
 let paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let selected = -1;
 let cursor: Point | undefined;
-let redraw = true;
-const setRate = clock(() => {
-  if (active) world.step(active.policy, settings);
+let redraw = false, received = false, revision = 0, shown = -1;
+const simulation = new Simulation();
+simulation.postMessage([stork, colony, terrain].join("\n"));
+canvas.inert = true;
+function update(update: Update) {
+  simulation.postMessage({ revision: ++revision, selected, update });
+  share.disabled = true;
+}
+simulation.onmessage = ({ data }: MessageEvent<Frame>) => {
+  received = true;
+  world = data.world;
+  canvas.inert = false;
   redraw = true;
-});
+  shown = data.revision;
+  if (shown === revision) {
+    if (data.mask !== undefined) readAnt(data.mask);
+    if (active?.pending) {
+      active.pending = false;
+      if (!cancel && status.className !== "error") edited();
+    }
+    share.disabled = !active || active.source !== code.value;
+  }
+};
+simulation.onerror = () => {
+  simulation.terminate();
+  message("Error", "error");
+  error("The colony stopped. Reload the page to restart it.");
+};
 
 function playback() {
   const rate = speeds[speed.valueAsNumber - 1];
   get<HTMLOutputElement>("rate").value = rate === Infinity ? "∞" : rate + "/s";
   speed.setAttribute("aria-valuetext", rate === Infinity ? "Unbounded" : rate + " ticks per second");
-  setRate(active && !paused && selected === -1 && !document.hidden ? rate : 0);
+  update({ rate: active && !paused && selected === -1 && !document.hidden ? rate : 0 });
 }
 speed.max = String(speeds.length);
 speed.oninput = playback;
@@ -81,13 +106,12 @@ function controls() {
   pause.querySelector("span")!.textContent = running ? "Pause" : "Play";
   pause.querySelector("path")!.setAttribute("d", running ? "M4 3h4v14H4zm8 0h4v14h-4z" : "M4 2l13 8L4 18z");
   pause.disabled = get("step").disabled = !active;
-  share.disabled = !active || active.source !== code.value;
   playback();
   redraw = true;
 }
 
 function frame() {
-  if (redraw) {
+  if (world && redraw) {
     const radius = tool === "inspect" ? 13 : brushRadius[tool];
     draw(world, trails.checked, selected, cursor && { ...cursor, radius });
     const carrying = world.ants.reduce((n, ant) => n + Number(ant.carrying), 0);
@@ -95,6 +119,10 @@ function frame() {
     get("carrying").textContent = String(carrying);
     get("delivered").textContent = String(world.delivered);
     redraw = false;
+  }
+  if (received) {
+    received = false;
+    simulation.postMessage(null);
   }
   requestAnimationFrame(frame);
 }
@@ -112,9 +140,8 @@ function closeInspector() {
   controls();
 }
 
-function readAnt() {
+function readAnt(mask: number) {
   if (selected === -1 || !active) return;
-  const mask = world.sense(selected, settings);
   get("ant").textContent = "Ant #" + (selected + 1) + " · tick " + world.tick;
   get("senses").replaceChildren(...sensors.map((name, bit) => {
     const yes = mask & (1 << bit);
@@ -132,7 +159,6 @@ async function inspect(index: number) {
   inspector.hidden = false;
   cursor = undefined;
   controls();
-  readAnt();
   if (!debuggerVM) {
     const { mount } = await import("./debugger");
     if (selected < 0 || debuggerVM) return;
@@ -141,7 +167,7 @@ async function inspect(index: number) {
       if (data.error) error("Could not inspect this decision. " + data.error);
     };
     unmount = mount(get("machine"), debuggerVM, "ants");
-    readAnt();
+    update({});
   }
   inspector.scrollIntoView({ block: "nearest" });
 }
@@ -157,15 +183,12 @@ pause.onclick = () => {
 get("step").onclick = () => {
   if (!active) return;
   paused = true;
-  world.step(active.policy, settings);
-  readAnt();
   controls();
+  update({ step: true });
 };
 get("reset").onclick = () => {
-  const { width, height } = world.layout;
-  world = new World(initial.layout, world.ants.length);
-  world.resize(width, height);
   closeInspector();
+  update({ reset: [initial.layout, size.count], resize: [size.width, size.height], settings });
 };
 trails.onchange = () => { redraw = true; };
 
@@ -182,8 +205,7 @@ function useTool(point: Point) {
     const distances = world.ants.map(ant => Math.hypot(ant.x - point.x, ant.y - point.y));
     void inspect(distances.indexOf(Math.min(...distances)));
   } else {
-    world.paint(tool, point.x, point.y, settings.drop);
-    redraw = true;
+    update({ paint: [tool, point.x, point.y, settings.drop] });
   }
 }
 
@@ -202,9 +224,7 @@ canvas.onpointermove = event => {
   if (!event.isPrimary) return;
   const point = position(event);
   if (cursor && canvas.hasPointerCapture(event.pointerId) && (tool === "wall" || tool === "erase")) {
-    const dx = point.x - cursor.x, dy = point.y - cursor.y;
-    const steps = Math.ceil(Math.hypot(dx, dy) / brushRadius[tool]);
-    for (let i = 1; i <= steps; i++) useTool({ x: cursor.x + dx * i / steps, y: cursor.y + dy * i / steps });
+    update({ stroke: [tool, cursor.x, cursor.y, point.x, point.y] });
   }
   cursor = point;
   redraw = true;
@@ -238,13 +258,14 @@ canvas.onkeydown = event => {
 };
 
 const sizes = ["width", "height", "count"] as const;
+let size: Record<typeof sizes[number], number>;
 function syncSize() {
-  const { width, height } = world.layout;
+  const { width, height } = size;
   canvas.style.maxWidth = (76 * width / height) + "vh";
   for (const key of sizes) {
     const range = get<HTMLInputElement>(key);
     const number = range.previousElementSibling as HTMLInputElement;
-    number.valueAsNumber = range.valueAsNumber = key === "count" ? world.ants.length : world.layout[key];
+    number.valueAsNumber = range.valueAsNumber = size[key];
   }
 }
 for (const key of sizes) {
@@ -254,16 +275,15 @@ for (const key of sizes) {
   number.max = range.max = String(limits[key][1]);
   number.step = range.step;
   function resize() {
+    size[key] = range.valueAsNumber;
     if (key === "count") {
-      world.setPopulation(range.valueAsNumber);
-      selected = Math.min(selected, world.ants.length - 1);
+      selected = Math.min(selected, size.count - 1);
+      update({ population: size.count });
     } else {
-      world.resize(get<HTMLInputElement>("width").valueAsNumber, get<HTMLInputElement>("height").valueAsNumber);
+      update({ resize: [size.width, size.height] });
       cursor = undefined;
     }
     syncSize();
-    readAnt();
-    redraw = true;
   }
   range.oninput = resize;
   number.onchange = () => {
@@ -283,7 +303,7 @@ function setSettings(values: Settings) {
     slider.valueAsNumber = settings[key];
     slider.nextElementSibling!.textContent = settings[key] + (slider.dataset.unit ?? "%");
   }
-  readAnt();
+  update({ settings });
 }
 for (const slider of sliders) {
   const [min, max] = limits[slider.id as keyof Settings];
@@ -305,8 +325,10 @@ function error(text = "") {
 }
 function edited() {
   error();
-  share.disabled = !active || code.value !== active.source;
-  if (share.disabled) message("Edited", "dirty");
+  const dirty = !active || code.value !== active.source;
+  share.disabled = dirty || shown !== revision;
+  if (dirty) message("Edited", "dirty");
+  else if (active?.pending) message("Applying…");
   else message("Live", "live");
 }
 code.addEventListener("input", () => {
@@ -325,7 +347,7 @@ let cancel: (() => void) | undefined;
 function apply() {
   cancel?.();
   const source = code.value;
-  share.disabled = !active || active.source !== source;
+  share.disabled = !active || active.source !== source || shown !== revision;
   message("Checking…");
   error();
   const worker = new VM();
@@ -346,10 +368,10 @@ function apply() {
   worker.onmessage = ({ data }) => {
     if (!data.policy) return fail(data.error || "Missing program result.");
     stop();
-    active = { source, policy: data.policy };
+    active = { source, policy: data.policy, pending: true };
+    update({ policy: data.policy });
     controls();
     edited();
-    readAnt();
   };
   worker.postMessage({ stork, source });
 }
@@ -367,7 +389,7 @@ get("restore").onclick = () => {
 };
 
 share.onclick = async () => {
-  if (!active) return;
+  if (!active || !world) return;
   const url = new URL(location.href);
   url.hash = encode({
     source: active.source, settings, layout: world.layout,
@@ -394,9 +416,11 @@ function openColony() {
   }
   active = undefined;
   speed.valueAsNumber = speeds.indexOf(initial.speed) + 1;
+  size = { width: initial.layout.width, height: initial.layout.height, count: initial.count };
+  selected = -1;
+  update({ reset: [initial.layout, initial.count], rate: 0 });
   closeInspector();
   setTool("food");
-  world = new World(initial.layout, initial.count);
   syncSize();
   setSettings(initial.settings);
   drafts.clear();

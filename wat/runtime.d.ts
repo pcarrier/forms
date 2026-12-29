@@ -5,6 +5,12 @@ export interface VM {
   enableJavaScript(enabled: number): void;
   enableFetch(): void;
   enableCanvas(): void;
+  /** Reserve 1 to 2^25 numeric slots. Only the first host binding applies until init(). */
+  enableFields(count: number): void;
+  /** The view expires on init() or any call that grows Wasm memory. */
+  fields(): Float64Array;
+  /** 0 running, 1 fault, 2 halt, 3 yielded. */
+  status(): number;
   recv(slot: number, mode: number, text: string): void;
   advance(slot: number, steps: number): string | null;
   displayVM(slot: number): string | null;

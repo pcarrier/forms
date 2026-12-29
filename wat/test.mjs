@@ -365,3 +365,24 @@ test("stepping a branch exposes the selected quotation's instructions", async ()
   vm.advance(1);
   assert.deepEqual(vm.snapshot()[6], [11, [9, "yes"], [9, "end"]]);
 });
+
+test("reused if, when and eval still expand their operands after a cache hit", async () => {
+  assert.deepEqual(await evaluate(`
+    { choose ( dup [ 'yes ] [ 'no ] if swap [ 'extra ] when [ 'end ] eval ) } enter
+    #t choose #f choose #t choose
+  `), ["yes", "extra", "end", "no", "end", "yes", "extra", "end"].map(s => [9, s]));
+});
+
+test("single stepping a warmed word exposes the original quotation and primitive", async () => {
+  const vm = await runtime();
+  vm.bootstrap();
+  vm.recv("{ twice ( #u8 2 * ) word ( twice ) } enter #u8 3 word");
+  vm.advance();
+  vm.recv("word");
+  vm.advance(3);
+  assert.deepEqual(vm.snapshot()[7], [11, [0, "6", [11, [19, "2"], [8, "*"]]]]);
+  vm.advance(3);
+  assert.deepEqual(vm.snapshot()[7], [11, [0, "6", [19, "66"]]]);
+  vm.advance();
+  assert.deepEqual(vm.snapshot()[6], [11, [19, "12"]]);
+});

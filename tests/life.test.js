@@ -67,7 +67,8 @@ test("the homepage opens Form Ants with links to each program, simulation and de
   const presets = [...page.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
   expect(presets).toEqual(["forage", "couriers", "orbits", "lace", "weave"]);
   expect(checkLinks(section)).toEqual(expect.arrayContaining([
-    "stork.stor", ...presets.map(name => name + ".stor"), "sources/ants.html",
+    "stork.stor", "colony.stor", "terrain.stor", ...presets.map(name => name + ".stor"), "sources/ants.html",
+    "sources/src/ants-simulation.ts", "sources/src/ants/model.ts", "sources/wat/field.wat", "sources/wat/grid.wat",
     "sources/src/ants/policy.ts", "sources/src/ants/clock.ts",
     "sources/src/ants/world.ts", "sources/src/ants-worker.ts", "sources/src/debugger.tsx",
   ]));

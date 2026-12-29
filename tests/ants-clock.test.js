@@ -25,12 +25,41 @@ test.each([1, 20, 30, 240])("the clock keeps %i ticks per second across fraction
   expect(tick).toHaveBeenCalledTimes(speed);
 });
 
+test("240/s keeps pace with a 4 ms minimum timer delay and occasional slow ticks", () => {
+  let now = 0, ticks = 0, next;
+  vi.stubGlobal("performance", { now: () => now });
+  vi.stubGlobal("MessageChannel", class { port1 = {}; port2 = {}; });
+  vi.stubGlobal("setTimeout", (run, delay) => {
+    next = { run, at: now + Math.max(4, Math.floor(delay)) };
+  });
+  const rate = clock(() => { now += ++ticks % 100 === 0 ? 9 : 2; });
+  rate(240);
+  while (Math.max(now, next.at) <= 10000) {
+    now = Math.max(now, next.at);
+    next.run();
+  }
+  expect(ticks).toBe(2400);
+});
+
 test("a late timer catches up ticks due while the browser was painting", () => {
   const { tick, rate } = setup();
   rate(240);
   const now = vi.spyOn(performance, "now").mockReturnValue(18);
   vi.advanceTimersByTime(5);
   expect(tick).toHaveBeenCalledTimes(4);
+  now.mockRestore();
+});
+
+test("overloaded colonies yield without adding another timer delay", () => {
+  const { tick, rate, messages } = setup();
+  rate(240);
+  const now = vi.spyOn(performance, "now").mockReturnValue(18);
+  tick.mockImplementationOnce(() => now.mockReturnValue(28));
+  vi.advanceTimersByTime(5);
+  expect(tick).toHaveBeenCalledTimes(1);
+  expect(messages).toHaveLength(1);
+  messages.shift()();
+  expect(tick).toHaveBeenCalledTimes(6);
   now.mockRestore();
 });
 
