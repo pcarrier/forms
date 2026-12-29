@@ -1,5 +1,5 @@
-[ angle 0 180 0.5 "°" ] #f64 90 slider
-[ folds 0 15 1 ] #u32 10 slider
+[ angle 0 360 0.5 "°" ] #f64 90 slider
+[ folds 0 17 1 ] #u32 10 slider
 
 def fold (
   folds #u32 0 = [

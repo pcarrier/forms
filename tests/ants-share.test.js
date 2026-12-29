@@ -14,6 +14,24 @@ function roundTrip(colony) {
   return decode(url.hash, forage);
 }
 
+test("built-in colonies use the preset name and omit unchanged settings and maps", () => {
+  const presets = [["forage", forage], ["lace", "left forward"]];
+  const colony = decode("#preset=lace", forage, presets);
+  expect(colony.source).toBe("left forward");
+  expect(encode(colony, presets)).toBe("preset=lace");
+  colony.speed = Infinity;
+  colony.settings.memory = 0;
+  colony.trails = false;
+  const link = encode(colony, presets);
+  expect(link).toBe("preset=lace&speed=Infinity&trails=0&memory=0");
+  expect(decode(link, forage, presets)).toEqual(colony);
+  colony.layout.walls.fill(1, 0, 3);
+  expect(decode(encode(colony, presets), forage, presets)).toEqual(colony);
+  colony.source += "\n#c \"custom & + % 😀\"";
+  expect(encode(colony, presets)).toMatch(/^code=/);
+  expect(decode(encode(colony, presets), forage, presets)).toEqual(colony);
+});
+
 test("colony links preserve the program, controls, piles, nest and wall runs", () => {
   const colony = decode("", forage);
   expect(colony).toEqual({
@@ -71,6 +89,8 @@ test("reject invalid dimensions, population, rate, controls and resized board co
 
 test("reject malformed links, out-of-bounds inputs and overlapping wall runs", () => {
   const bad = [
+    "#preset=unknown", "#preset=forage&code=left", "#preset=forage&memory=101",
+    "#preset=forage&map=768,512:0,0::0,1", "#code=left&map=invalid",
     "#unknown", "#1:0,100,101:0,0:::forward", "#1:0,-1,50:0,0:::forward",
     `#1:0,0,0:${WIDTH},0:::`, `#1:0,0,0:0,0:0,${HEIGHT},1::`,
     `#1:0,0,0:0,0:0,0,${MAX_FOOD + 1}::`,

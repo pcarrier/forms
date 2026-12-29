@@ -1,11 +1,12 @@
 import VM from "./ants-worker.ts?worker";
 import { editor, setPrelude, updateVocabulary } from "./editor";
 import { source } from "./sources";
+import { urlSync } from "./url";
 import { actions, sensors } from "./ants/policy";
 import { decode, encode } from "./ants/share";
 import { renderer } from "./ants/draw";
 import { speeds } from "./ants/clock";
-import { brushRadius, defaults, limits, type Point, type Settings, type Tool } from "./ants/model";
+import { brushRadius, defaults, limits, type Layout, type Point, type Settings, type Tool } from "./ants/model";
 import Simulation from "./ants-simulation.ts?worker";
 import type { Update, Frame } from "./ants-simulation";
 
@@ -14,7 +15,6 @@ const canvas = document.querySelector("canvas")!;
 const draw = renderer(canvas);
 const code = get<HTMLTextAreaElement>("code");
 const status = get<HTMLOutputElement>("status");
-const share = get("share");
 const pause = get("pause");
 const trails = get<HTMLInputElement>("trails");
 const inspector = get<HTMLElement>("inspector");
@@ -61,27 +61,40 @@ let active: { source: string; policy: string[][]; pending: boolean } | undefined
 let paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let selected = -1;
 let cursor: Point | undefined;
-let redraw = false, received = false, revision = 0, shown = -1;
+let redraw = false, received = false, revision = 0;
+// Capture the map after user edits only. Ants consuming food must not
+// change the link on every tick or on unrelated settings changes.
+let layout: Layout, layoutRevision = 0;
+const address = urlSync(() => {
+  if (layoutRevision) return;
+  return encode({
+    source: active?.source ?? initial.source, settings, layout, count: size.count,
+    speed: speeds[speed.valueAsNumber - 1], trails: trails.checked,
+  }, sources);
+});
 const simulation = new Simulation();
 simulation.postMessage({ stork, colony, terrain });
 canvas.inert = true;
 function update(update: Update) {
   simulation.postMessage({ revision: ++revision, selected, update });
-  share.disabled = true;
+  if (update.paint || update.stroke || update.resize) layoutRevision = revision;
 }
 simulation.onmessage = ({ data }: MessageEvent<Frame>) => {
   received = true;
   world = data.world;
   canvas.inert = false;
   redraw = true;
-  shown = data.revision;
-  if (shown === revision) {
+  if (layoutRevision && data.revision >= layoutRevision) {
+    layout = world.layout;
+    layoutRevision = 0;
+    address.update();
+  }
+  if (data.revision === revision) {
     if (data.mask !== undefined) readAnt(data.mask);
     if (active?.pending) {
       active.pending = false;
       if (!cancel && status.className !== "error") edited();
     }
-    share.disabled = !active || active.source !== code.value;
   }
 };
 simulation.onerror = () => {
@@ -97,7 +110,7 @@ function playback() {
   update({ rate: active && !paused && selected === -1 && !document.hidden ? rate : 0 });
 }
 speed.max = String(speeds.length);
-speed.oninput = playback;
+speed.oninput = () => { playback(); address.update(); };
 document.addEventListener("visibilitychange", playback);
 
 function controls() {
@@ -189,7 +202,7 @@ get("reset").onclick = () => {
   closeInspector();
   update({ reset: [initial.layout, size.count], resize: [size.width, size.height], settings });
 };
-trails.onchange = () => { redraw = true; };
+trails.onchange = () => { redraw = true; address.update(); };
 
 function setTool(next: typeof tool) {
   if (next !== "inspect" && selected !== -1) closeInspector();
@@ -278,6 +291,7 @@ for (const key of sizes) {
     if (key === "count") {
       selected = Math.min(selected, size.count - 1);
       update({ population: size.count });
+      address.update();
     } else {
       update({ resize: [size.width, size.height] });
       cursor = undefined;
@@ -295,7 +309,7 @@ for (const key of sizes) {
   };
 }
 
-function setSettings(values: Settings) {
+function setSettings(values: Settings, publish = true) {
   settings = { ...values };
   for (const slider of sliders) {
     const key = slider.id as keyof Settings;
@@ -303,6 +317,7 @@ function setSettings(values: Settings) {
     slider.nextElementSibling!.textContent = settings[key] + (slider.dataset.unit ?? "%");
   }
   update({ settings });
+  if (publish) address.update();
 }
 for (const slider of sliders) {
   const [min, max] = limits[slider.id as keyof Settings];
@@ -326,7 +341,6 @@ function error(text = "") {
 function edited() {
   error();
   const dirty = !active || code.value !== active.source;
-  share.disabled = dirty || shown !== revision;
   if (dirty) message("Edited", "dirty");
   else if (active?.pending) message("Applying…");
   else message("Live", "live");
@@ -344,10 +358,9 @@ code.onkeydown = event => {
 if (navigator.platform.includes("Mac")) get("apply").querySelector("kbd")!.textContent = "⌘ ↵";
 
 let cancel: (() => void) | undefined;
-function apply() {
+function apply(publish = true) {
   cancel?.();
   const source = code.value;
-  share.disabled = !active || active.source !== source || shown !== revision;
   message("Checking…");
   error();
   const worker = new VM();
@@ -359,6 +372,7 @@ function apply() {
   }
   cancel = stop;
   function fail(problem: string) {
+    if (cancel !== stop) return;
     stop();
     if (source !== code.value) return edited();
     message("Error", "error");
@@ -366,55 +380,43 @@ function apply() {
   }
   worker.onerror = () => fail("Could not run the Form VM.");
   worker.onmessage = ({ data }) => {
+    if (cancel !== stop) return;
     if (!data.policy) return fail(data.error || "Missing program result.");
     stop();
     active = { source, policy: data.policy, pending: true };
     update({ policy: data.policy });
     controls();
     edited();
+    if (publish) address.update();
   };
   worker.postMessage({ stork, source });
 }
-get("apply").onclick = apply;
-function selectProgram() {
+get("apply").onclick = () => apply();
+function selectProgram(publish = true) {
   code.value = drafts.get(preset.value) ?? programs.get(preset.value)!;
   get("description").textContent = descriptions[preset.value];
   highlight();
-  apply();
+  apply(publish);
 }
-preset.onchange = selectProgram;
+preset.onchange = () => selectProgram();
 get("restore").onclick = () => {
   drafts.delete(preset.value);
   selectProgram();
-};
-
-share.onclick = async () => {
-  if (!active || !world) return;
-  const url = new URL(location.href);
-  url.hash = encode({
-    source: active.source, settings, layout: world.layout,
-    count: world.ants.length, speed: speeds[speed.valueAsNumber - 1],
-  });
-  try {
-    await navigator.clipboard.writeText(url.href);
-    const label = share.querySelector("span")!;
-    label.textContent = "Copied!";
-    setTimeout(() => label.textContent = "Copy link", 1600);
-  } catch {
-    window.prompt("Copy the link to your colony", url.href);
-  }
 };
 
 function openColony() {
   let invalid = false;
   const forage = programs.get("forage")!;
   try {
-    initial = decode(location.hash, forage);
+    initial = decode(location.hash, forage, sources);
   } catch {
     initial = decode("", forage);
     invalid = true;
   }
   active = undefined;
+  layout = initial.layout;
+  layoutRevision = 0;
+  trails.checked = initial.trails ?? true;
   speed.valueAsNumber = speeds.indexOf(initial.speed) + 1;
   size = { width: initial.layout.width, height: initial.layout.height, count: initial.count };
   selected = -1;
@@ -422,7 +424,7 @@ function openColony() {
   closeInspector();
   setTool("food");
   syncSize();
-  setSettings(initial.settings);
+  setSettings(initial.settings, false);
   drafts.clear();
   const match = sources.find(([, source]) => source === initial.source);
   if (programs.delete("shared")) preset.remove(preset.options.length - 1);
@@ -432,7 +434,7 @@ function openColony() {
   }
   preset.value = match ? match[0] : "shared";
   preset.disabled = false;
-  selectProgram();
+  selectProgram(false);
   if (invalid) get("hint").textContent = "Invalid colony link. Loaded the default map and program.";
 }
 window.addEventListener("hashchange", openColony);

@@ -15,10 +15,10 @@ export function compileLife(compile: Compiler) {
     (out: number, capacity: number, score: number) => number;
   // Nine possible neighbor counts for each of the two states. Evaluate
   // the compiled rule once for each, then use its table for every frame.
-  const transitions = Array.from({ length: 18 }, (_, score) => decide(0, 0, score));
+  const transitions = Uint8Array.from({ length: 18 }, (_, score) => decide(0, 0, score));
 
   return (cells: Uint32Array, cols: number, rows: number) => {
-    if (!cells.length) return "{ }";
+    if (!cells.length) return { next: new Uint8Array(), cells: new Uint32Array() };
     const candidates = Math.min(cols * rows, cells.length * 9);
     const capacity = 2 ** Math.ceil(Math.log2(candidates * 2));
     const offset = (cells.length + 3) & ~1;
@@ -28,14 +28,23 @@ export function compileLife(compile: Compiler) {
     words[0] = cells.length;
     words.set(cells, 2);
     run(offset * 4, capacity, 0, cols, rows, cells.length);
-    // The high bit marks integer keys. Skip untouched dead cells at the
-    // boundary, so only colored cells cross back into STORM.
+    // The tally is complete. Reuse its buckets for the live indices and
+    // compact the colored preview in front of the unread key/value pairs.
+    const bucket = offset + 1 + capacity * 2;
     const end = offset + 1 + (words[offset] & 0x7fffffff) * 2;
-    let result = "{";
+    let visible = 0, live = 0;
     for (let i = offset + 1; i < end; i += 2) {
       const state = transitions[words[i + 1]];
-      if (state) result += " #u32 " + words[i] + " #u32 " + state;
+      if (!state) continue;
+      const index = words[i];
+      words[visible++] = index * 4 + state;
+      if (state & 1) words[bucket + live++] = index;
     }
-    return result + " }";
+    // The host copies the binary result into STORM before the next call.
+    // Only the preview needs its own buffer to transfer to the canvas.
+    return {
+      next: new Uint8Array(memory.buffer, bucket * 4, live * 4),
+      cells: words.slice(0, visible),
+    };
   };
 }

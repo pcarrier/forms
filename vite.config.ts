@@ -118,7 +118,9 @@ export default defineConfig(() => {
   const inspector = ["src/storm.tsx", "src/sap-view.tsx"];
   const debuggerFiles = ["src/inspect.ts", "src/debug.ts", "src/debugger.tsx", ...inspector];
   const shared = ["src/style.css", "src/sources.ts", "src/syntax.ts"];
+  const workspace = ["src/url.ts", ...shared];
   const editing = ["src/editor.ts", "src/complete.ts", "src/editor.css", ...shared];
+  const editors = ["src/url.ts", ...editing];
   const programRuntime = {
     Browser: ["src/evaluate.ts", "src/worker.ts", ...browser],
     Debugger: debuggerFiles,
@@ -152,14 +154,14 @@ export default defineConfig(() => {
     "/factory.html": {
       main: {
         Form: ["/stork.stor", "src/factory/workspace.stor"],
-        Page: ["factory.html", "src/factory.ts", "src/factory.css", ...shared],
+        Page: ["factory.html", "src/factory.ts", "src/factory.css", ...workspace],
       },
       runtime: studioRuntime,
     },
     "/life.html": {
       main: {
         Form: ["/stork.stor", "src/life-step.stor", "/life.stor"],
-        Page: ["life.html", "src/life.ts", ...shared],
+        Page: ["life.html", "src/life.ts", "src/fullscreen.ts", ...workspace],
       },
       runtime: {
         Browser: ["src/stor.ts", "src/canvas-worker.ts", "src/script.ts", "wat/browser.js", "wat/canvas.js", ...browser],
@@ -171,7 +173,7 @@ export default defineConfig(() => {
     "/beats.html": {
       inline: ["/stork.stor", "src/plot/sliders.stor", ...programs],
       main: {
-        Page: ["beats.html", "src/beats.css", ...editing],
+        Page: ["beats.html", "src/beats.css", ...editors],
         Editor: ["src/beats.ts", "src/beats/workspace.stor",
           "src/beats/notebook.ts", "src/beats/pulse.ts", "src/beats/session.ts"],
         Audio: ["src/beats/score.stor", "src/beats/score.ts", "src/beats/player.ts", "src/synth.ts",
@@ -185,7 +187,7 @@ export default defineConfig(() => {
         Programs: ["/forage.stor", "/couriers.stor", "/orbits.stor", "/lace.stor", "/weave.stor"],
         Colony: ["src/ants-simulation.ts", "src/ants/world.ts", "src/ants/model.ts",
           "src/ants/fields.ts", "src/ants/grid.ts", "src/ants/clock.ts", "src/ants/draw.ts", "src/ants/share.ts"],
-        Page: ["ants.html", "src/ants.ts", "src/ants.css", ...editing],
+        Page: ["ants.html", "src/ants.ts", "src/ants.css", ...editors],
       },
       runtime: {
         Interpreter: ["src/ants/policy.ts", "src/ants-worker.ts", "src/sap.ts", "wat/runtime.js"],
@@ -200,7 +202,7 @@ export default defineConfig(() => {
         Sketches: readdirSync("src/plot").filter(file => file.endsWith(".stor") && !shapes.includes(file))
           .sort().map(file => "src/plot/" + file),
         Page: ["plot.html", "src/plot.ts", "src/plot/drawing.ts", "src/plot/series.ts",
-          "src/slider.ts", "src/plot.css", ...editing],
+          "src/slider.ts", "src/plot.css", "src/fullscreen.ts", ...editors],
       },
       runtime: { ...programRuntime, Compiler: compiler },
     },
@@ -232,7 +234,7 @@ export default defineConfig(() => {
         ...(page === "picture" ? { Renderers: pictureRuntime } : {}),
         Page: [page + ".html", "src/studio.html", "src/studio.css", "src/studio.ts", ...studio,
           ...(page === "picture" ? ["src/slider.ts", "src/picture/viewer.ts"] : []),
-          ...editing],
+          ...editors],
       },
       runtime: page === "picture" ? { ...studioRuntime, Compiler: compiler } : studioRuntime,
     };

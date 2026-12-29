@@ -33,7 +33,7 @@ button:disabled { opacity: .55; cursor: default; }
 button:enabled:hover { background-color: #303133; border-color: #999; color: white; }
 button:enabled:active { transform: translateY(1px); }
 :focus-visible { outline: 2px solid white; outline-offset: 3px; }
-.actions svg, #reset svg, #play svg {
+.actions svg, #reset svg, .transport svg {
   width: 1.1em;
   height: 1.1em;
   fill: none;
@@ -67,6 +67,23 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 26em; gap: 2em; marg
 }
 .paper::after { left: auto; top: auto; right: 12px; bottom: 6px; }
 #art { width: 100%; height: auto; display: block; }
+#drawing { min-width: 0; }
+#fullscreen { padding: .45em .6em; }
+#drawing:not(.expanded) #fullscreen path:last-child,
+#drawing.expanded #fullscreen path:first-child { display: none; }
+#drawing.expanded {
+  height: 100%;
+  position: relative;
+  background: #0e1013;
+}
+.expanded .paper { height: 100%; }
+.expanded #art { height: 100%; }
+.expanded .paper::before, .expanded .paper::after { display: none; }
+aside #panel { display: contents; }
+aside #preset { display: none; }
+.expanded #panel { width: 27em; }
+#preset { width: 100%; padding: .4em; border: 1px solid #595a5c; border-radius: 4px; }
+.plot .expanded .transport { width: 100%; margin: 0; }
 .transport { gap: 1em; margin-top: 1em; }
 #progress { white-space: nowrap; color: var(--soft); font-variant-numeric: tabular-nums; }
 #play { color: var(--yellow); min-width: 7em; }
@@ -151,7 +168,13 @@ aside:has(#error:not(:empty)) #status { color: #ffa090; }
   #examples button:nth-child(4n+1):nth-last-child(2) { grid-column-start: 2; }
   #examples svg { width: 2.2em; height: 2.2em; }
   main { margin-top: 1em; font-size: 14px; gap: 1.2em; }
-  .transport { gap: .6em; }
+  .plot .transport { gap: .6em; }
+  .plot .expanded .transport {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+  }
+  .expanded #seek { grid-area: 1 / 1 / 2 / -1; }
+  .expanded #progress { font-size: .85em; white-space: normal; }
   #play { min-width: 6.2em; }
   .inks { gap: 1em; }
   #inks { padding-right: .25em; }

@@ -1,3 +1,4 @@
+import { urlSync } from "./url";
 import createVM from "../wat/runtime.js";
 import { createController } from "./evaluate";
 import { source } from "./sources";
@@ -9,7 +10,7 @@ type View = [number, Order, string[], string[][], boolean, number[], string, str
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const button = (id: string) => get<HTMLButtonElement>(id);
 const status = get("status"), next = button("next"), hint = button("hint");
-const play = button("play"), tape = get("tape"), share = button("share");
+const play = button("play"), tape = get("tape");
 const run = createController(...await Promise.all([
   createVM(), source("/stork.stor"), source("/sources/src/factory/workspace.stor"),
 ]).catch(error => {
@@ -108,6 +109,8 @@ function token(name: string, index: number) {
   return cell;
 }
 
+const link = urlSync(() => new URLSearchParams({ order: String(view[0] + 1), program: view[2].join(" ") }));
+
 function send(event: string, data = {}) {
   const previous = view?.[0];
   view = run<View>("handle", { event, ...data });
@@ -129,7 +132,7 @@ function send(event: string, data = {}) {
   tape.replaceChildren(...program.map(token));
   get("count").textContent = length + " / " + limit;
   button("undo").disabled = button("reset").disabled = length === 0;
-  share.disabled = !!problem;
+  if (event !== "import") link.update();
   for (const key of keys) key.disabled = !!problem || length >= limit;
   next.hidden = !matched || solved.length === orders.length;
   status.className = problem ? "blocked" : matched ? "shipped" : "";
@@ -153,17 +156,6 @@ hint.onclick = () => {
   hint.setAttribute("aria-expanded", String(!clue.hidden));
 };
 next.onclick = () => send("next");
-share.onclick = async () => {
-  const url = new URL(location.href);
-  url.hash = new URLSearchParams({ order: String(view[0] + 1), program: view[2].join(" ") }).toString();
-  try {
-    await navigator.clipboard.writeText(url.href);
-    share.textContent = "Copied!";
-    setTimeout(() => share.textContent = "Copy link", 1500);
-  } catch {
-    window.prompt("Copy the link to your factory", url.href);
-  }
-};
 
 function navigate() {
   const params = new URLSearchParams(location.hash.slice(1));

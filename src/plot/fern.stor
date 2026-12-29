@@ -1,6 +1,7 @@
-[ depth 0 3 1 ] #u32 3 slider
-[ curl -8 8 0.5 "°" ] #f64 1.5 slider
-[ spread 20 90 1 "°" ] #f64 55 slider
+[ depth 0 4 1 ] #u32 3 slider
+[ curl -45 45 0.5 "°" ] #f64 1.5 slider
+[ spread 20 180 1 "°" ] #f64 55 slider
+[ leaflets 2 40 1 ] #u32 19 slider
 
 #c "Shorter steps toward the tip."
 def step (
@@ -27,4 +28,4 @@ def frond (
     bend turn
   ] repeat leave
 )
-#u32 19 curl #f64 1 frond
+leaflets curl #f64 1 frond

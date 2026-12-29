@@ -1,5 +1,5 @@
-[ folds 0 14 1 ] #u32 11 slider
-[ angle 0 90 0.5 "°" ] #f64 45 slider
+[ folds 0 17 1 ] #u32 11 slider
+[ angle 0 180 0.5 "°" ] #f64 45 slider
 
 def L ( #f64 0 angle - turn )
 def R ( angle turn )

@@ -317,60 +317,151 @@ th, td {
   white-space: nowrap;
 }
 
-html.life {
-  max-width: none;
-}
-
-.life body {
-  margin-inline: 0;
-}
-
-.life .sources {
-  padding-inline: 8px;
-}
-
-.life body > p, .life .debugger p {
-  margin-inline: auto;
-  padding-inline: 8px;
-  max-width: calc(60em - 16px);
-}
-
-.board {
-  width: 100%;
-  max-height: 100vh;
-  max-height: 100dvh;
-  overflow: auto;
-}
-
-.life:has(dialog[open]) {
+html:has(.lightbox[open]) {
   overflow: hidden;
 }
 
-.life dialog {
+.lightbox {
   width: 100%;
   height: 100%;
   max-width: none;
   max-height: none;
   border: 0;
   padding: 0;
+  background: #222;
+  color: inherit;
 }
 
-.viewer:fullscreen, dialog .viewer {
+.view-controls { display: contents; }
+.view-controls #tune { display: none; }
+.expanded .view-controls #tune { display: inline-flex; }
+.expanded .view-controls #tune[aria-expanded=true] { border-color: currentColor; color: #ff0; }
+.expanded .view-controls {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .6em;
+  width: min(760px, 96%);
+  max-height: calc(100% - 24px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+  pointer-events: none;
+  transition: opacity .2s;
+}
+.expanded .view-controls > * {
+  box-sizing: border-box;
+  background: #111216ed;
+  border-radius: 8px;
+  padding: .8em;
+  pointer-events: auto;
+  max-width: 100%;
+}
+.expanded .view-controls #panel { overflow: auto; }
+.expanded:not(.tuning) .view-controls #panel { display: none; }
+.expanded.idle .view-controls:not(:has(:focus-visible)),
+.expanded.idle .stats { opacity: 0; }
+.expanded.idle .view-controls:not(:has(:focus-visible)) > * { pointer-events: none; }
+
+.life .viewer { container-type: inline-size; }
+.life-controls {
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .5em 1em;
+  padding: .5em 0;
+}
+
+.life #panel {
+  display: grid;
+  gap: .55em 1em;
+  width: min(23em, 100%);
+  margin: 0 auto;
+}
+.life .viewer:not(.expanded) #panel {
+  width: 100%;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-block: .5em;
+}
+@container (width < 55em) {
+  .life .viewer:not(.expanded) #panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (width < 28em) {
+  .life .viewer:not(.expanded) #panel { grid-template-columns: 1fr; }
+}
+.life #panel > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.5ch;
+  gap: .35em;
+  align-items: center;
+  white-space: nowrap;
+}
+.life #panel label {
+  display: grid;
+  grid-template-columns: 3.8em minmax(0, 1fr);
+  align-items: center;
+  text-align: left;
+}
+.life #panel input[type=range] { width: 100%; margin: 0; }
+.life #panel input[type=number] {
+  box-sizing: border-box;
+  width: 100%;
+  appearance: textfield;
+  padding: .15em;
+  color: #ff0;
+}
+.life #panel input[type=number]::-webkit-inner-spin-button { appearance: none; }
+.life #panel span input[type=number] { width: 3.5ch; }
+.life #fullscreen { color: #ff0; }
+.life .viewer:not(.expanded) #fullscreen span:last-child,
+.life .expanded #fullscreen span:first-child { display: none; }
+
+.board {
+  width: 100%;
+  max-height: 100cqw;
+  overflow: auto;
+}
+
+.life .viewer.expanded {
+  position: relative;
   height: 100%;
   background: #222;
 }
 
-[data-exit-fullscreen] {
-  display: none;
+.life .expanded .stats {
   position: absolute;
   top: max(8px, env(safe-area-inset-top));
-  right: max(16px, env(safe-area-inset-right));
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  white-space: nowrap;
+  padding: .25em .6em;
+  border-radius: 5px;
+  background: #111216ed;
+  transition: opacity .2s;
+  pointer-events: none;
 }
 
-.viewer:fullscreen [data-exit-fullscreen], dialog [data-exit-fullscreen] {
-  display: block;
+.expanded .board {
+  height: 100%;
+  max-height: none;
+  min-height: 0;
+  display: flex;
+  container-type: size;
+}
+
+.expanded .surface {
+  flex: none;
+}
+
+/* Enlarge a small board to fit while keeping square cells. Larger boards
+   retain the selected pixel scale and scroll in both directions. */
+.expanded .surface:not(.windowed) canvas {
+  min-width: min(100cqw, 100cqh * var(--ratio));
+  height: auto;
 }
 
 .board .surface {

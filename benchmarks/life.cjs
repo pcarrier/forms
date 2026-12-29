@@ -32,7 +32,9 @@ async function measure(browser, url) {
       if (generation < 2 || generation > 52) return;
       window.lifeFrames.push({ time, generation, delay: frame.delay, labels });
       if (generation === 52) {
-        window.colors = ["#ffffff", "#ffff00", "#5599ff"].map(
+        window.colors = frame.cells ? [3, 2, 1].map(
+          state => frame.cells.filter(cell => (cell & 3) === state).length
+        ) : ["#ffffff", "#ffff00", "#5599ff"].map(
           (color) => frame.rects.filter((rect) => rect[4] === color).length
         );
       }

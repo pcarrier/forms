@@ -23,6 +23,11 @@ The [homepage](https://formic.id/) lists ten playgrounds. The language
 reference follows the examples. Open a topic there or jump straight to
 it using the links above.
 
+Copy the address bar to share a playground. The URL fragment updates as
+you change examples, code and settings. Edits replace the current history
+entry. Following a story choice in Text adds an entry so Back still
+retraces the story. The interactive VM keeps its input and stack local.
+
 - [`/concert`](https://formic.id/concert) pairs the Beats notebook with a
   live shader. Load [Jam](https://formic.id/concert#preset=jam) and press
   **play** to watch the kick drum open a spiral of petals.
@@ -48,15 +53,17 @@ it using the links above.
   next decision in the VM. Escape closes the inspector.
 - `/life` runs [Conway’s Game of Life](public/life.stor) in a worker.
   The default board is 128 × 128 cells at 4 px
-  per cell. Width and height each range from 9 to 1024. Resizing keeps the
+  per cell. Width and height each range from 9 to 4096. Resizing keeps the
   overlapping area. Scale changes the cell size from 1 to 24 px without
   changing the board. Speed defaults to ∞ (unbounded). The slider also
-  supports 1–20 generations per second. The board keeps its scale and scrolls
-  only when it exceeds the viewport. Choose **fullscreen** to see the board
-  on its own. Browsers that cannot enter fullscreen use a lightbox.
-  Press Escape or choose **exit fullscreen** to return.
-  Boards exceeding 4096 px on either side or 16 million pixels in total
-  draw only the visible area.
+  supports 1–20 generations per second. The URL remembers
+  [width, height and scale](https://formic.id/life#width=512&height=256&scale=2).
+
+  The page limits both dimensions of the viewing area to the page width.
+  Press **F** or choose **fullscreen** to enlarge a small board to fit
+  the screen. A larger board scrolls at your chosen scale. **Controls**
+  opens the sliders. Press Escape or choose **Exit** to return.
+  On large scrolling boards the browser draws only the visible area.
 
   Life generates its starting board by scattering templates with a seeded
   generator in Form. Reloading repeats the first arrangement. Reset generates
@@ -70,6 +77,7 @@ it using the links above.
 - `/factory` gives you eight orders to fill using six stack operations.
   The top crate is on the right. Select `swap` then `dup` for the first order.
   The [factory](src/factory/workspace.stor) runs each operation in STORM.
+  The URL keeps the active order and the words on its tape.
 - `/yourself` compares a program with its output. The [quine](src/yourself/quine.stor)
   reproduces all 33 bytes. **Run output** feeds the result back as the next
   program. Try [Tick tock](src/yourself/clock.stor) and add a third word.
@@ -198,8 +206,8 @@ both the live picture and its PNG.
 The sliders are part of the program. Try this in the editor.
 
 ```stor
-[ angle 0 180 0.1 "°" ] #f64 91 slider
-[ lines 1 1200 1 ] #u32 280 slider
+[ angle 0 360 0.1 "°" ] #f64 91 slider
+[ lines 1 50000 1 ] #u32 280 slider
 
 lines [
   i #u32 1 + forward
@@ -230,7 +238,7 @@ a 7° twist. [Carpet](src/plot/carpet.stor) outlines the holes in a square.
 and [Gosper](src/plot/gosper.stor) use two mutually recursive words to draw
 one continuous path. [Lévy C](src/plot/levy.stor) builds a quotation by
 doubling it with each fold, then draws the curve with one `eval`.
-[Dragon](src/plot/dragon.stor) reaches 32,768 strokes at 15 folds.
+[Dragon](src/plot/dragon.stor) reaches 131,072 strokes at 17 folds.
 
 The [pen library](src/plot/pen.stor) calculates rotations and emits SVG
 path segments in a worker with browser bindings disabled. The worker
@@ -246,7 +254,9 @@ workspace fits all the gallery thumbnails in one call. Edits run live with
 limits of 4 KiB and 2,147,483,647 VM instructions per sketch. The browser
 stops an unresponsive drawing worker after two minutes. A failed edit leaves the
 last drawing visible. **Reset** restores the selected example.
-**Copy link** includes code edits, slider values and ink in the URL fragment.
+The address bar tracks the selected sketch, code edits, sliders and ink.
+Press **F** or use the fullscreen button beside the timeline. **Controls**
+lets you switch sketches, move sliders and change ink in fullscreen.
 **Save SVG** downloads the complete drawing even while tracing.
 
 ### Form an ant colony
@@ -266,9 +276,9 @@ The map ranges from 256 × 192 to 1536 × 1024 in steps of 32. Resizing
 scales the map, ants and trails together. Set the population to 1–2,000.
 Speed starts at 30 ticks per second. Choose 1–20, 30, 60, 120, 240 or
 slide all the way right to ∞ to run as fast as the browser allows.
-**Copy link** starts a fresh colony with the current map, population,
-speed, behavior settings and applied program. It leaves out trail history,
-individual ants and delivery counts.
+Opening the current URL starts a fresh colony with the edited map, population,
+speed, trail visibility, behavior settings and applied program. Trail history,
+individual ants and delivery counts stay local.
 
 Try **Lace** with curiosity at 0% and a turn angle of 5°.
 Increase curiosity to make the ants switch direction. Adjust stride to
@@ -349,7 +359,7 @@ drawings survive debugger steps and garbage collection.
 
 | Word | Stack effect | Behavior |
 | --- | --- | --- |
-| `canvas-size` | `width height →` | Set integer dimensions in pixels, up to 24576 per side. |
+| `canvas-size` | `width height →` | Set integer dimensions in pixels, up to 98,304 per side. |
 | `canvas-clear` | `color →` | Fill the canvas with a `"#rrggbb"` color. |
 | `canvas-rect` | `x y width height color →` | Fill a rectangle. |
 | `canvas-label` | `name text →` | Update a matching `data-stor-label` element. |
@@ -359,7 +369,7 @@ drawings survive debugger steps and garbage collection.
 
 ### How Life advances
 
-The board maps each live cell’s row-major `#u32` index to `#t`. In
+The starting board maps each live cell’s row-major `#u32` index to `#t`. In
 [life-step.stor](src/life-step.stor), `tally` gives one point to each
 of a live cell’s eight neighbors and nine points to the cell itself.
 Rows and columns wrap independently. Empty cells score 0–8 and live cells
@@ -368,9 +378,10 @@ isolated live cell scores 9.
 
 The [worker](src/canvas-worker.ts) compiles `tally` and `transition` once.
 The [Wasm adapter](src/life.ts) runs `transition` on all 18 possible scores
-to build a lookup table. For each preview, `board cols rows life-step`
+to build a lookup table. For each preview, `board cols rows scale life-step`
 passes the live indices to the compiled tally as a `u32[]`. The adapter
-looks up each score and returns a map from cell index to state.
+looks up each score and returns the next board as a binary sequence of
+live indices. It reuses the tally’s hash buckets as temporary storage.
 
 | Score | State | Preview | Next board |
 | --- | --- | --- | --- |
@@ -378,9 +389,11 @@ looks up each score and returns a map from cell index to state.
 | 9–10 or 13–17 | 2 | Yellow death | Empty |
 | 11–12 | 3 | White survivor | Live |
 
-Other scores leave the cell empty and produce no entry.
-[life.stor](public/life.stor) draws the preview and builds the next board
-in one pass. The population label counts the current board. Opening the
+Other scores leave the cell empty and produce no entry. The worker transfers
+one 32-bit word per colored cell to the page. The low two bits encode the
+state and the remaining bits hold the cell index. At unbounded speed the
+canvas draws the latest preview once per display refresh. The population
+label counts the current board. Opening the
 debugger makes `life-compiled?` return `#f`, so you can step through the
 same `tally` and `transition` definitions in STORM. The
 [worker tests](tests/life-worker.test.js) check both paths against a
@@ -442,8 +455,7 @@ to fit the meter to the mix and **ripple** to distort its reflection.
 
 Choose **fullscreen** or press F outside the editor to fill the screen.
 To bring your own piece over from Beats, choose **Open in Form a concert**.
-**Copy link** saves the score, shader, sliders, renderer and resolution
-in the URL fragment.
+The URL tracks the score, shader, sliders, renderer and resolution.
 
 Open **Edit shader** and replace the program with `kick bass hat`.
 Each kick flashes red, the bass adds green and the hi-hat adds blue.
@@ -548,7 +560,7 @@ Select an expression first to inspect its value without changing the loop.
 Escape returns to the live result. Add Shift to run the whole program.
 Successful edits take effect on the next bar. Beats allows one million
 STORM steps per bar. If an edit fails or exceeds that budget, the last
-good loop keeps playing. **Copy link** stores edits, new blocks and their
+good loop keeps playing. The URL stores edits, new blocks and their
 positions in the URL fragment.
 
 Expand a block and choose **remove** to discard it. Beats clears scheduled
@@ -734,7 +746,7 @@ default sets its type (`#u32`, `#i32` or `#f64`). Use the name in this
 block or any later one. Drag the slider or enter a number to rerun the
 last successful program without submitting unfinished edits. New sounds
 take effect on the next unscheduled note. Changes to the clock or master
-effects wait for the next bar. **Copy link** includes your settings.
+effects wait for the next bar. The URL includes your settings.
 Changing a declaration restores its default.
 
 #### Singing a line
@@ -828,7 +840,7 @@ definition such as `{ spiral ( seven rotating-arp ) } enter spiral`.
 
 Move **seed** in the first block of a generative piece for a new take.
 The slider binds the word `seed` directly. For a fixed seed in your own
-program, try `#u32 89 seed!`. **Copy link** includes slider values.
+program, try `#u32 89 seed!`. The URL includes slider values.
 The [toy PRNG](src/examples/prng.stor) and the generative pieces use the same
 `xorshift64*` from [STORK](src/stork.stor). A choice depends on the seed,
 bar and a decision number. Revisit a bar and you get the same notes. Give
@@ -1252,7 +1264,8 @@ bindWords(vm, {
 
 `args.kind(i)` returns the same code as STORK's `kind`. `args.value(i)`
 reads a JavaScript value. `args.integer(i)` and `args.string(i)` check the
-kind first. `args.sap(i)` gives the SAP representation. Use these readers
+kind first. `args.u32Keys(i)` copies a map’s U32 keys in insertion order
+into a `Uint32Array`. `args.sap(i)` gives the SAP representation. Use these readers
 only during the synchronous call. Return `args.keep(i)` to preserve an
 input exactly, including narrow integer and float widths.
 

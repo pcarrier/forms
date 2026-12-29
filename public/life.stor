@@ -5,44 +5,7 @@
   const canvas = document.querySelector('canvas');
   const surface = canvas.parentElement;
   const board = surface.parentElement;
-  const viewer = board.parentElement;
-  const lightbox = document.querySelector('dialog');
-  const expand = document.querySelector('[data-fullscreen]');
-  const exit = document.querySelector('[data-exit-fullscreen]');
-  expand.onclick = async () => {
-    if (document.fullscreenEnabled) {
-      try {
-        await viewer.requestFullscreen();
-        return;
-      } catch {
-        // Embedded browsers can deny fullscreen even when the API exists.
-      }
-    }
-    const {scrollLeft, scrollTop} = board;
-    lightbox.append(viewer);
-    lightbox.showModal();
-    board.scrollTo(scrollLeft, scrollTop);
-  };
-  function closeLightbox() {
-    // Hidden dialogs report zero scroll offsets. Move the board out first.
-    const {scrollLeft, scrollTop} = board;
-    lightbox.before(viewer);
-    lightbox.close();
-    board.scrollTo(scrollLeft, scrollTop);
-    expand.focus({preventScroll: true});
-  }
-  lightbox.oncancel = event => {
-    event.preventDefault();
-    closeLightbox();
-  };
-  viewer.onfullscreenchange = () => {
-    (document.fullscreenElement === viewer ? exit : expand).focus({preventScroll: true});
-  };
-  exit.onclick = () => lightbox.open ? closeLightbox() : document.exitFullscreen();
-  viewer.onkeydown = event => {
-    if (event.key === 'Escape' && document.fullscreenElement === viewer) exit.click();
-  };
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', {alpha: false});
   const send = (args, replace = false) =>
     document.dispatchEvent(new CustomEvent('stor-input', {detail: {args, replace}}));
 
@@ -66,7 +29,85 @@
     if (x >= 0 && x < latest.width && y >= 0 && y < latest.height) send(['click', x, y]);
   }, true);
 
-  // Keep the full scroll range even when the board is too big for a bitmap.
+  // One RGBA pixel per cell, independent of zoom. Pack colors in the same
+  // byte order as ImageData, even if the host uses big-endian integers.
+  const colors = new Uint32Array(Uint8Array.of(
+    17, 17, 17, 255,    // empty
+    85, 153, 255, 255,  // birth
+    255, 255, 0, 255,   // death
+    255, 255, 255, 255  // survival
+  ).buffer);
+  const bitmap = document.createElement('canvas');
+  const pixels = bitmap.getContext('2d', {alpha: false});
+  let image, packed, rendered, origin, grid, gridScale;
+  function drawCells({cells, scale, width, height}, left, top) {
+    // Include partial cells at either edge without reallocating on scroll.
+    const stride = width / scale;
+    const cols = Math.min(stride, Math.ceil((canvas.width + scale - 1) / scale));
+    const rows = Math.min(height / scale, Math.ceil((canvas.height + scale - 1) / scale));
+    const x = Math.min(Math.floor(left / scale), stride - cols);
+    const y = Math.min(Math.floor(top / scale), height / scale - rows);
+    const first = y * stride + x;
+    if (!image || image.width !== cols || image.height !== rows) {
+      bitmap.width = cols;
+      bitmap.height = rows;
+      image = pixels.createImageData(cols, rows);
+      packed = new Uint32Array(image.data.buffer);
+      rendered = null;
+    }
+    if (rendered !== cells || origin !== first) {
+      packed.fill(colors[0]);
+      if (!windowed) {
+        for (let i = 0; i < cells.length; i++) {
+          const code = cells[i];
+          packed[code >>> 2] = colors[code & 3];
+        }
+      } else {
+        const end = (rows - 1) * stride + cols;
+        for (let i = 0; i < cells.length; i++) {
+          const code = cells[i], index = (code >>> 2) - first;
+          if (index < 0 || index >= end) continue;
+          const col = index % stride;
+          if (col < cols) packed[Math.floor(index / stride) * cols + col] = colors[code & 3];
+        }
+      }
+      pixels.putImageData(image, 0, 0);
+      rendered = cells;
+      origin = first;
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(bitmap, x * scale - left, y * scale - top, cols * scale, rows * scale);
+    if (scale < 3) return;
+
+    // Keep the one-pixel grid aligned with cells at partial scroll offsets.
+    if (gridScale !== scale) {
+      const tile = document.createElement('canvas');
+      tile.width = tile.height = scale;
+      const lines = tile.getContext('2d');
+      lines.fillStyle = '#222222';
+      lines.fillRect(scale - 1, 0, 1, scale);
+      lines.fillRect(0, scale - 1, scale, 1);
+      grid = ctx.createPattern(tile, 'repeat');
+      gridScale = scale;
+    }
+    ctx.save();
+    ctx.translate(-left, -top);
+    ctx.fillStyle = grid;
+    ctx.fillRect(left, top, canvas.width, canvas.height);
+    ctx.restore();
+  }
+
+  // Keep the full scroll range, but avoid rasterizing millions of offscreen
+  // pixels. If the board fits, let fullscreen CSS enlarge the whole canvas.
+  function layout({width, height}) {
+    windowed = (width > 4096 || height > 4096 || width * height > 4000000) &&
+      (width > board.clientWidth || height > board.clientHeight);
+    surface.style.setProperty('--ratio', width / height);
+    surface.classList.toggle('windowed', windowed);
+    surface.style.width = windowed ? width + 'px' : '';
+    surface.style.height = windowed ? height + 'px' : '';
+  }
+
   function draw() {
     let {width, height, rects} = latest;
     let left = 0, top = 0;
@@ -81,6 +122,8 @@
     }
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
+    if (latest.cells) return drawCells(latest, left, top);
+    // The debugger uses individual canvas commands from the Form program.
     let fill;
     for (const [x, y, w, h, color] of rects) {
       if (windowed && (x + w <= left || y + h <= top || x >= left + width || y >= top + height)) continue;
@@ -88,27 +131,38 @@
       ctx.fillRect(x - left, y - top, w, h);
     }
   }
-  const redraw = () => { if (windowed) draw(); };
-  board.addEventListener('scroll', redraw);
-  new ResizeObserver(redraw).observe(board);
+  let pending = null;
+  board.addEventListener('scroll', () => { if (windowed && pending === null) draw(); });
+  new ResizeObserver(() => {
+    if (!latest) return;
+    const wasWindowed = windowed;
+    layout(latest);
+    if ((wasWindowed || windowed) && pending === null) draw();
+  }).observe(board);
 
   const labels = new Map();
   for (const el of document.querySelectorAll('[data-stor-label]')) {
     labels.set(el.dataset.storLabel, el);
   }
-  document.addEventListener('stor-frame', ({detail: frame}) => {
-    const {width, height} = frame;
-    if (!latest || latest.width !== width || latest.height !== height) {
-      windowed = width > 4096 || height > 4096 || width * height > 16000000;
-      surface.classList.toggle('windowed', windowed);
-      surface.style.width = windowed ? width + 'px' : '';
-      surface.style.height = windowed ? height + 'px' : '';
-    }
-    latest = frame;
+  function present() {
+    pending = null;
     draw();
-    for (const [name, text] of frame.labels) {
+    for (const [name, text] of latest.labels) {
       const el = labels.get(name);
       if (el && el.textContent !== text) el.textContent = text;
+    }
+  }
+  document.addEventListener('stor-frame', ({detail: frame}) => {
+    const {width, height} = frame;
+    if (!latest || latest.width !== width || latest.height !== height) layout(frame);
+    latest = frame;
+    // Unbounded playback can generate many boards between screen refreshes.
+    // Display their latest preview and matching labels together.
+    if (frame.cells && frame.delay === 0) {
+      if (pending === null) pending = requestAnimationFrame(present);
+    } else {
+      if (pending !== null) cancelAnimationFrame(pending);
+      present();
     }
   });
 })();" js
@@ -124,12 +178,19 @@
 
   count ( cols rows * )
 
+  #c "Use the requested dimensions before scattering the starting board."
+  initial-size (
+    { } 'dimensions >sym rot set enter
+    { } 'cols >sym dimensions #u8 0 get >u32 set
+        'rows >sym dimensions #u8 1 get >u32 set
+        'scale >sym dimensions #u8 2 get >u32 set
+    leave )
+
   #c "Scale is pixels per cell. Leave a one-pixel gap when there is room."
   size-canvas (
     dup enter
     cols scale * rows scale * canvas-size
     'side >sym scale scale #u32 3 >= >u32 - set
-    'grid >sym make-grid >immediate set
     leave
   )
 
@@ -160,14 +221,17 @@
     'r-pentomino [ ".XX" "XX." ".X." ]
   }
 
-  #c "A board maps each live cell's row-major index to true."
-  alive ( board swap has )
+  #c "Playback carries a packed sequence of live U32 indices. The debugger
+      can expand it to a map and step through the same rules in Form."
+  packed? ( life-compiled? board bin? & )
+  board-map ( board dup bin? [ life-map ] when )
+  board-size ( board size board bin? [ #i32 4 / ] when )
   insert ( #t set )
 
   #c "The debugger runs the same tally and transition words in STORM."
   interpreted-step (
-    { } 'cells >sym [ ] board [ drop rpush ] each-kv set
-        'population >sym board size >u32 set enter
+    { } 'cells >sym [ ] board-map [ drop rpush ] each-kv set
+        'population >sym board-size >u32 set enter
     { } tally [
       transition dup #u32 0 = [ drop drop ] [ set ] if
     ] each-kv leave
@@ -179,31 +243,31 @@
   die  ( bounds "#ffff00" canvas-rect )
   stay ( dup bounds "#ffffff" canvas-rect insert )
   evolve (
-    life-compiled? [ board cols rows life-step ] [ interpreted-step ] if
-    { } swap [ rules swap get eval ] each-kv
+    life-compiled? [ board cols rows scale life-step ] [
+      draw-grid interpreted-step
+      { } swap [ rules swap get eval ] each-kv
+    ] if
   )
 
-  #c "Compile the background and grid once per resize or zoom."
-  make-grid (
-    [ "#111111" canvas-clear ]
+  #c "Only the debugger needs individual grid lines."
+  draw-grid (
+    "#111111" canvas-clear
     scale #u32 3 >= [
       scale #u32 1 -
       [ dup cols scale * < ] [
-        swap over rpush [ #u32 0 #u32 1 ] + rows scale * rpush
-        [ "#222222" canvas-rect ] + swap scale +
+        dup #u32 0 #u32 1 rows scale * "#222222" canvas-rect scale +
       ] while drop
       scale #u32 1 -
       [ dup rows scale * < ] [
-        swap #u32 0 rpush over rpush cols scale * rpush
-        [ #u32 1 "#222222" canvas-rect ] + swap scale +
+        #u32 0 over cols scale * #u32 1 "#222222" canvas-rect scale +
       ] while drop
     ] when
   )
   #c "Compute x, y, width and height from a flat index."
   bounds ( cols /% scale * swap scale * side dup )
   draw (
-    grid evolve
-    "population" board size >str canvas-label
+    evolve
+    "population" board-size >str canvas-label
     "generation" generation >str canvas-label
     "pause" running [ "pause" ] [ "play" ] if canvas-label
     "width" cols >str canvas-label
@@ -221,12 +285,14 @@
   resize (
     { } 'rows >sym rot set 'cols >sym rot set
     current over + swap 'old-cols >sym cols set enter
-    'board >sym { } board [
-      drop old-cols /%
-      dup cols < over2 rows < & [
-        swap cols * + insert
-      ] [ drop drop ] if
-    ] each-kv set leave
+    'board >sym packed? [ board old-cols cols rows life-resize ] [
+      { } board-map [
+        drop old-cols /%
+        dup cols < over2 rows < & [
+          swap cols * + insert
+        ] [ drop drop ] if
+      ] each-kv
+    ] if set leave
     size-canvas
   )
 
@@ -291,12 +357,17 @@
     'scale ( nip #u8 1 get >u32 current 'scale >sym rot set size-canvas )
     'template ( nip #u8 1 get brushes swap get current 'brush >sym rot set )
     'click (
-      nip index board swap
-      [
-        [ brush undef? ! ] [ stamp ]
-        [ dup alive ]      [ dissoc ]
-        [ insert ]
-      ] cond with-board
+      nip index packed? [
+        board swap { } swap brush undef? [ insert ] [ stamp ] if
+        brush undef? life-edit
+      ] [
+        board-map swap
+        [
+          [ brush undef? ! ] [ stamp ]
+          [ over over has ]  [ dissoc ]
+          [ insert ]
+        ] cond
+      ] if with-board
     )
   }
   #c "The current game state is a temporary scope. A negative delay waits for input."
@@ -311,4 +382,5 @@
     leave tick
   )
 } enter
-defaults 'brushes >sym prepare-brushes set size-canvas enter start leave tick
+defaults canvas-event dup undef? [ drop ] [ initial-size + ] if
+'brushes >sym prepare-brushes set size-canvas enter start leave tick

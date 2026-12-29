@@ -8,11 +8,11 @@ import { runtime, stork } from "../wat/harness.mjs";
 
 const source = name => readFileSync("src/plot/" + name + ".stor", "utf8").trim();
 const lines = {
-  vortex: [280, 1200], bloom: [45 * 16, 100 * 24], shell: [145 * 4, 300 * 4],
-  orbit: [55 * 24, 80 * 24], canopy: [1023, 2047], dragon: [1024, 2 ** 15],
-  koch: [3 * 4 ** 4, 3 * 4 ** 6], hilbert: [4 ** 5 - 1, 4 ** 7 - 1],
-  levy: [2 ** 11, 2 ** 14], gasket: [3 ** 7, 3 ** 9], gosper: [7 ** 4, 7 ** 5],
-  carpet: [2344, 18728], fern: [2242, 2242], crystal: [6 * 7 ** 3, 6 * 7 ** 4],
+  vortex: [280, 50000], bloom: [45 * 16, 500 * 96], shell: [145 * 4, 12000 * 4],
+  orbit: [55 * 24, 2000 * 24], canopy: [1023, 2 ** 16 - 1], dragon: [1024, 2 ** 17],
+  koch: [3 * 4 ** 4, 3 * 4 ** 7], hilbert: [4 ** 5 - 1, 4 ** 8 - 1],
+  levy: [2 ** 11, 2 ** 17], gasket: [3 ** 7, 3 ** 11], gosper: [7 ** 4, 7 ** 6],
+  carpet: [2344, 149800], fern: [2242, 128840], crystal: [6 * 7 ** 3, 6 * 7 ** 5],
 };
 const files = Object.fromEntries([...Object.keys(lines), "pen", "sliders"].map(name => [name, source(name)]));
 const compile = createCompiler(readFileSync("wasm/compiler.wasm"));
@@ -34,8 +34,11 @@ async function editor() {
     if (event === "navigate" || event === "edit") expect(command(reply, "sliders")).toEqual([controls]);
     return { path, pen, controls, words };
   }
-  const share = () => Object.fromEntries(command(send("share"), "share")[0]);
-  return { gallery, send, draw, share };
+  function share() {
+    const params = run("share");
+    return params && Object.fromEntries(params);
+  }
+  return { gallery, send, draw, share, fit: box => run("fit", box) };
 }
 
 async function plot(program, compiled = true) {
@@ -128,11 +131,12 @@ test("every gallery sample and its largest setting draw within the worker budget
     const [sample, , controls, words] = result;
     expect(words).toEqual([]);
     const values = Object.fromEntries(controls.map(([key, , max]) => [key, String(max)]));
-    const { path } = await draw("navigate", { preset, values });
+    const { path, controls: largest } = await draw("navigate", { preset, values });
+    for (const [key, , max, , , value] of largest) expect(value, preset + "." + key).toBe(max);
     expect([sample.length, path.length], preset).toEqual(lines[preset]);
     expect(path.every(line => /^M-?\d+ -?\d+L-?\d+ -?\d+$/.test(line))).toBe(true);
   }
-});
+}, 60000);
 
 test("suggestions follow live sketch bindings even when the sketch shadows STORK", async () => {
   const { draw } = await editor();
@@ -166,7 +170,7 @@ test("Dragon draws and shares 15 folds at its default angle", async () => {
   const { draw, send, share } = await editor();
   await draw("navigate", { preset: "dragon" });
   const { path, controls } = await draw("slider", { key: "folds", value: 15 });
-  expect(controls.find(row => row[0] === "folds")[2]).toBe(15);
+  expect(controls.find(row => row[0] === "folds")[2]).toBe(17);
   expect(path).toHaveLength(32768);
   expect(share()).toEqual({ preset: "dragon", ink: "Iris", "v.folds": "15" });
   send("toggle", { time: 0 });
@@ -241,6 +245,8 @@ test("presets keep separate drafts and links omit unedited code", async () => {
   expect(share()).toEqual({ preset: "dragon", code, ink: "Chalk" });
   expect(command(send("reset"), "page")[1]).toBe(files.dragon);
   expect(share()).not.toHaveProperty("code");
+  send("edit", { code: "π".repeat(2049) });
+  expect(share()).toBeNull();
 });
 
 test("a stale reply runs only the latest draft and failures preserve the last drawing", async () => {
@@ -278,6 +284,26 @@ test("the worker packs a seekable path and rejects malformed drawing data", asyn
   expect(() => drawing([11, lines, [11, [48, "nan"], ...pen.slice(2)], [11], [11]])).toThrow("Leave just");
   expect(() => drawing([11, lines, pen, [11, [11]], [11]])).toThrow("Invalid sliders");
   expect(() => drawing([11, lines, pen, [11], [11, [3, true]]])).toThrow("Invalid vocabulary");
+});
+
+test("refitting a partial trace keeps its position and the link to the full drawing", async () => {
+  const { draw, send, fit, share } = await editor();
+  await draw("navigate", { preset: "dragon", values: { folds: 8 } });
+  const link = share();
+  expect(link).toEqual({ preset: "dragon", ink: "Iris", "v.folds": "8" });
+  send("seek", { value: 64 });
+  const bounds = { x: -40, y: -10, width: 100, height: 80, small: false };
+  for (const ratio of [16 / 9, 9 / 16, undefined]) {
+    const [box] = fit(ratio ? { ...bounds, ratio } : bounds);
+    const [x, y, w, h] = box.split(" ").map(Number);
+    expect(w / h).toBeCloseTo(ratio ?? 4 / 3);
+    expect(x + w / 2).toBeCloseTo(10);
+    expect(y + h / 2).toBeCloseTo(30);
+    expect(w).toBeGreaterThan(bounds.width);
+    expect(h).toBeGreaterThan(bounds.height);
+  }
+  expect(command(send("toggle", { time: 0 }), "trace").slice(0, 3)).toEqual([64, 256, true]);
+  expect(share()).toEqual(link);
 });
 
 test("the gallery fits a batch of thumbnails in order without changing the main drawing", async () => {

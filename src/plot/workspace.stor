@@ -21,7 +21,7 @@
     'canopy { 'name "Canopy" 'ink 'Citrus
               'hint "Each level doubles the branches. Set right to 0.8 to lengthen the right branches." }
     'dragon { 'name "Dragon" 'ink 'Iris
-              'hint "Each fold doubles the line count. At 15 folds, trace all 32,768 strokes." }
+              'hint "Each fold doubles the line count. At 17 folds, trace all 131,072 strokes." }
     'koch   { 'name "Koch" 'ink 'Lagoon
               'hint "Start at depth 0 and grow the Koch snowflake. Try 85° to cross the edges." }
     'hilbert { 'name "Hilbert" 'ink 'Citrus
@@ -90,7 +90,7 @@
       visible >str " / " + total >str + rpush
       playing [ "Pause" ] [ "Trace" ] if rpush rpush )
   #c "The previous trace is still available while a new edit is pending
-      or invalid. Only a successful result can be shared or downloaded."
+      or invalid. Only a successful result can be downloaded."
   status (
     { } swap 'locked >sym swap set enter
     [ "status" ] rot rpush swap rpush locked rpush
@@ -112,8 +112,9 @@
     ] when )
   #c "Keep just one worker request in flight. If a slider has moved
       since the last submission, skip its reply and send the newest edit."
+  too-long? ( 'code field size #i32 4096 > )
   submit (
-    'code field size #i32 4096 > [
+    too-long? [
       "Use up to 4 KiB of Form code." problem
     ] [
       #t 'busy put [ "render" ] serial rpush draft compile vocabulary + rpush rpush
@@ -167,10 +168,12 @@
     input 'code has [ 'code 'code arg update ] when
     draft open )
   share (
-    { } 'preset preset set 'ink 'ink field set
-    'values field [ >str swap "v." swap + swap set ] each-kv
-    'code field files preset get = ! [ 'code 'code field set ] when
-    >vec [ "share" ] swap rpush rpush )
+    drop too-long? [ #n ] [
+      { } 'preset preset set 'ink 'ink field set
+      'values field [ >str swap "v." swap + swap set ] each-kv
+      'code field files preset get = ! [ 'code 'code field set ] when
+      >vec
+    ] if )
   handlers {
     'navigate [ navigate ]
     'choose [ choose ]
@@ -179,7 +182,6 @@
     'edit [ 'code 'code arg update #t 'refresh put redraw ]
     'slider [ 'values 'values field 'key arg 'value arg set update redraw ]
     'resolved [ resolved ]
-    'share [ share ]
     'toggle [ toggle ]
     'seek [ 'value arg 'visible put pause ]
     'frame [ frame ]
@@ -196,7 +198,7 @@
         'small >sym box 'small get set enter
     { } 'cx >sym box 'x get >f64 w #f64 2 / + set
         'cy >sym box 'y get >f64 h #f64 2 / + set
-        'ratio >sym small [ #f64 1 ] [ #f64 4 #f64 3 / ] if set enter
+        'ratio >sym small [ #f64 1 ] [ box 'ratio #f64 4 #f64 3 / get-or >f64 ] if set enter
     { } 'span >sym w ratio / h larger #f64 1 larger #f64 1.12 * set enter
     [ ] cx span ratio * #f64 2 / - >str " " +
         cy span #f64 2 / - >str + " " + span ratio * >str + " " + span >str + rpush

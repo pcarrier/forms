@@ -5,7 +5,8 @@ import {
   defaultLayout, defaults, limits, type Layout, type Settings,
 } from "./model";
 
-export type Colony = { source: string; settings: Settings; layout: Layout; count: number; speed: number };
+export type Colony = { source: string; settings: Settings; layout: Layout; count: number; speed: number; trails?: boolean };
+type Presets = readonly (readonly [string, string])[];
 
 // The first three sliders were the only controls in version 1.
 const controls = [
@@ -18,8 +19,7 @@ function check(condition: boolean): asserts condition {
 
 // The recipient starts a new colony on this layout. Each run of wall cells
 // in the flat grid needs just a start index and a length.
-export function encode({ source, settings, layout, count, speed }: Colony) {
-  const { width, height, nest, food, walls } = layout;
+function map({ width, height, nest, food, walls }: Layout) {
   const runs = [];
   for (let i = 0; i < walls.length;) {
     if (!walls[i]) { i++; continue; }
@@ -27,11 +27,25 @@ export function encode({ source, settings, layout, count, speed }: Colony) {
     while (walls[i]) i++;
     runs.push([start, i - start]);
   }
-  check(new TextEncoder().encode(source).length <= MAX_SOURCE);
   return [
-    "2", [width, height, count], speed, controls.map(key => settings[key]), [nest.x, nest.y],
-    food.map(p => [p.x, p.y, p.amount]).join(";"), runs.join(";"), encodeURIComponent(source),
+    [width, height], [nest.x, nest.y], food.map(p => [p.x, p.y, p.amount]).join(";"), runs.join(";"),
   ].join(":");
+}
+const originalMap = map(defaultLayout());
+
+export function encode({ source, settings, layout, count, speed, trails }: Colony, presets: Presets = []) {
+  check(new TextEncoder().encode(source).length <= MAX_SOURCE);
+  const preset = presets.find(([, program]) => source === program)?.[0];
+  const params = new URLSearchParams(preset ? { preset } : { code: source });
+  if (count !== DEFAULT_COUNT) params.set("count", String(count));
+  if (speed !== DEFAULT_SPEED) params.set("speed", String(speed));
+  if (trails === false) params.set("trails", "0");
+  for (const key of controls) {
+    if (settings[key] !== defaults[key]) params.set(key, String(settings[key]));
+  }
+  // Keep the numeric map's separators literal even for dense wall runs.
+  const board = map(layout);
+  return params.toString() + (board === originalMap ? "" : "&map=" + board);
 }
 
 function numbers(text: string, ...ranges: (readonly [number, number])[]) {
@@ -44,26 +58,52 @@ function numbers(text: string, ...ranges: (readonly [number, number])[]) {
   });
 }
 
-export function decode(hash: string, forage: string): Colony {
+function parameters(fragment: string) {
+  if (!/^([12]):/.test(fragment)) return new URLSearchParams(fragment);
+  const [version, ...fields] = fragment.split(":", 9);
+  check(fields.length === (version === "1" ? 5 : 7));
+  const [size, speed, sliders, home, piles, runs, program] = version === "1"
+    ? [`${WIDTH},${HEIGHT},${DEFAULT_COUNT}`, String(DEFAULT_SPEED), ...fields] : fields;
+  const dimensions = size.split(",", 4);
+  check(dimensions.length === 3);
+  const count = dimensions.pop()!;
+  const params = new URLSearchParams({
+    code: decodeURIComponent(program), map: [dimensions, home, piles, runs].join(":"), count, speed,
+  });
+  const keys = version === "1" ? controls.slice(0, 3) : controls;
+  const values = sliders.split(",", keys.length + 1);
+  check(values.length === keys.length);
+  keys.forEach((key, i) => params.set(key, values[i]));
+  return params;
+}
+
+export function decode(hash: string, forage: string, presets: Presets = [["forage", forage]]): Colony {
   const fragment = hash.replace(/^#/, "");
   if (!fragment) {
     return { source: forage, settings: { ...defaults }, layout: defaultLayout(), count: DEFAULT_COUNT, speed: DEFAULT_SPEED };
   }
   // Even a checkerboard of 49,152 single-cell runs fits within this limit.
   check(fragment.length <= 512 * 1024);
-  const [version, ...fields] = fragment.split(":", 9);
-  check((version === "1" && fields.length === 5) || (version === "2" && fields.length === 7));
-  const [size, rate, sliders, home, piles, runs, program] = version === "1"
-    ? [`${WIDTH},${HEIGHT},${DEFAULT_COUNT}`, String(DEFAULT_SPEED), ...fields] : fields;
-  const [width, height, count] = numbers(size, limits.width, limits.height, limits.count);
+  const params = parameters(fragment);
+  check(params.has("code") !== params.has("preset"));
+  const source = params.get("code") ?? presets.find(([name]) => name === params.get("preset"))?.[1];
+  check(source !== undefined);
+  check(new TextEncoder().encode(source).length <= MAX_SOURCE);
+  const fields = (params.get("map") ?? originalMap).split(":", 5);
+  check(fields.length === 4);
+  const [size, home, piles, runs] = fields;
+  const [width, height] = numbers(size, limits.width, limits.height);
+  const [count] = numbers(params.get("count") ?? String(DEFAULT_COUNT), limits.count);
   check(width % 32 === 0 && height % 32 === 0);
+  const rate = params.get("speed") ?? String(DEFAULT_SPEED);
   const speed = speeds.find(s => String(s) === rate);
   check(speed !== undefined);
 
-  const keys = version === "1" ? controls.slice(0, 3) : controls;
-  const values = numbers(sliders, ...keys.map(key => limits[key]));
   const settings = { ...defaults };
-  keys.forEach((key, i) => settings[key] = values[i]);
+  for (const key of controls) {
+    const value = params.get(key);
+    if (value !== null) [settings[key]] = numbers(value, limits[key]);
+  }
 
   const bounds = [[0, width - 1], [0, height - 1]] as const;
   const [x, y] = numbers(home, ...bounds);
@@ -85,7 +125,7 @@ export function decode(hash: string, forage: string): Colony {
   for (const point of [nest, ...food]) {
     check(!walls[Math.floor(point.y / CELL) * (width / CELL) + Math.floor(point.x / CELL)]);
   }
-  const source = decodeURIComponent(program);
-  check(new TextEncoder().encode(source).length <= MAX_SOURCE);
-  return { source, settings, count, speed, layout: { width, height, nest, food, walls } };
+  const colony: Colony = { source, settings, count, speed, layout: { width, height, nest, food, walls } };
+  if (params.get("trails") === "0") colony.trails = false;
+  return colony;
 }

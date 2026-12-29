@@ -6,6 +6,7 @@ import type { Frame } from "./beats/score";
 import { notebook as notebookView, clearNotebook, guide, setBar, highlight, rows, displayError, type View } from "./beats/notebook";
 import { source } from "./sources";
 import { highlightForm } from "./syntax";
+import { urlSync } from "./url";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const status = get<HTMLOutputElement>("status");
@@ -24,7 +25,13 @@ const [vm, controller, reader, stork, controls, notebook, library, sound, perfor
   throw error;
 });
 
-const stage = get("stage") ? await (await import("./concert")).concert(stork, controls) : undefined;
+const address = urlSync(parameters);
+let changed = false;
+function updateAddress() {
+  changed = true;
+  address.update();
+}
+const stage = get("stage") ? await (await import("./concert")).concert(stork, controls, updateAddress) : undefined;
 const blocks = (text: string) => text.trim().split(/\n\n+/);
 const setup = [
   stork.trim(),
@@ -54,7 +61,7 @@ type Command =
   | ["repeat", string] | ["advance", boolean] | ["hits", [number, number][]]
   | ["mix", string[], string] | ["position", number] | ["paint", ...number[]] | ["inspect", number] | ["error", number, string]
   | ["meters", ...View[]] | ["hidden", string, boolean] | ["sliders", [number, View[]][]]
-  | ["start"] | ["stop"] | ["volume", number] | ["share", [string, string][]];
+  | ["start"] | ["stop"] | ["volume", number];
 
 const mix = get("mix"), solo = get("solo");
 solo.onclick = () => solo.setAttribute("aria-pressed", String(solo.getAttribute("aria-pressed") !== "true"));
@@ -227,18 +234,11 @@ function runBlock(index: number) {
   dispatch("block", { index, selection });
 }
 
-async function share(edits: [string, string][]) {
-  const url = new URL(location.href);
+function parameters() {
+  const [[, edits]] = workspace.event<["share", [string, string][]][]>("share");
   const params = new URLSearchParams(edits);
   stage?.share(params);
-  url.hash = params.toString();
-  try {
-    await navigator.clipboard.writeText(url.href);
-    get("share").textContent = "copied!";
-    window.setTimeout(() => get("share").textContent = "copy link", 1600);
-  } catch {
-    window.prompt("Copy the link to your program", url.href);
-  }
+  return params;
 }
 
 // Keep the large, validated audio buffers on the browser side. STOR decides
@@ -246,7 +246,9 @@ async function share(edits: [string, string][]) {
 let current: Frame | undefined;
 let queued: Frame | undefined;
 const notes = noteTrail();
+const edits = new Set(["select", "reset", "input", "add", "remove", "slider"]);
 function dispatch(event: string, input: object = {}, frame?: Frame): void {
+  if (edits.has(event)) updateAddress();
   for (const cmd of workspace.event<Command[]>(event, input)) {
     switch (cmd[0]) {
       case "page": {
@@ -298,7 +300,11 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
       case "text": player.display.show(() => { get(cmd[1]).textContent = cmd[2]; }); break;
       case "hidden": get(cmd[1]).hidden = cmd[2]; break;
       case "meters": meters(...cmd.slice(1) as View[]); break;
-      case "sliders": sliders(cmd[1]); break;
+      case "sliders":
+        sliders(cmd[1]);
+        // A successful run can drop overrides for renamed controls.
+        if (changed) address.update();
+        break;
       case "enabled":
         if (cmd[1] === "add") {
           for (const button of document.querySelectorAll<HTMLButtonElement>(".add, .insert")) button.disabled = !cmd[2];
@@ -381,14 +387,13 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
         stage?.stop();
         queued = undefined;
         break;
-      case "share": void share(cmd[1]); break;
       case "volume": player.setVolume(cmd[1]); break;
     }
   }
 }
 
 presets.onchange = () => dispatch("select", { requested: presets.value });
-for (const id of ["run", "share", "reset"]) {
+for (const id of ["run", "reset"]) {
   get(id).onclick = () => dispatch(id);
 }
 for (const id of ["play", "rewind", "prev", "next"]) {
@@ -415,8 +420,8 @@ seek.onblur = () => {
   seek.valueAsNumber = shown.bar;
 };
 get("concert")?.addEventListener("click", () => {
-  const [[, edits]] = workspace.event<["share", [string, string][]][]>("share");
-  location.assign("/concert#" + new URLSearchParams(edits));
+  address.flush();
+  location.assign("/concert#" + parameters());
 });
 const volume = get<HTMLInputElement>("volume");
 const syncVolume = () => dispatch("volume", { level: volume.valueAsNumber });
@@ -441,12 +446,17 @@ document.addEventListener("keydown", event => {
 });
 
 function navigate() {
+  address.cancel();
+  // An edit may still be waiting for its URL update when Back is pressed.
+  const previous = changed ? "#" + parameters() : undefined;
+  changed = false;
   const params = new URLSearchParams(location.hash.slice(1));
   stage?.navigate(params);
   const supplied = Object.fromEntries([...params].filter(([key, value]) => key.startsWith("v.") && Number.isFinite(+value))
     .map(([key, value]) => [key.slice(2), Number(value)]));
   dispatch("navigate", {
     requested: params.get("preset") ?? "", params: Object.fromEntries(params), hash: location.hash, supplied,
+    previous,
   });
 }
 window.addEventListener("hashchange", navigate);

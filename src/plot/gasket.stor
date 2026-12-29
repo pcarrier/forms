@@ -1,5 +1,5 @@
-[ depth 0 8 1 ] #u32 6 slider
-[ twist -60 60 1 "°" ] #f64 0 slider
+[ depth 0 10 1 ] #u32 6 slider
+[ twist -180 180 1 "°" ] #f64 0 slider
 
 #c "Grow a triangle at each corner."
 def gasket (

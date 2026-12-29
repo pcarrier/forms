@@ -1,5 +1,5 @@
-[ depth 1 7 1 ] #u32 5 slider
-[ angle 0 180 0.5 "°" ] #f64 90 slider
+[ depth 1 8 1 ] #u32 5 slider
+[ angle 0 360 0.5 "°" ] #f64 90 slider
 
 def F ( #u8 1 forward )
 def L ( #f64 0 angle - turn )

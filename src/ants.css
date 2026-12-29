@@ -35,7 +35,6 @@ html.ants {
 .ants button:active:enabled { transform: translateY(1px); }
 .ants :focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .ants svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
-#share { min-width: 8.5em; }
 .ants main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 21em;
@@ -157,8 +156,6 @@ html.ants {
 @container (max-width: 760px) {
   .ants .toolbar { font-size: clamp(13px, 2.05cqi, 15px); }
   #tools button { padding-inline: .3em; }
-  #share { min-width: 7em; }
-  #share svg { display: none; }
 }
 @media (max-width: 975px) {
   .ants main { grid-template-columns: 100%; gap: .7em; }
@@ -169,7 +166,6 @@ html.ants {
   .ants main { font-size: 14px; }
   .ants body { margin-inline: 12px; }
   .ants main { margin-top: 1em; }
-  #share { margin-left: auto; padding: 0 .45em; }
   #tools { width: 100%; justify-content: space-between; }
   #tools button { flex-direction: column; padding: .35em .6em; gap: .25em; }
   .ants .toolbar { display: contents; font-size: inherit; }

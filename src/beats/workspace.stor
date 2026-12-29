@@ -5,6 +5,7 @@
   #c "Keep definitions first for evaluation. Put the music first on the page."
   max-blocks #u32 64
   supplied { }
+  previous #u
   shown { }
   slider-values { } slider-bindings { }
   channels [ "kick" "snare" "hat" "air" "bass" "chord" "pluck" ]
@@ -367,6 +368,9 @@
       pieces requested has [ params 'values supplied set 'bindings { } set requested ] [ { } "blank" ] if open-piece
     ] if )
   navigate (
+    #c "Save the current drafts under their own URL, including any edits
+        that have not yet reached the address bar."
+    previous undef? ! [ previous 'link put ] when
     pieces requested has [ hash ] [ "" ] if
     { } swap 'route >sym swap set
     [ route link = ! [ open-link ] when ] with-state )

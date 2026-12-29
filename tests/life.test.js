@@ -269,7 +269,7 @@ test("Beats shows the page, editor and audio sources and folds the runtime", () 
   expect(visible.sort()).toEqual([
     ...readdirSync("src/beats").filter(file => file.endsWith(".ts")).map(file => `sources/src/beats/${file}`),
     "sources/beats.html", "sources/src/beats.css", "sources/src/editor.css", "sources/src/style.css", "sources/src/sources.ts",
-    "sources/src/syntax.ts", "sources/src/editor.ts", "sources/src/complete.ts",
+    "sources/src/syntax.ts", "sources/src/editor.ts", "sources/src/complete.ts", "sources/src/url.ts",
     "sources/src/beats.ts", "sources/src/beats/workspace.stor", "sources/src/beats/score.stor", "sources/src/synth.ts",
     "sources/src/beats/band.stor",
   ].sort());

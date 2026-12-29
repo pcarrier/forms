@@ -63,8 +63,8 @@ p { margin: .8em 0; }
 #error:empty { display: none; }
 aside:has(#error:not(:empty)) #status { color: #ffa090; }
 #hint { min-height: 3em; }
-.actions, .controls { margin-top: 1em; }
-.actions button { flex: 1; }
+#save, .controls { margin-top: 1em; }
+#save { width: 100%; }
 #next, .picture #save { color: #151515; background: var(--yellow); border-color: var(--yellow); font-weight: bold; }
 #next:enabled:hover, .picture #save:enabled:hover { background: #fff581; }
 #next, #generation, #bytes, #swatch { margin-left: auto; }

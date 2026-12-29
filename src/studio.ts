@@ -6,6 +6,7 @@ import StudioWorker from "./studio-worker.ts?worker";
 import { type Job, type Pixels, draw, pictureX, pictureY, shaderDownload } from "./studio-run";
 import { viewer } from "./picture/viewer";
 import type { Slider } from "./slider";
+import { urlSync } from "./url";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const canvas = get<HTMLCanvasElement>("image"), time = get<HTMLInputElement>("time"), play = get("play");
@@ -13,17 +14,16 @@ const clock = get<HTMLInputElement>("clock");
 const gpu = get<HTMLSelectElement>("gpu");
 const seed = get<HTMLInputElement>("seed"), next = get("next"), back = get("back");
 const code = get<HTMLTextAreaElement>("code"), paint = editor(code);
-const status = get("status"), error = get("error"), share = get("share"), save = get("save");
+const status = get("status"), error = get("error"), save = get("save");
 const output = get("output");
 let inspected: string | undefined;
 
 // A Form link can only select a seed in this draft. Keep all other text literal.
 function showText(text: string) {
   const params = new URLSearchParams(run<string[][]>("share"));
-  const here = "#" + params;
   const choices = document.createElement("nav");
-  // Back should restore this exact scene even after an edit or a seed change.
-  choices.onclick = () => history.replaceState(null, "", here);
+  // Commit a pending edit before the link creates a new history entry.
+  choices.onclick = address.flush;
   const body = text.replace(/\n→ (\d{1,10}) (.+)/g, (line, value, caption) => {
     if (Number(value) > 0xffffffff) return line;
     const a = document.createElement("a");
@@ -45,7 +45,7 @@ function problem(message: string) {
   }
   status.textContent = "Check code";
   error.textContent = message;
-  share.disabled = save.disabled = true;
+  save.disabled = true;
   if (next) next.disabled = true;
 }
 
@@ -64,7 +64,21 @@ const choices = new Map(menu);
 setPrelude(stork, files.library ?? "");
 updateVocabulary(words);
 const picture = canvas && viewer(run, menu, key => show("choose", { key }), adjust, refresh);
-let rebuild = false, dirty = false;
+let rebuild = false, dirty = false, changed = false;
+const address = urlSync(() => {
+  // Keep unfinished edits shareable, within the workspace's 8 KiB limit.
+  if (!program && code.value) return;
+  // Capture the playhead on a user change, never on an animation frame.
+  if (playing) run("parameter", { value: time.valueAsNumber });
+  const params = new URLSearchParams(run<string[][]>("share"));
+  if (gpu && gpu.selectedIndex > 0) params.set("renderer", gpu.value);
+  picture?.save(params);
+  return params;
+});
+function updateAddress() {
+  changed = true;
+  address.update();
+}
 
 // Only one frame can be outstanding. Superseding a slow edit also stops its VM.
 let worker: Worker | undefined, busy = false, timeout = 0;
@@ -111,6 +125,8 @@ function submit(job: Job, done: (result: string | Pixels, width: number) => void
         picture.controls(rows);
         if (updateVocabulary(vocabulary)) paint();
         rebuild = false;
+        // Accepting an edit can discard an override for a redefined slider.
+        if (changed) address.update();
       }
       const { ops } = data;
       const stream = ops ? (data.wgsl ? "wgsl" : "glsl") + program : "wasm" + program;
@@ -136,13 +152,14 @@ let preset = "", program = "", playing = false, animation = 0;
 function adjust(event: string, data?: object) {
   program = run<string>(event, data);
   if (event !== "adjust") rebuild = true;
+  updateAddress();
   refresh();
 }
 function refresh() {
   if (!program || status.textContent === "Check code") return;
   if (playing) picture.synchronize(time.valueAsNumber);
   dirty = busy;
-  share.disabled = save.disabled = true;
+  save.disabled = true;
   if (busy) return;
   cancelAnimationFrame(animation);
   clearTimeout(timeout);
@@ -192,7 +209,7 @@ function render(value: number, after?: () => void) {
       if (playing) animation = requestAnimationFrame(frame);
     }
     status.textContent = "Live";
-    share.disabled = save.disabled = false;
+    save.disabled = false;
     after?.();
   });
 }
@@ -254,8 +271,9 @@ function show(event: string, data = {}) {
   }
   status.textContent = "Running…";
   error.textContent = "";
-  share.disabled = save.disabled = true;
+  save.disabled = true;
   if (next) next.disabled = true;
+  if (event !== "navigate") updateAddress();
   if (!draft.trim()) return problem("Enter a Form program.");
   if (!program) return problem("Use up to 8 KiB of Form code.");
   if (event === "edit" || (time && event === "parameter")) {
@@ -289,6 +307,8 @@ async function copy(button: HTMLButtonElement, value: string) {
 }
 
 function navigate() {
+  address.cancel();
+  changed = false;
   const params = new URLSearchParams(location.hash.slice(1));
   if (gpu) {
     gpu.value = params.get("renderer") ?? "";
@@ -374,16 +394,10 @@ if (canvas) {
   };
   clock.onchange = () => clock.value = (time.valueAsNumber / 1000).toFixed(3);
   gpu.onchange = refresh;
+  for (const id of ["gpu", "speed", "resolution", "aspect"]) {
+    get(id).addEventListener("change", updateAddress);
+  }
 }
-share.onclick = () => {
-  if (time) run("parameter", { value: time.valueAsNumber });
-  const url = new URL(location.href);
-  const params = new URLSearchParams(run<string[][]>("share"));
-  if (gpu && gpu.selectedIndex > 0) params.set("renderer", gpu.value);
-  picture?.save(params);
-  url.hash = params.toString();
-  void copy(share, url.href);
-};
 save.onclick = () => {
   if (!canvas) return void copy(save, output.textContent!);
   const download = () => {
@@ -396,6 +410,7 @@ save.onclick = () => {
   cancel();
   pause();
   run("parameter", { value: time.valueAsNumber });
+  updateAddress();
   play.disabled = save.disabled = true;
   render(time.valueAsNumber, download);
 };

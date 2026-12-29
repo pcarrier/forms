@@ -426,6 +426,22 @@ test("host words preserve integer widths and borrow arguments across GC and grow
   }
 });
 
+test("host words copy U32 map keys in insertion order without reading values", async () => {
+  const m = await runtime();
+  const seen = [];
+  bindWords(m.vm, { keys: [1, args => { seen.push(args.u32Keys(0)); }] });
+  m.recv('{ } keys { #u32 4294967295 #t #u32 0 [ ] #u32 21 "text" } keys');
+  m.vm.collect();
+  m.advance();
+  assert.equal(m.vm.error(), "");
+  m.vm.collect();
+  assert.deepEqual(seen, [new Uint32Array(), Uint32Array.of(4294967295, 0, 21)]);
+  m.recv("{ #u32 1 #t #i32 2 #t } keys");
+  m.advance();
+  assert.equal(m.vm.error(), "expected U32 map key");
+  assert.equal(seen.length, 2);
+});
+
 test("one host word can inspect and return different kinds at runtime", async () => {
   const m = await runtime();
   const seen = [];
@@ -480,6 +496,7 @@ test("host word faults retain the arguments and clear on reset", async () => {
   const m = await runtime();
   for (const [fn, error] of [
     [args => args.integer(0), "expected integer"], [args => args.string(1), "invalid argument index"],
+    [args => args.u32Keys(0), "expected map"], [args => args.u32Keys(-1), "invalid argument index"],
     [() => ({}), "invalid host result"], [() => ({ json: "true false" }), "trailing JSON data"],
     [() => ({ stor: "#u #u" }), "expected one form"], [() => ({ stor: "#e #u" }), "expected one form"],
     [() => 1n << 64n, "invalid integer"], [() => -(1n << 63n) - 1n, "invalid integer"],
@@ -696,7 +713,7 @@ test("stepFrame keeps partial drawing until yield and shares the nextFrame curso
   assert.deepEqual(JSON.parse(step(2)).slice(0, 2), ["FAULT", "oops"]);
 });
 
-test("Life responds to playback controls and keeps all four corners distinct on a 1024 × 1024 torus", async () => {
+test("Life responds to playback controls and keeps all four corners distinct on a 4096 × 4096 torus", async () => {
   const vm = await runtime();
   vm.bootstrap();
   vm.canvas();
@@ -721,18 +738,18 @@ test("Life responds to playback controls and keeps all four corners distinct on 
   assert.equal(Object.fromEntries(frame("click", 5, 5).labels).population, "1");
   assert.equal(Object.fromEntries(frame().labels).population, "1");
   assert.equal(Object.fromEntries(frame("click", 5, 5).labels).population, "0");
-  assert.equal(frame("width", 1024).height, 512);
-  frame("height", 1024);
+  assert.equal(frame("width", 4096).height, 512);
+  frame("height", 4096);
   frame("scale", 24);
   frame("template", "block");
-  frame("click", 24575, 24575);
+  frame("click", 98303, 98303);
   vm.vm.collect();
   const board = frame("step");
-  assert.deepEqual([board.width, board.height, board.delay], [24576, 24576, -1]);
+  assert.deepEqual([board.width, board.height, board.delay], [98304, 98304, -1]);
   assert.equal(Object.fromEntries(board.labels).population, "4");
   const white = board.rects.filter(rect => rect[4] === "#ffffff");
   assert.deepEqual(white.map(([x, y]) => [x, y]).sort(),
-    [[0, 0], [0, 24552], [24552, 0], [24552, 24552]]);
+    [[0, 0], [0, 98280], [98280, 0], [98280, 98280]]);
 });
 
 test("Life distinguishes an isolated cell from an empty cell with eight neighbors", async () => {

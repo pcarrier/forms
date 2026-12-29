@@ -1,8 +1,9 @@
 import { UNDEF, YIELD } from "./runtime.js";
 
-// 1024 cells per side at 24 px, plus both grid axes and a background.
-const side = 1024 * 24;
-const maxRects = 1024 * 1024 + 2 * 1024 + 1;
+// 4096 cells per side at 24 px, plus both grid axes and a background.
+const cells = 4096;
+const side = cells * 24;
+const maxRects = cells * cells + 2 * cells + 1;
 const statuses = ["RUNNING", "FAULT", "HALT", "YIELDED"];
 
 function coordinate(args, i, min, max = side) {

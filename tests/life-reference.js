@@ -47,6 +47,17 @@ export function checkLifeFrame(frame, cols, rows, live, scale = 4) {
   const expected = generation(cols, rows, live);
   const colors = { "#5599ff": "born", "#ffffff": "stay", "#ffff00": "die" };
   const actual = { born: new Set(), stay: new Set(), die: new Set() };
+  if (frame.cells) {
+    assert.equal(frame.scale, scale);
+    assert.deepEqual(frame.rects, []);
+    const groups = [null, actual.born, actual.die, actual.stay];
+    for (const packed of frame.cells) {
+      const cells = groups[packed & 3], index = packed >>> 2;
+      assert.ok(cells, "Only colored cells should cross the worker boundary");
+      assert.ok(!cells.has(index), `Duplicate cell ${index}`);
+      cells.add(index);
+    }
+  }
   const side = scale >= 3 ? scale - 1 : scale;
   for (const [x, y, w, h, color] of frame.rects) {
     if (color === "#111111" || color === "#222222") continue;

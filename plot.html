@@ -20,7 +20,7 @@
       </button>
     </template>
     <main>
-      <section aria-label="Drawing">
+      <section id="drawing" aria-label="Drawing">
         <div class="paper">
           <svg id="art" xmlns="http://www.w3.org/2000/svg" width="800" height="600" role="img" aria-label="Drawing made with Form shapes">
             <defs>
@@ -32,15 +32,24 @@
             <circle fill="white" r="0"/>
           </svg>
         </div>
-        <div class="transport">
-          <button id="play" disabled>
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M3 1l11 7-11 7z"/><path d="M3 1h4v14H3zM10 1h4v14h-4z"/>
-            </svg>
-            <span>Trace</span>
-          </button>
-          <input type="range" id="seek" min="0" aria-label="Strokes drawn" disabled />
-          <span id="progress"></span>
+        <div class="view-controls">
+          <div class="transport">
+            <button id="play" disabled>
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M3 1l11 7-11 7z"/><path d="M3 1h4v14H3zM10 1h4v14h-4z"/>
+              </svg>
+              <span>Trace</span>
+            </button>
+            <input type="range" id="seek" min="0" aria-label="Strokes drawn" disabled />
+            <span id="progress"></span>
+            <button id="tune" aria-controls="panel" aria-expanded="false">Controls</button>
+            <button id="fullscreen" aria-label="Fullscreen" title="Fullscreen">
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/>
+                <path d="M8 3v5H3m14 0h-5V3m0 14v-5h5M3 12h5v5"/>
+              </svg>
+            </button>
+          </div>
         </div>
       </section>
       <aside>
@@ -57,21 +66,20 @@
         </div>
         <p id="error" role="alert"></p>
         <p id="hint"></p>
-        <div id="sliders" class="controls"></div>
-        <template id="slider">
-          <label><span></span><input type="range" /></label>
-          <input type="number" />
-          <span></span>
-        </template>
-        <div class="inks">
-          <span>Ink</span>
-          <div id="inks" role="group" aria-label="Ink colors"></div>
+        <div id="panel">
+          <select id="preset" aria-label="Choose a shape"></select>
+          <div id="sliders" class="controls"></div>
+          <template id="slider">
+            <label><span></span><input type="range" /></label>
+            <input type="number" />
+            <span></span>
+          </template>
+          <div class="inks">
+            <span>Ink</span>
+            <div id="inks" role="group" aria-label="Ink colors"></div>
+          </div>
         </div>
         <div class="actions">
-          <button id="share" disabled>
-            <svg viewBox="0 0 20 20"><path d="M8 6l2-2a4.25 4.25 0 0 1 6 6l-2 2M12 14l-2 2a4.25 4.25 0 0 1-6-6l2-2M7 13l6-6"/></svg>
-            <span>Copy link</span>
-          </button>
           <button id="save" disabled>
             <svg viewBox="0 0 20 20"><path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>
             Save SVG

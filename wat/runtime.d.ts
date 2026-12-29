@@ -15,6 +15,8 @@ interface Arguments {
   integer(index: number): number | bigint;
   string(index: number): string;
   sap(index: number): string;
+  /** Copy map keys in insertion order. Every key must be U32. */
+  u32Keys(index: number): Uint32Array;
 }
 
 /** Borrow arguments only during the callback. Return a literal, YIELD or nothing. */

@@ -17,60 +17,65 @@
       <span style="color: #5599ff">blue cells are born</span>.
     </p>
     <p data-stor-error role="alert" hidden></p>
-    <p>
-      <label>
-        width <input type="range" min="9" max="1024" value="128" data-stor-event="width" />
-        <output data-stor-label="width">128</output>
-      </label>
-      <label>
-        height <input type="range" min="9" max="1024" value="128" data-stor-event="height" />
-        <output data-stor-label="height">128</output>
-      </label>
-      <label>
-        scale <input type="range" min="1" max="24" value="4" data-stor-event="scale" />
-        <output data-stor-label="scale">4 px</output>
-      </label>
-      <label>
-        speed <input type="range" min="1" max="21" value="21" data-stor-event="speed"
-          title="Slide all the way right for unbounded speed" />
-        <output data-stor-label="fps">∞</output>
-      </label>
-      <button data-fullscreen>fullscreen</button>
-    </p>
-    <div class="viewer">
+    <div class="viewer" aria-label="Conway’s Game of Life">
+      <div class="view-controls">
+        <div id="panel">
+          <div>
+            <label>width <input type="range" min="9" max="4096" value="128" data-stor-event="width" /></label>
+            <input type="number" aria-label="Set width" />
+          </div>
+          <div>
+            <label>height <input type="range" min="9" max="4096" value="128" data-stor-event="height" /></label>
+            <input type="number" aria-label="Set height" />
+          </div>
+          <div>
+            <label>scale <input type="range" min="1" max="24" value="4" data-stor-event="scale" /></label>
+            <span><input type="number" aria-label="Set scale" /> px</span>
+          </div>
+          <div>
+            <label>speed <input type="range" min="1" max="21" value="21" data-stor-event="speed"
+              title="Slide all the way right for unbounded speed" /></label>
+            <output data-stor-label="fps">∞</output>
+          </div>
+        </div>
+        <div class="life-controls">
+          <label>insert
+            <select data-stor-event="template">
+              <option value="cell">single cell</option>
+              <option value="glider">glider</option>
+              <option value="blinker">blinker</option>
+              <option value="block">block</option>
+              <option value="toad">toad</option>
+              <option value="beacon">beacon</option>
+              <option value="lwss">lightweight spaceship</option>
+              <option value="pulsar">pulsar</option>
+              <option value="r-pentomino">R-pentomino</option>
+            </select>
+          </label>
+          <span class="transport">
+            <button data-stor-event="pause" data-stor-label="pause">pause</button>
+            <button data-stor-event="step">step</button>
+            <button data-stor-event="reset">reset</button>
+            <button data-stor-event="clear">clear</button>
+          </span>
+          <span>
+            <button id="tune" aria-controls="panel" aria-expanded="false">Controls</button>
+            <button id="fullscreen" aria-label="Fullscreen" title="Fullscreen">
+              <span>fullscreen</span><span>Exit</span>
+            </button>
+          </span>
+        </div>
+      </div>
       <div class="board" tabindex="0">
         <div class="surface">
           <canvas width="512" height="512" aria-label="Game of Life board"></canvas>
         </div>
       </div>
-      <button data-exit-fullscreen>exit fullscreen</button>
+      <p class="stats">
+        generation <output data-stor-label="generation">0</output>
+        · population <output data-stor-label="population">0</output>
+      </p>
     </div>
-    <dialog aria-label="Conway’s Game of Life"></dialog>
-    <p>
-      generation <output data-stor-label="generation">0</output>
-      · population <output data-stor-label="population">0</output>
-    </p>
-    <p>
-      <label>insert
-        <select data-stor-event="template">
-          <option value="cell">single cell</option>
-          <option value="glider">glider</option>
-          <option value="blinker">blinker</option>
-          <option value="block">block</option>
-          <option value="toad">toad</option>
-          <option value="beacon">beacon</option>
-          <option value="lwss">lightweight spaceship</option>
-          <option value="pulsar">pulsar</option>
-          <option value="r-pentomino">R-pentomino</option>
-        </select>
-      </label>
-      <span class="transport">
-        <button data-stor-event="pause" data-stor-label="pause">pause</button>
-        <button data-stor-event="step">step</button>
-        <button data-stor-event="reset">reset</button>
-        <button data-stor-event="clear">clear</button>
-      </span>
-    </p>
     <!-- sources -->
     <details class="debugger">
       <summary>Interactive VM debugger</summary>

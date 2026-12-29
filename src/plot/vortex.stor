@@ -1,5 +1,5 @@
-[ angle 0 180 0.1 "°" ] #f64 91 slider
-[ lines 1 1200 1 ] #u32 280 slider
+[ angle 0 360 0.1 "°" ] #f64 91 slider
+[ lines 1 50000 1 ] #u32 280 slider
 
 lines [
   i #u32 1 + forward

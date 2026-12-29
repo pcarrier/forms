@@ -80,7 +80,6 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 #seek::-webkit-inner-spin-button { appearance: none; }
 #seek:not(:focus) { opacity: 0; }
 #seek:focus { outline: 2px solid white; }
-#share { min-width: 7em; }
 .beats section { margin-top: 1.8em; }
 .beats .heading { margin-bottom: .65em; justify-content: start; gap: 1.2em; }
 #expand, #words, #reset, .beats .add {
@@ -282,7 +281,6 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
   #play { width: 5.25em; padding-inline: .2em; }
   .beats #transport { gap: .25em; }
   #transport .counter { min-width: 6ch; padding-inline: .25em; }
-  #share { min-width: 0; padding-inline: .4em; }
   #volume { width: clamp(4em, 21vw, 9em); }
 }
 @media (max-width: 26em) {

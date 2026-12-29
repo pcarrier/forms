@@ -16,7 +16,7 @@ const code = get<HTMLTextAreaElement>("code"), error = get("stage-error");
 const stor = (path: string) => source("/sources/src/" + path + ".stor");
 type Step = [number, number, number, number, Score["cues"][number]];
 
-export async function concert(stork: string, sliders: string) {
+export async function concert(stork: string, sliders: string, updateAddress: () => void) {
   const [vm, examples, studio, stage, library, pack, controls] = await Promise.all([
     createVM(), stor("picture/examples"), stor("studio"), stor("concert/stage"),
     stor("picture/library"), stor("picture/pack"), stor("picture/controls"),
@@ -59,6 +59,7 @@ export async function concert(stork: string, sliders: string) {
   // One in-flight frame. Controls can change while compiling a pipeline.
   let worker: Worker | undefined, busy = false, animation = 0, timeout = 0;
   let program = "", revision = 0, rebuild = true, engine = "", inspected = "";
+  let changed = false;
   function wake() {
     if (!animation && !busy && program) animation = requestAnimationFrame(render);
   }
@@ -116,9 +117,11 @@ export async function concert(stork: string, sliders: string) {
         rebuild = false;
         const rows: Slider[] = data.controls;
         run("accept", rows);
+        if (changed) updateAddress();
         get("knobs").replaceChildren(...rows.map(row => slider(row, (name, value) => {
           program = run<string>("adjust", { [name]: value });
           refresh();
+          updateAddress();
         })));
       }
       const label = engine + " · " + canvas.width + "×" + canvas.height;
@@ -146,12 +149,16 @@ export async function concert(stork: string, sliders: string) {
     get("knobs").replaceChildren();
     rebuild = true;
     refresh();
+    changed = event !== "navigate";
+    if (changed) updateAddress();
     if (!draft.trim() || !program) failed(!draft.trim() ? "Enter a shader." : "Use up to 8 KiB of shader code.");
   }
   code.oninput = () => show("edit", { code: code.value });
   get("reset-picture").onclick = () => show("reset");
-  gpu.onchange = refresh;
-  resolution.onchange = refresh;
+  gpu.onchange = resolution.onchange = () => {
+    refresh();
+    updateAddress();
+  };
   const measure = watchPixels(canvas, refresh);
   bindScreen();
   return {

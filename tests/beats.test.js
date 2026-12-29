@@ -160,6 +160,18 @@ test("shared programs keep separate drafts across preset switches, Back and Forw
   expect(page(ws.event("reset")).lines).toEqual(dub);
 });
 
+test("reopening the original URL after an automatic replacement restores the unedited piece", async () => {
+  const ws = await editor(), requested = "techno", hash = "#preset=techno";
+  const open = (hash, previous) => page(ws.event("navigate", {
+    requested, hash, previous, params: Object.fromEntries(new URLSearchParams(hash.slice(1))),
+  })).lines;
+  const original = open(hash);
+  change(ws, prelude.length, "unfinished");
+  const edited = "#" + new URLSearchParams(command(ws.event("share"), "share")[0]);
+  expect(open(hash, edited)).toEqual(original);
+  expect(open(edited, hash)[prelude.length]).toBe("unfinished");
+});
+
 test("the 64 KiB limit counts the unquoted UTF-8 and a split surrogate cannot break the editor", async () => {
   const ws = await editor();
   const { lines } = page(navigate(ws));

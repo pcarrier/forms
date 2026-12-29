@@ -1,6 +1,6 @@
-[ depth 0 4 1 ] #u32 3 slider
-[ twist 0 60 1 "°" ] #f64 0 slider
-[ spacing 1 3 0.05 ] #f64 2 slider
+[ depth 0 5 1 ] #u32 3 slider
+[ twist 0 180 1 "°" ] #f64 0 slider
+[ spacing 1 9 0.05 ] #f64 2 slider
 
 #c "One center and six satellites."
 def crystal (

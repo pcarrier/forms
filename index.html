@@ -36,7 +36,7 @@
       </div>
       <div>
         <a href="/plot">Form shapes →</a>
-        <p>Grow a fern or trace a dragon curve in 32,768 strokes.</p>
+        <p>Grow a fern or trace a dragon curve in 131,072 strokes.</p>
       </div>
       <div>
         <a href="/text">Form text →</a>
@@ -608,9 +608,10 @@ dup 'error has [ 'error get ] [ 'body get size ] if</code></pre>
           <summary>Canvas and input</summary>
           <p>The <a href="/life">Life</a> worker binds six <a href="/sources/wat/canvas.js">canvas words</a>.
             The worker queues input and collects rectangles and labels until <code>frame</code> yields.
-            The page draws the completed frame.</p>
+            During compiled playback the worker sends the canvas one packed
+            32-bit word per colored cell. The debugger draws with rectangles.</p>
           <dl>
-            <dt><code>canvas-size</code></dt><dd><samp>width height →</samp> Set the dimensions in pixels, up to 24,576 per side.</dd>
+            <dt><code>canvas-size</code></dt><dd><samp>width height →</samp> Set the dimensions in pixels, up to 98,304 per side.</dd>
             <dt><code>canvas-clear</code></dt><dd><samp>color →</samp> Fill the canvas with a <code>"#rrggbb"</code> color.</dd>
             <dt><code>canvas-rect</code></dt><dd><samp>x y width height color →</samp> Fill a rectangle.</dd>
             <dt><code>canvas-label</code></dt><dd><samp>name text →</samp> Update the matching <code>data-stor-label</code> element.</dd>
@@ -641,6 +642,8 @@ dup 'error has [ 'error get ] [ 'body get size ] if</code></pre>
             Numeric payloads and tag numbers are decimal strings, so even
             64-bit values survive the trip to JavaScript. A host callback can
             read an argument in this format with <code>args.sap(i)</code>.
+            For a map with <code>#u32</code> keys, <code>args.u32Keys(i)</code>
+            copies the keys in insertion order into a <code>Uint32Array</code>.
           </p>
           <p>
             <code>bindFunctions</code> registers synchronous numeric functions.

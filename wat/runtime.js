@@ -121,6 +121,19 @@ export function bindWords(vm, handlers) {
     kind(i) { return view.getUint32(operand(i), true); },
     keep(i) { return { keep: i }; },
     sap(i) { return decoder.decode(bytes(wasm.sap(operand(i)))); },
+    u32Keys(i) {
+      const p = operand(i);
+      if (view.getUint32(p, true) !== 12) throw TypeError("expected map");
+      const keys = new Uint32Array(view.getUint32(p + 4, true));
+      // Map entries are adjacent key/value pointers in insertion order.
+      const entries = view.getUint32(p + 8, true);
+      for (let j = 0; j < keys.length; j++) {
+        const key = view.getUint32(entries + j * 8, true);
+        if (view.getUint32(key, true) !== 17) throw TypeError("expected U32 map key");
+        keys[j] = view.getUint32(key + 8, true);
+      }
+      return keys;
+    },
     value(i) {
       const p = operand(i);
       switch (view.getUint32(p, true)) {
