@@ -27,6 +27,32 @@
   .editor pre + textarea { color: CanvasText; }
 }
 
+.code-nav {
+  position: fixed;
+  z-index: 5;
+  right: .5em;
+  max-width: calc(100vw - 1em);
+  display: flex;
+  gap: .4em;
+}
+.code-nav button {
+  min-height: 44px;
+  min-width: 44px;
+  cursor: pointer;
+  padding: .5em .8em;
+  background: #1b1d20;
+  color: #ffed50;
+  border: 1px solid #666;
+  border-radius: 6px;
+  box-shadow: 0 3px 12px #0008;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  touch-action: manipulation;
+}
+.code-nav button:not(.jump) { flex-shrink: 0; color: #fff; }
+.code-nav button:last-child:not(.jump) { padding: 0; font-size: 1.25em; color: #bdbdbd; }
+
 .completions {
   position: fixed;
   z-index: 1000;

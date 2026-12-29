@@ -95,11 +95,117 @@ function caret(layer: HTMLElement, offset: number) {
   return layer.getBoundingClientRect();
 }
 
+type Location = { block: Input; start: number; end: number };
+const trail: Location[] = [];
+
+// A definition and several of its callers may share one textarea. Track
+// offsets through the changed range of each native edit, including undo.
+export function moveLocations(locations: Location[], block: Input, before: string) {
+  const after = block.value;
+  if (before === after || !locations.some(p => p.block === block)) return;
+  let start = 0, end = before.length, next = after.length;
+  while (start < end && before[start] === after[start]) start++;
+  while (end > start && next > start && before[end - 1] === after[next - 1]) { end--; next--; }
+  const move = (at: number) => at < start ? at : at >= end ? at + next - end : next;
+  for (const p of locations) {
+    if (p.block !== block) continue;
+    p.start = move(p.start);
+    p.end = move(p.end);
+  }
+}
+
+let menu: HTMLElement | undefined;
+
+function reveal({ block, start, end }: Location) {
+  const details = block.closest("details");
+  if (details) details.open = true;
+  block.closest(".phrase")?.querySelector<HTMLButtonElement>('.fold[aria-expanded="false"]')?.click();
+  block.focus({ preventScroll: true });
+  block.setSelectionRange(start, end);
+  // A definition can be hundreds of lines into an expanded block.
+  const overlay = block.previousElementSibling as HTMLElement;
+  const rect = caret(overlay, start);
+  const box = block.getBoundingClientRect();
+  block.scrollTop += rect.top - box.top - box.height / 2;
+  overlay.scrollTop = block.scrollTop;
+  navigation();
+  const view = window.visualViewport;
+  const top = view?.offsetTop ?? 0;
+  const height = view?.height ?? innerHeight;
+  const header = block.closest("main")?.querySelector(".transport")?.clientHeight ?? 0;
+  const center = (Math.min(header, height / 2) + height - (menu?.offsetHeight ?? 0)) / 2;
+  window.scrollBy(0, caret(overlay, start).top - top - center);
+  positionMenu();
+}
+
+function back() {
+  const origin = trail.pop();
+  if (origin) reveal(origin);
+}
+
+// Keep the buttons above the software keyboard, clear of the current line.
+function positionMenu() {
+  if (!menu) return;
+  const view = window.visualViewport;
+  const bottom = view ? view.offsetTop + view.height : innerHeight;
+  let top = bottom - menu.offsetHeight - 8;
+  const input = document.activeElement;
+  if (input instanceof HTMLTextAreaElement && editors.has(input)) {
+    const rect = caret(input.previousElementSibling as HTMLElement, input.selectionStart);
+    if (rect.bottom > top && rect.top < bottom) top = rect.top - menu.offsetHeight - 8;
+  }
+  menu.style.top = top + "px";
+  if (view) {
+    menu.style.right = innerWidth - view.offsetLeft - view.width + 8 + "px";
+    menu.style.maxWidth = view.width - 16 + "px";
+  }
+}
+
+function navigation(next?: { word: string; jump: () => void }) {
+  menu?.remove();
+  menu = undefined;
+  window.visualViewport?.removeEventListener("resize", positionMenu);
+  window.visualViewport?.removeEventListener("scroll", positionMenu);
+  if (!trail.length && !next) return;
+  const bar = document.createElement("div");
+  bar.className = "code-nav";
+  bar.onpointerdown = event => event.preventDefault();
+  function action(label: string, run: () => void, title: string) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.title = title;
+    button.onclick = run;
+    bar.append(button);
+    return button;
+  }
+  if (trail.length) action("← Back", back, "Previous location (Shift+F12)").setAttribute("aria-keyshortcuts", "Shift+F12");
+  if (next) action("Definition ↗ " + next.word, next.jump, "Go to definition of " + next.word).className = "jump";
+
+  if (trail.length) {
+    const clear = action("×", () => { trail.length = 0; navigation(); }, "Clear jump history");
+    clear.setAttribute("aria-label", clear.title);
+  }
+  menu = bar;
+  document.body.append(bar);
+  positionMenu();
+  window.visualViewport?.addEventListener("resize", positionMenu);
+  window.visualViewport?.addEventListener("scroll", positionMenu);
+}
+
 const editors = new WeakMap<Input, () => void>();
+
+function forget(input: Input) {
+  for (let i = trail.length - 1; i >= 0; i--) {
+    if (trail[i].block === input) trail.splice(i, 1);
+  }
+  if (menu) navigation();
+}
 
 export function destroyEditor(input: Input) {
   editors.get(input)?.();
   editors.delete(input);
+  forget(input);
 }
 
 export function editor(input: Input, blocks = (): Iterable<Input> => [input], scope?: Map<string, string>) {
@@ -107,8 +213,8 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
   layer.setAttribute("aria-hidden", "true");
   input.before(layer);
   input.setAttribute("aria-autocomplete", "list");
-  input.setAttribute("aria-keyshortcuts", "Control+Space F12");
-  input.title ||= "Ctrl+Space for suggestions · Tab to complete · Esc to dismiss · F12 or Ctrl/⌘-click for definition";
+  input.setAttribute("aria-keyshortcuts", "Control+Space F12 Shift+F12");
+  input.title ||= "Ctrl+Space for suggestions · Tab to complete · Esc to dismiss · F12 or Ctrl/⌘-click for definition · Shift+F12 to go back";
 
   const list = document.createElement("div");
   list.className = "completions";
@@ -182,9 +288,12 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
     const rect = caret(layer, cursor);
     document.body.append(list);
     const top = rect.bottom + 5;
-    const above = top + list.offsetHeight > innerHeight && rect.top > innerHeight - top;
-    list.style.top = Math.max(4, above ? rect.top - list.offsetHeight - 5 : top) + "px";
-    list.style.left = Math.max(4, Math.min(rect.left, innerWidth - list.offsetWidth - 4)) + "px";
+    const view = window.visualViewport;
+    const x = view?.offsetLeft ?? 0, y = view?.offsetTop ?? 0;
+    const right = x + (view?.width ?? innerWidth), bottom = y + (view?.height ?? innerHeight);
+    const above = top + list.offsetHeight > bottom && rect.top - y > bottom - top;
+    list.style.top = Math.max(y + 4, above ? rect.top - list.offsetHeight - 5 : top) + "px";
+    list.style.left = Math.max(x + 4, Math.min(rect.left, right - list.offsetWidth - 4)) + "px";
     list.scrollTop = 0;
     input.setAttribute("aria-controls", list.id);
     navigated = explicit;
@@ -193,31 +302,28 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
     window.addEventListener("scroll", scroll, true);
   }
 
-  function jump() {
-    const target = definitionAt(input, blocks(), input.selectionStart);
-    if (!target) return false;
-    close();
+  function jump(offer = false) {
+    const start = input.selectionStart, end = input.selectionEnd;
+    const target = definitionAt(input, blocks(), start);
+    if (!target || (target.block === input && target.at <= start && start <= target.at + target.word.length)) return false;
     const { block, at, word } = target;
-    const details = block.closest("details");
-    if (details) details.open = true;
-    block.closest(".phrase")?.querySelector<HTMLButtonElement>('.fold[aria-expanded="false"]')?.click();
-    block.focus({ preventScroll: true });
-    block.setSelectionRange(at, at + word.length);
-    // A definition can be hundreds of lines into an expanded block.
-    const overlay = block.previousElementSibling as HTMLElement;
-    const rect = caret(overlay, at);
-    const box = block.getBoundingClientRect();
-    block.scrollTop += rect.top - box.top - box.height / 2;
-    overlay.scrollTop = block.scrollTop;
-    window.scrollBy(0, caret(overlay, at).top - innerHeight / 2);
+    function follow() {
+      close();
+      trail.push({ block: input, start, end });
+      reveal({ block, start: at, end: at + word.length });
+    }
+    if (offer) navigation({ word, jump: follow });
+    else follow();
     return true;
   }
 
   function keydown(event: KeyboardEvent) {
     const { key, ctrlKey, metaKey, altKey, shiftKey } = event;
+    dismiss();
     if (event.isComposing) return;
-    if (key === "F12" && !ctrlKey && !metaKey && !shiftKey && !altKey) {
-      if (!jump()) return;
+    if (key === "F12" && !ctrlKey && !metaKey && !altKey) {
+      if (shiftKey && trail.length) { close(); back(); }
+      else if (shiftKey || !jump()) return;
     } else if (ctrlKey && key === " " && !altKey && !metaKey) suggest(true);
     else if (!accept) return;
     else if (ctrlKey || metaKey || altKey || shiftKey) {
@@ -236,7 +342,12 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
     layer.scrollTop = input.scrollTop;
     layer.scrollLeft = input.scrollLeft;
   }
-  function paint() {
+  let painted = input.value;
+  function paint(edited = false) {
+    // Programmatic replacements load a different example.
+    if (edited) moveLocations(trail, input, painted);
+    else if (painted !== input.value) forget(input);
+    painted = input.value;
     const names = new Set(scope ? scope.keys() : [...prelude.keys(), ...live]);
     for (const { name } of draft(input).bindings) names.add(name);
     layer.replaceChildren(highlightForm(input.value, names), "\n");
@@ -247,14 +358,26 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
   list.onmousedown = e => e.preventDefault();
   input.addEventListener("scroll", sync, options);
   input.addEventListener("keydown", keydown, options);
+  // A normal tap places the caret. Never intercept text selection or long presses.
+  let touch = false;
+  function dismiss() {
+    if (menu?.querySelector(".jump")) navigation();
+  }
   input.addEventListener("click", event => {
-    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && jump()) event.preventDefault();
+    if (event.ctrlKey || event.metaKey) {
+      if (!event.altKey && !event.shiftKey && jump()) event.preventDefault();
+    } else if (touch && document.activeElement === input && input.selectionStart === input.selectionEnd) jump(true);
   }, options);
-  input.addEventListener("blur", close, options);
-  input.addEventListener("pointerdown", close, options);
+  input.addEventListener("blur", () => { close(); dismiss(); }, options);
+  input.addEventListener("pointerdown", event => {
+    dismiss();
+    touch = event.pointerType === "touch" || event.pointerType === "pen";
+    close();
+  }, options);
   input.addEventListener("input", event => {
     close();
-    paint();
+    dismiss();
+    paint(true);
     if (!inserting && event instanceof InputEvent && !event.isComposing &&
         (event.inputType === "insertText" || event.inputType === "deleteContentBackward")) suggest(false);
   }, options);

@@ -69,7 +69,10 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 #mix button:hover { border-color: #ccc; }
 #mix #solo { padding: .12em .3em; font: inherit; color: #ddd; }
 #mix #solo[aria-pressed=true] { color: #111; background: #ffed50; text-decoration: none; }
+.touch-help { display: none; }
 @media (pointer: coarse) {
+  .keyboard-help { display: none; }
+  .touch-help { display: inline; }
   #mix button { min-height: 2.4em; }
   #mix kbd { display: none; }
 }

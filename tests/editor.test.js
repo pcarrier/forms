@@ -3,7 +3,7 @@ import { runtime, stork } from "../wat/harness.mjs";
 import { scopeNames } from "../src/sap";
 import { formTokens } from "../src/syntax";
 import { completionRange, declarations, publicName, suggestions } from "../src/complete";
-import { definitionAt, setPrelude, updateVocabulary, vocabulary } from "../src/editor";
+import { definitionAt, moveLocations, setPrelude, updateVocabulary, vocabulary } from "../src/editor";
 
 function tokens(source) {
   return [...formTokens(source)].map(({ start, end, kind }) => [kind, source.slice(start, end)]);
@@ -116,4 +116,21 @@ test("jump resolves visible definitions by exact source offset, including drafts
   expect(find(code.value.lastIndexOf("pick"))).toBeUndefined();
   lib.value = "def pick #f";
   expect(find(0).at).toBe(4);
+});
+
+test("nested return points follow edits in their own block, including undo", () => {
+  const before = "{ low ( dup ) mid ( low ) } enter mid";
+  const block = { value: before };
+  const outside = { block: { value: "mid" }, start: 1, end: 1 };
+  const mid = before.lastIndexOf("mid"), low = before.lastIndexOf("low");
+  const trail = [outside, { block, start: mid, end: mid + 3 }, { block, start: low + 1, end: low + 1 }];
+  const edit = text => {
+    const previous = block.value;
+    block.value = text;
+    moveLocations(trail, block, previous);
+    return trail.map(({ start, end }) => [start, end]);
+  };
+  expect(edit(before.replace("dup", "dup swap"))).toEqual([[1, 1], [mid + 5, mid + 8], [low + 6, low + 6]]);
+  expect(edit(before)).toEqual([[1, 1], [mid, mid + 3], [low + 1, low + 1]]);
+  expect(edit(before.slice(0, low))).toEqual([[1, 1], [low, low], [low, low]]);
 });

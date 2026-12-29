@@ -88,6 +88,12 @@ from VM scopes where available. It recognizes `def`, maps followed by
 In Beats, definitions run before the music. Earlier blocks contribute
 names to later ones, including edits you haven’t played yet.
 
+On a touchscreen, tap a word with an editable definition, then tap
+**Definition**. Follow more words and use **Back** to retrace your steps.
+With a keyboard, use F12 on the word or Ctrl-click or Command-click it.
+Shift+F12 goes back one jump. Editing a definition preserves the trail.
+Use **×** to clear it.
+
 Expand a file in **Sources** to see it with syntax highlighting. The arrow
 opens the original file. **Sources** shows separate Brotli sizes for the page
 and its runtime. **Page**
@@ -446,8 +452,8 @@ The others stay visible as dimmed previews.
 
 Each block starts folded to its first line. The supplied blocks start
 with a `#c` comment. Click the title to expand the code, edit it and
-press Ctrl or Command + Enter to run it. Put the cursor on a word and
-press F12, or Ctrl-click or Command-click it, to open its definition.
+press Ctrl or Command + Enter to run it. To follow a word into a folded
+block, tap it and choose **Definition**, or put the cursor on it and press F12.
 Select an expression first to inspect its value without changing the loop.
 Escape returns to the live result. Add Shift to run the whole program.
 Successful edits take effect on the next bar. Beats allows one million
