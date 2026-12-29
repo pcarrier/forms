@@ -8,6 +8,14 @@
   saw      ( 'sawtooth tone )
   square   ( 'square tone )
   noise    { 'wave 'noise 'attack #u32 1 }
+  #c "Cycle a numeric setting on the grid, or on this voice's hits in each bar."
+  control-pattern (
+    over vec? [ over size #i32 0 > ] [ #f ] if !
+      [ "Use a nonempty control vector." fault ] when
+    over [ num? ! [ "Control patterns need numbers." fault ] when ] each
+    { } swap 'per-step swap set swap 'values swap set )
+  per-step ( #t control-pattern )
+  per-hit  ( #f control-pattern )
   #c "Start a noise layer at a fraction of the tape. Try noise #f64 0.25 noise-at."
   noise-at ( 'noise-at swap set )
   #c "Seed each table by its length. Each random word supplies four signed 16-bit samples."
@@ -214,11 +222,16 @@
            #u32 700 #u32 580 #u32 480 #u32 440
            #u32 1200 #u32 2100 #u32 3200 #u32 4600 ] cycle )
   wander ( [ #f64 -0.48 #f64 0.18 #f64 0.48 #f64 -0.18 ] cycle pan )
+  echo-gain (
+    { } swap 'ratio >sym swap set enter
+    dup 'level get dup map? [
+      dup 'values get [ >f64 ratio * ] map 'values swap set
+    ] [ >f64 ratio * ] if gain leave )
   #c "Echo a single layer, darkening the repeats as they cross the stereo field."
   echoes ( dup rot swap mix swap
-           dup 'level get #f64 0.42 * gain three behind #f64 -0.58 pan
+           #f64 0.42 echo-gain three behind #f64 -0.58 pan
            #u32 1700 lowpass dup rot swap mix swap
-           dup 'level get #f64 0.48 * gain six behind #f64 0.62 pan
+           #f64 0.48 echo-gain six behind #f64 0.62 pan
            #u32 920 lowpass mix )
   bloom ( #f64 0.42 room #u32 110 attack #u32 360 hold #u32 2150 ms )
 } enter

@@ -1,9 +1,6 @@
 {
   first "night" start #i64 42 param "seed"
-  words [ "choose" "join" "line" "link" "def" "eval" "if" "when" "dup" "over" "swap" "rot" "drop"
-    "seed" "world" "scene" "go" "again" "place" "stranger" "get" "set" "enter" "each-index"
-    "track" "station" "stops" "shuffle" "reveal" "case" "guess" "guests" "reseed"
-    "contact" "source" "spell" "echo" ]
+  words [ "seed" ]
   examples {
     'night [ "Night shift" "Follow a choice. To change where it leads, edit the scene number before go. Scene 0 is the first call." "Eight minutes" "☾" ]
     'alibi [ "Alibi" "Choose a suspect. For the seating chart, change reveal to #t on the first line. Try naming the guests yourself." "Case notes" "♢" ]

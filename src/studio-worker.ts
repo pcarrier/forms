@@ -1,4 +1,5 @@
 import createVM from "../wat/runtime.js";
+import { scopeNames } from "./sap";
 import type { renderer, Shader } from "./picture/gpu";
 import { prepare, run, type Job } from "./studio-run";
 
@@ -13,7 +14,10 @@ onmessage = async ({ data }: MessageEvent<Job>) => {
     const vm = await ready;
     const { picture, width, height, time = 0 } = data;
     if (!picture || !width || !height) {
-      self.postMessage({ result: run(vm, data) });
+      const result = run(vm, data);
+      const state = vm.displayVM(0);
+      const contexts = state && JSON.parse(state)[5];
+      self.postMessage({ result, words: contexts && scopeNames(contexts) });
       return;
     }
     const { setup, compiler, library } = picture;

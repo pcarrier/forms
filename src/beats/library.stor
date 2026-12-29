@@ -51,7 +51,7 @@
   blues          ( "321132" scale )
   #c "Each voice writes one bar into the score."
   bpm ( dup kind U32Kind = ! [ "Use #u32 for bpm." fault ] when
-        dup #u32 40 < over #u32 220 > | [ "Use 40 to 220 for bpm." fault ] when
+        dup #u32 40 < over #u32 240 > | [ "Use 40 to 240 for bpm." fault ] when
         dup >str " bpm" + rot swap say swap 'bpm swap set )
   #c "Percentage of each eighth occupied by its first sixteenth. 50 is straight."
   swing ( dup kind U32Kind = ! [ "Use #u32 for swing." fault ] when
@@ -153,6 +153,52 @@
           "" zero [ dup bar-steps < ] [
             swap over play eval + swap one +
           ] while drop leave )
+  #c "Keep the onset as part/whole through each subdivision. Round only at a hit."
+  subdivide (
+    dup sym? [ >str ] when
+    dup vec? over str? | ! [ "Use symbols, strings or vectors in seq." fault ] when
+    dup size #i32 0 = [ "Use a nonempty sequence." fault ] when
+    dup size >f64
+    { } 'first >sym over2 part * set 'whole >sym over2 whole * set
+        nip swap 'items >sym swap set enter
+    items size >u32 [
+      { } 'part >sym first i >f64 + set enter
+      items i get items vec? [ subdivide ] [
+        dup #u8 46 = [ drop ] [
+          chars swap #u get-or dup undef? [ "Use x, X, 1–8 or . in seq." fault ] when
+          rpush part rpush whole rpush [ place-hit ] +
+        ] if
+      ] if leave
+    ] each-index leave )
+  #c "In repetition i, a hit falls at (i + part/whole) / repeats of the span."
+  place-hit (
+    dup i >f64 * rot + length >f64 * swap repeats >f64 * / #f64 0.5 + >u32
+    dup length >= [ drop length one - ] when swap set )
+  #c "Compile the hits once. A later hit wins and rests let earlier hits through."
+  overlay (
+    { part #f64 0 whole #f64 1 } swap 'repeats >sym swap set swap 'bars >sym swap set enter
+    { } 'length >sym bar-steps bars * set enter
+    [ ] swap [ subdivide ] each
+    { } swap 'phrase >sym swap set enter
+    { } repeats [ phrase eval ] each-index leave
+    { } swap 'hits >sym swap set enter
+    [ bar bars % bar-steps * + hits swap "." get-or ] steps leave leave leave )
+  stack ( one one overlay )
+  seq ( [ ] swap rpush stack )
+  alt ( dup vec? ! [ "Give alt a vector of sequences." fault ] when
+        dup size #i32 0 = [ "Give alt at least one sequence." fault ] when cycle seq )
+  #c "Repeat within a bar or stretch across several bars."
+  check-rate ( dup one < over #u32 64 > | [ "Use a factor from 1 to 64." fault ] when )
+  fast ( check-rate swap [ ] swap rpush one rot overlay )
+  slow ( check-rate swap [ ] swap rpush swap one overlay )
+  rev ( seq { } swap 'line >sym swap set enter
+        [ bar-steps one - swap - line swap note ] steps leave )
+  #c "Choose a decision number and the percentage of hits to drop."
+  degrade (
+    dup #u32 100 > [ "Use a percentage from 0 to 100." fault ] when
+    { } swap 'percent >sym swap set swap 'salt >sym swap set enter
+    seq { } swap 'line >sym swap set enter
+    [ dup salt + percent chance [ drop "." ] [ line swap note ] if ] steps leave leave )
   #c "Shift a pattern left by N steps, wrapping at its end."
   shift ( swap check-phrase swap
           { } swap 'offset >sym swap set

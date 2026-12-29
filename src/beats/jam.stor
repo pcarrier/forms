@@ -1,0 +1,61 @@
+#c "Tempo · swing the grid in D minor"
+[ tempo 40 240 1 bpm ] #u32 114 slider
+[ bounce 50 70 1 % ] #u32 56 slider
+tempo bpm bounce swing D minor
+
+#c "Kick · split the last beat into two"
+[ X . X [ . x ] ] seq kick
+
+#c "Snare · alternate the pickup each bar"
+[ [ . X . X ] [ . X [ . . . x ] X ] ] alt snare
+
+#c "Hat · lay a three against the offbeats"
+[ [ . X . X . X . X ] [ x x x ] ] stack hat
+
+#c "Bass · fold the phrase back on every fourth bar"
+[ 1 . [ 1 5 ] . 6 [ . 3 ] 5 . ] seq
+four every [ rev ] when bass
+
+#c "Pluck · trade two melodies across the stereo field"
+[ [ 8 . [ 5 6 ] . 3 . 5 . ] [ . 8 6 . [ 3 2 ] . 5 3 ] ] alt pluck
+
+#c "Chords · stretch the stabs over two bars"
+[ 1 . . 6 . . 3 . 5 . . . . 3 . . ] two slow chord
+
+#c "Drums · give each hat its own accent"
+'kick-sound layers
+  sine #u32 52 pitch #f64 3.8 bend #u32 64 sweep
+       #f64 0.34 gain #u32 360 ms mix
+set
+'snare-sound layers
+  triangle #u32 185 pitch #f64 0.10 gain #u32 130 ms mix
+  noise #u32 2300 bandpass #f64 0.17 gain #u32 170 ms mix
+set
+'air-sound layers
+  noise #u32 4100 highpass #f64 0.1 gain #u32 1100 ms #f64 0.4 room mix
+set
+'hat-sound layers
+  noise #u32 7000 highpass #u32 90 ms
+    [ #f64 0.05 #f64 0.09 #f64 0.06 ] per-hit gain mix
+set
+
+#c "Bass tone · let the filter move on a five-step cycle"
+'bass-sound layers
+  saw [ #u32 320 #u32 1100 #u32 480 #u32 750 #u32 2100 ] per-step lowpass
+    #f64 1.8 resonance #f64 0.17 gain #u32 255 ms mix
+  sine #f64 0.15 gain #u32 310 ms mix
+set 'patch 'bass set
+
+#c "Pluck tone · pan each note and vary its length"
+'pluck-sound layers
+  triangle [ #f64 -0.65 #f64 0.65 #f64 0 ] per-hit pan
+    [ #u32 210 #u32 390 #u32 550 ] per-hit ms
+    #f64 0.14 gain #f64 0.35 room mix
+set 'patch 'pluck set
+
+#c "Chords · soft thirds and fifths"
+'chord-sound layers
+  sine #f64 0.09 gain #u32 660 ms #f64 0.32 room mix
+  sine two above #f64 0.075 gain #u32 590 ms mix
+  sine four above #f64 0.06 gain #u32 700 ms mix
+set 'patch 'chord set

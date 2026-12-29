@@ -72,7 +72,22 @@ it using the links above.
   the same [Form renderer](public/automaton.stor) and run with page
   JavaScript disabled.
 
-**Sources** shows separate Brotli sizes for the page and its runtime. **Page**
+### Editing Form
+
+Type part of a word or press Ctrl+Space to see suggestions. Use ↑ and ↓
+to choose, Tab to insert or Esc to dismiss. Enter inserts a newline
+unless you opened the list explicitly or moved through it. You can also
+click a suggestion. Try `floor` in Beats to find `four-on-the-floor`.
+
+The [editor](src/editor.ts) combines the page’s vocabulary with names
+from VM scopes where available. It recognizes `def`, maps followed by
+`enter` and slider declarations in unfinished code without running it.
+In Beats, definitions run before the music. Earlier blocks contribute
+names to later ones, including edits you haven’t played yet.
+
+Expand a file in **Sources** to see it with syntax highlighting. The arrow
+opens the original file. **Sources** shows separate Brotli sizes for the page
+and its runtime. **Page**
 counts the main file list, examples and editable STOR blocks. **Runtime** counts
 the files in the folded list, including any debugger, with the compiled WASM
 module counted once in place of its WAT files. Each bar shows the language
@@ -332,13 +347,44 @@ each three-cell neighborhood to select one bit of the rule.
 
 ### Form beats
 
-Playback starts on demand at 100% volume. Press **play**, edit a block,
-then press Ctrl or Command + Enter to run it.
+Try [Jam](https://formic.id/beats#preset=jam). Press **play** and **expand**
+to watch the notes light up in the code. Replace the first `X` in the kick
+with `[ x x ]` and press Ctrl or Command + Enter. The upper strip shows
+the queued bar. The playhead stays on the lower strip until the change
+takes effect. For a computed pattern, the editor can flash the voice
+word on each hit when it can’t match the individual source notes.
+
+Choose **blank** to build a piece from scratch. It starts silent with a
+tempo slider, A minor and a kit of seven sounds. Choose **+ block** and
+pick **Groove · Night drive**, then press **play**. Playback starts at
+100% volume.
+
+Use **+** above any music block to insert there. **+ block** appends
+at the end of the music. Pick a [premade block](src/beats/blocks.stor)
+to run it immediately, or **Write your own** to open an empty editor.
+When several blocks set the same instrument, the last pattern plays.
+The others stay visible as dimmed previews.
+
+Each block starts folded to its first line. The supplied blocks start
+with a `#c` comment. Click the title to expand the code, edit it and
+press Ctrl or Command + Enter to run it.
 Select an expression first to inspect its value without changing the loop.
 Escape returns to the live result. Add Shift to run the whole program.
 Successful edits take effect on the next bar. Beats allows one million
 STORM steps per bar. If an edit fails or exceeds that budget, the last
-good loop keeps playing. **Copy link** stores edits in the URL fragment.
+good loop keeps playing. **Copy link** stores edits, new blocks and their
+positions in the URL fragment.
+
+Expand a block and choose **remove** to discard it. Beats clears scheduled
+audio and rebuilds the current bar from the remaining submitted code.
+Other drafts stay intact. If a surviving block needs a deleted definition,
+playback stops and the editor opens the error. Links remember removals.
+The two bootstrap blocks that load STORK and the notebook stay in place.
+
+Click a voice to mute it. Shift-click to solo it, or turn on **solo**
+and tap the voice. Click **all** to restore the full mix. These listening
+controls reset on a preset change and stay out of shared links. Use
+Alt + Enter to toggle playback and Ctrl or Command + . to stop.
 
 Choose a piece to edit its tempo, scale, progression and sections. Each
 pattern has its own playhead. The instrument blocks show the layers that
@@ -349,13 +395,51 @@ pointer over a spectrogram to read the time in milliseconds and frequency
 in hertz. The logarithmic scale runs from 20 Hz at the bottom to 16 kHz
 at the top.
 
+#### Patterns that fit the bar
+
+Use nested Form vectors to subdivide a beat. Try these together in
+**blank**. Each inner group occupies one slot of the outer group.
+
+```stor
+[ X [ x x ] . X ] seq kick
+[ [ . X . X ] [ . X [ . x ] X ] ] alt snare
+[ [ x x x ] "X.X.X.X.X.X.X.X." ] stack hat
+[ 1 5 6 3 ] two slow bass
+[ 1 3 5 [ 8 6 ] ] two fast four every [ rev ] when pluck
+```
+
+- `seq` fits one sequence into the bar. `alt` chooses the next sequence
+  each bar. `stack` overlays them on one voice. A later hit wins a collision.
+- `fast` repeats a sequence within one bar. `slow` stretches it across
+  bars. Both take a factor from 1 to 64.
+- `rev` reverses the grid. `seven #u32 35 degrade` uses decision seven
+  to drop each hit with a 35% probability. All these words return
+  pattern strings, so you can still use `shift`, `harmony` or `fill`.
+
+Timing rounds to the nearest sixteenth after subdivision, with late hits
+clamped to the last step. Changing the meter changes the grid.
+
+Pattern a sound setting with a vector of numbers. `per-step` advances
+on every step, including rests, and continues across bar lines. `per-hit`
+advances only when the voice plays and starts over each bar. Try this
+after the pluck pattern above.
+
+```stor
+'pluck-sound layers
+  saw [ #u32 1200 #u32 900 #u32 3100 ] per-step lowpass
+    [ #f64 -0.65 #f64 0.65 ] per-hit pan
+    #f64 0.12 gain #u32 230 ms mix
+set 'patch 'pluck set
+```
+
 #### Live controls
 
+Every preset has a tempo slider from 40 to 240 BPM in one-BPM steps.
 Any block can declare a [slider](src/plot/sliders.stor). Try this in
 the first block of **blank**, then run `four-on-the-floor` below it.
 
 ```stor
-[ tempo 60 180 1 bpm ] #u32 120 slider
+[ tempo 40 240 1 bpm ] #u32 120 slider
 [ shuffle 50 70 1 ] #u32 54 slider
 tempo bpm A minor shuffle swing
 ```
@@ -409,9 +493,9 @@ to teach the instrument a word. For a vowel glide without words, try
 
 #### Patterns and instruments
 
-Choose **blank** for a silent score with seven starter instruments.
-Keep the first block in A minor. Replace the second block with these
-lines for a groove in 7/8 grouped as 2 + 2 + 3.
+In **blank**, keep the first block in A minor. Choose **+ block** and
+**Write your own**. Enter these lines for a groove in 7/8 grouped as
+2 + 2 + 3.
 
 ```text
 seven eight meter #u32 57 swing
@@ -443,8 +527,10 @@ Try `D dorian`, `E phrygian` or `A "2122122" scale` for custom semitone steps.
 Add a block for `'hat mute`, `'pluck three '8 hit`, or a new
 definition such as `{ spiral ( seven rotating-arp ) } enter spiral`.
 
-Change the number before `seed!` in the first block to hear a new take.
-The [toy PRNG](src/examples/prng.stor) and all nine pieces use the same
+Move **seed** in the first block of a generative piece for a new take.
+The slider binds the word `seed` directly. For a fixed seed in your own
+program, try `#u32 89 seed!`. **Copy link** includes slider values.
+The [toy PRNG](src/examples/prng.stor) and the generative pieces use the same
 `xorshift64*` from [STORK](src/stork.stor). A choice depends on the seed,
 bar and a decision number. Revisit a bar and you get the same notes. Give
 two parts the same decision number and they can agree on a fill.
@@ -491,11 +577,13 @@ reflecting at the scale boundaries. `euclid` spaces them across the bar.
 - [Orbit](src/beats/orbit.stor) shifts the accents in 7/8 from 2 + 2 + 3
   to 3 + 2 + 2. The reed melody, percussion and strings line up again
   after 495 bars while the accompaniment keeps changing.
+- [Jam](src/beats/jam.stor) plays six voices in D minor. Try changing
+  the five-step bass filter cycle against the reversing bass phrase.
 
 In the sound blocks, `two above` adds a diatonic third, `three behind` delays a layer by
 three steps and `echoes` mixes two progressively softer stereo repeats.
-Edit a layer’s signal path in STOR with `route`. In the **blank** pluck
-block, insert `#f64 0.4 room [ 'gain 'pan 'room ] route` before `mix`
+Edit a layer’s signal path in STOR with `route`. In **blank**, open
+**Starter kit**. On the pluck layer, insert `#f64 0.4 room [ 'gain 'pan 'room ] route` before `mix`
 to hear only the reverb. Add `'out` after `'room` inside the brackets
 to hear the direct sound too.
 
@@ -523,8 +611,9 @@ device’s sample rate. Edit `spectrum-rows`,
 A separate VM runs the [workspace](src/beats/workspace.stor). It builds
 the block and preview views, handles shortcuts and shared links, tracks
 selections and schedules playback. It treats drafts
-as text so you can still share a program with a syntax error. The 64 KiB
-limit counts the UTF-8 bytes in the blocks before the workspace quotes them.
+as text so you can still share a program with a syntax error. There’s room
+for 64 blocks and 64 KiB beyond the size of the shipped library. The
+workspace counts UTF-8 bytes before quoting the blocks.
 
 The music worker evaluates each edit with browser bindings disabled.
 The debugger shows this instance. An isolated instance of the same STORM
@@ -549,8 +638,10 @@ arguments. The session requests the whole batch as the result of the
 workspace call. The [Web Audio adapter](src/synth.ts) schedules it
 against the audio clock.
 
-Expand the blocks below the instruments to edit the words used by the music.
-These definitions run first. A folded block shows its first line of code.
+Expand **Definitions** to edit the words used by the music. STORK and
+the notebook load first, followed by the editable definitions in order.
+Use **+** to insert a definition or **+ definition** to append one.
+All definitions run before the music.
 The editor highlights words the program defines,
 including your own. **Sources** shows the page, editor and audio code.
 Expand **Runtime** for the worker and VM.

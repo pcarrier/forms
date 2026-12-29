@@ -2,7 +2,7 @@ import { slider, type Slider } from "./slider";
 import createVM from "../wat/runtime.js";
 import { createController, createEvaluator } from "./evaluate";
 import type { Drawing } from "./plot/drawing";
-import { editor, updateVocabulary } from "./beats/editor";
+import { editor, setPrelude, updateVocabulary } from "./editor";
 import { source } from "./sources";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
@@ -24,6 +24,7 @@ const [vm, entries] = await Promise.all([createVM(), Promise.all([...links].map(
   throw problem;
 });
 const { workspace, ...sources } = Object.fromEntries(entries);
+setPrelude(sources.stork, sources.pen, sources.sliders);
 const run = createController(vm, sources.stork, workspace);
 
 type Command =
@@ -86,7 +87,7 @@ async function copy(params: [string, string][]) {
   }
 }
 
-let strokes: Drawing = { path: "", offsets: new Uint32Array(1), controls: [] };
+let strokes: Drawing = { path: "", offsets: new Uint32Array(1), controls: [], words: [] };
 let animation = 0;
 function apply(commands: Command[], drawing?: Drawing) {
   const samples: Sample[] = [];
@@ -121,6 +122,7 @@ function apply(commands: Command[], drawing?: Drawing) {
       }
       case "page":
         select("examples", cmd[1]);
+        updateVocabulary([]);
         code.value = cmd[2];
         code.rows = Math.max(5, code.value.split("\n").length);
         paint();
@@ -143,7 +145,9 @@ function apply(commands: Command[], drawing?: Drawing) {
       case "render": {
         const [, id, program] = cmd;
         void plot(id, program).then(
-          result => send("resolved", { id, error: "", length: result.offsets.length - 1, controls: result.controls }, result),
+          result => send("resolved", {
+            id, error: "", length: result.offsets.length - 1, controls: result.controls, words: result.words,
+          }, result),
           problem => send("resolved", { id, error: problem.message }),
         );
         break;

@@ -23,9 +23,15 @@ export function createWorkspace(vm: VM, workspace: string, setup: string[], piec
 export function musicSession(stork: string, reader: string,
     dispatch: (event: string, data: object, frame?: Frame) => void) {
   const evaluate = createEvaluator("beats", [stork, reader]);
-  return async (id: number, count: number, inspecting: boolean, program: string) => {
+  return async (id: number, count: number, inspecting: boolean, program: string, slots: number[]) => {
     const { frame, error: message, index = 0 } = await evaluate(id, program, count, inspecting);
-    if (!frame) return dispatch("rejected", { id, index, message });
+    if (!frame) return dispatch("rejected", { id, index: slots[index] ?? 0, message });
+    // Replies use execution order. Each request carries the stable row IDs
+    // it ran, including when a new block arrived while the worker was busy.
+    const results = frame.results;
+    frame.results = [];
+    slots.forEach((slot, i) => { frame.results[slot] = results[i]; });
+    for (const group of frame.controls?.sliders ?? []) group[0] = slots[group[0]];
     const { next, clock, master } = frame.score;
     const info = { ...frame.controls, next, clock, master, rows: frame.results.length };
     dispatch("resolved", { id, info }, frame);

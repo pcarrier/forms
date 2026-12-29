@@ -39,9 +39,15 @@
     'crystal { 'name "Crystal" 'ink 'Iris
                'hint "Set twist to 30° to open gaps between the hexagons. Reduce spacing to overlap them." }
   }
-  words [ "forward" "jump" "turn" "branch" "polygon" "repeat" "i" "slider" "subdivide"
-          "def" "if" "when" "enter" "leave" "eval" "dup" "swap" "grow" "fold" "ring"
-          "gasket" "crystal" "frond" "carpet" "edge" "L" "R" "F" "A" "B" ]
+  #c "Collect only symbol keys from the sketch's live scopes. Use primitive
+      <contexts <contexts rpop enter to put STORK back on top temporarily
+      so a sketch can redefine any of the words used to collect names."
+  vocabulary "
+    [ ] %35 %35 %25 %8 drop
+    [ dup map? [
+        [ drop dup sym? [ >str rpush ] [ drop ] if ] each-kv
+      ] [ drop ] if
+    ] each leave"
   #c "Assemble source for a separate, bounded VM. No browser bindings."
   compile (
     { } swap 'settings >sym swap set enter
@@ -60,7 +66,7 @@
       drop { } swap 'key >sym swap set enter
       [ "sample" ] key rpush examples key get 'name get rpush
           inks examples key get 'ink get get #u8 1 get rpush
-          key original compile rpush rpush leave
+          key original compile " [ ]" + rpush rpush leave
     ] each-kv )
   init (
     dup 'stork get "\n" + over 'sliders get + "\n" + over 'pen get + "\n" +
@@ -110,7 +116,7 @@
     'code field size #i32 4096 > [
       "Use up to 4 KiB of Form code." problem
     ] [
-      #t 'busy put [ "render" ] serial rpush draft compile rpush rpush
+      #t 'busy put [ "render" ] serial rpush draft compile vocabulary + rpush rpush
     ] if )
   redraw (
     playing [ pause ] when
@@ -132,13 +138,13 @@
     dup 'bindings field = ! refresh | 'refresh put
     'bindings swap update 'values swap update
     refresh [
-      [ "words" ] words input 'controls [ ] get-or [ #u8 0 get ] map + rpush rpush
       [ "sliders" ] input 'controls [ ] get-or rpush rpush #f 'refresh put
     ] when )
   resolved (
     #f 'busy put
     'id arg serial = [
       'error arg "" = [
+        [ "words" ] input 'words [ ] get-or rpush rpush
         accept-controls
         'length arg dup 'total put 'visible put
         [ "draw" ] preset ".svg" + rpush rpush "Live" "" #f status trace

@@ -1,3 +1,4 @@
+#c "Sliders · declare live controls and bind their values"
 #c "A slider is a quotation of data followed by a typed default.
     [ name min max step optional-unit ] default slider
     Bare numbers inside the quotation are symbols. Read them as decimals

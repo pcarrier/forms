@@ -112,14 +112,15 @@ export default defineConfig(() => {
   const vm = ["wat/storm.wat", "wat/form.wat", "wat/heap.wat", "wat/numeric.wat", "wat/stor.wat", "wat/snapshot.wat"];
   const inspector = ["src/storm.tsx", "src/sap-view.tsx"];
   const debuggerFiles = ["src/inspect.ts", "src/debug.ts", "src/debugger.tsx", ...inspector];
-  const shared = ["src/style.css", "src/sources.ts"];
+  const shared = ["src/style.css", "src/sources.ts", "src/syntax.ts"];
+  const editing = ["src/editor.ts", "src/complete.ts", "src/editor.css", ...shared];
   const programRuntime = {
     Browser: ["src/evaluate.ts", "src/worker.ts", ...browser],
     Debugger: debuggerFiles,
     VM: vm,
   };
-  const presets = ["techno", "voices", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "blank"];
-  const programs = ["notebook", "library", "sound", "perform", "plots", "lyrics", ...presets]
+  const presets = ["techno", "voices", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "jam", "blank"];
+  const programs = ["notebook", "library", "sound", "perform", "plots", "lyrics", "blocks", ...presets]
     .map(name => `src/beats/${name}.stor`);
   const shapes = ["pen.stor", "sliders.stor", "workspace.stor"];
   const studios = ["picture", "text", "yourself"];
@@ -130,7 +131,7 @@ export default defineConfig(() => {
         Form: ["/stork.stor", "/automaton.stor"],
         Examples: readdirSync("src/examples").filter(file => file.endsWith(".stor"))
           .sort().map(file => "src/examples/" + file),
-        Page: ["toy.html", "src/main.tsx", "src/app.tsx", "src/examples.ts", ...shared],
+        Page: ["toy.html", "src/main.tsx", "src/app.tsx", "src/examples.ts", "src/toy.css", ...editing],
       },
       runtime: {
         Browser: ["src/toy-worker.ts", "src/script.ts", "wat/browser.js", "src/fetch.ts", ...browser],
@@ -159,9 +160,9 @@ export default defineConfig(() => {
     "/beats.html": {
       inline: ["/stork.stor", "src/plot/sliders.stor", ...programs],
       main: {
-        Page: ["beats.html", "src/beats.css", "src/editor.css", ...shared],
+        Page: ["beats.html", "src/beats.css", ...editing],
         Editor: ["src/beats.ts", "src/beats/workspace.stor",
-          "src/beats/notebook.ts", "src/beats/editor.ts", "src/beats/session.ts"],
+          "src/beats/notebook.ts", "src/beats/pulse.ts", "src/beats/session.ts"],
         Audio: ["src/beats/score.stor", "src/beats/score.ts", "src/beats/player.ts", "src/synth.ts"],
       },
       runtime: programRuntime,
@@ -172,7 +173,7 @@ export default defineConfig(() => {
         Programs: ["/forage.stor", "/couriers.stor", "/orbits.stor", "/lace.stor", "/weave.stor"],
         Colony: ["src/ants-simulation.ts", "src/ants/world.ts", "src/ants/model.ts",
           "src/ants/fields.ts", "src/ants/grid.ts", "src/ants/clock.ts", "src/ants/draw.ts", "src/ants/share.ts"],
-        Page: ["ants.html", "src/ants.ts", "src/ants.css", "src/beats/editor.ts", "src/editor.css", ...shared],
+        Page: ["ants.html", "src/ants.ts", "src/ants.css", ...editing],
       },
       runtime: {
         Interpreter: ["src/ants/policy.ts", "src/ants-worker.ts", "src/sap.ts", "wat/runtime.js"],
@@ -186,7 +187,7 @@ export default defineConfig(() => {
         Shapes: shapes.map(file => "src/plot/" + file),
         Sketches: readdirSync("src/plot").filter(file => file.endsWith(".stor") && !shapes.includes(file))
           .sort().map(file => "src/plot/" + file),
-        Page: ["plot.html", "src/plot.ts", "src/plot/drawing.ts", "src/slider.ts", "src/plot.css", "src/beats/editor.ts", "src/editor.css", ...shared],
+        Page: ["plot.html", "src/plot.ts", "src/plot/drawing.ts", "src/slider.ts", "src/plot.css", ...editing],
       },
       runtime: programRuntime,
     },
@@ -203,7 +204,7 @@ export default defineConfig(() => {
         ...(page === "picture" ? { GPU: ["src/picture/gpu.ts", "src/picture/webgpu.ts", "src/picture/shader.ts"] } : {}),
         Page: [page + ".html", "src/studio.html", "src/studio.css", "src/studio.ts", "src/studio-worker.ts", "src/studio-run.ts",
           ...(page === "picture" ? ["src/slider.ts", "src/picture/viewer.ts"] : []),
-          "src/beats/editor.ts", "src/editor.css", ...shared],
+          ...editing],
       },
       runtime: studioRuntime,
     };

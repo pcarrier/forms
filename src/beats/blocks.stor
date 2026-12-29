@@ -1,0 +1,100 @@
+#c "Groove · Night drive"
+four-on-the-floor four backbeat
+offbeat-hats rolling-bass seven rotating-arp
+
+#c "Groove · Pocket shuffle"
+#u32 60 swing
+"X..x..X...x...x." kick four backbeat
+"x.Xx" four-times hat "1..5..3.1..8..5." harmony bass
+
+#c "Groove · Glass rain"
+"1645" progression
+three roots five shimmer
+"1...5.3." stabs seven rotating-arp
+
+#c "Groove · Five against three"
+five heartbeat three shimmer
+"1...8..5.." bells
+
+#c "Kick · Four on the floor"
+four-on-the-floor
+
+#c "Snare · Backbeat with a fill every four bars"
+four backbeat
+
+#c "Hat · Offbeats"
+offbeat-hats
+
+#c "Cymbal · Crash every four bars"
+bar four % zero = [ "X..............." ] [ rest ] if air
+
+#c "Bass · Rolling syncopation"
+rolling-bass
+
+#c "Chords · Offbeat stabs"
+"..1...3...1.5..." stabs
+
+#c "Pluck · Rotating arpeggio"
+seven rotating-arp
+
+#c "Pluck · A new five-note walk each bar"
+three [ #i32 1 #i32 -2 #i32 2 ] five nine walk
+five euclid harmony pluck
+
+#c "Voice · Sing a line"
+"1.3.5...8...5..." chord
+'chord-sound layers
+  saw "we are the sound" sing
+  #f64 0.18 gain #u32 100 hold #u32 350 ms mix
+set 'patch 'chord set
+
+#c "Voice · Vocoder"
+"5...3.1.5...8..." chord
+'chord-sound layers
+  saw "make it move now" chant
+  #f64 0.18 gain #u32 100 hold #u32 350 ms mix
+set 'patch 'chord set
+
+#c "Sound · Bass with a filter slider"
+four roots
+[ cutoff 100 3000 10 Hz ] #u32 820 slider
+'bass-sound layers
+  saw cutoff lowpass #f64 2 resonance
+  #f64 0.14 gain #u32 320 ms mix
+set 'patch 'bass set
+
+#c "Sound · Echoing bells"
+"1..3..5.8..." bells
+'pluck-sound layers
+  sine #f64 0.14 gain #u32 380 ms echoes
+set 'patch 'pluck set
+
+#c "Harmony · Four-bar progression"
+"1645" progression
+
+#c "Timing · Swing slider"
+[ shuffle 50 75 1 % ] #u32 58 slider
+shuffle swing
+
+#c "Kick · Nested doubles"
+[ X [ . x ] X [ x [ . x ] ] ] seq kick
+
+#c "Hat · Three against eight"
+[ [ x x x ] "X.X.X.X.X.X.X.X." ] stack hat
+
+#c "Bass · Alternate two cycles"
+[ [ 1 . 5 [ 3 1 ] ] [ 6 [ . 5 ] . [ 3 2 ] ] ] alt bass
+
+#c "Pluck · Mirror the phrase every other bar"
+[ 1 3 5 [ 8 6 ] ] two fast two every [ rev ] when pluck
+
+#c "Snare · Thin a roll at random"
+"Xxxx" four fast seven #u32 40 degrade snare
+
+#c "Sound · Ping-pong filter"
+[ 1 5 3 8 ] two fast pluck
+'pluck-sound layers
+  saw [ #f64 -0.65 #f64 0.65 ] per-hit pan
+    [ #u32 1200 #u32 900 #u32 3100 ] per-step lowpass
+    #f64 0.12 gain #u32 230 ms mix
+set 'patch 'pluck set

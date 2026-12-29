@@ -1,7 +1,12 @@
-#u32 82 bpm D dorian  #u32 808 seed!
+#c "Tempo, scale and seed"
+[ tempo 40 240 1 bpm ] #u32 82 slider
+[ seed 0 999 1 ] #u32 808 slider
+tempo bpm D dorian
 
+#c "Progression · pick eight bars of chord roots."
 [ "14171145" "14411157" "14171174" ] eight one held progression
 
+#c "Sections · drop out to let the echo ring."
 { section ( bar four / four % )
   #c "The engineer mutes the band to leave a single echo hanging."
   space? ( four every two #u32 55 chance & )
@@ -9,7 +14,7 @@
 [ "Offbeats" "Echo" "Bass break" "Return" ]
 section get say
 
-#c "Kick · change the pickup without moving the downbeat."
+#c "Kick · vary the pickup, keep the downbeat."
 section one = space? |
   [ "........X......." ]
   [ "X......." [ "..X....." "..X..x.." "X......." ] three choose +
@@ -32,13 +37,13 @@ if snare
   [ "..X...x." twice ".x.." #u32 60 #u32 70 lace ]
 ] section get eval space? [ drop rest ] when hat
 
-#c "Air · catch the gap with a spring hit. Otherwise drift in groups of seven."
+#c "Air · spring hits and groups of seven."
 [ [ space? ] [ ".............X.." ]
   [ seven #u32 38 chance ] [ rest ]
   [ "...x..X" ]
 ] cond air
 
-#c "Bass · write a two-bar hook. Keep its opening for a whole section."
+#c "Bass · hold the hook, vary the answer."
 [ [ space? ] [ "1..............." ]
   [ answer? ] [
     "1..3...." [ "5.....1." "..5..31." "8..5..7." ] eight choose +
@@ -54,7 +59,7 @@ if snare
   [ "..1." four-times "..1...1........." four fill ]
 ] section get eval space? [ drop rest ] when harmony chord
 
-#c "Pluck · call in thirds, then answer with the last note through the tape."
+#c "Pluck · thirds and a tape echo on the reply."
 [ "53" "85" "31" "75" ] two twelve held
 space? [ drop rest ] [
   answer? [ one note one euclid ] [ two euclid ] if

@@ -6,44 +6,92 @@
   max-blocks #u32 64
   supplied { }
   slider-values { } slider-bindings { }
+  channels [ "kick" "snare" "hat" "air" "bass" "chord" "pluck" ]
+  muted { } solo ""
+  inaudible (
+    solo "" = [ muted ] [
+      { } channels [ dup solo = [ drop ] [ #t set ] if ] each
+    ] if )
   count ( lines size >u32 )
+  row-count ( visible size >u32 )
   setup-count ( setup size >u32 )
   piece-count ( pieces preset get size >u32 )
   base ( setup pieces preset get + )
-  slot-at (
-    [ [ dup piece-count < ]               [ setup-count + ]
-      [ dup setup-count piece-count + < ] [ piece-count - ]
-    ] cond )
+  #c "A slot stays with its draft, result and URL key. Only the order changes.
+      Additional blocks name the slot they precede, so a single insertion
+      never puts the whole remainder of a piece in the share link."
+  #c "Blank used p1 for its scratchpad. Give the new kit a separate key
+      and keep p1 as the first user block, including in older shared links."
+  piece-number ( setup-count - dup #u32 0 > preset "blank" = & [ #u32 1 - ] when >str )
+  key-for (
+    dup setup-count < [ "d" swap >str + ] [
+      dup setup-count #u32 1 + = preset "blank" = &
+        [ drop "kit" ] [ "p" swap piece-number + ] if
+    ] if )
+  placement ( "i" swap piece-number + )
+  removed-key ( "x." swap key-for + )
+  #c "Removed preset slots retain their keys. Reuse empty extension slots."
+  next-slot (
+    base size >u32
+    [ dup count < [ lines over get undef? ! ] [ #f ] if ] [ #u32 1 + ] while )
+  before #i64 0  text ""
+  place (
+    { } swap 'anchor >sym swap set swap 'slot >sym swap set swap 'prior >sym swap set enter
+    [ ] prior size >u32 [
+      prior i get key-for anchor = [ slot rpush ] when
+      prior i get rpush
+    ] each-index
+    dup size prior size = [ slot rpush ] when leave )
+  initial-order (
+    [ ] piece-count [ setup-count i + rpush ] each-index
+    setup-count [ i rpush ] each-index )
+  #c "Rotate the visible rows so STORK and the notebook always run first."
+  execution (
+    [ ] visible
+    [ dup #u8 0 get #u32 0 = ! ] [ lpop rot swap rpush swap ] while swap + )
   display-index (
-    [ [ dup setup-count < ]               [ piece-count + ]
-      [ dup setup-count piece-count + < ] [ setup-count - ]
-    ] cond )
+    { } swap 'slot >sym swap set enter
+    #u32 0 [ dup row-count < [ visible over get slot = ! ] [ #f ] if ] [ #u32 1 + ] while leave )
   block-name ( "Block " swap #u32 1 + >str + )
-  #c "Build the whole notebook in the same response as the page change.
-      Given a slot and display index, return its slot, draft and view."
+  music-end ( #u32 0 display-index )
   editor-row (
-    { } swap block-name 'name >sym swap set
-        'definition >sym over2 setup-count < set enter
-    dup lines swap "" get-or [ ] swap lpush swap lpush
-    block-view rpush leave )
-  layout ( [ ] count [ i slot-at i editor-row rpush ] each-index )
-  block-key ( i setup-count < [ "d" i ] [ "p" i setup-count - ] if >str + )
-  #c "Use the same sparse edits for URL fragments and for unsaved drafts."
+    { } swap 'ordinal >sym swap set enter
+    { } 'name >sym ordinal block-name set
+        'group >sym ordinal music-end < [ "score" ]
+          [ over2 #u32 2 < [ "bootstrap" ] [ "library" ] if ] if set enter
+    dup lines swap get [ ] swap lpush swap lpush block-view rpush group rpush leave leave )
+  layout (
+    { } 'music-end >sym music-end set enter
+    [ ] row-count [ visible i get i editor-row rpush ] each-index leave )
+  #c "Restore inserts in slot order. Use the nearest surviving earlier
+      slot to the right as the anchor, even after deleting an anchor."
+  next-anchor (
+    i #u32 1 +
+    [ dup row-count < [ visible over get visible i get > ] [ #f ] if ] [ #u32 1 + ] while
+    dup row-count < [ visible swap get key-for ] [ drop "end" ] if )
   edits (
     { } 'original >sym base set enter
-    { } lines size >u32 [
-      lines i get original i #u get-or = ! [ block-key lines i get set ] when
+    { } count [
+      lines i get undef? [ i removed-key "1" set ] [
+        lines i get original i #u get-or = ! [ i key-for lines i get set ] when
+      ] if
+    ] each-index
+    row-count [
+      visible i get original size >u32 >= [
+        next-anchor dup "d0" = [ drop ] [ visible i get placement swap set ] if
+      ] when
     ] each-index leave )
   #c "Old links had four setup blocks, tempo, progression, groove and lead."
   legacy-slot (
     [ [ i #u32 4 < ] [ i ]
+      [ i #u32 5 = preset "blank" = & ] [ setup-count #u32 2 + ]
       [ i #u32 6 < ] [ setup-count i + #u32 4 - ]
       [ i #u32 7 = preset "blank" = ! & ] [ setup-count #u32 9 + ]
       [ dup size >u32 ]
     ] cond )
   write-block (
     { } swap 'text >sym swap set swap 'slot >sym swap set enter
-    slot max-blocks < [
+    slot max-blocks setup-count + piece-count + < [
       [ dup slot has ! ] [ "" rpush ] while
       slot text set
     ] when leave )
@@ -52,9 +100,26 @@
     base max-blocks [
       changes i >str has [ legacy-slot changes i >str get write-block ] when
     ] each-index
-    max-blocks [
-      changes block-key has [ i changes block-key get write-block ] when
-    ] each-index leave )
+    #c "The live block limit excludes removed slots, including in shared links."
+    #u32 0 max-blocks setup-count + piece-count + [
+      dup max-blocks < [
+        i #u32 2 >= changes i removed-key has & [
+          swap i #u write-block swap
+        ] [
+          changes i key-for has [ swap i changes i key-for get write-block swap ] when
+          #u32 1 +
+        ] if
+      ] when
+    ] each-index drop
+    { } 'restored >sym over2 set 'first >sym base size >u32 set enter
+    [ ] initial-order [ restored over get undef? [ drop ] [ rpush ] if ] each
+    restored size >u32 first - [
+      { } 'slot >sym i first + set enter
+      restored slot get undef? ! [
+        slot changes slot placement "d0" get-or
+        dup "d1" = [ drop "d0" ] when place
+      ] when leave
+    ] each-index leave leave )
 
   #c "Assemble a bar without parsing the user's code. The music VM evaluates
       each quoted block separately so errors still point at the right row."
@@ -64,19 +129,13 @@
     ] each-index
     { } swap 'blocks >sym swap set 'bar >sym bar >u32 set
         'slider-values >sym slider-values set 'slider-bindings >sym slider-bindings set
-        'inspecting >sym inspecting set >stor
+        '~mutes~ >sym inaudible set 'inspecting >sym inspecting set >stor
     lines #u8 0 get "\n" + swap + " %8\n" + lines #u8 1 get + )
+  submitted ( candidate size #i32 0 > [ candidate ] [ selected? [ active ] [ lines ] if ] if )
   revise (
-    { } 'slot >sym index >u32 set enter
-    selected? [ active ] [ lines ] if
-    selection "" = [
-      slot lines slot get write-block
-      [ dup size lines size < ] [ "" rpush ] while
-    ] [
-      #c "A selection sees only definitions and music above its block."
-      [ dup size >u32 slot > ] [ rpop drop ] while
-      slot selection write-block
-    ] if leave )
+    submitted
+    index >u32 selection "" = [ lines index get ] [ selection ] if write-block
+    [ dup size lines size < ] [ "" rpush ] while )
 } enter
 
 #c "Store the current session above a temporary scope of event arguments.
@@ -87,13 +146,16 @@
   next-id ( serial #i64 1 + dup 'serial put )
   with-state ( state leave rot enter enter eval state leave leave enter )
   handle ( arguments [ [ ] handlers event get eval ] with-state )
+  program-size ( #i32 0 swap [ size + ] each )
   init-editor (
     editor-input
     { preset "" link #u pages { } drafts { } lines [ ] position #n
-      active [ ] owner "" candidate [ ] cursor #i64 0
-      playing #f current { } queued #u serial #i64 0
+      active [ ] active-order [ ] owner "" candidate [ ] cursor #i64 0
+      playing #f resuming #f current { } queued #u serial #i64 0
+      slider-groups [ ]
       writing #u preparing #u watching #u focus #u problem #u
-      slider-values { } slider-bindings { } adjusting #f moved #f } enter )
+      slider-values { } slider-bindings { } adjusting #f moved #f }
+    'budget >sym setup program-size #i32 65536 + set enter )
   selected? ( owner preset = )
   ready? ( current size #i32 0 > )
   target ( playing [ current 'next get ] [ cursor ] if )
@@ -103,7 +165,7 @@
     [ "enabled" "play" ] playing ready? selected? & | rpush rpush
     [ "enabled" "prev" ] playing ! current 'prev cursor get-or cursor = ! & rpush rpush
     [ "enabled" "next" ] playing ! ready? & rpush rpush
-    [ "enabled" "add" ] count max-blocks < rpush rpush
+    [ "enabled" "add" ] row-count max-blocks < rpush rpush
     [ "text" "bar" ] current 'bar "" get-or rpush rpush
     [ "text" "tempo" ] current 'tempo "" get-or rpush rpush )
   status ( [ ] swap lpush swap lpush "status" lpush rpush )
@@ -111,9 +173,9 @@
     playing [ "live" ] [ "ready" ] if "" status
   ] when )
   paint ( current 'preset #u get-or preset = [
-    meter-panels rpush
+    [ "position" ] cursor rpush rpush meter-panels rpush
     [ "paint" ] count [
-      i >i64 current 'rows count >i64 get-or < i >i64 problem = ! & i >i64 focus = ! &
+      lines i get undef? ! i >i64 current 'rows count >i64 get-or < i >i64 problem = ! & i >i64 focus = ! & &
         [ i rpush ] when
     ] each-index rpush
   ] when )
@@ -127,36 +189,56 @@
   #c "Measure UTF-8 before wrapping the blocks. Quoting must not eat into
       the 64 KiB budget and oversized drafts must remain editable."
   fits? (
-    #i32 0 lines size >u32 [ lines i get size + ] each-index #i32 65536 <=
+    lines program-size budget <=
     lines size >u32 max-blocks <= & )
   too-large (
-    { index #i64 0 message "Use up to 64 blocks and 64 KiB of code." }
+    { index #i64 0 message "Use up to 64 blocks and 64 KiB of code beyond the library." }
     'id >sym serial set [ rejected ] with-state )
+  #c "Map a request to execution order once. Return its slots with the
+      request so a later insertion cannot redirect an in-flight reply."
   request (
     { } swap 'inspecting >sym swap set swap 'bar >sym swap set
-        swap 'lines >sym swap set enter
+        swap 'indices >sym swap set swap 'draft >sym swap set enter
+    [ ] indices size >u32 [
+      indices i get dup draft size >u32 < [ rpush ] [ drop ] if
+    ] each-index
+    inspecting [
+      [ dup size #i32 1 - over over get >i64 focus = ! nip ] [ rpop drop ] while
+    ] when
+    { } swap 'slots >sym swap set enter
+    { } 'lines >sym slots [ draft swap get dup undef? [ drop "" ] when ] map set enter
     fits? [
       [ "render" ] serial rpush lines size rpush inspecting rpush
-          compile rpush rpush leave
-    ] [ leave too-large ] if )
+          compile rpush slots rpush rpush leave leave leave
+    ] [ leave leave leave too-large ] if )
   submit (
     #f 'adjusting put #f 'moved put
     'candidate put clear-view next-id 'writing put
-    target 'destination put candidate destination #f request )
+    target 'destination put candidate execution destination #f request )
   replay ( selected? [ active ] [ lines ] if submit )
-  prepare ( next-id 'preparing put active target #f request )
+  prepare ( next-id 'preparing put active active-order target #f request )
   #c "Re-evaluate the running program, leaving unsubmitted text alone.
       Keep one adjustment in flight and fold further input into the next."
   adjust-now (
-    playing selected? & current 'preset #u get-or preset = & [
+    playing selected? & current 'preset #u get-or preset = &
+    queued undef? [ #t ] [ queued 'edited #f get-or ! ] if & [
       #t 'adjusting put #f 'moved put next-id 'writing put
-      cursor 'destination put active cursor #f request
+      cursor 'destination put active active-order cursor #f request
     ] [ replay ] if )
   adjust (
     slider-bindings key has [
       slider-values key value set 'slider-values put
-      writing undef? [ adjust-now ] [ #t 'moved put ] if
+      adjust-sound
     ] when )
+  adjust-sound ( writing undef? [ adjust-now ] [ #t 'moved put ] if )
+  mix-view ( [ "mix" ] inaudible >vec [ #u8 0 get ] map rpush solo rpush rpush )
+  all-on ( { } 'muted put "" 'solo put )
+  monitor (
+    [ [ voice "" = ] [ all-on ]
+      [ isolate ] [ voice solo = [ "" ] [ voice ] if 'solo put ]
+      [ "" 'solo put muted voice has [ muted voice dissoc ] [ muted voice #t set ] if 'muted put ]
+    ] cond
+    mix-view adjust-sound )
   #c "A new patch can play on the next unscheduled hit. If the time grid
       or master bus changed, use the normal transition at the bar line."
   apply-adjustment (
@@ -169,15 +251,17 @@
     ] if )
   accept (
     destination target = ! moved | [ candidate submit ] [
-      candidate 'active put preset 'owner put [ ] 'candidate put
+      candidate 'active put execution 'active-order put preset 'owner put [ ] 'candidate put
       #u 'writing put #u 'preparing put #u 'problem put dirty
       accept-sliders
       playing [
-        info 'preset preset set 'queued put [ "queue" ] rpush
+        info 'preset preset set 'edited #t set 'queued put
+        [ "queue" ] info 'bar get rpush rpush
         "queued for bar " destination >str + "pending" status
       ] [
         info 'preset preset set 'current put [ "present" ] rpush
         paint controls normal
+        resuming [ #f 'resuming put play ] when
       ] if
     ] if )
   resolved (
@@ -197,7 +281,7 @@
   rejected (
     id writing = [
       moved [ adjusting [ adjust-now ] [ candidate submit ] if ] [
-        #u 'writing put #f 'adjusting put [ ] 'candidate put fail
+        #u 'writing put #f 'adjusting put #f 'resuming put [ ] 'candidate put fail
       ] if
     ] when
     id preparing = [
@@ -213,7 +297,7 @@
       index #i64 2 < [
         "Run this setup block in full or inspect its words in a new block." "" status
       ] [
-        index 'focus put next-id 'watching put revise cursor #t request
+        index 'focus put next-id 'watching put revise execution cursor #t request
       ] if
     ] if )
 } enter
@@ -222,15 +306,19 @@
   #c "Each shared URL has independent drafts, including code never submitted."
   remember ( drafts preset edits 'values slider-values set 'bindings slider-bindings set set 'drafts put )
   open-piece (
-    'preset put clear-view #u 'problem put
+    'preset put clear-view #u 'problem put #f 'resuming put [ ] 'slider-groups put
     playing ! [ #i64 0 'cursor put ] when
     drafts preset rot get-or
     dup 'values { } get-or 'slider-values put
     dup 'bindings { } get-or 'slider-bindings put
-    restore 'lines put
+    restore 'visible put 'lines put
     [ "page" ] preset rpush layout rpush rpush
     [ "meters" ] rpush
-    [ "hidden" "tip" ] preset "voices" = rpush rpush
+    all-on mix-view
+    [ "hidden" "seed-tip" #t ] rpush
+    [ "hidden" "tip" ] preset "voices" = preset "blank" = | preset "jam" = | rpush rpush
+    [ "hidden" "jam-tip" ] preset "jam" = ! rpush rpush
+    [ "hidden" "blank-tip" ] preset "blank" = ! rpush rpush
     [ "hidden" "sing-tip" ] preset "voices" = ! rpush rpush
     "loading…" "" status controls lines submit )
   silence (
@@ -255,9 +343,39 @@
     { } swap 'route >sym swap set
     [ route link = ! [ open-link ] when ] with-state )
   add-block (
-    count max-blocks < [
-      [ "add" ] count count editor-row rpush rpush
-      lines "" rpush 'lines put controls
+    row-count max-blocks < [
+      dismiss
+      { selection "" } 'index >sym next-slot >i64 set [
+        before #i64 -1 = [ "end" ] [ before >u32 key-for ] if
+        visible index >u32 rot place 'visible put
+        lines index >u32 text write-block 'lines put
+        [ "add" ] index >u32 dup display-index editor-row rpush before rpush rpush
+        controls
+        text "" = ! [ revise submit ] when
+      ] with-state
+    ] when )
+  #c "Discard the removed block's audio bus, queued bar and outstanding
+      renders. Rebuild only submitted code and restart after validation.
+      A missing dependency must never leave the old loop playing."
+  remove-block (
+    index #i64 2 >= lines index has & [
+      lines index get undef? ! [
+        submitted index >u32 "" write-block
+        lines index #u set
+        [ dup size base size > [ dup dup size #i32 1 - get undef? ] [ #f ] if ]
+        [ rpop drop ] while 'lines put
+        [ ] visible [ dup >i64 index = [ drop ] [ rpush ] if ] each 'visible put
+        slider-groups [ lpop index = [ lpop nip [
+          #u8 0 get dup slider-values swap dissoc 'slider-values put
+          slider-bindings swap dissoc 'slider-bindings put
+        ] each ] [ drop ] if ] each
+        playing resuming | 'resuming put
+        swap cursor swap silence swap 'cursor put
+        { } 'current put "" 'owner put [ ] 'active put [ ] 'active-order put
+        #u 'problem put [ "remove" ] index rpush rpush
+        [ "hidden" "seed-tip" #t ] rpush
+        "rebuilding…" "" status controls swap submit
+      ] when
     ] when )
   #c "Only advance once a complete, validated bar is available."
   boundary (
@@ -273,7 +391,8 @@
       ] when
     ] if )
   shortcut (
-    [ [ key "Escape" = ]    [ "dismiss" ]
+    [ [ key "." = ctrl meta | & ] [ "stop" ]
+      [ key "Escape" = ]    [ "dismiss" ]
       [ key "Enter" = ! ]   [ #u ]
       [ alt ]               [ "play" ]
       [ ctrl meta | shift & ] [ "run" ]
@@ -285,9 +404,11 @@
     'select [ remember { } requested open-piece ]
     'reset [ drafts preset dissoc 'drafts put { } preset open-piece ]
     'add [ add-block ]
+    'remove [ remove-block ]
     'share [ [ "share" ] edits 'preset preset set
              slider-values [ >str swap "v." swap + swap set ] each-kv >vec rpush rpush ]
     'slider [ adjust ]
+    'mix [ monitor ]
     'input [ lines index value set 'lines put dismiss
              [ "changed" ] index rpush index dirty? rpush rpush ]
     'dismiss [ dismiss ]
@@ -295,7 +416,7 @@
     'run [ lines submit ]
     'play [ play ]
     'volume [ [ "volume" ] level >f64 #f64 100 / rpush rpush ]
-    'stop [ playing [ silence controls replay ] when ]
+    'stop [ #f 'resuming put playing [ silence controls replay ] when ]
     'audio-error [ silence controls "Audio unavailable in this browser." "error" status ]
     'prev [ current 'prev get 'cursor put replay ]
     'next [ current 'next get 'cursor put replay ]
@@ -443,7 +564,8 @@
   #c "A changed declaration starts from its new default. Forget removed
       controls, and keep only manual overrides in the share link."
   accept-sliders (
-    { } 'groups >sym info 'sliders [ ] get-or set enter
+    info 'sliders [ ] get-or 'slider-groups put
+    { } 'groups >sym slider-groups set enter
     { } { } groups size >u32 [
       { } 'specs >sym groups i get #u8 1 get set enter
       specs size >u32 [
@@ -455,25 +577,31 @@
       ] each-index leave
     ] each-index leave
     'slider-bindings put 'slider-values put
+    [ "hidden" "seed-tip" ] slider-bindings "seed" has ! rpush rpush
     [ "sliders" ] info 'sliders [ ] get-or [
       rpop [ slider-view ] map rpush
     ] map rpush rpush )
   block-view (
-    { } 'closed >sym definition set enter
     [ "div" [ "class" "phrase" ] ]
     [ "button" ] [ "class" "eval" "title" "Run block (Ctrl + Enter)" "aria-label" ]
         "Run " name + rpush rpush "▶" rpush rpush
-    definition [
-      [ "button" ] [ "class" "fold" "aria-expanded" "false" "aria-label" ]
-          "Toggle " name + rpush rpush rpush
-    ] when
-    [ "div" ] [ "class" "editor" ] closed [ [ "hidden" "" ] + ] when rpush
+    [ "button" ] [ "class" "fold" "aria-expanded" "false" "aria-label" ]
+        "Toggle " name + rpush rpush rpush
+    [ "div" [ "class" "editor" "hidden" "" ] ]
         [ "textarea" ] [ "autocorrect" "off" "autocapitalize" "off" "spellcheck" "false"
-                         "rows" "1" "aria-label" ] name rpush rpush rpush
-        [ "div" [ "class" "sliders" ] ] rpush rpush
-    [ "output" [ "class" "result" "aria-live" "off" ] ] rpush leave )
+                         "rows" "1" "aria-label" ] name rpush rpush rpush rpush
+    [ "div" [ "class" "sliders" ] ] rpush
+    [ "output" [ "class" "result" "aria-live" "off" ] ] rpush
+    group "bootstrap" = ! [
+      [ "button" ] [ "class" "insert" "title" "Insert block above" "aria-label" ]
+        "Insert before " name + rpush rpush "+" rpush rpush
+      [ "button" ] [ "class" "remove" "title" "Remove this block" "aria-label" ]
+        "Remove " name + rpush rpush "remove" rpush rpush
+    ] when )
 
   #c "The playhead follows only strips that still own an instrument."
+  upcoming-view (
+    [ "div" ] [ "class" "upcoming" "role" "group" "aria-label" ] label rpush rpush )
   strip-view (
     [ "span" ] [ "role" "img" "class" ] "strip " voice + live ! [ " preview" + ] when rpush
         "data-voice" rpush voice rpush "aria-label" rpush label rpush

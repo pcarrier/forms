@@ -1,0 +1,101 @@
+import { expect, test } from "vitest";
+import { runtime, stork } from "../wat/harness.mjs";
+import { scopeNames } from "../src/sap";
+import { formTokens } from "../src/syntax";
+import { completionRange, declarations, publicName, suggestions } from "../src/complete";
+import { setPrelude, updateVocabulary, vocabulary } from "../src/editor";
+
+function tokens(source) {
+  return [...formTokens(source)].map(({ start, end, kind }) => [kind, source.slice(start, end)]);
+}
+
+test("comments consume exactly one form, including tagged numbers and nested programs", () => {
+  expect(tokens('#c one #c #i32 42 #c #6 [ [ "#c" ] ( dup ) ] #c #c a b %48 %')).toEqual([
+    ["comment", "#c one"], ["comment", "#c #i32 42"], ["comment", '#c #6 [ [ "#c" ] ( dup ) ]'],
+    ["comment", "#c #c a b"], ["number", "%48"], ["word", "%"],
+  ]);
+  const partial = '#c { a [ ( dup #c "unfinished';
+  expect(tokens(partial)).toEqual([["comment", partial]]);
+});
+
+test("BEST boundaries, escapes and unfinished quotes survive highlighting", () => {
+  const values = ['"line\n\\"two"', "'first\\ second", '\\"#c foo"', "\\'#t", '"unfinished\\'];
+  expect(tokens(values.join(" "))).toEqual(values.map(v => ["literal", v]));
+  expect(tokens("foo\u00a0bar\t[x ]\r#f16 0.125")).toEqual([
+    ["word", "foo\u00a0bar"], ["word", "[x"], ["close", "]"], ["number", "#f16"], ["payload", "0.125"],
+  ]);
+});
+
+test("completion respects comments, literals, typed payloads and names being introduced", () => {
+  for (const text of ['#c [ a ( b ) ', '#c "#c" #c du', '"a \\"wo', "'du", "#u8 ", "#f32 1.0", "#b ", "%48",
+                      "def ", "def #c name du", "literal du"]) {
+    expect(completionRange(text, text.length), text).toBeUndefined();
+  }
+  const text = '#c [ dup ] >f6typo\n';
+  expect(completionRange(text, text.indexOf("typo"))).toEqual({ start: 11, end: 18, prefix: ">f6" });
+  expect(completionRange("😀\n", 3)).toEqual({ start: 3, end: 3, prefix: "" });
+});
+
+test("offline STORK declarations match live public symbols exactly", async () => {
+  const vm = await runtime();
+  vm.bootstrap();
+  const names = scopeNames(vm.snapshot()[5]).filter(publicName);
+  expect(declarations(stork).map(b => b.name).sort()).toEqual(names.sort());
+});
+
+test("VM completion uses symbol keys, respects leave and filters private names", async () => {
+  const vm = await runtime();
+  vm.bootstrap();
+  setPrelude(stork);
+  vm.recv("{ 'a-string #f #u32 42 #f entered #t ~private~ #t dup #u } enter");
+  vm.advance();
+  const input = { value: "" };
+  const names = () => {
+    updateVocabulary(scopeNames(vm.snapshot()[5]));
+    return vocabulary(input, [input], 0);
+  };
+  const active = names();
+  expect([...active.keys()]).toContain("entered");
+  expect(active.has("a-string")).toBe(false);
+  expect(active.has("~private~")).toBe(false);
+  expect([...active.keys()].filter(name => name === "dup")).toHaveLength(1);
+  vm.recv("leave");
+  vm.advance();
+  expect(names().has("entered")).toBe(false);
+});
+
+test("names in draft blocks follow execution order and the caret, including after an insertion", () => {
+  setPrelude(stork);
+  updateVocabulary(["later", "my-fader", "generated", "generated", "~base~"]);
+  const a = { value: '#c "Chords · choose a voicing"\n{ triad ( dup * ) alt #u32 5 } enter' };
+  const b = { value: "def current #f\ncu\ndef future #u" };
+  const c = { value: "def later #t" };
+  const d = { value: "[ my-fader 0 100 1 ] #u32 40 slider" };
+  const words = () => vocabulary(b, [a, d, b, c], b.value.indexOf("\ndef"));
+  expect(words().get("triad")).toBe("Chords");
+  expect(words().get("alt")).toBe("Chords");
+  expect(words().get("my-fader")).toBe("slider");
+  expect(words().get("dup")).toBe("STORK");
+  expect(words().get("current")).toBe("local");
+  expect(words().get("generated")).toBe("scope");
+  expect(words().has("later")).toBe(false);
+  expect(words().has("future")).toBe(false);
+  expect(vocabulary(b, [a, b, d, c], 0).has("my-fader")).toBe(false);
+  a.value = "#c [ def ignored #f ] { data #t } drop { gone #f } enter leave def new-name (";
+  for (const name of ["triad", "ignored", "data", "gone"]) expect(words().has(name)).toBe(false);
+  expect(words().has("new-name")).toBe(true);
+});
+
+test("word matching preserves punctuation and offers subwords and type prefixes", () => {
+  const words = new Map([["four-on-the-floor", "groove"], ["vec?", "STORK"], [">f64", "STORK"]]);
+  const names = (prefix, explicit = false) => suggestions(prefix, words, explicit).map(item => item.name);
+  expect(names("floor")).toEqual(["four-on-the-floor"]);
+  expect(names("Vec")).toEqual(["vec?"]);
+  expect(names(">f")).toEqual([">f64"]);
+  expect(names("#u")).toEqual(["#u8", "#u16", "#u32", "#u64"]);
+  expect(names("#f")).toEqual(["#f16", "#f32", "#f64"]);
+  expect(names("vec?")).toEqual([]);
+  expect(names("vec?", true)).toEqual(["vec?"]);
+  expect(names("")).toEqual([]);
+  expect(names("", true)).toContain("#c");
+});

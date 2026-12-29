@@ -4,8 +4,8 @@ export type Drawing = ReturnType<typeof drawing>;
 
 export function drawing(stack: Sap) {
   const result = unpack(stack) as unknown[];
-  const [lines, cursor, controls] = result;
-  if (result.length !== 3 || !Array.isArray(lines) || !Array.isArray(cursor) ||
+  const [lines, cursor, controls, words] = result;
+  if (result.length !== 4 || !Array.isArray(lines) || !Array.isArray(cursor) ||
       cursor.length !== 3 || !cursor.every(Number.isFinite)) {
     throw Error("Leave just the drawing and pen on the stack.");
   }
@@ -23,5 +23,6 @@ export function drawing(stack: Sap) {
   if (!Array.isArray(controls) || !controls.every(row => Array.isArray(row) && row.length === 7 &&
       [row[0], row[4], row[6]].every(v => typeof v === "string") &&
       [row[1], row[2], row[3], row[5]].every(Number.isFinite))) throw Error("Invalid sliders.");
-  return { path: lines.join(""), offsets, controls };
+  if (!Array.isArray(words) || !words.every(word => typeof word === "string")) throw Error("Invalid vocabulary.");
+  return { path: lines.join(""), offsets, controls, words };
 }

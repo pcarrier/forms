@@ -1,5 +1,5 @@
 import VM from "./ants-worker.ts?worker";
-import { editor, updateVocabulary } from "./beats/editor";
+import { editor, setPrelude, updateVocabulary } from "./editor";
 import { source } from "./sources";
 import { actions, sensors } from "./ants/policy";
 import { decode, encode } from "./ants/share";
@@ -312,7 +312,8 @@ for (const slider of sliders) {
 }
 get("defaults").onclick = () => setSettings(defaults);
 
-updateVocabulary([...sensors, ...actions, "cond", "if", "when"]);
+setPrelude(stork);
+updateVocabulary([...sensors, ...actions]);
 const highlight = editor(code);
 function message(text: string, style = "") {
   status.value = text;

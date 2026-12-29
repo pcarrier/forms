@@ -248,12 +248,19 @@ th, td {
 .sources pre {
   display: block;
   background: #151515;
+  font-variant-ligatures: none;
   box-sizing: border-box;
   padding: .5em 1em;
   overflow: auto;
   max-height: 65vh;
   white-space: pre;
 }
+
+:where(.editor, .sources, #logs) pre .comment { color: #a2a2a2; }
+:where(.editor, .sources, #logs) pre .literal { color: #a2e8ca; }
+:where(.editor, .sources, #logs) pre .number { color: #ffbd84; }
+:where(.editor, .sources, #logs) pre .word { color: #ffed50; }
+.sources pre .type { color: #96caff; }
 
 @media (max-width: 720px) {
   .source-group { grid-template-columns: 100%; }

@@ -22,11 +22,44 @@
 .editor pre { position: absolute; inset: 0; overflow: hidden; background: none; color: #ddd; }
 .editor pre + textarea { color: transparent; caret-color: #fff; }
 .editor textarea::selection { background: #a0bcff5c; }
-.editor .comment { color: #a2a2a2; }
-.editor .literal { color: #a2e8ca; }
-.editor .number { color: #ffbd84; }
-.editor .word { color: #ffed50; }
 @media (forced-colors: active) {
   .editor pre { display: none; }
   .editor pre + textarea { color: CanvasText; }
+}
+
+.completions {
+  position: fixed;
+  z-index: 1000;
+  overflow: auto;
+  overscroll-behavior: contain;
+  width: max-content;
+  min-width: min(15em, 95vw);
+  max-width: min(30em, 95vw);
+  max-height: min(15em, 40vh);
+  border: 1px solid #52565b;
+  border-radius: 6px;
+  padding: .2em;
+  background: #1b1d20;
+  color: #eee;
+  box-shadow: 0 5px 16px #0008;
+  font: 14px/1.5 var(--mono);
+}
+.completions [role=option] {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: .25em .6em;
+  gap: 1em;
+  cursor: pointer;
+  border-radius: 3px;
+}
+.completions :is(span, small) { overflow: hidden; white-space: pre; text-overflow: ellipsis; }
+.completions small { max-width: min(17em, 39vw); color: #ccc; font: 12px system-ui; }
+.completions b { color: #ffed50; }
+.completions [aria-selected=true] { background: #35475b; outline: 1px solid transparent; }
+@media (hover: hover) {
+  .completions [role=option]:hover { background: #445769; }
+}
+@media (pointer: coarse) {
+  .completions [role=option] { padding-block: .6em; }
 }

@@ -1,5 +1,9 @@
-#u32 106 bpm C major #u32 73 seed!
+#c "Tempo, scale and seed"
+[ tempo 40 240 1 bpm ] #u32 106 slider
+[ seed 0 999 1 ] #u32 73 slider
+tempo bpm C major
 
+#c "Progression · hold each root for two bars."
 "11664455" progression
 
 #c "Let each pair of bars share a colour."
@@ -10,36 +14,36 @@
 } enter
 [ "Drift" "Rise" "Bloom" "Fade" ] section get say
 
-#c "Kick · a soft downbeat. Let the mallet bounce at the crest."
+#c "Kick · bounce the mallet at the crest."
 [ [ eight every ]   [ rest ]
   [ section two = ] [ "x....x..x......." ]
   [ "x.......x......." rest two fill ]
 ] cond kick
 
-#c "Snare · one brush stroke before the next breath."
+#c "Snare · one brush stroke before the breath."
 "............x..." rest two fill
 two #u32 30 chance [ drop "..........x....." ] when
 "......x........x" eight fill snare
 
-#c "Hat · move a ring of tines by one step every three bars."
+#c "Hat · shift the tines every three bars."
 "Xxx" density three #u32 30 chance [ one + ] when euclid
 bar three / one + shift hat
 
-#c "Air · leave a bar of silence before the return."
+#c "Air · rest one bar before the return."
 [ "x..............." "........X......." "....x..........." ]
 four choose rest eight fill air
 
-#c "Bass · one note, then a fifth, then a third on the way down."
+#c "Bass · up a fifth, back to the third."
 [ "1..............." "1.......5......."
   "1.....5.....3..." "1..............." ]
 section get five #u32 28 chance [ drop "1.........5....." ] when
 harmony bass
 
-#c "Chord · a slow pad arrives on one of the first three beats."
+#c "Chord · swell on beat one, two or three."
 [ "....1..........." "1..............." "........1......." ]
 six choose "1..............." eight fill harmony chord
 
-#c "Pluck · five hammers, a 13-step wheel and 19 bells."
+#c "Pluck · five hammers, 13 steps, 19 bells."
 { bells-in-order "1537815378153642357"
   hammer ( dup "1..2.3..4..5." swap note
            dup "." = [ nip ] [

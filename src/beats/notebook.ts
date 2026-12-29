@@ -1,11 +1,13 @@
 import { spectrogram, type AudioCommands, type Master, type Tap } from "../synth";
-import type { Result, Plot } from "./score";
-import { editor } from "./editor";
+import { pulse } from "./pulse";
+import type { Frame, Result, Pattern, Plot } from "./score";
+import { destroyEditor, editor } from "../editor";
 
-const score = document.getElementById("score")!;
-type Row = { input: HTMLTextAreaElement; result: HTMLOutputElement; box: HTMLElement; repaint: () => void; stamp?: string };
+const program = document.querySelector(".beats main > section")!;
+type Row = { input: HTMLTextAreaElement; result: HTMLOutputElement; box: HTMLElement; repaint: () => void; stamp?: string; patterns?: Pattern[] };
 export const rows: Row[] = [];
-let step = -1;
+let step = -1, bar = 0;
+export function setBar(position: number) { bar = position; }
 
 // Only the trusted workspace builds views. User text is appended as text nodes.
 export type View = [tag: string, attrs: string[], ...children: (View | string)[]];
@@ -25,9 +27,24 @@ const resizeAll = () => rows.forEach(({ input }) => { if (input.offsetWidth) res
 window.addEventListener("resize", resizeAll);
 document.fonts.ready.then(resizeAll);
 
+// Slots stay with their editor, including its selection and undo history.
+function dropRow(index: number) {
+  const { input, box } = rows[index];
+  destroyEditor(input);
+  box.remove();
+  delete rows[index];
+}
+
 export function clearNotebook() {
-  score.replaceChildren();
+  rows.forEach((_, index) => dropRow(index));
   rows.length = 0;
+}
+
+// Definitions execute before the score, although the score is shown first.
+function* executionOrder() {
+  for (const group of ["bootstrap", "library", "score"]) {
+    yield* document.getElementById(group)!.querySelectorAll("textarea");
+  }
 }
 
 function mark(strip: Element, position: number) {
@@ -35,9 +52,16 @@ function mark(strip: Element, position: number) {
   strip.children[position]?.classList.add("current");
 }
 
+function highlightCode({ input, patterns, box }: Row) {
+  if (!input.parentElement!.hidden && patterns?.length) {
+    pulse(input, patterns, bar, box.classList.contains("dirty") || box.querySelector(".upcoming") ? -1 : step);
+  }
+}
+
 export function highlight(position: number) {
   step = position;
-  for (const strip of score.querySelectorAll(".strip:not(.preview)")) {
+  rows.forEach(highlightCode);
+  for (const strip of program.querySelectorAll(".strip:not(.preview, .upcoming .strip)")) {
     mark(strip, step);
   }
 }
@@ -47,26 +71,26 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
   const view = (word: string, fields: object) => element(call<View>(word, fields)) as HTMLElement;
   const firstLine = (s: string) => s.split(/\r?\n/, 1)[0];
 
-  function addPhrase(index: number, text: string, block: View, run: () => void) {
+  function addPhrase(index: number, text: string, block: View, run: () => void, parent: HTMLElement, before: HTMLElement | null) {
     const box = element(block) as HTMLElement;
     const input = box.querySelector("textarea")!;
     const container = input.parentElement!;
-    const fold = box.querySelector<HTMLButtonElement>(".fold");
+    const fold = box.querySelector<HTMLButtonElement>(".fold")!;
     box.querySelector<HTMLButtonElement>(".eval")!.onclick = run;
-    if (fold) fold.textContent = firstLine(text);
+    fold.textContent = firstLine(text);
     input.value = text;
-    score.append(box);
+    parent.insertBefore(box, before);
 
     // Keep native selection and undo while folding. Highlight hidden code on demand.
     let paint: (() => void) | undefined;
     function repaint() {
       if (container.hidden) return;
       if (paint) paint();
-      else paint = editor(input);
+      else paint = editor(input, executionOrder);
     }
     rows[index] = { input, result: box.querySelector("output")!, box, repaint };
-    const show = () => { repaint(); resize(input); };
-    if (fold) fold.onclick = () => {
+    const show = () => { repaint(); resize(input); highlightCode(rows[index]); };
+    fold.onclick = () => {
       const open = !!container.hidden;
       box.classList.toggle("expanded", open);
       container.hidden = !open;
@@ -75,14 +99,13 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
       if (open) show();
     };
     input.addEventListener("input", () => resize(input));
-    if (!container.hidden) show();
-    return input;
+    return { box, input, fold };
   }
 
   function sliders(groups: [number, View[]][]) {
     const blocks = new Map(groups);
     rows.forEach(({ input }, index) => {
-      const controls = input.nextElementSibling!;
+      const controls = input.parentElement!.nextElementSibling!;
       const views = blocks.get(index) ?? [];
       views.forEach((view, i) => {
         const label = element(view) as HTMLLabelElement;
@@ -159,7 +182,7 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
 
   const [limit, fallback, unavailable] = call<[number, string, string]>("preview-settings");
   const spectra = new Map<string, { image: Promise<ImageData>; peaks?: Uint8Array }>();
-  function signal(plot: Plot, master: Master, key: string) {
+  function signal(plot: Plot, master: Master, key: string, upcoming: boolean) {
     const { voice, title, viewBox, lines } = plot;
     const panel = view("signal-view", { voice, title, viewBox, lines });
     const canvas = panel.querySelector("canvas")!;
@@ -186,7 +209,7 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
         const { image: pending, peaks } = spectra.get(key)!;
         const image = await pending;
         if (!panel.isConnected) return;
-        if (plot.meter && peaks) {
+        if (!upcoming && plot.meter && peaks) {
           previews.set(plot.meter, { rate: plot.spectrum.rate, samples: peaks });
           wake();
         }
@@ -201,24 +224,73 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
     return panel;
   }
 
-  function display(index: number, data: Result, master: Master) {
-    const row = rows[index];
-    const stamp = JSON.stringify([data, data.plot && master]);
-    if (row.stamp === stamp) return;
-    row.stamp = stamp;
-    const { text, patterns, plot } = data;
-    row.result.classList.remove("error");
-    row.result.replaceChildren(...(text ? [text] : []), ...patterns.map(p => view("strip-view", { ...p, step })));
-    if (plot?.lines.length) row.result.append(signal(plot, master, stamp));
+  function removePhrase(index: number) {
+    dropRow(index);
+    meters();
+    sliders([]);
+    rows.forEach(row => {
+      row.stamp = row.patterns = undefined;
+      row.result.replaceChildren();
+      row.result.classList.remove("error");
+      row.repaint();
+    });
+    resizeAll();
   }
-  return { addPhrase, display, sliders, meters, tap, stopMeters };
+
+  // A queued bar is already compiled and validated. Reuse its strips and
+  // patch plots without moving the playhead or changing the live meters.
+  function preview(frame?: Frame, label?: string) {
+    const previous = program.querySelectorAll(".upcoming");
+    if (!frame && !previous.length) return;
+    const active = document.activeElement?.closest(".phrase") && document.activeElement;
+    const top = active?.getBoundingClientRect().top;
+    for (const panel of previous) panel.remove();
+    if (frame && label) {
+      frame.results.forEach((result, index) => display(index, result, frame.score.master, label));
+    }
+    // Keep the block being edited still when the preview appears or clears.
+    if (active && top !== undefined && top > 0 && top < innerHeight) {
+      window.scrollBy(0, active.getBoundingClientRect().top - top);
+    }
+  }
+
+  function display(index: number, data: Result, master: Master, upcoming?: string) {
+    const row = rows[index];
+    if (!row || !data) return;
+    const { text, patterns, plot } = data;
+    const stamp = JSON.stringify([data, plot && master]);
+    if (row.stamp === stamp && !(upcoming && patterns.length)) return;
+    let panel: HTMLElement = row.result;
+    if (upcoming) {
+      if (!text && !patterns.length && !plot && !row.result.childElementCount && !row.result.textContent) return;
+      panel = view("upcoming-view", { label: upcoming });
+      row.result.prepend(panel);
+    } else {
+      row.stamp = stamp;
+      if (row.patterns?.length && !patterns.length) pulse(row.input, row.patterns, bar, -1);
+      row.patterns = patterns;
+      row.result.classList.remove("error");
+      row.result.replaceChildren();
+    }
+    if (text) panel.append(text);
+    for (const p of patterns) panel.append(view("strip-view", { ...p, step: upcoming ? -1 : step }));
+    if (plot?.lines.length) panel.append(signal(plot, master, stamp, !!upcoming));
+    if (upcoming && !text && !patterns.length && !plot) panel.append("—");
+    // Results can reclaim the right column after a removal or edit.
+    if (row.box.classList.contains("expanded") && row.input.offsetWidth) resize(row.input);
+  }
+  return { addPhrase, removePhrase, preview, display, sliders, meters, tap, stopMeters };
 }
 
 export function displayError(index: number, message: string) {
   const row = rows[index];
   if (!row) return;
-  row.stamp = undefined;
+  if (row.patterns) pulse(row.input, row.patterns, bar, -1);
+  row.stamp = row.patterns = undefined;
   row.result.classList.add("error");
   row.result.textContent = message;
-  row.box.querySelector<HTMLButtonElement>('.fold[aria-expanded="false"]')?.click();
+  const group = row.box.closest("details");
+  if (group) group.open = true;
+  if (row.box.classList.contains("expanded")) resize(row.input);
+  else row.box.querySelector<HTMLButtonElement>(".fold")!.click();
 }

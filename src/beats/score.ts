@@ -26,7 +26,7 @@ export type Score = {
 export type Result = { text: string; patterns: Pattern[]; plot?: Plot };
 export type Frame = {
   score: Score; results: Result[]; words: string[];
-  controls?: { prev: number; bar: string; tempo: string };
+  controls?: { prev: number; bar: string; tempo: string; sliders?: [number, unknown[]][] };
 };
 
 export class Fault extends Error {

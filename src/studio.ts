@@ -1,6 +1,6 @@
 import createVM from "../wat/runtime.js";
 import { createController } from "./evaluate";
-import { editor, updateVocabulary } from "./beats/editor";
+import { editor, setPrelude, updateVocabulary } from "./editor";
 import { source } from "./sources";
 import StudioWorker from "./studio-worker.ts?worker";
 import { type Job, pictureX, pictureY } from "./studio-run";
@@ -54,6 +54,7 @@ const setup = [compiler, sliders, controls].join("\n");
 const run = createController(vm, stork, [examples, display, studio].join("\n"));
 const [words, menu] = run<[string[], [string, string[]][]]>("init", files);
 const choices = new Map(menu);
+setPrelude(stork, files.library ?? "");
 updateVocabulary(words);
 const picture = canvas && viewer(run, menu, key => show("choose", { key }), adjust, refresh);
 let rebuild = false, dirty = false;
@@ -109,6 +110,7 @@ function submit(job: Job, done: (result: string | Pixels, width: number) => void
         get("generated").hidden = !ops;
       }
     }
+    if (data.words && updateVocabulary(data.words)) paint();
     done(data.result, data.width);
   };
   worker.postMessage(job);
@@ -218,6 +220,7 @@ function show(event: string, data = {}) {
   }
   document.body.dataset.preset = key;
   if (event !== "edit") {
+    if (event !== "parameter") updateVocabulary(words);
     code.value = draft;
     code.scrollTop = code.scrollLeft = 0;
     paint();

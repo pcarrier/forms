@@ -177,12 +177,12 @@ test("Form beats and Form shapes publish their STOR files once", () => {
   const html = files.get("beats.html").source;
   const presets = html.match(/<div id="presets"[^>]*>(.*?)<\/div>/s)[1];
   const buttons = [...presets.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(match => match[1]);
-  expect(buttons).toEqual(["techno", "voices", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "blank"]);
+  expect(buttons).toEqual(["techno", "voices", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "jam", "blank"]);
   expect([...html.matchAll(/href="([^"]+\.stor)"/g)].map(match => match[1]))
     .toEqual(["/sources/src/beats/workspace.stor", "/sources/src/beats/score.stor"]);
   expect(html).not.toContain("definition-links");
 
-  const programs = ["workspace", "score", "notebook", "library", "sound", "perform", "plots", "lyrics", ...buttons]
+  const programs = ["workspace", "score", "notebook", "library", "sound", "perform", "plots", "lyrics", "blocks", ...buttons]
     .map(name => `src/beats/${name}.stor`);
   expect([...files.keys()].filter(file => /^sources\/src\/(beats|plot)\/.*\.stor$/.test(file)).sort())
     .toEqual([...programs, ...plotPrograms].map(path => `sources/${path}`).sort());
@@ -199,6 +199,7 @@ test("Beats shows the page, editor and audio sources and folds the runtime", () 
   expect(visible.sort()).toEqual([
     ...readdirSync("src/beats").filter(file => file.endsWith(".ts")).map(file => `sources/src/beats/${file}`),
     "sources/beats.html", "sources/src/beats.css", "sources/src/editor.css", "sources/src/style.css", "sources/src/sources.ts",
+    "sources/src/syntax.ts", "sources/src/editor.ts", "sources/src/complete.ts",
     "sources/src/beats.ts", "sources/src/beats/workspace.stor", "sources/src/beats/score.stor", "sources/src/synth.ts",
   ].sort());
   expect(checkLinks(runtime)).toEqual([

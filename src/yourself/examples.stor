@@ -1,6 +1,6 @@
 {
   first "quine" start #i64 0 param "generation"
-  words [ "dup" "eval" ">stor" "swap" "lpop" "rpush" "over" "get" "drop" "def" "A" "B" "if" ]
+  words [ ]
   examples {
     'quine [ "Quine" "dup keeps a copy of the quotation. eval runs the other copy, and >stor writes it back as source." "≡" ]
     'clock [ "Tick tock" "lpop takes the first word. rpush puts it last. Add a third word to make a longer cycle." "⇄" ]

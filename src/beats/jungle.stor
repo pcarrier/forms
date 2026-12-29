@@ -1,6 +1,9 @@
-#u32 168 bpm G minor #u32 53 swing #u32 94 seed!
+#c "Tempo, scale, swing and seed"
+[ tempo 40 240 1 bpm ] #u32 168 slider
+[ seed 0 999 1 ] #u32 94 slider
+tempo bpm G minor #u32 53 swing
 
-#c "Borrow a different turnaround every eight bars."
+#c "Pick a turnaround every eight bars."
 "1167" [ "1146" "6415" "1374" ] eight one held +
 progression
 
@@ -12,7 +15,7 @@ progression
 [ "Breaks" "Double cuts" "Half time" "Rewind" ]
 section get say
 
-#c "Kick · splice a new ending onto each two-beat break."
+#c "Kick · splice a new ending onto the break."
 [ "X.x....." ".xX...x." "X......." "X.....X." ]
 section get
 [ "..X....." ".X....x." "x..X...." ] splice
@@ -20,7 +23,7 @@ section two = [ drop "X.............x." rest four fill ] when
 "X..x..X........." eight fill
 "X..............." #u32 32 fill kick
 
-#c "Snare · duck around the kick, then chop the last beat."
+#c "Snare · dodge the kick, chop the last beat."
 section two =
   [ "........X....x.." "........X.xxXxxx" eight fill ]
   [ [ "....X..x" "....X.x." "...xX..." ] three choose
@@ -29,7 +32,7 @@ section two =
       "....X..xX.xXXX.." ] four choose eight fill ]
 if snare
 
-#c "Hat · turn the break inside out over five accents."
+#c "Hat · shift the accents with the cut."
 [ [ "x.X.xxX." twice ]
   [ "XxxxX" eleven euclid cut shift ]
   [ "..X...x." twice ]
@@ -37,27 +40,27 @@ if snare
 ] section get eval
 "x.X.x.X........." eight fill hat
 
-#c "Air · swells start a beat before the next downbeat."
+#c "Air · swell into the next downbeat."
 [ [ bar eight % zero = ]  [ "X..............." ]
   [ four every ]          [ "............x..." ]
   [ five #u32 22 chance ] [ "......x........." ]
   [ rest ]
 ] cond air
 
-#c "Bass · catch the kick, leave space for the snare roll."
+#c "Bass · lock with the kick, duck the snare."
 [ "1......1" "1..8..1." "1......." "1.....1." ] section get
 [ "..8..5.." ".1....5." "5..8...." ] splice
 section two = [ drop "1..............." "1.......5......." two fill ] when
 "1.....1........." eight fill harmony bass
 
-#c "Chord · a slow pad, then syncopated stabs in the cuts."
+#c "Chord · cut the slow pad into offbeat stabs."
 [ [ "1..............." rest two fill ]
   [ [ "...1.......1...." "......1........." ] six choose ]
   [ "1.........1....." ]
   [ "......1........." "1..............." two fill ]
 ] section get eval harmony chord
 
-#c "Pluck · stretch or reverse the whistle, answer it every other bar."
+#c "Pluck · answer the whistle every other bar."
 two every [
   [ ".....2..1......." "....4..2.....4.." ".....2..1...2.3."
     "2.2..1.....3.5.." ] seven choose
@@ -112,7 +115,7 @@ set 'patch 'hat set
     #u32 550 ms #u32 840 accent #f64 0.34 room mix
 set 'patch 'air set
 
-#c "Bass · two Reese filters open against each other over five bars."
+#c "Bass · opposing filters on twin Reese saws."
 'bass-sound layers
   sine #f64 0.15 gain eight attack
     #f64 1.65 sustain #u32 320 ms mix

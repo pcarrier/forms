@@ -1,7 +1,12 @@
-#u32 94 bpm F major #u32 61 seed!
+#c "Tempo, scale and seed"
+[ tempo 40 240 1 bpm ] #u32 94 slider
+[ seed 0 999 1 ] #u32 61 slider
+tempo bpm F major
 
+#c "Progression · sixteen bars of seventh chords."
 "1251362545362515" progression
 
+#c "Sections · call, reply, bridge, turnaround."
 { section ( bar four / four % )
   bridge? ( section two = )
   duet ( two one held )
@@ -9,13 +14,13 @@
 [ "Question" "Answer" "Bridge" "Turnaround" ]
 section get say
 
-#c "Kick · a light pickup before beats one and three."
+#c "Kick · pickups before beats one and three."
 bridge?
   [ "x.......X......." ]
   [ "X.....x." twice "X.....x.X......." four fill ]
 if kick
 
-#c "Snare · keep the two-bar clave, decorate the last tap."
+#c "Snare · vary the last tap of a two-bar clave."
 "X.....x.....X..."
 [ "....X.....x....." "....X.....x..x.." "....X.....x...x." ]
 two choose two fill snare
@@ -33,7 +38,7 @@ if hat
 four #u32 26 chance [ drop rest ] when
 "..............X." eight fill air
 
-#c "Bass · walk into the next root from one degree above or below."
+#c "Bass · approach each root by one step."
 { approach ( 'progression "1" get-or bar one + at #u8 49 - >u32
              five #u32 64 chance [ six ] [ one ] if +
              seven % one + >str ) } enter
@@ -46,7 +51,7 @@ two every bar-steps two > & [
   'bass bar-steps one - over2 approach hit
 ] when
 
-#c "Chord · a syncopated right hand, sometimes ahead of the beat."
+#c "Chord · push the right hand ahead of the beat."
 [ [ "1.....1.....1..." "..1.....1..1...." two fill ]
   [ "1..1......1....." "....1.....1...1." two fill ]
   [ "...1..1.....1..." "..1...1.....1..." two fill ]
@@ -54,7 +59,7 @@ two every bar-steps two > & [
 ] section get eval
 seven #u32 25 chance [ one shift ] when harmony chord
 
-#c "Flute · each two-bar question and reply shares an ornament."
+#c "Flute · echo the ornament in the reply."
 [ "..3...5." "4.....3." "...2..4." "1......."
   "..3...5." "6.....5." "...2..4." "4.....2."
   "6..5..4." "2...4..." "7..6..5." "1.....3."
@@ -119,7 +124,7 @@ set 'patch 'air set
     #u32 53 ms mix
 set 'patch 'bass set
 
-#c "Chord · roll the strings, let the top note drift over seven bars."
+#c "Chord · rolled strings, seven-bar top line."
 'chord-sound layers
   triangle #f64 0.061 gain #u32 62 hold
     #u32 780 ms #f64 -0.16 pan mix

@@ -23,11 +23,12 @@ async function editor() {
   async function draw(event, data) {
     const [id, program] = command(send(event, data), "render");
     const stack = await plot(program);
-    expect(stack).toHaveLength(3);
-    const [path, pen, controls] = stack;
-    const reply = send("resolved", { id, error: "", length: path.length, controls });
+    expect(stack).toHaveLength(4);
+    const [path, pen, controls, words] = stack;
+    const reply = send("resolved", { id, error: "", length: path.length, controls, words });
+    expect(command(reply, "words")).toEqual([words]);
     if (event === "navigate" || event === "edit") expect(command(reply, "sliders")).toEqual([controls]);
-    return { path, pen, controls };
+    return { path, pen, controls, words };
   }
   const share = () => Object.fromEntries(command(send("share"), "share")[0]);
   return { gallery, send, draw, share };
@@ -70,12 +71,31 @@ test("every gallery sample and its largest setting draw within the worker budget
   const samples = gallery.filter(([type]) => type === "sample");
   expect(samples.map(([, key]) => key).sort()).toEqual(Object.keys(lines).sort());
   for (const [, preset, , , program] of samples) {
-    const [sample, , controls] = await plot(program);
+    const [sample, , controls, words] = await plot(program);
+    expect(words).toEqual([]);
     const values = Object.fromEntries(controls.map(([key, , max]) => [key, String(max)]));
     const { path } = await draw("navigate", { preset, values });
     expect([sample.length, path.length], preset).toEqual(lines[preset]);
     expect(path.every(line => /^M-?\d+ -?\d+L-?\d+ -?\d+$/.test(line))).toBe(true);
   }
+});
+
+test("suggestions follow live sketch bindings even when the sketch shadows STORK", async () => {
+  const { draw } = await editor();
+  const code = `[ copies 1 4 1 ] #u32 2 slider
+    def petal ( copies forward )
+    petal
+    copies #u32 2 = [ { pair #t } enter ] when
+    { temporary #t } enter leave
+    #t enter
+    { 'label #f each #u8 1 drop #f <contexts #u8 0 } enter`;
+  const { words, path } = await draw("navigate", { code });
+  expect(path).toEqual(["M0 0L0 -20000"]);
+  expect(words).toEqual(expect.arrayContaining(["xorshift64*", "sine", "forward", "slider", "copies", "petal", "pair"]));
+  for (const name of ["label", "temporary", "gasket"]) expect(words).not.toContain(name);
+  const changed = await draw("slider", { key: "copies", value: 3 });
+  expect(changed.words).not.toContain("pair");
+  expect(changed.words).toContain("petal");
 });
 
 test("subdivide restores depth for siblings and the caller", async () => {
@@ -187,20 +207,22 @@ test("a stale reply runs only the latest draft and failures preserve the last dr
 
 test("the worker packs a seekable path and rejects malformed drawing data", async () => {
   const { vm, recv, advance } = await runtime();
-  recv(`${stork}\n${files.pen} #u8 1 forward #f64 90 turn #u8 2 forward [ ]`);
+  recv(`${stork}\n${files.pen} #u8 1 forward #f64 90 turn #u8 2 forward [ ] [ "forward" ]`);
   advance();
   const [, , stack] = JSON.parse(vm.result(0));
-  const { path, offsets, controls } = drawing(stack);
+  const { path, offsets, controls, words } = drawing(stack);
   expect(path).toBe("M0 0L0 -10000M0 -10000L20000 -10000");
   expect(path.slice(0, offsets[0])).toBe("");
   expect(path.slice(offsets[0], offsets[1])).toBe("M0 0L0 -10000");
   expect(path.slice(offsets[1], offsets[2])).toBe("M0 -10000L20000 -10000");
   expect(controls).toEqual([]);
+  expect(words).toEqual(["forward"]);
   const [, lines, pen] = stack;
-  expect(() => drawing([11, [11], pen, [11]])).toThrow("Use forward");
-  expect(() => drawing([11, [11, [9, "M1 2L3 4Z"]], pen, [11]])).toThrow("Expected a line");
-  expect(() => drawing([11, lines, [11, [48, "nan"], ...pen.slice(2)], [11]])).toThrow("Leave just");
-  expect(() => drawing([11, lines, pen, [11, [11]]])).toThrow("Invalid sliders");
+  expect(() => drawing([11, [11], pen, [11], [11]])).toThrow("Use forward");
+  expect(() => drawing([11, [11, [9, "M1 2L3 4Z"]], pen, [11], [11]])).toThrow("Expected a line");
+  expect(() => drawing([11, lines, [11, [48, "nan"], ...pen.slice(2)], [11], [11]])).toThrow("Leave just");
+  expect(() => drawing([11, lines, pen, [11, [11]], [11]])).toThrow("Invalid sliders");
+  expect(() => drawing([11, lines, pen, [11], [11, [3, true]]])).toThrow("Invalid vocabulary");
 });
 
 test("the gallery fits a batch of thumbnails in order without changing the main drawing", async () => {

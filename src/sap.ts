@@ -18,6 +18,22 @@ export type Sap =
   | [Type.I64, string] | [Type.I32, string] | [Type.I16, string] | [Type.I8, string]
   | [Type.F64, string] | [Type.F32, string] | [Type.F16, string];
 
+// Only symbol keys in the active context maps can be invoked as words.
+export function scopeNames(contexts: Sap): string[] {
+  const names: string[] = [];
+  if (contexts[0] !== Type.Vec) return names;
+  const [, ...scopes] = contexts;
+  for (const scope of scopes) {
+    if (scope[0] !== Type.Map) continue;
+    const [, ...entries] = scope;
+    for (let i = 0; i < entries.length; i += 2) {
+      const key = entries[i];
+      if (key[0] === Type.Sym) names.push(key[1]);
+    }
+  }
+  return names;
+}
+
 // Only the trusted score reader emits records.
 export function unpack(value: Sap, records = false): unknown {
   const kind = value[0];

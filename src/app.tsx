@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 import STORM, { canAdvance } from "./storm";
 import examples from "./examples";
-import { Sap, Type } from "./sap";
+import { type Sap, scopeNames, Type } from "./sap";
+import { destroyEditor, editor, updateVocabulary } from "./editor";
+import { highlightForm } from "./syntax";
 
 function App({ worker }: { worker: Worker }) {
   const [tuck, setTuck] = useState(true);
@@ -11,12 +13,22 @@ function App({ worker }: { worker: Worker }) {
   const [ipf, setIpf] = useState(50000);
   const batchPending = useRef(false);
   const [steps, setSteps] = useState(1);
-  const [logs, setLogs] = useState<string[]>([]);
   const [storm, setStorm] = useState<Sap>([Type.Undef]);
-  const streamEl = useRef<HTMLPreElement>(null);
-  const goEl = useRef<HTMLInputElement>(null);
-  const formEl = useRef<HTMLFormElement>(null);
+  const streamEl = useRef<HTMLTextAreaElement>(null);
+  const repaint = useRef<() => void>(null);
   const logsEl = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const input = streamEl.current!;
+    repaint.current = editor(input);
+    return () => destroyEditor(input);
+  }, []);
+
+  // Snapshots reuse the same contexts until a binding or scope changes.
+  const contexts = storm[0] === Type.Vec ? storm[5] : undefined;
+  useEffect(() => {
+    if (contexts && updateVocabulary(scopeNames(contexts))) repaint.current?.();
+  }, [contexts]);
 
   window.$ui = (state) => {
     // A deliberate halt may leave a tail for the next Run or Step.
@@ -50,12 +62,14 @@ function App({ worker }: { worker: Worker }) {
   return (
     <>
       <form
-        ref={formEl}
         onSubmit={(e) => {
           e.preventDefault();
-          const streamIn = streamEl.current!.innerText;
-          setLogs([...logs, streamIn]);
-          logsEl.current!.scrollTop = logsEl.current!.scrollHeight;
+          const streamIn = streamEl.current!.value;
+          const logs = logsEl.current!;
+          const entry = document.createElement("pre");
+          entry.append(highlightForm(streamIn));
+          logs.append(entry);
+          logs.scrollTop = logs.scrollHeight;
           setRunning(runImmediately);
           // Fold the first batch into submission. Stepping still shows the
           // complete, unevaluated stream when run immediately is unchecked.
@@ -64,11 +78,7 @@ function App({ worker }: { worker: Worker }) {
           worker.postMessage([0, [tuck, streamIn], ...(run ? [[-1, ipf]] : []), [-2]]);
         }}
       >
-        <div id="logs" ref={logsEl}>
-          {logs.map((e, i) => (
-            <pre key={i}>{e}</pre>
-          ))}
-        </div>
+        <div id="logs" ref={logsEl} />
         examples:{" "}
         {Object.entries(examples).map(([name, code], i) => (
           <span key={i}>
@@ -76,24 +86,37 @@ function App({ worker }: { worker: Worker }) {
               href="#"
               onClick={(e) => {
                 e.preventDefault();
-                streamEl.current!.innerText = code.trimEnd();
+                const input = streamEl.current!;
+                input.value = code.trimEnd();
+                input.setSelectionRange(0, 0);
+                input.scrollTop = input.scrollLeft = 0;
+                repaint.current?.();
+                input.focus();
               }}
             >
               {name}
             </a>{" "}
           </span>
         ))}
-        <pre
-          contentEditable="true"
-          id="instructions"
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-              e.preventDefault();
-              goEl.current!.click();
-            }
-          }}
-          ref={streamEl}
-        />
+        <div className="editor">
+          <textarea
+            id="instructions"
+            aria-label="Form instructions"
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            autoComplete="off"
+            rows={7}
+            wrap="off"
+            onKeyDown={(e) => {
+              if (!e.defaultPrevented && e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                e.currentTarget.form!.requestSubmit();
+              }
+            }}
+            ref={streamEl}
+          />
+        </div>
         <p>
           <input
             type="checkbox"
@@ -118,7 +141,7 @@ function App({ worker }: { worker: Worker }) {
           <label htmlFor="allowJS" title="Only enable this for programs you trust">
             allow page JavaScript
           </label>{" "}
-          <input type="submit" value="submit" ref={goEl} />
+          <input type="submit" value="submit" />
         </p>
       </form>
       <p>

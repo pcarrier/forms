@@ -23,28 +23,50 @@
         <label>volume <input id="volume" type="range" min="0" max="100" value="100" /></label>
         <button id="share">copy link</button>
       </div>
+      <div id="mix" role="group" aria-label="Monitor mix">
+        <span>Mute · <kbd>Shift to </kbd><button id="solo" aria-pressed="false" title="Toggle solo mode">solo</button></span>
+      </div>
       <section>
         <div class="heading">
           <h2>Program</h2>
           <div id="presets" role="group" aria-label="Examples">
             <!-- beats presets -->
           </div>
+          <button id="expand" aria-controls="score">expand</button>
           <button id="reset">reset</button>
           <button id="run">run all</button>
         </div>
-        <p>Run a block with <kbd>Ctrl ↵</kbd> or <kbd>⌘ ↵</kbd>. Select an expression to inspect it. Add <kbd>Shift</kbd> to run all.</p>
+        <p>Click a title to edit. Use <b>+</b> to insert. <kbd>Ctrl Space</kbd> suggests words and <kbd>Tab</kbd> completes one. <kbd>Ctrl ↵</kbd> or <kbd>⌘ ↵</kbd> runs the block or inspects a selection. Add <kbd>Shift</kbd> to run all. <kbd>Ctrl .</kbd> stops.</p>
         <div class="caption">
-          <span id="tip">Change the number before <code>seed!</code> for a new take. Try <code>seven rotating-arp</code> in a new block.</span>
+          <span id="tip"><span id="seed-tip" hidden>Move the <b>seed</b> slider for a new take. </span>Try <code>seven rotating-arp</code> in a new block.</span>
+          <span id="jam-tip" hidden>Press <b>play</b> and <b>expand</b>. Split a kick into <code>[ x x ]</code> or change the pluck’s pan pattern.</span>
+          <span id="blank-tip" hidden>Start with <b>+ block</b> below the kit. Pick a groove and press <b>play</b>, or write your own.</span>
           <span id="sing-tip" hidden>Edit the words before <code>chant</code> or <code>sing</code>. Use hyphens to split syllables across notes.</span>
           <output id="status" role="status">loading…</output>
         </div>
         <div id="voices" class="meters" hidden></div>
         <div id="score"></div>
         <div class="caption">
-          <button id="add">+ block</button>
+          <button class="add" id="add">+ block</button>
           <span><b>.</b> rest · <b>x</b> hit · <b>X</b> accent · <b>1–8</b> scale degrees · <b>bar</b> starts at zero</span>
         </div>
+        <details id="definitions">
+          <summary>Definitions</summary>
+          <p>STORK and the notebook load first. The definitions below run before the music.</p>
+          <div id="bootstrap"></div>
+          <div id="library"></div>
+          <button class="add" id="add-definition">+ definition</button>
+        </details>
       </section>
+      <dialog id="picker" aria-labelledby="picker-title">
+        <form method="dialog">
+          <h2 id="picker-title">Insert block</h2>
+          <button>cancel</button>
+        </form>
+        <button id="empty">Write your own</button>
+        <p>Premade blocks run when inserted. The last pattern for each instrument plays.</p>
+        <div id="choices"></div>
+      </dialog>
       <!-- sources -->
       <details class="debugger">
         <summary>Interactive VM debugger</summary>

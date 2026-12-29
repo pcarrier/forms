@@ -1,3 +1,4 @@
+#c "STORK · primitives, stack words and control flow"
 { #c Primitives
   halt %0  eval %2  kind %3  size %4
   split-tag %5  tag %6

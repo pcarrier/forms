@@ -30,7 +30,7 @@
     <contexts [ "bar" "slider" ]
     [ over size ~base~ > ] [
       swap lpop rot swap
-      [ drop >str rpush ] each-kv
+      [ drop dup sym? [ >str rpush ] [ drop ] if ] each-kv
     ] while nip )
   #c "Pattern expressions get a strip. Other expressions print as STOR."
   pattern? (
@@ -115,6 +115,8 @@
   notebook (
     slider-state [ ] { } next-block
     inspecting [ drop previews [ ] ] [
+      #c "Monitor mutes affect the sound, leaving the written patterns visible."
+      ~mutes~ [ drop rest set ] each-kv
       perform dup 'shapes get { } swap 'instruments >sym swap set enter
       swap previews swap leave
       [ ] over 'bpm #u32 120 get-or rpush

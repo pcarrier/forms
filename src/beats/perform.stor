@@ -5,13 +5,30 @@
                 #f64 9 - #f64 12 / #f64 2 swap ^ )
   drum? ( base-hz #f64 1 = )
   preview-key ( drum? [ "X" ] [ "1" ] if zero get )
-  #c "A repeated pitch can carry different syllables. Only notes advance the text."
   sung? ( #f patch size >u32 [ patch i get 'lyrics has | ] each-index )
-  lyric-hits (
+  #c "Find the layer and field for each control once per patch."
+  patch-controls (
+    [ ] patch size >u32 [
+      patch i get >vec [
+        dup one get map? [ dup one get 'per-step has ] [ #f ] if
+          [ i lpush rpush ] [ drop ] if
+      ] each
+    ] each-index )
+  timed? ( singing controls size #i32 0 > | )
+  #c "Equal notes with equal settings share a strike. Only sung notes need
+      the syllable number. Rests advance the grid but skip the hit counter."
+  hit-code (
+    { } swap 'tick >sym swap set swap 'ordinal >sym swap set enter
+    [ ] swap rpush singing [ ordinal ] [ zero ] if rpush
+    [ ] controls [
+      two get dup 'values get swap 'per-step get
+      [ bar bar-steps * tick + ] [ ordinal ] if at rpush
+    ] each rpush leave )
+  timed-hits (
     [ ] zero bar-steps [
       { } 'key >sym pattern i get set enter
       key #u8 46 = [ swap key rpush swap ] [
-        swap [ ] key rpush over2 rpush rpush swap one +
+        swap key over2 i hit-code rpush swap one +
       ] if leave
     ] each-index )
   #c "Measure sung notes up to the next onset or bar line, including swing."
@@ -23,11 +40,17 @@
     { } swap 'onsets >sym swap set enter
     [ ] syllables [ onsets i one + get onsets i get - rpush ] each-index
     leave leave )
-  hit-key ( singing [ [ ] preview-key rpush zero rpush ] [ preview-key ] if )
+  hit-patch (
+    patch controls size >u32 [
+      controls i get lpop swap zero get settings i get
+      #c "Stack holds patch, layer index, field and value."
+      #u8 3 pick #u8 3 pick get rot rot set set
+    ] each-index )
+  hit-key ( preview-key timed? [ zero zero hit-code ] when )
   make-hit (
-    singing [ lpop swap zero get ] [ zero ] if
-    { } swap 'syllable >sym swap set enter
-    patch over drum? [ drop #f64 1 ] [ pitch-ratio base-hz * ] if
+    timed? [ lpop swap lpop swap zero get ] [ zero [ ] ] if
+    { } swap 'settings >sym swap set swap 'syllable >sym swap set enter
+    hit-patch over drum? [ drop #f64 1 ] [ pitch-ratio base-hz * ] if
     rot chars swap get step-seconds strike leave )
   #c "Compile each distinct hit once, including a preview for a silent voice."
   strikes ( { } hits hit-key rpush frequencies [
@@ -36,8 +59,8 @@
               ] if
             ] each-kv )
   #c "Take each step from the front, add this voice and return it to the back."
-  play-pattern ( { } 'singing >sym sung? set enter
-                 singing [ lyric-hits ] [ pattern >vec zero ] if
+  play-pattern ( { } 'singing >sym sung? set 'controls >sym patch-controls set enter
+                 timed? [ timed-hits ] [ pattern >vec zero ] if
                  { } swap 'syllables >sym swap set swap 'hits >sym swap set enter
                  { } 'spans >sym singing [ note-lengths ] [ [ ] ] if set enter
                  { } 'sounds >sym strikes set enter

@@ -1,9 +1,14 @@
-#u32 134 bpm A minor  #u32 303 seed!
+#c "Tempo, scale and seed"
+[ tempo 40 240 1 bpm ] #u32 134 slider
+[ seed 0 999 1 ] #u32 303 slider
+tempo bpm A minor
 
+#c "Progression · choose every four bars."
 bar four < [ "1164" ] [
   [ "1164" "6134" "1147" "6651" ] four one held
 ] if progression
 
+#c "Sections · build pressure over eight bars."
 { section ( bar eight / six % )
   pressure ( bar eight % ) } enter
 [ "Drive" "Lift" "Breakdown"
@@ -15,7 +20,7 @@ section two = section three = |
   [ "X..." four-times "X...X...X......." #u32 48 fill ]
 if kick
 
-#c "Snare · let ghost hits creep into the spaces between claps."
+#c "Snare · slip ghost hits between claps."
 [ [ "....x..." twice "....x.....x.X.xx" eight fill ]
   [ "....x..." twice "....x.....x.X.xx" four fill ]
   [ rest ]
@@ -29,7 +34,7 @@ section two = ! [
   "...x...x.....x.x" #u32 20 pressure five * lace
 ] when snare
 
-#c "Hat · send the accents backwards against the growing snare roll."
+#c "Hat · reverse accents against the snare roll."
 [ [ "x.X." four-times "x.X.x.XXx.X.xxXx" four fill ]
   [ "Xxx" eight four four roll + euclid pressure shift ]
   [ "x" bar eight % one + euclid ]
@@ -49,7 +54,7 @@ section two = ! [
   [ "............x..." ]
 ] section get eval air
 
-#c "Bass · hold the pickup for two bars and improvise the answer."
+#c "Bass · two-bar pickup, improvised reply."
 section two = section three = |
   [ rest ]
   [ [ "..1...1." ".51...1." "..1..31." ] two five held
@@ -65,7 +70,7 @@ if harmony bass
   [ "......1........." ]
 ] section get eval harmony chord
 
-#c "Pluck · walk from a chord tone, answering each phrase in a new register."
+#c "Pluck · start each walk on a chord tone."
 [ #u32 1 #u32 3 #u32 5 #u32 8 ] four eight held
 [ #i32 2 #i32 -2 #i32 1 #i32 -1 #i32 2 ] five nine walk
 five euclid bar shift harmony pluck

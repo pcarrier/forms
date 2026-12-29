@@ -1,8 +1,6 @@
 {
   first "hypnotoad" start #i64 0 param "time"
-  words [ "x" "y" "t" "angle" "r" "sq" "sin" "cos" "wave" "atan2" "sqrt" "abs" "floor" "log"
-          "prism" "dusk" "sea" "if" "when" "eval" "dup" "over" "over2" "drop" "swap" "rot" "nip"
-          "slider" "fract" ]
+  words [ "x" "y" "t" "sin" "cos" "atan2" "sqrt" "abs" "floor" "log" "slider" ]
   examples {
     'hypnotoad [ "HypnoToad" "Three spirals run on two clocks. Set all three arm counts to 12, then reverse just the blue curl." ]
     'sunset [ "Sunset" "Set surf to zero, then raise it to break the reflection apart." ]
