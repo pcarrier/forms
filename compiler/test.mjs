@@ -146,8 +146,6 @@ test("source, stack and scope errors never return a partial binary", () => {
     ["#t [ #u32 1 ] [ #f64 0 ] if", /kind/], ["#t [ #u32 1 ] [ ] if", /height/],
     ["#u8 0 [ drop #t ] [ ] while", /height/],
     ["#u8 0 [ #f ] [ drop #u32 1 ] while", /kind/],
-    ["[  ] dup #f64 1 rpush swap #f64 2 rpush drop", /output/],
-    ["[ ] #f64 1 rpush dup #f64 2 rpush nip", /shared/],
     ["{ f ( f ) } enter f leave", /recursive/],
     ["{ while %48 } enter #u8 1 leave", /shadow/],
     ["{ x #u8 1 } enter x", /scope/], ["leave", /scope/],

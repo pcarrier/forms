@@ -169,7 +169,7 @@ export default defineConfig(() => {
         Browser: ["src/stor.ts", "src/canvas-worker.ts", "src/script.ts", "wat/browser.js", "wat/runtime.js"],
         VM: vm,
         Compiler: [...compilerSources, dynamicRuntime, "compiler/build.mjs", "compiler/bundle.mjs",
-          "compiler/link.mjs", "compiler/dynamic.mjs", "compiler/shader.mjs", "wat/assemble.mjs"],
+          "compiler/charges.mjs", "compiler/link.mjs", "compiler/dynamic.mjs", "compiler/shader.mjs", "wat/assemble.mjs"],
       },
     },
     "/beats.html": {

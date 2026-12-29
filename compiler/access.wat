@@ -53,11 +53,18 @@
 ;; A literal key and collection require no runtime storage or helpers.
 ;; Missing keys fall back to STORM for its full diagnostic and fault state.
 (func $readLiteral (param $op i32) (param $c i32) (param $key i32)
-  (local $v i32)
+  (local $v i32) (local $i i32)
   local.get $c call $kind i32.const 12 i32.eq if
     local.get $c local.get $key call $mget local.set $v
   else
-    local.get $c local.get $key call $integer call $vget local.set $v
+    local.get $key call $integer local.set $i
+    local.get $c call $kind i32.const 11 i32.eq if
+      local.get $c local.get $i call $vget local.set $v
+    else
+      local.get $i local.get $c call $len i32.lt_u if
+        i32.const 19 local.get $c call $ptr local.get $i i32.add i64.load8_u call $num local.set $v
+      end
+    end
   end
   local.get $op i32.const 32 i32.eq if
     local.get $v i32.const 0 i32.ne call $bool call $literal return

@@ -36,12 +36,13 @@
   end)
 
 (func $wasmType (param $k i32) (result i32)
-  local.get $k i32.const 48 i32.eq if i32.const 0x7c return end
+  local.get $k i32.const 48 i32.eq local.get $k i32.const 50 i32.eq i32.or if i32.const 0x7c return end
   local.get $k i32.const 49 i32.eq if i32.const 0x7d return end
   local.get $k i32.const 16 i32.eq local.get $k i32.const 32 i32.eq i32.or
   if i32.const 0x7e return end
   i32.const 0x7f)
 (func $loadLocal (param $x i32)
+  local.get $x call $staticOnly if (@fail "expected a runtime value") return end
   ;; Only emit a literal when the generated program actually consumes it.
   ;; Literal depths used by pick/roll therefore disappear completely.
   local.get $x call $kind i32.const 11 i32.sub i32.const 1 i32.le_u if
@@ -59,6 +60,7 @@
   global.get $locals local.get $k call $wasmType call $byte
   local.get $x)
 (func $produce (param $k i32)
+  local.get $k i32.const 50 i32.eq if call $roundHalf end
   local.get $k call $capture call $push)
 (func $literal (param $v i32)
   (local $slot i32)
@@ -66,6 +68,9 @@
   local.get $slot call $push)
 (func $constant (param $v i32)
   (local $k i32) (local $t i32)
+  local.get $v call $kind i32.const 50 i32.eq if
+    i32.const 48 local.get $v call $numReal call $numFloat local.set $v
+  end
   local.get $v call $kind local.tee $k call $wasmType local.set $t
   i32.const 0xc0 local.get $t i32.sub call $emit ;; i32.const through f64.const
   local.get $t i32.const 0x7e i32.ge_u if
@@ -88,48 +93,52 @@
 
 (data (i32.const 512) "\00asm\01\00\00\00")
 (data (i32.const 520) "\02\06memory\02\00\03run\00")
-(data (i32.const 535) "\20\00\24\20\01\24") ;; local.get 0 / 1, global.set
+(data (i32.const 538) "\20\01\24") ;; local.get 1, global.set
 (func $functionBody (result i32)
+  global.get $locals global.get $body global.get $privateCalls global.get $output call $packBody)
+
+(func $packBody (param $locals i32) (param $body i32) (param $calls i32) (param $init i32) (result i32)
   (local $function i32)
-  call $buffer local.tee $function global.get $locals call $len i32.const 1 i32.shr_u call $uleb
-  local.get $function global.get $locals call $append
-  global.get $output if
-    local.get $function i32.const 535 i32.const 3 call $write
-    local.get $function global.get $idxOut call $uleb
+  call $buffer local.tee $function local.get $locals call $len i32.const 1 i32.shr_u call $uleb
+  local.get $function local.get $locals call $append
+  local.get $init if
     local.get $function i32.const 538 i32.const 3 call $write
     local.get $function global.get $idxCapacity call $uleb
   end
-  local.get $function global.get $body call $append
+  local.get $function local.get $body local.get $calls call $writeBody
   local.get $function)
 
 (func $moduleBytes (param $types i32) (result i32)
   (local $out i32) (local $s i32) (local $runType i32)
   global.get $helperCount if global.get $nTypes local.set $runType end
   i32.const 512 i32.const 8 call $str local.set $out
-  call $buffer local.tee $s local.get $runType i32.const 1 i32.add call $uleb
+  call $buffer local.tee $s local.get $runType global.get $privateCount i32.add i32.const 1 i32.add call $uleb
   local.get $runType if local.get $s call $copyTypes end
   local.get $s i32.const 0x60 call $byte
   local.get $s global.get $params call $sized
   local.get $s local.get $types call $sized
+  local.get $s global.get $privateTypes call $append
   local.get $out i32.const 1 local.get $s call $section
 
-  call $buffer local.tee $s global.get $helperCount i32.const 1 i32.add call $uleb
+  call $buffer local.tee $s global.get $helperCount global.get $privateCount i32.add i32.const 1 i32.add call $uleb
   local.get $s call $copyFunctions
   local.get $s local.get $runType call $uleb
+  local.get $s local.get $runType i32.const 0 call $writePrivate
   local.get $out i32.const 3 local.get $s call $section
   local.get $out call $copyMemory
   global.get $output if local.get $out call $copyGlobals end
   i32.const 520 i32.const 15 call $str local.tee $s global.get $helperCount call $uleb
   local.get $out i32.const 7 local.get $s call $section
 
-  call $buffer local.tee $s global.get $helperCount i32.const 1 i32.add call $uleb
+  call $buffer local.tee $s global.get $helperCount global.get $privateCount i32.add i32.const 1 i32.add call $uleb
   local.get $s call $copyCode
   local.get $s call $functionBody call $sized
+  local.get $s local.get $runType i32.const 1 call $writePrivate
   local.get $out i32.const 10 local.get $s call $section
   ;; Even a program returning a scalar may have built a temporary map.
   global.get $output if
     call $buffer local.tee $s (@text "form.scratch") call $sized
-    local.get $s global.get $output call $byte
+    local.get $s global.get $output call $append
     local.get $out i32.const 0 local.get $s call $section
   end
   local.get $out)

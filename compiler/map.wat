@@ -1,4 +1,4 @@
-;; A single output map stores its size, then $capacity insertion-ordered
+;; Each output map stores its size, then $capacity insertion-ordered
 ;; (Str pointer or U32, U32) pairs, then $capacity buckets. Each occupied bucket
 ;; points to a pair. Input strings remain immutable throughout a run.
 (func $mapIndex (param $map i32) (result i32)
@@ -7,6 +7,7 @@
 
 ;; Reuse the last probe across has, get and set on the same key.
 ;; Buckets never move. Reset the cache before reusing the input buffer.
+(global $lastMap (mut i32) (i32.const 0))
 (global $lastKey (mut i32) (i32.const 0))
 (global $lastSlot (mut i32) (i32.const 0))
 (func $emptyMap (result i32)
@@ -41,7 +42,7 @@
 (func $find (param $map i32) (param $key i32) (param $numeric i32) (result i32)
   (local $hash i32) (local $i i32) (local $n i32) (local $base i32)
   (local $slot i32) (local $pair i32)
-  local.get $key global.get $lastKey i32.eq if
+  local.get $map global.get $lastMap i32.eq local.get $key global.get $lastKey i32.eq i32.and if
     global.get $lastSlot if global.get $lastSlot i32.load return end
   end
   local.get $numeric if
@@ -70,6 +71,7 @@
     local.get $n i32.const 1 i32.sub local.tee $n br_if $probe
     i32.const 0 return
   end end
+  local.get $map global.set $lastMap
   local.get $key global.set $lastKey
   local.get $slot global.set $lastSlot
   local.get $pair)
@@ -109,3 +111,20 @@
   end
   local.get $pair local.get $default local.get $delta i32.add i32.store offset=4
   local.get $map)
+
+;; Pairs keep their order and input string pointers. Every occupied
+;; bucket, however, must point to a pair in the new map.
+(func $copyMap (param $src i32) (result i32)
+  (local $i i32) (local $pair i32) (local $slot i32)
+  i32.const 0 global.set $lastSlot
+  global.get $out local.get $src local.get $src i32.load
+    i32.const 3 i32.shl i32.const 4 i32.add memory.copy
+  local.get $src call $mapIndex local.set $slot
+  loop $more
+    local.get $slot local.get $i i32.add i32.load local.tee $pair if
+      local.get $pair local.get $src i32.sub global.get $out i32.add local.set $pair
+    end
+    global.get $out call $mapIndex local.get $i i32.add local.get $pair i32.store
+    local.get $i i32.const 4 i32.add local.tee $i global.get $capacity i32.const 2 i32.shl i32.lt_u br_if $more
+  end
+  global.get $out)

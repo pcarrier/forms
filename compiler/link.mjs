@@ -5,7 +5,7 @@ import binaryen from "binaryen";
 // indices. Exporting the writable globals keeps them mutable during optimization.
 function runtime() {
   const helpers = ["getFloat", "getString", "emptyVector", "append",
-    "emptyMap", "get", "has", "set", "markU32Keys", "accumulate"];
+    "emptyMap", "get", "has", "set", "markU32Keys", "accumulate", "copyVector", "copyMap"];
   const read = name => readFileSync(new URL(name, import.meta.url), "utf8");
   const module = binaryen.parseText(`(module
     (memory (export "memory") 1)

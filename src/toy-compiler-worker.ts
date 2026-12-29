@@ -46,17 +46,20 @@ function runTyped(bytes: Uint8Array<ArrayBuffer>, kind: number | number[]) {
   return format(kind, raw as number | bigint, value as Result, program.exports);
 }
 
-type Result = number | bigint | boolean | number[] | Record<string, number>;
+type Scalar = number | bigint | boolean;
+type Result = Scalar | Scalar[] | Record<string, number>;
 
-function format(kind: number, raw: number | bigint, value: Result, exports: WebAssembly.Exports) {
+function format(kind: number, raw: number | bigint, value: Result, exports: WebAssembly.Exports): string {
   if (typeof value === "boolean") return value ? "#t" : "#f";
   if (Array.isArray(value)) {
-    return value.length ? "[ " + value.map(n => "#f64 " + floatText(n, 64)).join(" ") + " ]" : "[ ]";
+    const view = new DataView((exports.memory as WebAssembly.Memory).buffer);
+    const element = view.getUint32((Number(raw) >>> 0) + 4, true) || Type.F64;
+    return value.length ? "[ " + value.map(n => format(element, raw, n, exports)).join(" ") + " ]" : "[ ]";
   }
   if (typeof value === "object") {
     // JS object keys lose both the U32 tag and insertion order. Recover
     // numeric keys from the packed pairs when the header marks them.
-    const map = new DataView((exports.memory as WebAssembly.Memory).buffer, Number(raw));
+    const map = new DataView((exports.memory as WebAssembly.Memory).buffer, Number(raw) >>> 0);
     const header = map.getUint32(0, true);
     const keys = header >>> 31
       ? Array.from({ length: header & 0x7fffffff }, (_, i) => map.getUint32(4 + i * 8, true))
@@ -64,18 +67,18 @@ function format(kind: number, raw: number | bigint, value: Result, exports: WebA
     const entries = keys.map(k => (typeof k === "number" ? "#u32 " + k : JSON.stringify(k)) + " #u32 " + value[k]);
     return entries.length ? "{ " + entries.join(" ") + " }" : "{ }";
   }
-  const text = typeof value === "number" && (kind === Type.F32 || kind === Type.F64)
-    ? floatText(value, kind === Type.F32 ? 32 : 64) : String(value);
+  const text = typeof value === "number" && kind >= Type.F64 && kind <= Type.F16
+    ? floatText(value, kind === Type.F16 ? 16 : kind === Type.F32 ? 32 : 64) : String(value);
   return `#${Type[kind].toLowerCase()} ${text}`;
 }
 
 onmessage = async ({ data }: MessageEvent<string>) => {
   let phase = "Compilation";
   try {
-    const { bytes, resultKind } = await compileProgram(data);
+    const { bytes, resultKind, nativeRegions } = await compileProgram(data);
     const includesStorm = resultKind === 0;
     // Let the user save the binary even if running it traps or never returns.
-    reply({ file: new Blob([bytes], { type: "application/wasm" }), includesStorm });
+    reply({ file: new Blob([bytes], { type: "application/wasm" }), includesStorm, nativeRegions });
     phase = "Execution";
     reply(includesStorm ? await runWithStorm(bytes) : { text: runTyped(bytes, resultKind) });
   } catch (error) {

@@ -700,14 +700,21 @@ dup 'error has [ 'error get ] [ 'body get size ] if</code></pre>
             the <a href="/toy">interactive VM</a>. Each compiles from the editor
             with a fresh stack, STORK and same-origin <code>fetch</code>.
             Page JavaScript stays disabled in the compiled worker. Factorial
-            compiles to a loop in a small module with no imports. Fibonacci
-            defines a recursive word. Its download says <strong>includes STORM</strong>.
+            compiles to a loop. Fibonacci compiles to a function that calls
+            itself twice for each input above one. Both modules have zero imports.
+          </p>
+          <p>
+            Try <a href="/sources/src/examples/sum.stor">sum</a> for a mix of
+            both execution models. STORM reads a limit from JSON. After
+            <code>&gt;u32</code> the compiler knows its type, so the loop runs
+            entirely in Wasm locals. STORM puts the sum in a map.
+            The download shows <strong>includes STORM · 1 native region</strong>.
           </p>
           <p>
             For programs that need the full language, the compiler fetches
             <code>runtime.wasm</code> (<!-- runtime brotli --> bytes with Brotli)
-            and links it into the output. It emits direct Wasm calls for
-            known top-level operations. Each call checks the current binding
+            and links it into the output. Outside native regions, it emits
+            direct calls for known operations. Each call checks the current binding
             and instruction stream. If either has changed, STORM evaluates
             the actual instruction. Try redefining <code>swap</code>.
           </p>
@@ -751,26 +758,35 @@ dup 'error has [ 'error get ] [ 'body get size ] if</code></pre>
           </p>
           <ul>
             <li>Scalars include booleans, signed and unsigned 8-, 16-, 32-
-              and 64-bit integers, <code>#f32</code> and <code>#f64</code>.
+              and 64-bit integers, <code>#f16</code>, <code>#f32</code> and <code>#f64</code>.
+              Half precision rounds to binary16 after each operation.
               Arithmetic and comparisons require matching types. Integer
               <code>+</code>, <code>-</code> and <code>*</code> wrap at the
               declared width. All integer widths support division, remainder,
               powers, bitwise operations and shifts. <code>kind</code> returns
               a <code>#u8</code> code. <code>cast</code> accepts a known target code.</li>
             <li>Use <code>def</code> or <code>enter</code> and <code>leave</code> with static
-              maps to define words. The compiler inlines known quotations.
+              maps to define words. The compiler inlines known quotations,
+              including ones assembled with <code>literal</code> and vector operations.
+              A directly recursive word can take and return one scalar of
+              the same kind when its bindings stay fixed.
               STORK names are reserved. <code>pick</code> and <code>roll</code>
               need a literal <code>#u8</code> depth.</li>
             <li>Both arms of <code>if</code> must leave the same stack types.
               A <code>while</code> test must preserve its inputs and add a
               boolean. Its body must preserve stack height and types.
-              <code>each-index</code> and <code>do-while</code> compile to loops too.</li>
+              <code>each-index</code> and <code>do-while</code> compile to loops too.
+              Write a series of tests with <code>cond</code> or temporarily
+              set a stack value aside with <code>dip</code>.</li>
+            <li><code>each</code> and <code>map</code> work on literal vectors and typed
+              vector inputs. <code>each-kv</code> visits literal map entries in order.
+              Literal vectors can return booleans or numbers of any one kind.</li>
             <li><code>get</code> and <code>has</code> take any integer width for
               indices into vectors of doubles, strings or <code>#u32</code> values.
-              <code>size</code> counts elements or bytes. Build one vector of doubles
-              with <code>rpush</code> or a map from strings or <code>#u32</code> keys to
-              <code>#u32</code> values with <code>set</code>. A write requires
-              that no other reference to the old collection survives.</li>
+              <code>size</code> counts elements or bytes. Build vectors of doubles
+              with <code>rpush</code> and maps from strings or <code>#u32</code> keys to
+              <code>#u32</code> values with <code>set</code>. If another stack slot
+              needs the old version, a write makes a copy.</li>
           </ul>
           <p>
             Reading a missing key or invalid index, or exceeding the output

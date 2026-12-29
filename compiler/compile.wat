@@ -5,45 +5,97 @@
 (global $whileWord (mut i32) (i32.const 0))
 (global $inputs (mut i32) (i32.const 0))
 (global $active (mut i32) (i32.const 0))
-(global $output (mut i32) (i32.const 0))
-(global $mapKeyKind (mut i32) (i32.const 0))
+(global $output (mut i32) (i32.const 0)) ;; one byte per scratch region
 
 ;; Internal kinds 60, 61 and 64 are read-only F64, Str and U32 vectors.
-;; 62 and 63 are the single writable vector or map returned by run.
+;; 62 and 63 are writable vectors and maps. Their descriptors use the
+;; high half of the local index for a pointer identifying the region.
+;; For maps the pointer also stores the key kind, initially unknown.
+(global $stride (mut i32) (i32.const 0))
+(func $scratch (param $k i32) (result i32)
+  (local $id i32)
+  global.get $output i32.eqz if
+    call $buffer global.set $output
+    i32.const 0 global.set $stride
+  end
+  ;; Each region has an eight-byte header allowance and capacity times
+  ;; its slot width. A map's four spare bytes allow rounding down to
+  ;; double alignment even when its capacity is one.
+  i32.const 0x20 i32.const 0 call $indexed ;; local.get out
+  global.get $stride if
+    i32.const 0x20 i32.const 1 call $indexed ;; local.get capacity
+    global.get $stride call $emitI32 i32.const 0x6c call $emit
+    global.get $output call $len i32.const 3 i32.shl call $emitI32
+    i32.const 0x6a call $emit
+    global.get $stride i32.const 4 i32.and if
+      i32.const -8 call $emitI32 i32.const 0x71 call $emit
+    end
+    i32.const 0x6a call $emit
+  end
+  i32.const 0x24 global.get $idxOut call $indexed
+  global.get $output local.get $k call $byte
+  global.get $stride i32.const 8 i32.const 12 local.get $k i32.const 11 i32.eq select
+    i32.add global.set $stride
+  i32.const 4 call $alloc local.tee $id i32.const 0 i32.store
+  local.get $id)
+
+(func $lane (param $v i32) (result i32)
+  local.get $v i32.load offset=12)
+
+(func $captureLane (param $k i32) (param $id i32) (result i32)
+  (local $v i32)
+  local.get $k call $capture local.tee $v local.get $id i32.store offset=12
+  local.get $v)
+
 (func $builder (param $v i32) (result i32)
-  (local $k i32)
+  (local $k i32) (local $id i32)
   local.get $v call $kind local.tee $k i32.const 11 i32.sub i32.const 1 i32.gt_u
   if local.get $v return end
+  global.get $mixing if (@fail "dynamic collection") call $undef return end
   global.get $shading if (@fail "unsupported shader collection") call $undef return end
-  local.get $v call $len global.get $output i32.or if
-    (@fail "expected a single empty output collection") call $undef return
+  global.get $selfWord if (@fail "unsupported recursive collection") call $undef return end
+  local.get $k i32.const 11 i32.eq if
+    local.get $v call $len if local.get $v i32.const 0 call $materializeVector return end
   end
-  local.get $k global.set $output
+  local.get $v call $len if (@fail "expected empty output collection") call $undef return end
+  local.get $k call $scratch local.set $id
   global.get $idxEmptyVector global.get $idxEmptyMap local.get $k i32.const 11 i32.eq select call $invoke
-  local.get $k i32.const 51 i32.add call $capture)
+  local.get $k i32.const 51 i32.add local.get $id call $captureLane)
 
-;; A write is valid only if all other references to the previous version
-;; were consumed. This permits e.g. 'over over get' before a map update.
-(func $exclusive (param $k i32)
-  (local $i i32)
+;; The stack can contain several versions of a collection, or two
+;; different locals referring to the same region after a branch.
+(func $aliased (param $v i32) (result i32)
+  (local $i i32) (local $x i32)
   block $end loop $more
     local.get $i global.get $data call $len i32.ge_u br_if $end
-    local.get $i call $slot i32.load call $kind local.get $k i32.eq if
-      (@fail "cannot mutate a shared output") return
+    local.get $i call $slot i32.load local.tee $x call $kind local.get $v call $kind i32.eq if
+      local.get $x call $lane local.get $v call $lane i32.eq if i32.const 1 return end
     end
     local.get $i i32.const 1 i32.add local.set $i br $more
-  end end)
+  end end
+  i32.const 0)
+
+;; Update in place unless another stack slot needs the old value.
+(func $writable (param $v i32) (result i32)
+  (local $k i32) (local $id i32)
+  local.get $v call $aliased i32.eqz if local.get $v return end
+  local.get $v call $kind local.tee $k i32.const 51 i32.sub call $scratch local.tee $id
+  local.get $v call $lane i32.load i32.store
+  local.get $v call $loadLocal
+  global.get $idxCopyVector global.get $idxCopyMap local.get $k i32.const 62 i32.eq select call $invoke
+  local.get $k local.get $id call $captureLane)
 
 (func $collection (param $op i32) (param $fallback i32)
   (local $c i32) (local $k i32) (local $key i32) (local $value i32)
   local.get $op i32.const 4 i32.eq if call $pop call $emitSize return end
   local.get $op i32.const 24 i32.eq if
     call $pop local.set $value
-    call $pop call $builder local.tee $c i32.const 62 call $is drop
+    call $pop call $builder local.tee $c i32.const 62 call $is i32.eqz if return end
     local.get $value i32.const 48 call $is drop
-    i32.const 62 call $exclusive
+    local.get $c call $writable local.set $c
     local.get $c call $loadLocal local.get $value call $loadLocal
-    global.get $idxAppend call $invoke i32.const 62 call $produce return
+    global.get $idxAppend call $invoke
+    i32.const 62 local.get $c call $lane call $captureLane call $push return
   end
   local.get $op i32.const 30 i32.eq if call $pop local.set $value end
   call $pop local.set $key
@@ -55,18 +107,18 @@
     end
   end
   local.get $c call $builder local.tee $c call $kind i32.const 63 i32.eq if
-    local.get $c call $loadLocal local.get $key call $loadLocal
-    ;; A single map is built across all branches and loop iterations.
-    ;; Its first access fixes the key type, even if it is only a lookup.
+    ;; The first access fixes the key kind before copying. The source
+    ;; may have entries from an earlier iteration on the next visit.
     local.get $key call $kind local.tee $k i32.const 9 i32.ne
     local.get $k i32.const 17 i32.ne i32.and if (@fail "expected Str or U32 map key") return end
-    global.get $mapKeyKind if
-      local.get $key global.get $mapKeyKind call $is i32.eqz if return end
+    local.get $c call $lane i32.load if
+      local.get $key local.get $c call $lane i32.load call $is i32.eqz if return end
     end
-    local.get $k global.set $mapKeyKind
+    local.get $c call $lane local.get $k i32.store
+    local.get $value if local.get $c call $writable local.set $c end
+    local.get $c call $loadLocal local.get $key call $loadLocal
     i32.const 0x41 local.get $k i32.const 17 i32.eq call $indexed
     local.get $value if
-      i32.const 63 call $exclusive
       local.get $value i32.const 17 call $is drop
       local.get $value call $loadLocal
       local.get $fallback if
@@ -74,7 +126,7 @@
       else
         global.get $idxSet call $invoke
       end
-      i32.const 63 call $produce return
+      i32.const 63 local.get $c call $lane call $captureLane call $push return
     end
     local.get $op i32.const 32 i32.eq if
       global.get $idxHas call $invoke i32.const 3 call $produce return
@@ -88,7 +140,7 @@
   (local $a i32) (local $b i32) (local $k i32) (local $t i32) (local $ins i32)
   call $pop local.set $b call $pop local.tee $a call $kind local.set $k
   local.get $b local.get $k call $is i32.eqz if return end
-  local.get $k call $numIsInt local.get $k i32.const 48 i32.sub i32.const 1 i32.le_u i32.or
+  local.get $k call $castNumber
   local.get $k i32.const 3 i32.eq local.get $op i32.const 74 i32.eq i32.and i32.or
   i32.eqz if (@fail "expected numeric operands") return end
   local.get $op i32.const 71 i32.eq if
@@ -137,7 +189,7 @@
       local.get $out local.get $v call $venqueue
     else
       local.get $v call $builder local.tee $v call $loadLocal
-      local.get $out local.get $v call $kind call $capture call $venqueue
+      local.get $out local.get $v call $kind local.get $v call $lane call $captureLane call $venqueue
     end
     local.get $i i32.const 1 i32.add local.set $i br $more
   end end
@@ -154,6 +206,9 @@
     local.get $target local.get $i call $vget local.tee $to local.get $v i32.ne if
       local.get $unchanged if (@fail "while test must preserve its inputs") return end
       local.get $v local.get $to call $kind call $is i32.eqz if return end
+      local.get $v call $kind i32.const 62 i32.sub i32.const 1 i32.le_u if
+        local.get $v call $lane local.get $to call $lane i32.ne if (@fail "scratch identity mismatch") return end
+      end
       local.get $v call $loadLocal
     end
     local.get $i i32.const 1 i32.add local.set $i br $read
@@ -168,30 +223,35 @@
   (local $right i32) (local $left i32) (local $start i32) (local $merge i32) (local $test i32)
   call $pop local.tee $right i32.const 11 call $is i32.eqz if return end
   call $pop local.tee $left i32.const 11 call $is i32.eqz if return end
+  call $flushCharge
   local.get $looping if
+    global.get $whileBase call $loopStart
     call $fork local.tee $start call $vclone global.set $data
     i32.const 0x02 i32.const 0x40 call $indexed ;; block
     i32.const 0x03 i32.const 0x40 call $indexed ;; loop
-    local.get $left call $sequence
+    local.get $left call $sequence call $flushCharge
     call $pop local.tee $test i32.const 3 call $is i32.eqz if return end
     local.get $start i32.const 1 call $join
     local.get $test call $loadLocal i32.const 0x45 call $emit ;; i32.eqz
     i32.const 0x0d i32.const 1 call $indexed ;; br_if done
     local.get $right call $sequence
+    global.get $mixing if global.get $whileStep call $charge call $flushCharge end
     local.get $start i32.const 0 call $join
     i32.const 0x0c i32.const 0 call $indexed ;; br loop
     i32.const 0x0b call $emit
-    local.get $start global.set $data
+    local.get $start global.set $data call $loopEnd
   else
     call $pop local.tee $test i32.const 3 call $is i32.eqz if return end
     global.get $data call $vclone local.set $start
     local.get $test call $loadLocal
     i32.const 0x04 i32.const 0x40 call $indexed ;; if
-    local.get $left call $sequence
+    global.get $branchDepth i32.const 1 i32.add global.set $branchDepth
+    local.get $left call $sequence call $flushCharge
     call $fork local.set $merge
     i32.const 0x05 call $emit ;; else
     local.get $start global.set $data
-    local.get $right call $sequence
+    local.get $right call $sequence call $flushCharge
+    global.get $branchDepth i32.const 1 i32.sub global.set $branchDepth
     local.get $merge i32.const 0 call $join
     local.get $merge global.set $data
   end
@@ -219,9 +279,16 @@
 
 (func $operation (param $op i32)
   (local $v i32)
+  global.get $mixing if
+    local.get $op i32.const 8 i32.sub i32.const 1 i32.le_u
+    local.get $op i32.const 24 i32.eq i32.or local.get $op i32.const 30 i32.eq i32.or
+    if (@fail "dynamic operation") return end
+    local.get $op call $chargeOp
+  end
   local.get $op i32.const 128 i32.ge_u global.get $shading i32.and if
     local.get $op call $shaderOp return
   end
+  global.get $shading global.get $mixing i32.or i32.eqz if local.get $op call $staticOp if return end end
   local.get $op i32.const 77 i32.sub i32.const 4 i32.le_u if local.get $op call $bitwise return end
   local.get $op i32.const 68 i32.eq if call $emitCast return end
   local.get $op i32.const 3 i32.eq if
@@ -257,7 +324,8 @@
   (@fail "unsupported primitive"))
 
 (func $lower (param $v i32)
-  (local $x i32) (local $k i32) (local $i i32) (local $scope i32)
+  (local $x i32) (local $k i32) (local $i i32) (local $scope i32) (local $name i32)
+  global.get $mixing if local.get $v call $kind i32.const 8 i32.eq i32.const 1 i32.add call $charge end
   local.get $v call $kind i32.const 8 i32.eq if
     global.get $contexts call $len local.set $i
     block $bound
@@ -266,8 +334,13 @@
         global.get $contexts local.get $i i32.const 1 i32.sub local.tee $i call $vget local.tee $scope
         local.get $v call $mget local.tee $x if
           ;; The loop scope already holds compiler stack descriptors.
-          local.get $scope global.get $indexScope i32.eq if local.get $x call $push return end
-          br $bound
+          local.get $scope global.get $indexScope i32.eq if
+            global.get $selfWord if
+              local.get $i global.get $selfDepth i32.lt_u if (@fail "recursive loop capture") return end
+            end
+            local.get $x call $push return
+          end
+          local.get $v local.set $name br $bound
         end
         br $more
       end end
@@ -278,6 +351,7 @@
     ;; Recognize the actual STORK definition, never an arbitrary name.
     local.get $x global.get $whileWord i32.eq if i32.const 1 call $control return end
     global.get $shading i32.eqz if
+      global.get $mixing i32.eqz if local.get $x call $staticWord if return end end
       local.get $x global.get $eachIndexWord i32.eq if call $eachIndex return end
       local.get $x global.get $doWhileWord i32.eq if call $doWhile return end
     end
@@ -286,6 +360,7 @@
   local.get $v call $kind local.tee $k i32.eqz if
     local.get $v call $tagNumber i64.const 6 i64.eq if
       local.get $v call $child local.tee $x call $kind i32.const 11 i32.eq if
+        local.get $name if local.get $name local.get $x call $recursive if return end end
         local.get $x call $sequence return
       end
       local.get $x call $kind i32.const 19 i32.eq if
@@ -298,9 +373,15 @@
 ;; Data selected by get must never execute as a word or opcode.
 (func $lowerData (param $v i32)
   (local $k i32)
+  local.get $v call $kind i32.const 58 i32.eq if local.get $v call $unquote return end
   local.get $v call $kind local.tee $k i32.const 11 i32.sub i32.const 1 i32.le_u if local.get $v call $push return end
-  local.get $k call $numIsInt local.get $k i32.const 48 i32.sub i32.const 1 i32.le_u i32.or
-  local.get $k i32.const 3 i32.eq i32.or if local.get $v call $literal return end
+  local.get $k call $scalarKind if local.get $v call $literal return end
+  global.get $shading global.get $mixing i32.or i32.eqz if
+    local.get $k i32.const 1 i32.sub i32.const 1 i32.le_u
+    local.get $k i32.const 9 i32.sub i32.const 1 i32.le_u i32.or
+    local.get $k i32.eqz local.get $v call $tagNumber i64.const 6 i64.ne i32.and i32.or
+    if local.get $v call $literal return end
+  end
   (@fail "unsupported literal or alias"))
 
 (func $sequence (param $forms i32)
@@ -316,9 +397,15 @@
   block $end loop $more
     global.get $status br_if $end
     local.get $i local.get $forms call $len i32.ge_u br_if $end
+    global.get $mixing i32.eqz if
+      local.get $forms local.get $i call $consumeLiteral if
+        local.get $i i32.const 2 i32.add local.set $i br $more
+      end
+    end
     ;; Non-shader scopes cannot shadow any STORK name, including def.
     local.get $forms local.get $i call $vget local.tee $form global.get $defName i32.eq
     global.get $shading i32.eqz i32.and if
+      global.get $mixing if (@fail "dynamic definition") br $end end
       local.get $forms local.get $i local.get $n call $define
       local.get $i i32.const 2 i32.add local.set $i
     else
@@ -346,9 +433,9 @@
   i32.const 0 global.set $faultMsg
   i32.const 0 global.set $resultKind
   call $buffer global.set $resultKinds
+  i32.const 0 global.set $mixing
   i32.const 0 global.set $shading
   i32.const 0 global.set $output
-  i32.const 0 global.set $mapKeyKind
   call $map global.set $symbols
   call $map global.set $inputs
   call $vec global.set $contexts
@@ -359,6 +446,7 @@
   call $buffer global.set $params
   i32.const 8192 global.get $librarySize call $parse i32.const 0 call $vget global.set $stork
   global.get $stork (@text "while") call $sym call $mget global.set $whileWord
+  call $resetRecursion
   call $resetWords)
 
 (func $parameters (param $signature i32)
@@ -372,8 +460,7 @@
     local.get $map local.get $i call $mkey local.tee $key call $checkName
     local.get $map local.get $i call $mval local.tee $k i32.const 19 call $is i32.eqz if return end
     local.get $k call $bits i32.wrap_i64 local.set $k
-    local.get $k call $numIsInt local.get $k i32.const 3 i32.eq i32.or
-    local.get $k i32.const 48 i32.sub i32.const 1 i32.le_u i32.or
+    local.get $k call $castNumber local.get $k i32.const 3 i32.eq i32.or
     local.get $k i32.const 60 i32.sub i32.const 1 i32.le_u i32.or
     local.get $k i32.const 64 i32.eq i32.or
     i32.eqz if (@fail "unsupported input kind") return end
@@ -386,6 +473,7 @@
   (local $v i32) (local $k i32) (local $i i32) (local $types i32)
   local.get $sig local.get $len call $parse call $parameters
   global.get $status if i32.const 0 return end
+  call $halfInputs
   i32.const 0 global.set $helperCount
   local.get $src local.get $size call $parse local.set $v
   global.get $storElided if (@fail "elided source") end
@@ -399,17 +487,22 @@
   call $buffer local.set $types
   block $end loop $more
     local.get $i global.get $data call $len i32.ge_u br_if $end
-    local.get $i call $slot i32.load call $builder local.tee $v call $kind local.set $k
+    local.get $i call $slot i32.load local.tee $v call $kind i32.const 11 i32.eq if
+      local.get $v i32.const 1 call $materializeVector local.set $v
+    else
+      local.get $v call $builder local.set $v
+    end
+    local.get $v call $kind local.set $k
     global.get $status if i32.const 0 return end
     local.get $k i32.const 62 i32.sub i32.const 1 i32.le_u if
-      global.get $output local.set $k
+      local.get $k i32.const 51 i32.sub local.set $k
     else
       local.get $k i32.const 3 i32.ne local.get $k i32.const 16 i32.lt_u i32.and
-      local.get $k i32.const 49 i32.gt_u i32.or if (@fail "unsupported result kind") i32.const 0 return end
+      local.get $k i32.const 50 i32.gt_u i32.or if (@fail "unsupported result kind") i32.const 0 return end
     end
     local.get $v call $loadLocal
-    local.get $k i32.const 12 i32.eq global.get $mapKeyKind i32.const 17 i32.eq i32.and if
-      global.get $idxMarkU32Keys call $invoke
+    local.get $k i32.const 12 i32.eq if
+      local.get $v call $lane i32.load i32.const 17 i32.eq if global.get $idxMarkU32Keys call $invoke end
     end
     local.get $types local.get $k call $wasmType call $byte
     global.get $resultKinds local.get $k call $byte

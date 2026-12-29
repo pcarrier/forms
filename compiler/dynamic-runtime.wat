@@ -106,3 +106,59 @@
 
 ;; Replaced by the compiler's generated calls after optimization.
 (func (export "run") (result i32) unreachable)
+
+;; The host may add words such as fetch, but an override invalidates
+;; the compiler's assumptions about STORK.
+(func (export "dynPristine") (param $size i32) (result i32)
+  (local $host i32) (local $library i32) (local $i i32)
+  global.get $status global.get $stream call $len local.get $size i32.ne i32.or
+  if i32.const 0 return end
+  global.get $boundCount i32.eqz if i32.const 1 return end
+  global.get $contexts call $len i32.const 2 i32.ne if i32.const 0 return end
+  global.get $contexts i32.const 0 call $vget local.set $host
+  global.get $contexts i32.const 1 call $vget local.set $library
+  block $done loop $next
+    local.get $i local.get $host call $len i32.ge_u br_if $done
+    local.get $library local.get $host local.get $i call $mkey call $mget if i32.const 0 return end
+    local.get $i i32.const 1 i32.add local.set $i br $next
+  end end
+  i32.const 1)
+
+;; Finish a preceding dynamic expansion before entering a typed region.
+(func (export "dynReach") (param $remaining i32) (param $input i32) (result i32)
+  block $done loop $next
+    global.get $status if i32.const 0 return end
+    global.get $stream call $len local.get $remaining i32.le_u br_if $done
+    call $dynEval br $next
+  end end
+  global.get $stream call $len local.get $remaining i32.ne if i32.const 0 return end
+  local.get $input if
+    global.get $data call $len i32.eqz if i32.const 0 return end
+    global.get $data call $len i32.const 1 i32.sub call $slot i32.load call $kind
+    local.get $input i32.eq return
+  end
+  i32.const 1)
+
+(func (export "dynRead") (result i64)
+  (local $x i32)
+  global.get $data call $len i32.const 1 i32.sub call $slot i32.load local.tee $x call $kind
+  i32.const 50 i32.eq if local.get $x call $numReal i64.reinterpret_f64 return end
+  local.get $x call $numWord)
+
+;; Commit only after every operation succeeds. STORM can still execute
+;; the original code on e.g. a zero divisor, with the original fault state.
+(func (export "dynCommit") (param $forms i32) (param $input i32) (param $ticks i64) (param $op i32)
+  global.get $stream local.get $forms call $vskip
+  local.get $input if call $pop drop end
+  global.get $step local.get $ticks i64.add global.set $step
+  local.get $op if local.get $op global.set $primitive end)
+
+(func (export "dynBox") (param $kind i32) (param $bits i64)
+  local.get $kind i32.const 3 i32.eq if local.get $bits i32.wrap_i64 call $bool call $push return end
+  local.get $kind i32.const 50 i32.eq if
+    local.get $kind local.get $bits f64.reinterpret_i64 call $numFloat call $push return
+  end
+  local.get $kind call $numIsInt if
+    local.get $kind local.get $bits call $numInt call $push return
+  end
+  local.get $kind local.get $bits call $num call $push)

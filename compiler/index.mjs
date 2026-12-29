@@ -4,7 +4,7 @@ export { instantiate } from "./io.mjs";
 const kinds = new Map([
   ["bool", 3], ["u64", 16], ["u32", 17], ["u16", 18], ["u8", 19],
   ["i64", 32], ["i32", 33], ["i16", 34], ["i8", 35],
-  ["f64", 48], ["f32", 49], ["f64[]", 60], ["str[]", 61], ["u32[]", 64],
+  ["f64", 48], ["f32", 49], ["f16", 50], ["f64[]", 60], ["str[]", 61], ["u32[]", 64],
 ]);
 const encode = new TextEncoder();
 const decode = new TextDecoder();
@@ -55,17 +55,19 @@ export function createCompiler(bytes) {
     wasm.reset();
     return output(wasm.shader(...input(source)));
   };
-  compile.dynamic = (source, runtime) => {
+  function linked(source, runtime, mixed) {
     wasm.reset();
-    return output(wasm.dynamic(...input(source), ...store(runtime instanceof Uint8Array ? runtime : new Uint8Array(runtime))));
-  };
+    return output(wasm.dynamic(...input(source), ...store(runtime instanceof Uint8Array ? runtime : new Uint8Array(runtime)), mixed));
+  }
+  compile.dynamic = (source, runtime) => linked(source, runtime, 0);
   compile.program = async (source, loadRuntime) => {
     try {
       return compile(source);
     } catch (error) {
       // Only a compiler diagnostic can mean that the stack is dynamic.
       if (!(error instanceof CompilerDiagnostic)) throw error;
-      return { bytes: compile.dynamic(source, await loadRuntime()), resultKind: 0 };
+      const bytes = linked(source, await loadRuntime(), 1);
+      return { bytes, resultKind: 0, nativeRegions: wasm.mixedCount.value };
     }
   };
   return compile;

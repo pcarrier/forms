@@ -29,6 +29,7 @@
   i32.const 1)
 
 (func $resetWords
+  call $resetQuotes
   (@text "get-or") call $sym global.set $getOrName
   (@text "+") call $sym global.set $plusName
   (@text "set") call $sym global.set $setName
@@ -63,6 +64,7 @@
   (local $body i32) (local $limit i32) (local $index i32) (local $start i32) (local $outer i32)
   call $pop local.tee $body i32.const 11 call $is i32.eqz if return end
   call $pop local.tee $limit i32.const 17 call $is i32.eqz if return end
+  global.get $eachBase call $loopStart
   call $fork local.tee $start call $vclone global.set $data
   i32.const 0 call $emitI32 i32.const 17 call $capture local.set $index
   i32.const 0x02 i32.const 0x40 call $indexed ;; block
@@ -80,17 +82,19 @@
   local.get $body call $sequence
   global.get $contexts call $vpop drop
   local.get $outer global.set $indexScope
+  global.get $mixing if global.get $eachStep call $charge call $flushCharge end
 
   local.get $start i32.const 0 call $join
   local.get $index call $loadLocal i32.const 1 call $emitI32 i32.const 0x6a call $emit
   local.get $index call $saveLocal
   i32.const 0x0c i32.const 0 call $indexed ;; br loop
   i32.const 0x0b call $emit i32.const 0x0b call $emit
-  local.get $start global.set $data)
+  local.get $start global.set $data call $loopEnd)
 
 (func $doWhile
   (local $body i32) (local $start i32) (local $scope i32) (local $test i32)
   call $pop local.tee $body i32.const 11 call $is i32.eqz if return end
+  global.get $doBase call $loopStart
   call $fork local.tee $start call $vclone global.set $data
   i32.const 0x03 i32.const 0x40 call $indexed ;; loop
   ;; A direct reference to the private recursive word must take the
@@ -98,6 +102,7 @@
   call $map local.tee $scope (@text "~do-while~") call $sym i64.const 6 local.get $body call $tag call $mset
   global.get $contexts local.get $scope call $venqueue
   local.get $body call $sequence
+  global.get $mixing if global.get $doStep call $charge call $flushCharge end
   global.get $contexts call $vpop drop
   call $pop local.tee $test i32.const 3 call $is i32.eqz if return end
   ;; The test can alias a loop variable replaced by the parallel assignment.
@@ -105,4 +110,4 @@
   local.get $start i32.const 0 call $join
   i32.const 0x0d i32.const 0 call $indexed ;; br_if loop
   i32.const 0x0b call $emit
-  local.get $start global.set $data)
+  local.get $start global.set $data call $loopEnd)

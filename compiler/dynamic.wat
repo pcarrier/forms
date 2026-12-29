@@ -28,7 +28,7 @@
   end)
 
 (func (export "dynamic") (param $src i32) (param $size i32)
-    (param $seed i32) (param $seedSize i32) (result i32)
+    (param $seed i32) (param $seedSize i32) (param $auto i32) (result i32)
   (local $forms i32) (local $i i32)
   local.get $seedSize global.get $runtimeSize i32.ne if
     (@fail "wrong runtime template") i32.const 0 return
@@ -48,6 +48,8 @@
   i32.const 0x20 i32.const 0 call $indexed local.get $size call $emitI32
   global.get $dynStartIndex call $invoke
 
+  i32.const 0 global.set $mixedCount
+  local.get $auto if local.get $forms call $mixedCalls local.set $i end
   block $end loop $more
     local.get $i local.get $forms call $len i32.ge_u br_if $end
     local.get $forms local.get $i call $vget call $dynamicCall

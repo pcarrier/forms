@@ -1111,20 +1111,23 @@ page JavaScript and single stepping.
 The [compiler](compiler/compile.wat) shares STORM’s [STOR reader](wat/stor.wat)
 and uses [STORK](src/stork.stor) to resolve words. The compiler itself
 imports `host.parseFloat`. The [emitter](compiler/emit.wat) writes Wasm
-directly. The two examples show the two kinds of output.
+directly. The playground reports when a module includes STORM and how
+many parts of the program it compiled to native Wasm alongside it.
 
 | Example | Output | Calling convention |
 | --- | --- | --- |
 | [factorial](src/examples/factorial.stor) | Typed module with no imports | `run(out, capacity, …inputs)` returns one value. |
-| [fibonacci](src/examples/fibonacci.stor) | General module marked **includes STORM** | `run()` returns a pointer to a result containing the status, error and data stack. |
+| [fibonacci](src/examples/fibonacci.stor) | Typed module with a recursive Wasm function | `run(0, 0)` returns `75025n`. |
+| [sum](src/examples/sum.stor) | STORM and a native loop in one module | `run()` returns a pointer to a result containing the status, error and data stack. |
 
-Try both downloads locally or compile the examples from the repository
+Try the downloads locally or compile the examples from the repository
 root after `pnpm install`.
 
 ```sh
 node compiler/build.mjs
 node compiler/compile.mjs src/examples/factorial.stor wasm/factorial.wasm
 node compiler/compile.mjs src/examples/fibonacci.stor wasm/fibonacci.wasm
+node compiler/compile.mjs src/examples/sum.stor wasm/sum.wasm
 node --input-type=module <<'JS'
 import { readFileSync } from "node:fs";
 import createVM from "./wat/runtime.js";
@@ -1132,10 +1135,12 @@ import createVM from "./wat/runtime.js";
 const { instance } = await WebAssembly.instantiate(readFileSync("wasm/factorial.wasm"));
 console.log(instance.exports.run(0, 0)); // 2432902008176640000n
 
-const vm = await createVM(readFileSync("wasm/fibonacci.wasm"));
+const fib = await WebAssembly.instantiate(readFileSync("wasm/fibonacci.wasm"));
+console.log(fib.instance.exports.run(0, 0)); // 75025n
+const vm = await createVM(readFileSync("wasm/sum.wasm"));
 const [status, error] = JSON.parse(vm.runCompiled());
 if (status[1] !== "HALT") throw Error(error[1] ?? status[1]);
-console.log(vm.compiledStack()); // [ #u64 75025 ]
+console.log(vm.compiledStack()); // [ { 'sum #u64 333283335000 } ]
 JS
 ```
 
@@ -1151,12 +1156,18 @@ reserves 65,536 slots for a typed collection.
 The typed compiler returns the whole stack in order, from zero to 1,000
 values. Try `#u64 42 xorshift64*` for a new state and a random value.
 It supports `def`, `kind`, fixed-target numeric casts, integer division,
-remainder, bit operations and shifts at every integer width. Both branches
-of `if` must produce matching stack types.
+remainder, bit operations and shifts at every integer width. F16 inputs and
+results round directly to binary16. A recursive word can compile to a Wasm
+function if it takes one scalar and returns one of the same kind under
+stable bindings. Both branches of `if` must produce matching stack types.
 A `while` test must preserve its inputs and add a boolean. Its body must
 preserve stack height and types, as must `each-index` and the loop state
 of `do-while`. Use balanced `enter` and `leave` with
-static dictionaries. The command line accepts named inputs such as
+static dictionaries. The compiler can build quotations with `literal`
+and vector operations, inline `dip`, `cond` and `eval`, and compile `each`
+and `map` over typed input vectors. Multiple vectors and maps can share
+a module. A write copies a collection if another stack slot needs its old
+value. The command line accepts named inputs such as
 `samples=f64[]` and `count=u32`. Declaring inputs on the command line
 or calling `compile(source, signature)` in JavaScript selects the typed
 compiler. It reports unsupported operations at compile time.
@@ -1171,8 +1182,16 @@ the wrapper loads the matching `runtime.wasm` template and tries the
 Wasm trap during compilation propagates directly. A returned
 `resultKind` of 0 identifies a module linked with STORM.
 
-The general compiler emits calls for the top-level forms and embeds the
-source and STORK in the module. The [linked runtime](compiler/dynamic-runtime.wat)
+The [general compiler](compiler/mixed.wat) can emit scalar expressions,
+branches and loops directly inside a linked program. For example, in
+**sum**, STORM parses JSON and looks up a limit. After `>u32` the compiler
+knows the type of the limit. The loop uses Wasm locals and hands the final
+sum back to STORM to build a map. The result field `nativeRegions` counts
+these sections. An unknown call or a possible stream rewrite ends this
+analysis.
+
+The compiler emits calls for the remaining forms and embeds the source
+and STORK in the module. The [linked runtime](compiler/dynamic-runtime.wat)
 checks the actual instruction and binding before using a predicted
 operation. STORM evaluates changes to the stream or definitions, including
 recursive calls and quotations built at runtime. The program can leave

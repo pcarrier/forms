@@ -48,6 +48,13 @@ test("the toy worker downloads a standalone module and displays its exact Form r
   const { text } = await submit(examples.squares);
   expect((await run(text)).data).toEqual((await run(examples.squares)).data);
   expect(await submit("#f32 0.1")).toEqual({ text: "#f32 0.1" });
+  expect(await submit("#f16 0.1 #u16 2049 >f16")).toEqual({ text: "Stack [ #f16 0.1 #f16 2048.0 ]" });
+  expect(replies[0].includesStorm).toBe(false);
+  const vectors = "[ #f16 2049 #f16 -0 ] [ #u64 18446744073709551615 ] [ #i32 -2147483648 ] [ #t #f ]";
+  expect(await submit(vectors)).toEqual({
+    text: "Stack [ [ #f16 2048.0 #f16 -0.0 ] [ #u64 18446744073709551615 ] [ #i32 -2147483648 ] [ #t #f ] ]",
+  });
+  expect(replies[0].includesStorm).toBe(false);
   expect(await submit("[ ] #f64 -0 rpush")).toEqual({ text: "[ #f64 -0.0 ]" });
   expect(await submit("{ } #u32 12 #u32 5 set #u32 3 #u32 9 set")).toEqual({ text: "{ #u32 12 #u32 5 #u32 3 #u32 9 }" });
   expect(await submit("#u8 255 #u8 1 +")).toEqual({ text: "#u8 0" });
@@ -74,6 +81,9 @@ test("dynamic downloads include STORM and distinguish one result from a stack", 
   expect(await submit(examples.numerals)).toEqual({ text: "Stack [ #u16 43 #u16 2 ]" });
   expect(await submit("#u8 3 drop")).toEqual({ text: "Empty stack" });
   expect(await submit(examples.fibonacci)).toEqual({ text: "#u64 75025" });
+  expect(replies[0].includesStorm).toBe(false);
+  expect(await submit(examples.sum)).toEqual({ text: "{ 'sum #u64 333283335000 }" });
+  expect(replies[0]).toMatchObject({ includesStorm: true, nativeRegions: 1 });
   expect(await submit(examples.doublings)).toEqual({
     text: "Stack [ [ dup + dup + dup + dup + ] #u32 48 ]",
   });

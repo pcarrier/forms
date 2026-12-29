@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import binaryen from "binaryen";
 import { assemble } from "../wat/assemble.mjs";
+import { loopCharges } from "./charges.mjs";
 import { bundle } from "./bundle.mjs";
 import { createCompiler } from "./index.mjs";
 import { formTokens } from "../src/syntax.ts";
@@ -31,18 +32,23 @@ const source = assemble(`
   ${librarySize}
   ${dynamic.wat}
   ${read("dynamic.wat")}
+  ${await loopCharges(dynamic.bytes, library.toString())}
+  ${read("mixed.wat")}
   ${runtime.wat}
   ${shader.wat}
   ${read("emit.wat")}
   ${read("integer.wat")}
+  ${read("half.wat")}
   ${read("cast.wat")}
   ${read("access.wat")}
   ${read("words.wat")}
+  ${read("quotations.wat")}
+  ${read("recursion.wat")}
   ${read("compile.wat")}
   ${read("shader.wat")}`);
 const mod = binaryen.parseText(source, features);
 // Keep just the reader and Form operations the compiler uses.
-const keep = new Set(["memory", "alloc", "reset", "compile", "dynamic", "shader", "error", "resultKind", "resultKinds"]);
+const keep = new Set(["memory", "alloc", "reset", "compile", "dynamic", "mixedCount", "shader", "error", "resultKind", "resultKinds"]);
 for (let i = mod.getNumExports(); i--;) {
   const { name } = binaryen.getExportInfo(mod.getExportByIndex(i));
   if (!keep.has(name)) mod.removeExport(name);

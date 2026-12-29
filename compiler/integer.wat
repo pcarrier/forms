@@ -20,6 +20,10 @@
 (func $intDivision (param $op i32) (param $k i32) (param $a i32) (param $b i32)
   (local $unsigned i32) (local $guard i32)
   local.get $k i32.const 32 i32.lt_u local.set $unsigned
+  global.get $mixing if
+    local.get $b call $loadLocal i32.const 0x50 i32.const 0x45 local.get $k call $wideInt select call $emit
+    call $bailIf
+  end
   ;; MIN / -1 wraps in STORM. Only full-width signed division traps on
   ;; this pair. Narrow quotients fit in i32 before sign extension.
   local.get $k i32.const 32 i32.sub i32.const 1 i32.le_u local.tee $guard if
@@ -99,7 +103,8 @@
     local.get $exponent call $loadLocal local.get $k i64.const 0 call $intConstant
     i32.const 0x53 i32.const 0x48 local.get $k call $wideInt select call $emit ;; lt_s
     i32.const 0x04 i32.const 0x40 call $indexed ;; if
-    i32.const 0x00 call $emit ;; unreachable
+    global.get $mixing if global.get $dynFinishIndex call $invoke i32.const 0x0f call $emit
+    else i32.const 0x00 call $emit end ;; unreachable
     i32.const 0x0b call $emit
   end
   local.get $k i64.const 1 call $intConstant local.get $k call $capture local.set $product

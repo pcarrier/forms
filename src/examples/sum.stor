@@ -1,0 +1,5 @@
+#c "Read the limit from JSON and sum the squares of the numbers below it."
+def square ( dup * )
+'{"limit":10000} json> 'limit get >u32
+#u64 0 swap [ i >u64 square + ] each-index
+{ } 'sum rot set

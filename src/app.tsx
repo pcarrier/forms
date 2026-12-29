@@ -148,6 +148,8 @@ function App({ worker }: { worker: Worker }) {
                 download .wasm ({compilation.download.size.toLocaleString()} bytes)
               </a>
               {compilation.download.includesStorm && " · includes STORM"}
+              {!!compilation.download.nativeRegions &&
+                ` · ${compilation.download.nativeRegions} native ${compilation.download.nativeRegions === 1 ? "region" : "regions"}`}
             </span>
           )}
         </div>

@@ -15,7 +15,7 @@ function build(source, signature = {}) {
   return (inputs = {}) => {
     const { run, read } = program.prepare(inputs);
     const value = read(run());
-    return [k, k === 3 ? value : k >= 48 ? floatText(value, k === 48 ? 64 : 32) : String(value)];
+    return [k, k === 3 ? value : k >= 48 ? floatText(value, 64 >> (k - 48)) : String(value)];
   };
 }
 
@@ -31,7 +31,7 @@ test("all typed scalar cast pairs agree with STORM on variable inputs", async ()
     u32: [0, 2 ** 31, 2 ** 32 - 1], i32: [-(2 ** 31), -1, 2 ** 31 - 1],
     u64: [0n, 9223372586610589697n, 2n ** 64n - 1n],
     i64: [-(2n ** 63n), -1n, 2n ** 63n - 1n],
-    f32: floats.map(Math.fround), f64: floats,
+    f16: floats.map(Math.f16round), f32: floats.map(Math.fround), f64: floats,
   };
   for (const [from, inputs] of Object.entries(samples)) {
     const literals = inputs.map(x => {

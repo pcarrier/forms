@@ -4,7 +4,7 @@ const align = n => Math.ceil(n / 8) * 8;
 
 function scalar(name, type, value) {
   if (type === "bool" && typeof value === "boolean") return Number(value);
-  if ((type === "f64" || type === "f32") && typeof value === "number") return value;
+  if ((type === "f64" || type === "f32" || type === "f16") && typeof value === "number") return value;
   if (type === "u64" || type === "i64") {
     if (Number.isSafeInteger(value)) value = BigInt(value);
     const narrow = type === "u64" ? BigInt.asUintN : BigInt.asIntN;
@@ -17,20 +17,21 @@ function scalar(name, type, value) {
   throw new TypeError(`Expected ${type} for ${name}`);
 }
 
-// Inputs and the output share one memory. Prepare once, run repeatedly, and
+// Inputs and outputs share one memory. Prepare once, run repeatedly, and
 // read the result before the next run. A new preparation replaces the inputs.
 export function instantiate(bytes, signature, resultKind) {
   const params = Object.entries(signature);
   const many = Array.isArray(resultKind);
   const kinds = many ? resultKind : [resultKind];
   for (const kind of kinds) {
-    if (![3, 11, 12, 16, 17, 18, 19, 32, 33, 34, 35, 48, 49].includes(kind)) {
+    if (![3, 11, 12, 16, 17, 18, 19, 32, 33, 34, 35, 48, 49, 50].includes(kind)) {
       throw new TypeError("Unsupported result kind " + kind);
     }
   }
   const module = new WebAssembly.Module(bytes);
   const [layout] = WebAssembly.Module.customSections(module, "form.scratch");
-  const scratch = layout ? new Uint8Array(layout)[0] : kinds.find(k => k === 11 || k === 12);
+  const scratch = layout ? new Uint8Array(layout) : kinds.filter(k => k === 11 || k === 12);
+  const maps = scratch.includes(12);
   const { exports } = new WebAssembly.Instance(module);
   const { memory } = exports;
 
@@ -66,10 +67,13 @@ export function instantiate(bytes, signature, resultKind) {
     if (Object.keys(inputs).length !== params.length) throw new TypeError("Unexpected input");
 
     const out = align(size);
-    let capacity = options.capacity ?? Math.max(16, scratch === 12 ? 2 * longest + 1 : longest);
+    let capacity = options.capacity ?? Math.max(16, maps ? 2 * longest + 1 : longest);
     if (!Number.isSafeInteger(capacity) || capacity < 0) throw new RangeError("Invalid output capacity");
-    if (scratch === 12) capacity = 2 ** Math.ceil(Math.log2(Math.max(1, capacity)));
-    const end = out + (scratch === 12 ? 4 + 12 * capacity : scratch === 11 ? 8 + 8 * capacity : 0);
+    if (maps) capacity = 2 ** Math.ceil(Math.log2(Math.max(1, capacity)));
+    // Each builder has the same capacity and an eight-byte header
+    // allowance. The module aligns its scratch offsets down to eight.
+    let end = out;
+    for (const kind of scratch) end += 8 + (kind === 12 ? 12 : 8) * capacity;
     if (end > 2 ** 32) throw new RangeError("Data exceeds Wasm32 memory");
     const extra = end - memory.buffer.byteLength;
     if (extra > 0) memory.grow(Math.ceil(extra / 65536));
@@ -98,7 +102,15 @@ export function instantiate(bytes, signature, resultKind) {
       if (resultKind === 17) return raw >>> 0;
       if (resultKind !== 11 && resultKind !== 12) return raw;
       const p = raw >>> 0;
-      if (resultKind === 11) return Array.from({ length: u32(p) }, (_, i) => view.getFloat64(p + 8 + i * 8, true));
+      if (resultKind === 11) {
+        const element = u32(p + 4) || 48;
+        return Array.from({ length: u32(p) }, (_, i) => {
+          const slot = p + 8 + i * 8;
+          if (element >= 48) return view.getFloat64(slot, true);
+          if (element === 16 || element === 32) return decodeResult(element, view.getBigInt64(slot, true));
+          return decodeResult(element, view.getInt32(slot, true));
+        });
+      }
       const header = u32(p), numeric = header >>> 31;
       return Object.fromEntries(Array.from({ length: header & 0x7fffffff }, (_, i) => {
         const key = u32(p + 4 + i * 8);

@@ -6,8 +6,8 @@ the command line choose between two outputs.
 
 - A [typed module](#typed-programs) exports `run` and `memory`, has no imports
   and returns the final Form stack as zero or more Wasm results.
-- A [general module](#general-programs) links STORM into the program. It
-  has four host imports and can leave any number of results.
+- A [general module](#general-programs) combines native Wasm with a linked
+  copy of STORM. It has four host imports and can leave any number of results.
 
 The [pixel shader](#pixel-shaders) target always compiles a typed pixel
 function and a rasterizer. It imports four math functions.
@@ -63,28 +63,31 @@ console.log(read(run())); // [7, 5, 4]
 
 ## General programs
 
-Without a signature the CLI tries typed compilation first. For example,
-the factorial above uses the typed path. Recursive Fibonacci needs STORM.
+Without a signature the CLI tries typed compilation first. Both factorial
+and recursive Fibonacci use that path. The [sum example](../src/examples/sum.stor)
+reads a limit from JSON, sums the squares from zero up to that limit
+and returns a map. The arithmetic and loop run in Wasm locals.
 
 ```sh
-node compiler/compile.mjs src/examples/fibonacci.stor wasm/fibonacci.wasm
+node compiler/compile.mjs src/examples/sum.stor wasm/sum.wasm
 node --input-type=module <<'JS'
 import { readFileSync } from "node:fs";
 import createVM from "./wat/runtime.js";
 
-const vm = await createVM(readFileSync("wasm/fibonacci.wasm"));
+const vm = await createVM(readFileSync("wasm/sum.wasm"));
 const [status, error] = JSON.parse(vm.runCompiled());
 if (status[1] !== "HALT") throw Error(error[1] ?? status[1]);
-console.log(vm.compiledStack()); // [ #u64 75025 ]
+console.log(vm.compiledStack()); // [ { 'sum #u64 333283335000 } ]
 JS
 ```
 
 In JavaScript, `await compile.program(source, loadRuntime)` returns
-`{ bytes, resultKind }`. The loader returns the matching `wasm/runtime.wasm`
+`{ bytes, resultKind, nativeRegions? }`. The loader returns the matching `wasm/runtime.wasm`
 bytes, synchronously or in a promise. It is called only if typed compilation
 reports a diagnostic. A zero result kind selects the linked calling convention
-above. Use `compile.dynamic(source, runtimeBytes)` to request that binary
-directly, for example to bind host words or inspect faults.
+above. For a linked module, `nativeRegions` counts the stretches of scalar
+code emitted directly into `run`. To force every operation through STORM,
+use `compile.dynamic(source, runtimeBytes)`. This returns the bytes directly.
 
 At build time [the linker](dynamic.mjs) records function indices and section
 offsets from an optimized copy of STORM. At compile time [the emitter](dynamic.wat)
@@ -93,7 +96,23 @@ segment. Each run reads STORK and the source into a fresh VM. Keeping an
 actual instruction stream lets `literal`, `<stream` and `become` observe or
 change the rest of the program.
 
-Each top-level instruction compiles to a direct call. There are separate
+[Mixed compilation](mixed.wat) follows known definitions and balanced
+scopes at the top level. It finds sequences of scalar operations, branches
+and loops whose input and output types it can prove. For instance, after
+`json> 'limit get >u32`, the top value has a checked U32 type. Wasm reads
+it once, runs the loop using locals and returns the sum to STORM. The
+stack beneath the inputs stays in the VM. An unknown call or a possible
+rewrite of the stream ends this analysis.
+
+The generated code checks host bindings, the pending stream and the input
+kind. It only removes instructions after the native code succeeds. On a
+failed check, zero integer divisor or negative integer exponent, STORM
+continues from the original stream, preserving any fault and its location.
+Native code counts the executed instructions on the selected path.
+[The build](charges.mjs) measures the cost of the STORK loop definitions
+using the runtime it will link.
+
+Other top-level instructions compile to direct calls. There are separate
 [entry points](dynamic-runtime.wat) for literals, numeric operations,
 other primitives and fused stack operations like `swap`. They check the
 live instruction and binding. A different definition, an unknown word or
@@ -141,7 +160,7 @@ console.log(job.read(job.run()));  // [25, 2]
 ### Inputs and operations
 
 The signature maps names to `bool`, `i8`, `i16`, `i32`, `i64`, `u8`, `u16`,
-`u32`, `u64`, `f32`, `f64`, or read-only vectors `f64[]`, `u32[]`, `str[]`.
+`u32`, `u64`, `f16`, `f32`, `f64`, or read-only vectors `f64[]`, `u32[]`, `str[]`.
 `prepare` checks the supplied names, types and integer ranges. Use BigInt
 for 64-bit integers outside JavaScript's safe range. Numeric vectors accept
 ordinary arrays or the corresponding `Float64Array` or `Uint32Array`.
@@ -150,6 +169,9 @@ ordinary arrays or the corresponding `Float64Array` or `Uint32Array`.
   `>=`. [Integers](integer.wat) wrap at their declared width. Integer
   division truncates toward zero. `%` gives the remainder and `/%` leaves the
   quotient followed by the remainder. Integer `^` requires a nonnegative exponent.
+- [F16](half.wat) uses an f64 register. Inputs, conversions and arithmetic
+  results round directly to binary16, with ties to even. This keeps
+  subnormals and signed zero and avoids double rounding through f32.
 - Integers and booleans support `&`, `|`, `!` and `=`. Shift counts for
   `<<` and `>>` can have any integer kind and wrap modulo the value's width.
   Signed right shifts preserve the sign.
@@ -167,8 +189,16 @@ ordinary arrays or the corresponding `Float64Array` or `Uint32Array`.
 [`def`](words.wat) binds the next name and form at top level or in a map
 entered in the current quotation. Balance `enter` and `leave` in each
 quotation. Words resolve names in the scopes active at the call site.
-The compiler reserves STORK names, inlines immediate quotations and
-accepts `eval` on statically known vectors.
+The compiler reserves STORK names and inlines immediate quotations.
+[Static quotations](quotations.wat) can be assembled with `literal`,
+`lpush`, `rpush`, `lpop`, `rpop`, `set` and `+`, then used by `eval`,
+`dip` or `cond`. A quotation can refer to values computed at runtime.
+
+A [directly recursive word](recursion.wat) can become a private Wasm
+function when it consumes one scalar and returns one of the same kind.
+Recursive calls must be conditional and preserve the scope. The compiler
+forwards declared inputs and leaves the caller's other values in place.
+Recursion uses the engine's Wasm call stack.
 
 Both arms of `if` must leave the same stack height and kinds. Loops must
 carry the same stack height and kinds from one iteration to the next.
@@ -179,6 +209,10 @@ All conditions take `#t` or `#f`.
 - `each-index` takes a U32 limit and a quotation. Inside the quotation,
   `i` runs from zero up to the limit, exclusive. Nested loops restore the
   outer bindings of `i`, `limit` and `body`.
+- `each` and `map` unroll literal vectors and loop over typed vector inputs.
+  `each-kv` visits a literal map's keys and values in insertion order.
+  A loop over input data must keep its stack shape. A mapped input
+  vector produces one F64 per element.
 
 ### Collections and limits
 
@@ -189,15 +223,24 @@ For numbers, `size` returns the byte width as a U8. The compiler resolves
 literal vector and map lookups with known keys at compile time, including
 nested lookups such as `[ { #u8 1 #u32 42 } ] #u8 0 get #u8 1 get`.
 
-A program can build one writable collection, use it for temporary storage
-or return it alongside scalars. Start with `[ ]` and append F64 values
-with `rpush`, or start with `{ }` and use `set`, `get` and `has` with U32
-values. All accesses to the map must agree on U32 keys or Str keys from
-an input vector. A write requires exclusive ownership. Consume references
-to the previous version before updating it.
+A typed program can build several collections, keep them as temporaries or
+return them together. Start with `[ ]` and append F64 values with `rpush`,
+or start with `{ }` and use `set`, `get` and `has` with U32 values. Each
+map takes either U32 keys or Str keys from an input vector.
 
-Use the [linked runtime](#general-programs) for recursion, continuations,
-host calls, F16, runtime code construction, dynamic cast targets, changes
+The compiler updates a collection in place when it has a single owner.
+If another stack slot still holds the old version, the first write makes
+a copy. For example, `[ ] #f64 1 rpush dup #f64 2 rpush` returns both
+`[1]` and `[1, 2]`. Both arms of a branch must agree on which storage
+each stack slot refers to, and each loop must preserve that assignment.
+Use linked STORM for programs that change it or capture shared writable
+collections inside quotations.
+
+Literal and statically mapped vectors can return booleans or numbers of
+any one kind. Intermediate static vectors can hold different kinds.
+
+Use the [linked runtime](#general-programs) for mutual recursion, continuations,
+host calls, floating-point powers, dynamic code or cast targets, changes
 to a caller's scope or variable stack shapes. A missing literal key or
 invalid literal index in `get` produces a compiler diagnostic. Failed
 runtime lookups, integer division by zero, negative integer exponents and
@@ -289,19 +332,25 @@ and grow memory before calling `run` if necessary. Input vectors start with
 a U32 length and four padding bytes, then F64s, U32s or U32 string pointers.
 Each string starts with its U32 byte length followed by UTF-8 bytes.
 
-The `form.scratch` custom section describes the writable collection, even
-when the program returns only a scalar such as `{ } #u32 7 #u32 1 set size`.
-If the section is absent, pass zero for `out` and `capacity`. Otherwise
-its single byte selects the layout at the eight-byte-aligned address `out`.
+The `form.scratch` custom section contains one byte per writable region,
+including temporaries and copies. If absent, pass zero for `out` and
+`capacity`. Otherwise align `out` to eight bytes, then reserve the sum
+of the following sizes. All regions use the same capacity.
 
 | Byte | Layout | Bytes to reserve |
 | --- | --- | --- |
-| 11 | U32 length, four padding bytes, then `capacity` F64 slots | `8 + 8 * capacity` |
-| 12 | U32 count, then `capacity` pairs of U32 key and value, then `capacity` U32 hash buckets | `4 + 12 * capacity` |
+| 11 | U32 length, U32 element kind (zero means F64), then `capacity` eight-byte slots | `8 + 8 * capacity` |
+| 12 | U32 count, then `capacity` pairs of U32 key and value, then `capacity` U32 hash buckets | `8 + 12 * capacity` |
 
-Map capacity must be a positive power of two. Pairs follow insertion order.
-On return, bit 31 of the count marks U32 keys. Otherwise the keys are
-pointers to input strings. A collection result is the address `out`.
+Vector slots hold a float as f64, a 64-bit integer as i64, or a boolean
+or smaller integer in the low i32.
+
+If any region holds a map, capacity must be a positive power of two.
+Four spare bytes per map allow the module to round each region's start
+down to eight-byte alignment. Map pairs follow insertion order. On return,
+bit 31 of the count marks U32 keys. Otherwise the keys are pointers to
+input strings. Read each collection at its returned offset. Several
+results can refer to the same region.
 
 The adapter reads the section and allocates storage in `prepare`. Pass
 `{ capacity: n }` as its second argument to specify the number of elements
@@ -327,3 +376,15 @@ and word counts. Inputs are already loaded. Compilation, instantiation
 and output decoding are excluded. Compilation is measured separately on
 a reusable compiler instance. The compiled programs use flat typed
 buffers and reuse output storage, while STORM uses general Form values.
+
+[The STORK comparison](stork.test.mjs) runs every case in the VM suite
+through automatic compilation. It compares typed stacks, checks traps
+and compares full VM snapshots for linked programs.
+
+The final benchmark uses the [sum example](../src/examples/sum.stor) to
+compare two linked modules. Both parse the same JSON and return the same
+map. One uses STORM for every operation, the other compiles the loop into
+`run`. Timing includes the entire `runCompiled()` call on an existing
+instance, including VM initialization, STORK, source parsing and the
+returned SAP text. It excludes compilation, instantiation and validation
+of the result.

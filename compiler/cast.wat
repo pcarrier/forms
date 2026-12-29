@@ -1,8 +1,10 @@
-;; %68 with a literal U8 target. Only scalar kinds with native Wasm
-;; representations belong here. The linked runtime handles other casts.
+;; %68 with a literal U8 target. The linked runtime handles other casts.
 (func $castNumber (param $k i32) (result i32)
   local.get $k call $numIsInt
-  local.get $k i32.const 48 i32.sub i32.const 1 i32.le_u i32.or)
+  local.get $k i32.const 48 i32.sub i32.const 2 i32.le_u i32.or)
+
+(func $scalarKind (param $k i32) (result i32)
+  local.get $k i32.const 3 i32.eq local.get $k call $castNumber i32.or)
 
 (func $floatToInt (param $from i32) (param $to i32)
   (local $unsigned i32) (local $double i32) (local $max i64)
@@ -31,7 +33,17 @@
   local.get $target call $child i32.eqz if (@fail "expected a literal U8 cast target") return end
   local.get $target call $child call $bits i32.wrap_i64 local.set $to
   call $pop local.tee $value call $kind local.set $from
-  local.get $from call $castNumber local.get $from i32.const 3 i32.eq i32.or i32.eqz if
+  ;; The same STOR reader handles quoted numeric input at compile time.
+  local.get $from i32.const 9 i32.eq local.get $value call $staticOnly i32.and if
+    local.get $to call $castNumber if
+      local.get $to local.get $value call $child call $numCast call $literal return
+    end
+  end
+  local.get $to i32.const 11 i32.eq if
+    local.get $from i32.const 12 i32.eq if local.get $value call $numVector call $push return end
+    local.get $value call $staticOnly if local.get $value call $child call $numVector call $push return end
+  end
+  local.get $from call $scalarKind i32.eqz if
     (@fail "expected number") return
   end
   ;; Bool is a valid source, but only another Bool can cast to Bool.
@@ -39,22 +51,25 @@
   local.get $to call $castNumber i32.eqz if
     local.get $to i32.const 10 i32.eq if (@fail "invalid Bin cast") return end
     local.get $to i32.const 11 i32.eq if (@fail "invalid Vec cast") return end
-    local.get $to i32.const 50 i32.eq local.get $to i32.const 8 i32.sub i32.const 1 i32.le_u i32.or
+    local.get $to i32.const 8 i32.sub i32.const 1 i32.le_u
     if (@fail "unsupported cast target") else (@fail "invalid cast target") end return
   end
 
   local.get $value call $loadLocal
   local.get $from i32.const 48 i32.ge_u if
     local.get $to i32.const 48 i32.ge_u if
-      i32.const 0xbb i32.const 0xb6 local.get $to i32.const 48 i32.eq select call $emit ;; promote/demote
+      ;; F16 and F64 share a register type. Only F32 needs conversion.
+      local.get $from i32.const 49 i32.eq if i32.const 0xbb call $emit end
+      local.get $to i32.const 49 i32.eq if i32.const 0xb6 call $emit end
     else
+      local.get $from i32.const 50 i32.eq if i32.const 48 local.set $from end
       local.get $from local.get $to call $floatToInt
     end
   else
     local.get $from call $wideInt local.set $wide
     local.get $to i32.const 48 i32.ge_u if
       ;; Convert straight to the requested precision to avoid double rounding.
-      i32.const 0xb7 i32.const 0xb2 local.get $to i32.const 48 i32.eq select
+      i32.const 0xb2 i32.const 0xb7 local.get $to i32.const 49 i32.eq select
       local.get $wide i32.const 1 i32.shl i32.add
       local.get $from i32.const 32 i32.lt_u i32.add call $emit
     else
