@@ -204,6 +204,9 @@ importers:
       '@xmit.co/xmit':
         specifier: 0.5.4-1
         version: 0.5.4-1(debug@4.4.3)
+      binaryen:
+        specifier: 134.0.0
+        version: 134.0.0
       typescript:
         specifier: ^7.1.2
         version: 7.1.2
@@ -213,9 +216,6 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(vite@8.4.6)
-      wabt:
-        specifier: 1.0.39
-        version: 1.0.39
 
 packages:
 
@@ -535,6 +535,10 @@ packages:
 
   axios@1.23.0:
     resolution: {integrity: sha512-S/cGPf+AbgUwF3JU0/oGMEcYCKIcO7srHhHN+Y72g1cP/3pk/S0a7jF8plEXjc+d4QxmTshmK3m7tvSYnEYuCQ==}
+
+  binaryen@134.0.0:
+    resolution: {integrity: sha512-iKmXcktGAG8SaA5fO89u/d+c4CI5cFttwa1jy092kLMaRsleMssPWa5cTDlc39iNVd5gzA+nv+ssqzR1eVUeJQ==}
+    hasBin: true
 
   call-bind-apply-helpers@1.0.2:
     resolution: {integrity: sha512-Sp1ablJ0ivDkSzjcaJdxEunN5/XvksFJ2sMBFfq6x0ryhQV/2b/KwFe21cMpmHtPOSij8K99/wSfoEuTObmuMQ==}
@@ -907,10 +911,6 @@ packages:
       jsdom:
         optional: true
 
-  wabt@1.0.39:
-    resolution: {integrity: sha512-ba+dRL/75VQQY7RkU/CgriGbkoWAfS8TDyUlJfJhJ8KhtXgMl5dhNvoPNUcQ9IWRhW8u41glMSuZeTvsYq2rRg==}
-    hasBin: true
-
   why-is-node-running@3.2.1:
     resolution: {integrity: sha512-Tb2FUhB4vUsGQlfSquQLYkApkuPAFQXGFzxWKHHumVz2dK+X1RUm/HnID4+TfIGYJ1kTcwOaCk/buYCEJr6YjQ==}
     engines: {node: '>=20.11'}
@@ -1107,6 +1107,8 @@ snapshots:
     transitivePeerDependencies:
       - debug
       - supports-color
+
+  binaryen@134.0.0: {}
 
   call-bind-apply-helpers@1.0.2:
     dependencies:
@@ -1400,7 +1402,5 @@ snapshots:
       why-is-node-running: 3.2.1
     transitivePeerDependencies:
       - msw
-
-  wabt@1.0.39: {}
 
   why-is-node-running@3.2.1: {}

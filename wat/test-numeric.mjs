@@ -33,6 +33,14 @@ check("narrow arithmetic wraps at the operand width",
   "#i8 127 #i8 1 +  #u16 2 #u16 3 -  #i16 256 #i16 256 *",
   [[35, "-128"], [18, "65535"], [34, "0"]]);
 
+test("narrow literals must fit the signed or unsigned 32-bit parser before wrapping", async () => {
+  const { data } = await run("#i8 -2147483648 #i16 2147483647 #u8 4294967295");
+  assert.deepEqual(data, [[35, "0"], [34, "-1"], [19, "255"]]);
+  for (const source of ["#i8 -2147483649", "#i16 2147483648", "#u8 4294967296"]) {
+    assert.equal((await run(source)).status, "FAULT", source);
+  }
+});
+
 check("shifts mask the count and preserve signedness",
   "#u8 1 #i32 9 <<  #i8 -32 #i32 2 >>  #u8 255 #i32 2 >>",
   [[19, "2"], [35, "-8"], [19, "63"]]);

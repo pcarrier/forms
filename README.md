@@ -6,7 +6,7 @@
 
 Use Node.js 24 and pnpm 12. Run `pnpm install`, then `pnpm dev`.
 The default VM is written in WebAssembly Text (WAT). The build assembles
-it with wabt. Run `pnpm build` for the static site in `dist/` and
+it with Binaryen. Run `pnpm build` for the static site in `dist/` and
 `pnpm preview` to serve it locally. Restart the dev server after editing WAT.
 
 The homepage links to three independent pages.
@@ -116,7 +116,8 @@ each sound. Compare the gain envelope with the spectrogram beside it.
 The browser renders a sample of each instrument offline, so you can see
 how its frequencies change over time even with playback stopped. Move the
 pointer over a spectrogram to read the time in milliseconds and frequency
-in hertz.
+in hertz. The logarithmic scale runs from 20 Hz at the bottom to 16 kHz
+at the top.
 
 Choose **blank** for a silent score with seven starter instruments.
 Keep the first block in A minor. Replace the second block with these
@@ -225,12 +226,16 @@ The kernel provides these general operations for [stork](src/stork.stor).
 
 ### The two VMs
 
-The [assembler](wat/build.mjs) combines the WAT files into `wasm/storm.wat`,
-packs the string literals and writes `wasm/storm.wasm`. The development
-server builds with debug names. Production builds omit them. The homepage
-shows the uncompressed size of the selected Wasm module in decimal kB.
-Each worker owns a
-VM with a [moving heap](wat/heap.wat), [Form values](wat/form.wat), the
+The [build script](wat/build.mjs) combines the WAT files into `wasm/storm.wat`
+and packs UTF-8 literals into one data segment. Short strings can share
+storage with longer strings. Binaryen assembles `wasm/storm.wasm` with
+debug names for `pnpm dev` and optimizes for size with `wasm-opt -Oz` for
+production and tests. The homepage reports the selected Wasm module's
+raw size and the smallest Brotli result from all three modes at quality 11
+with 64 KiB and 4 MiB windows. Both sizes use decimal kB. Hover over
+either number to see the exact byte count.
+
+Each worker owns a VM with a [moving heap](wat/heap.wat), [Form values](wat/form.wat), the
 [STOR and JSON readers](wat/stor.wat), [numeric primitives](wat/numeric.wat)
 and [SAP snapshots](wat/snapshot.wat). The [JavaScript host](wat/runtime.js)
 transfers UTF-8 data, forwards script requests, and provides floating-point

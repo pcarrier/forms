@@ -1,10 +1,29 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
+import { brotliCompressSync, constants } from "node:zlib";
 import { defineConfig, type Connect } from "vite";
 import react from "@vitejs/plugin-react";
 
 const sourcePath = (file: string) => `sources/${file}`;
+
+function moduleSize(bytes: number, label: string) {
+  const size = (bytes / 1000).toFixed(1);
+  return `<span title="${bytes.toLocaleString("en-US")} bytes ${label}">${size}&nbsp;kB</span>`;
+}
+
+// Compare the standard Brotli modes with a small window and the default one.
+function brotliSize(wasm: Buffer) {
+  const c = constants;
+  let best = Infinity;
+  for (const mode of [c.BROTLI_MODE_GENERIC, c.BROTLI_MODE_TEXT, c.BROTLI_MODE_FONT]) {
+    for (const window of [16, c.BROTLI_DEFAULT_WINDOW]) {
+      const params = { [c.BROTLI_PARAM_QUALITY]: 11, [c.BROTLI_PARAM_MODE]: mode, [c.BROTLI_PARAM_LGWIN]: window };
+      best = Math.min(best, brotliCompressSync(wasm, { params }).length);
+    }
+  }
+  return best;
+}
 
 function sourceRows(groups: Record<string, string[]>, expandable = false) {
   return Object.entries(groups).map(([label, files]) => {
@@ -87,10 +106,9 @@ export default defineConfig(({ mode }) => {
         },
         transformIndexHtml(html, { path }) {
           if (path === "/index.html") {
-            const bytes = statSync(wat ? "wasm/storm.wasm" : "wasm/formicid.wasm").size;
-            const size = (bytes / 1000).toFixed(1);
-            return html.replace("<!-- wasm size -->",
-              `<span title="${bytes.toLocaleString("en-US")} bytes uncompressed">${size}&nbsp;kB</span>`);
+            const wasm = readFileSync(wat ? "wasm/storm.wasm" : "wasm/formicid.wasm");
+            return html.replace("<!-- wasm size -->", moduleSize(wasm.length, "uncompressed"))
+              .replace("<!-- wasm brotli -->", moduleSize(brotliSize(wasm), "with Brotli at quality 11"));
           }
           if (path === "/life.html") return html.replace("<!-- life sources -->", sourceRows(lifeSources));
           if (path !== "/beats.html") return;

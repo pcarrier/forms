@@ -40,19 +40,19 @@
 (func $pop (result i32)
   (local $n i32)
   global.get $data call $len local.tee $n i32.eqz if
-    (@fail "deque underflow") call $undef return
+    (@fail "stack underflow") call $undef return
   end
   global.get $data local.get $n i32.const 1 i32.sub local.tee $n call $setLen
   local.get $n call $slot i32.load)
 (func $peek (param $n i32) (result i32)
   (local $size i32)
   local.get $n global.get $data call $len local.tee $size i32.ge_u if
-    (@fail "stack index out of bounds") call $undef return
+    (@fail "invalid stack index") call $undef return
   end
   local.get $size i32.const 1 i32.sub local.get $n i32.sub call $slot i32.load)
 (func $need (param $n i32) (result i32)
   local.get $n global.get $data call $len i32.gt_u if
-    (@fail "deque underflow") i32.const 0 return
+    (@fail "stack underflow") i32.const 0 return
   end
   i32.const 1)
 (func $is (param $v i32) (param $kind i32) (result i32)
@@ -115,7 +115,7 @@
 (func $become (param $cont i32)
   (local $a i32) (local $b i32) (local $c i32)
   local.get $cont i32.const 11 call $is i32.eqz if return end
-  local.get $cont call $len i32.const 3 i32.lt_u if (@fail "cont needs at least 3 elements") return end
+  local.get $cont call $len i32.const 3 i32.lt_u if (@fail "become needs 3 stacks") return end
   local.get $cont i32.const 0 call $vget local.tee $a i32.const 11 call $is
   local.get $cont i32.const 1 call $vget local.tee $b i32.const 11 call $is i32.and
   local.get $cont i32.const 2 call $vget local.tee $c i32.const 11 call $is i32.and
@@ -129,7 +129,7 @@
   (local $k i32)
   local.get $v call $kind local.tee $k i32.const 8 i32.sub i32.const 4 i32.le_u
   if i32.const 33 local.get $v call $len i64.extend_i32_u call $num return end
-  local.get $k i32.const 16 i32.lt_u if (@fail "no size for this kind") call $undef return end
+  local.get $k i32.const 16 i32.lt_u if (@fail "kind has no size") call $undef return end
   i32.const 19 i64.const 8 local.get $k i32.const 3 i32.and i64.extend_i32_u i64.shr_u call $num)
 
 ;; Key/value iteration expands into ordinary quotation executions. Symbols
@@ -181,7 +181,7 @@
   end
   call $pop local.tee $v i32.const 11 call $is i32.eqz if return end
   local.get $x i32.eqz local.get $v call $len i32.eqz i32.and
-  if (@fail "cannot pop from an empty Vec") return end
+  if (@fail "pop from empty vector") return end
   local.get $v call $edit local.tee $v call $push
   local.get $op i32.const 22 i32.eq if local.get $v local.get $x call $vunshift return end
   local.get $op i32.const 24 i32.eq if local.get $v local.get $x call $vpush return end
@@ -194,7 +194,7 @@
   else
     local.get $c i32.const 11 call $is i32.eqz if return end
     local.get $key call $integer local.tee $i local.get $c call $len i32.ge_u
-    if (@fail "set index out of bounds") return end
+    if (@fail "invalid set index") return end
     local.get $c call $edit local.tee $c local.get $i call $vaddr
     local.get $value call $share i32.store
   end
@@ -207,15 +207,15 @@
       local.get $x i32.const 0 i32.ne call $bool call $push return
     end
     local.get $x i32.eqz if
-      (@text "get key not found ") local.get $key call $print call $concat call $fault return
+      (@text "missing key ") local.get $key call $print call $concat call $fault return
     end
     local.get $x call $push return
   end
   local.get $kind i32.const 9 i32.sub i32.const 2 i32.gt_u
-  if (@fail "expected a map, vector, string or binary") return end
+  if (@fail "expected Map, Vec, Str or Bin") return end
   local.get $key call $integer local.tee $i local.get $c call $len i32.lt_u local.set $x
   local.get $op i32.const 32 i32.eq if local.get $x call $bool call $push return end
-  local.get $x i32.eqz if (@fail "get index out of bounds") return end
+  local.get $x i32.eqz if (@fail "invalid get index") return end
   local.get $kind i32.const 11 i32.eq if
     local.get $c local.get $i call $vget call $push
   else
@@ -253,7 +253,7 @@
     global.get $hasCanvas local.get $op i32.const 133 i32.le_u i32.and
     if local.get $op call $canvas return end
     global.get $hasFetch local.get $op i32.const 128 i32.eq i32.and if
-      global.get $data call $len i32.eqz if (@fail "fetch requires a request") return end
+      global.get $data call $len i32.eqz if (@fail "fetch needs a request") return end
       call $pop call $sap global.set $request
       i32.const 3 global.set $status return
     end
@@ -279,32 +279,32 @@
     i32.const 1 call $need if global.get $contexts call $pop call $vunshift call $invalidate end return
   end
   local.get $op i32.const 9 i32.eq if
-    global.get $contexts call $vshift i32.eqz if (@fail "deque underflow: leave requires 1 form") end
+    global.get $contexts call $vshift i32.eqz if (@fail "no context to leave") end
     call $invalidate return
   end
   local.get $op i32.const 10 i32.eq if global.get $stream i32.const 0 call $setLen return end
   local.get $op i32.const 11 i32.eq if global.get $data i32.const 0 call $setLen return end
   local.get $op i32.const 12 i32.eq if call $pop call $become return end
   local.get $op i32.const 13 i32.eq if
-    i32.const 0 call $peek call $kind i32.const 9 i32.ne if (@fail "js requires source text") return end
-    global.get $allowJS i32.eqz if (@fail "js requires a JavaScript evaluator") return end
+    i32.const 0 call $peek call $kind i32.const 9 i32.ne if (@fail "js needs source text") return end
+    global.get $allowJS i32.eqz if (@fail "JavaScript disabled") return end
     call $pop local.tee $a call $ptr local.get $a call $len call $postScript return
   end
   local.get $op i32.const 16 i32.sub i32.const 1 i32.le_u if
-    (@fail "we don't know how to recv or send yet") return
+    (@fail "recv/send unsupported") return
   end
   local.get $op i32.const 19 i32.eq if
     global.get $stream call $vshift local.tee $a i32.eqz
-    if (@fail "literal requires a following form") else local.get $a call $push end return
+    if (@fail "missing literal") else local.get $a call $push end return
   end
   local.get $op i32.const 20 i32.eq if
     global.get $stream call $pop call $integer call $vget local.tee $a i32.eqz
-    if (@fail "read index out of bounds") else local.get $a call $push end return
+    if (@fail "invalid read index") else local.get $a call $push end return
   end
   local.get $op i32.const 21 i32.eq if
-    global.get $stream call $len i32.eqz if (@fail "deque underflow: discard requires 1 form") return end
+    global.get $stream call $len i32.eqz if (@fail "discard on empty stream") return end
     call $pop call $integer local.tee $n global.get $stream call $len i32.gt_u
-    if (@fail "discard index out of bounds") return end
+    if (@fail "invalid discard count") return end
     block $end loop $more
       local.get $n i32.eqz br_if $end
       global.get $stream call $vshift drop
@@ -316,18 +316,18 @@
     i32.const 2 call $need i32.eqz if return end
     i32.const 1 call $peek call $kind i32.const 12 i32.ne
     i32.const 0 call $peek call $kind i32.const 11 i32.ne i32.or
-    if (@fail "each-kv requires a map and a quotation") return end
+    if (@fail "each-kv needs map and quotation") return end
     call $pop local.set $b call $pop local.get $b call $eachKV return
   end
   local.get $op i32.const 27 i32.eq if
     i32.const 0 call $peek call $kind i32.const 11 i32.ne
-    if (@fail "frequencies requires a vector") return end
+    if (@fail "frequencies needs a vector") return end
     call $pop call $frequencies return
   end
   local.get $op i32.const 28 i32.eq if
     i32.const 2 call $need i32.eqz if return end
     i32.const 1 call $peek call $kind i32.const 12 i32.ne
-    if (@fail "dissoc requires a map and a key") return end
+    if (@fail "dissoc needs map and key") return end
     call $pop local.set $b
     call $map local.tee $c call $pop local.get $b call $mextend local.get $c call $push return
   end
@@ -352,7 +352,7 @@
     end return
   end
   local.get $op i32.const 58 i32.eq if call $pop call $sap call $push return end
-  (@text "illegal primitive %") (@text "unbound primitive %") local.get $op i32.const 96 i32.le_u select
+  (@text "invalid op %") (@text "unbound op %") local.get $op i32.const 96 i32.le_u select
   i32.const 19 local.get $op i64.extend_i32_u call $num call $numberText
   call $concat call $fault)
 
@@ -435,10 +435,15 @@
   local.get $enabled global.set $allowJS)
 ;; A worker runs either the playground or an embedded canvas program.
 ;; As in Nim's addBindings, the first host word in each VM gets code 128.
+(func $bind (param $ctx i32) (param $name i32)
+  (local $key i32)
+  i32.const 8 call $empty local.tee $key local.get $name call $writeLiteral
+  local.get $ctx local.get $key
+  local.get $ctx call $len i32.const 128 i32.add call $opcode call $mset)
 (func (export "enableFetch")
   (local $ctx i32)
   global.get $hasFetch global.get $hasCanvas i32.or if return end
-  call $map local.tee $ctx (@text "fetch") call $sym i32.const 128 call $opcode call $mset
+  call $map local.tee $ctx (@ref "fetch") call $bind
   global.get $contexts local.get $ctx call $vunshift
   i32.const 1 global.set $hasFetch call $invalidate)
 (func (export "advance") (param $slot i32) (param $steps i32) (result i32)
@@ -449,13 +454,13 @@
 (func (export "recv") (param $slot i32) (param $mode i32) (param $p i32) (param $n i32)
   (local $forms i32) (local $previous i32)
   local.get $slot if return end
-  local.get $mode i32.const 1 i32.gt_u if (@fail "Unknown message type.") return end
+  local.get $mode i32.const 1 i32.gt_u if (@fail "unknown input type") return end
   ;; A program may queue more input while paused on an earlier fault.
   global.get $status local.set $previous
   i32.const 0 global.set $status
   local.get $p local.get $n call $parse local.set $forms
   global.get $status i32.const 1 i32.eq if return end
-  global.get $storElided if (@fail "We do not transmit elided sources to virtual machines.") return end
+  global.get $storElided if (@fail "elided source") return end
   local.get $previous global.set $status
   local.get $mode if local.get $forms call $prepend
   else global.get $stream local.get $forms call $vextend end)
@@ -467,22 +472,22 @@
   global.get $hasCanvas global.get $hasFetch i32.or if return end
   call $setupCanvas
   call $map local.set $ctx
-  local.get $ctx (@text "canvas-size") call $sym i32.const 128 call $opcode call $mset
-  local.get $ctx (@text "canvas-clear") call $sym i32.const 129 call $opcode call $mset
-  local.get $ctx (@text "canvas-rect") call $sym i32.const 130 call $opcode call $mset
-  local.get $ctx (@text "canvas-label") call $sym i32.const 131 call $opcode call $mset
-  local.get $ctx (@text "canvas-event") call $sym i32.const 132 call $opcode call $mset
-  local.get $ctx (@text "frame") call $sym i32.const 133 call $opcode call $mset
+  local.get $ctx (@ref "canvas-size") call $bind
+  local.get $ctx (@ref "canvas-clear") call $bind
+  local.get $ctx (@ref "canvas-rect") call $bind
+  local.get $ctx (@ref "canvas-label") call $bind
+  local.get $ctx (@ref "canvas-event") call $bind
+  local.get $ctx (@ref "frame") call $bind
   global.get $contexts local.get $ctx call $vunshift
   i32.const 1 global.set $hasCanvas call $invalidate)
 (func (export "canvasInput") (param $p i32) (param $n i32)
   (local $input i32)
-  global.get $hasCanvas i32.eqz if (@fail "canvas not enabled") return end
+  global.get $hasCanvas i32.eqz if (@fail "canvas disabled") return end
   local.get $p local.get $n call $json local.set $input
   global.get $status i32.const 1 i32.ne if local.get $input call $event end)
 (func $stepFrame (export "stepFrame") (param $count i32) (result i32)
   local.get $count i32.const 0 i32.le_s if i32.const 0 return end
-  global.get $hasCanvas i32.eqz if (@fail "canvas not enabled") i32.const 0 return end
+  global.get $hasCanvas i32.eqz if (@fail "canvas disabled") i32.const 0 return end
   i32.const 0 local.get $count call $advance
   global.get $status i32.eqz if i32.const 0 return end
   call $packet)

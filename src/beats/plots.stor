@@ -18,7 +18,7 @@
     swap plot-delay + plot-end / #f64 240 * pixel "," + swap + )
   #c "Map quiet to loud in dB and low to high in Hz."
   spectrum-db [ #f64 -95 #f64 -25 ]
-  low-hz #f64 40
+  low-hz #f64 20
   high-hz #f64 16000
   spectrum-rows #i32 128
   #c "Convert a logarithmic row edge to a fractional FFT bin at 44,100 Hz."
