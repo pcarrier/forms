@@ -1,7 +1,7 @@
 #c "Apply one command to the state described in state.stor."
 {
   #c "Scratch keys only live for one command."
-  old-rotation #u32 99   removed #u32 100  marked #u32 101  spin #u32 102
+  old-rotation #u32 99   spin #u32 102
   kicks #u32 103         corners #u32 104  rotated #u32 105
   icon-slot #u32 106     tint #u32 107
 
@@ -115,15 +115,15 @@
   full? (
     #t #u32 10 [ over i #u32 3 * >> #u32 7 & #u32 0 > & ] each-index nip )
   mark (
-    marked #u32 0 set
+    cleared #u32 0 set
     #u32 20 [
-      i #u32 20 + fetch full? [ marked fetch #u32 1 i << | marked put ] when
+      i #u32 20 + fetch full? [ cleared fetch #u32 1 i << | cleared put ] when
     ] each-index )
   collapse (
     removed #u32 0 set
     #u32 40 [
       #u32 39 i - dup #u32 20 >= [
-        dup #u32 20 - over2 marked get swap >> #u32 1 & #u32 1 =
+        dup #u32 20 - over2 cleared get swap >> #u32 1 & #u32 1 =
       ] [ #f ] if [
         drop removed #u32 1 add
       ] [
@@ -131,7 +131,7 @@
       ] if
     ] each-index
     removed fetch [ i #u32 0 set ] each-index
-    marked fetch cleared put marked fetch #u32 0 > [ burst burst-ms set ] when )
+    cleared fetch #u32 0 > [ burst burst-ms set ] when )
 
   bits ( #u32 0 #u32 4 [ over i >> #u32 1 & + ] each-index nip )
   #c "Count occupied corners clockwise from the top left. The front
@@ -249,7 +249,8 @@
     state start-level get dup #u32 0 = [ drop #u32 1 ] when
     start-level put start-level fetch level put
     state muted get muted put
-    random seed set #u32 5 [ refill ] each-index spawn-next
+    deal-seed seed set random seed set
+    #u32 5 [ refill ] each-index spawn-next
     command toggle = [ status playing set ] when )
 
   #c "A paused selection is a preview until Resume. Higher gravity starts

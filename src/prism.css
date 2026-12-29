@@ -44,7 +44,7 @@ header {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
 }
-header a, #info {
+header a, #info, #deal {
   color: #e0ddff;
   display: flex;
   gap: .55em;
@@ -54,16 +54,24 @@ header a, #info {
   font-size: clamp(.85rem, 1.8svh, 1.05rem);
 }
 header a, header a:visited { justify-self: start; color: #e0ddff; }
-header a span { font-size: 1.5em; }
-.tools { justify-self: end; display: flex; align-items: center; }
-.tools button { justify-content: center; border: 0; background: none; min-width: min(10cqw, 44px); padding-inline: 0; }
-.tools [data-command="music"] { height: min(10cqw, 44px); color: var(--cyan); }
-.tools svg { width: clamp(18px, 3cqw, 23px); }
+header a span:first-child { font-size: 1.5em; }
+.tools {
+  container: tools / inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: end;
+}
+.tools:first-child { justify-content: start; }
+.tools button { justify-content: center; border: 0; background: none; min-width: min(50cqw, 44px); padding-inline: 0; }
+#deal { gap: .3em; margin-left: 1em; }
+#deal.fixed { color: var(--pink); }
+.tools [data-command="music"] { height: min(50cqw, 44px); color: var(--cyan); }
+.tools svg { width: clamp(18px, 3vw, 23px); }
 .tools [aria-pressed=true] .slash { display: none; }
 .tools [aria-pressed=false] { color: #b6b1d5; }
 .tools [data-command="music"]:hover { color: var(--pink); }
 #info b { border: 1.5px solid; width: 1.3em; border-radius: 50%; line-height: 1.3; }
-header a:hover, #info:hover { color: var(--cyan); }
+header a:hover, #info:hover, #deal:hover { color: var(--cyan); }
 h1 { margin: 0; width: min(46cqw, 49cqh, 32rem); }
 h1 svg { display: block; filter: drop-shadow(0 0 11px #8440ff88); }
 
@@ -287,10 +295,36 @@ dialog details { margin-bottom: 1em; }
 dialog summary { text-align: left; cursor: pointer; color: var(--cyan); }
 dialog dl { display: grid; grid-template-columns: 1fr auto; gap: .4em; }
 dialog dd { text-align: right; margin: 0; color: var(--cyan); }
+#challenge { width: min(23em, 94%); }
+#challenge [hidden] { display: none; }
+#challenge p { color: #e0ddff; }
+#challenge #cancel {
+  position: absolute;
+  right: .4em;
+  top: .4em;
+  font: 1.5em/1 system-ui;
+  padding: .3em;
+  border: none;
+  box-shadow: none;
+  background: none;
+  color: #e0ddff;
+}
+.seed-row { display: flex; gap: .6em; }
+.seed-row > * { flex: 1; min-width: 0; margin: 0; }
+#seed { flex: 1.6; font: bold 1.2em var(--mono); color: var(--cyan); background: #070519; border: 1px solid #7366bb; border-radius: 6px; padding: .5em 0; }
+#random, #copy { background: #211d4b; border-color: #7366bb; color: white; box-shadow: none; }
+#copy:disabled { opacity: .5; cursor: default; }
 .sources { padding: 0 1rem 2rem; }
 
+@container tools (width < 11.5rem) {
+  #info span, #deal span { display: none; }
+  #deal { margin-left: 0; }
+}
+@container tools (width < 9.5rem) {
+  header a { width: min(50cqw, 44px); justify-content: center; }
+  header a span:last-child { display: none; }
+}
 @container (width < 46rem) {
-  #info span { display: none; }
   .keys button {
     flex-direction: column;
     padding: .5em 0;
@@ -303,9 +337,8 @@ dialog dd { text-align: right; margin: 0; color: var(--cyan); }
 
 @container (height <= 35rem) {
   header { margin-block: .25em 0; }
-  header a, #info { padding-block: .2em; }
+  header a, #info, #deal { padding-block: .2em; }
   .tools [data-command="music"] { height: 32px; }
-  #info span { display: none; }
   .game { grid-template-rows: 1fr 43% 17% 16% 1fr; }
   .pane { font-size: .65rem; padding: .45em .35em; }
   #start-level, output { font-size: 1rem; }
@@ -316,11 +349,6 @@ dialog dd { text-align: right; margin: 0; color: var(--cyan); }
   #pause-menu:not([hidden]) { gap: .4em; margin-bottom: .4em; }
   .keys { margin-block: .35em .6em; }
   .keys button { font-size: .75rem; padding: .25em .6em; gap: .45em; }
-}
-
-@container (width < 32rem) {
-  header a { font-size: .75rem; }
-  header a span { display: none; }
 }
 
 /* Narrow screens keep the header against the board, with two rows of

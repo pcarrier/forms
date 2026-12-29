@@ -1,0 +1,25 @@
+#c "One step per effect. The first is a landing, followed by one to
+    four cleared rows. Within each step the layers carry their own delays."
+#u32 200 bpm A minor five sixteen meter
+
+"X...." kick
+layers
+  triangle #u32 91 pitch #f64 4.8 bend #u32 38 sweep
+           #f64 0.2 gain one attack #u32 27 hold #u32 121 ms mix
+  square #u32 176 pitch four bend #u32 24 sweep #u32 2300 lowpass
+         #f64 0.09 gain one attack #u32 23 hold #u32 62 ms mix
+  noise #u32 4900 lowpass #u32 1350 toward #u32 31 glide
+        #f64 0.195 gain #u32 11 hold #u32 56 ms mix
+'kick patch!
+
+#c "Answer the landing with E and A. Each extra row adds one note
+    to the arpeggio, spaced a sixteenth (75 ms) apart."
+{
+  chime ( triangle rot pitch swap behind #f64 0.127 gain two attack
+          #u32 46 hold #u32 166 ms #f64 0.13 room )
+} enter
+".5555" pluck one #f64 0.4 chime 'pluck patch!
+".8888" chord two #f64 1.4 chime 'chord patch!
+"..XXX" snare #u32 1047 #f64 2.4 chime 'snare patch!
+"...XX" hat   #u32 1319 #f64 3.4 chime 'hat patch!
+"....X" air   #u32 1760 #f64 4.4 chime #u32 91 hold #u32 290 ms 'air patch!

@@ -19,7 +19,10 @@ const startLevel = byId<HTMLSelectElement>("start-level");
 const message = byId("message");
 const pauseMenu = byId("pause-menu");
 const hold = byId("hold");
-const help = document.querySelector("dialog")!;
+const help = byId<HTMLDialogElement>("instructions");
+const challenge = byId<HTMLDialogElement>("challenge");
+const deal = byId<HTMLButtonElement>("deal");
+const seed = byId<HTMLInputElement>("seed");
 const stats = document.querySelectorAll<HTMLOutputElement>(".meters output");
 const musicButtons = document.querySelectorAll('[data-command="music"]');
 
@@ -54,8 +57,8 @@ function bind(wasm: Prism) {
     canvas.width = screen[0];
     canvas.height = screen[1];
   }
-  function step(command: number, value: number) {
-    state.set(wasm.run(scratch, 128, stateAt, command, value, performance.now() * 1000));
+  function step(command: number, value: number, fixed?: number) {
+    state.set(wasm.run(scratch, 128, stateAt, command, value, fixed ?? Math.random() * 2 ** 32));
     return wasm.view(0, 0, stateAt, command);
   }
   function poll(pad: Gamepad, mode: number, now: number) {
@@ -70,7 +73,7 @@ function bind(wasm: Prism) {
 
 function display(view: number[], previous: number) {
   const [refresh, mode, ready, playing, paused, ended, score, rows, level, initial,
-    target, canLower, canRaise, empty, enabled, sound] = view;
+    target, canLower, canRaise, empty, enabled, sound, effect, roundSeed] = view;
   if (!refresh) return;
   if (mode !== previous) {
     startLevel.disabled = !ready;
@@ -81,6 +84,10 @@ function display(view: number[], previous: number) {
     pauseMenu.hidden = !paused;
   }
   startLevel.value = String(initial);
+  if (seed.defaultValue !== String(roundSeed >>> 0)) {
+    seed.defaultValue = String(roundSeed >>> 0);
+    deal.title = "Game seed " + seed.defaultValue;
+  }
   const values = [score >>> 0, rows, level];
   stats.forEach((output, i) => {
     const text = String(values[i]).padStart(i ? 2 : 6, "0");
@@ -94,11 +101,59 @@ function display(view: number[], previous: number) {
   }
   byId("music-state").textContent = enabled ? "On" : "Off";
   for (const button of musicButtons) button.setAttribute("aria-pressed", String(!!enabled));
-  return { mode, enabled, sound };
+  return { mode, enabled, sound, effect, initial };
+}
+
+function parseU32(text: string) {
+  if (/^\d+$/.test(text) && Number(text) <= 0xffff_ffff) return Number(text);
+}
+
+function matchLink(value?: number) {
+  const url = new URL(location.href);
+  url.hash = value == null ? "" : `seed=${value}&level=${startLevel.value}`;
+  return url;
+}
+
+function seedControls(pause: () => void, change: (value?: number) => void) {
+  const copy = byId<HTMLButtonElement>("copy");
+  const random = byId<HTMLButtonElement>("random");
+  const apply = byId<HTMLButtonElement>("apply");
+  const form = challenge.querySelector("form")!;
+  function validate() {
+    const invalid = parseU32(seed.value) == null;
+    copy.disabled = invalid;
+    copy.textContent = "Copy link";
+    apply.textContent = seed.readOnly ? "Close" : seed.value ? "Use seed" : "Use random";
+    seed.setCustomValidity(invalid && seed.value ? "Enter a whole number from 0 to 4294967295." : "");
+  }
+  deal.onclick = () => {
+    pause();
+    deal.blur();
+    seed.value = seed.defaultValue;
+    random.hidden = seed.readOnly = startLevel.disabled;
+    byId("seed-hint").textContent = seed.readOnly
+      ? "Share this sequence and starting level. Restart to change the seed."
+      : "Use a seed to repeat the same pieces on replay. Random deals new pieces each game.";
+    validate();
+    challenge.showModal();
+    seed.select();
+  };
+  seed.oninput = validate;
+  random.onclick = () => { seed.value = ""; validate(); };
+  byId("cancel").onclick = () => challenge.close();
+  copy.onclick = async () => {
+    const url = matchLink(parseU32(seed.value)).href;
+    try {
+      await navigator.clipboard.writeText(url);
+      copy.textContent = "Copied!";
+    } catch { window.prompt("Copy this match link", url); }
+  };
+  form.onsubmit = () => { if (!seed.readOnly) change(parseU32(seed.value)); };
 }
 
 function inputs({ keys, commands }: Bindings, send: Send, resetPad: () => void) {
   let visible = true;
+  const available = () => visible && !document.hidden && !help.open && !challenge.open;
   const shortcuts = new Set([commands.lower, commands.higher, commands.music]);
   const keycaps = new Map<number, HTMLButtonElement>();
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-command]")) {
@@ -112,7 +167,7 @@ function inputs({ keys, commands }: Bindings, send: Send, resetPad: () => void) 
   startLevel.onchange = () => send(commands["select-level"], Number(startLevel.value));
   window.onkeydown = event => {
     const focus = document.activeElement;
-    if (!visible || event.altKey || event.metaKey || event.ctrlKey || help.open ||
+    if (!available() || event.altKey || event.metaKey || event.ctrlKey ||
         focus?.closest(".sources, select")) return;
     const command = keys[event.code]?.[Number(event.repeat) + (pauseMenu.hidden ? 0 : 2)];
     if (command == null || (!shortcuts.has(command) && focus?.closest("header, button"))) return;
@@ -143,7 +198,7 @@ function inputs({ keys, commands }: Bindings, send: Send, resetPad: () => void) 
     info.blur();
     help.showModal();
   };
-  return () => visible;
+  return { visible: () => visible, available, pause };
 }
 
 async function start() {
@@ -153,7 +208,8 @@ async function start() {
   const bindings: Bindings = JSON.parse(section("controls"));
   const { order, commands } = bindings;
   const game = bind(wasm);
-  let mode = -1, audible = 0, dirty = true;
+  let fixed: number | undefined;
+  let mode = -1, audible = 0, dirty = true, initial = 1;
 
   game.resize();
   new ResizeObserver(() => { game.resize(); dirty = true; }).observe(main);
@@ -167,9 +223,11 @@ async function start() {
 
   function send(command: number, value = 0) {
     dirty = true;
-    const update = display(game.step(command, value), mode);
+    const update = display(game.step(command, value, fixed), mode);
     if (!update) return;
     mode = update.mode;
+    if (fixed != null && initial !== update.initial) history.replaceState(history.state, "", matchLink(fixed));
+    initial = update.initial;
     if (command === commands.music) {
       try { localStorage.setItem("prism.music", update.enabled ? "on" : "off"); } catch { /* Session only. */ }
     }
@@ -177,25 +235,44 @@ async function start() {
       audible = update.sound;
       soundtrack.play(!!audible);
     }
+    if (update.effect >= 0) soundtrack.land(update.effect);
   }
-  send(commands.restart);
+  function newDeal(value?: number) {
+    fixed = value;
+    deal.classList.toggle("fixed", fixed != null);
+    send(commands.restart);
+  }
+  function loadMatch() {
+    const params = new URLSearchParams(location.hash.slice(1));
+    newDeal(parseU32(params.get("seed") ?? ""));
+    if (fixed == null) return;
+    const level = parseU32(params.get("level") ?? "");
+    send(commands["select-level"], level && level <= startLevel.length ? level : 1);
+  }
+  loadMatch();
+  window.addEventListener("hashchange", () => {
+    if (fixed != null || new URLSearchParams(location.hash.slice(1)).has("seed")) loadMatch();
+  });
   try { if (localStorage.getItem("prism.music") === "off") send(commands.silence); } catch { /* Storage is optional. */ }
-  const isVisible = inputs(bindings, send, game.resetPad);
+  const input = inputs(bindings, send, game.resetPad);
+  seedControls(input.pause, value => {
+    newDeal(value);
+    history.replaceState(history.state, "", matchLink(value));
+  });
   play.disabled = false;
 
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let previous = 0, rendered = 0;
   function animate(now: number) {
     const time = Math.round(now);
-    const visible = isVisible();
-    const pad = visible && !document.hidden && !help.open && Array.from(navigator.getGamepads()).find(Boolean);
+    const pad = input.available() && Array.from(navigator.getGamepads()).find(Boolean);
     if (pad) {
       const mask = game.poll(pad, mode, time);
       for (const command of order) if (mask & 1 << command) send(command);
     } else game.resetPad();
 
     const [elapsed, paint, seconds] = wasm.frame(0, 0, mode, time, previous, rendered, Number(dirty), Number(reduced.matches));
-    if (visible && paint) {
+    if (input.visible() && paint) {
       if (elapsed >= 0) send(commands.pulse, elapsed);
       game.screen[2] = seconds;
       draw();

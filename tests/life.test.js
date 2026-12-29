@@ -291,7 +291,8 @@ test("Prism's standalone Wasm carries the Form programs, controls, shaders and s
   expect(track.offsets[0]).toBe(0);
   expect(track.offsets.at(-1)).toBeLessThan(track.duration);
   expect(track.offsets.every((t, i) => !i || track.offsets[i - 1] < t)).toBe(true);
-  expect(track.steps.flat().every(id => track.notes[id]?.length)).toBe(true);
+  expect(track.effects.map(ids => ids.length)).toEqual([3, 2, 3, 4, 5]);
+  expect([...track.steps, ...track.effects].flat().every(id => track.notes[id]?.length)).toBe(true);
   const chunks = [...files.values()].filter(file => file.type === "chunk");
   expect(chunks.some(file => /wordAt\(|uniform Frame/.test(file.code))).toBe(false);
   expect([...files.keys()].some(path => path.startsWith("assets/prism-music-"))).toBe(false);

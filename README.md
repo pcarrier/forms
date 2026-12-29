@@ -37,8 +37,17 @@ Prism keeps the current game local too.
   from 1–15 before playing. On a gamepad, **A** and **B** rotate, **Up**
   drops and either trigger holds. Pause with **Enter** or **Start**, then
   use left and right to choose a higher level. **M** or gamepad **X**
-  toggles music. The browser remembers that choice. The original theme,
-  *Five Colours*, loops every 40 bars at 150 BPM.
+  toggles all sound. The browser remembers that choice. The original theme,
+  *Five Colours*, loops every 40 bars at 150 BPM. It fades out on pause and
+  back in on resume. Each landing adds a short impact. Clearing more rows
+  extends the [chime](src/prism/effects.stor).
+
+  To compete on the same sequence, open **Seed** (the die) before playing.
+  Enter a number from 0 to 4294967295 and choose **Use seed** to keep it
+  across restarts and replays. **Copy link** includes the starting level,
+  as in [seed 42 at level 3](https://formic.id/prism#seed=42&level=3).
+  You can also copy the current deal during a game. **Random** restores
+  a fresh sequence each game.
 
   The [Prism build](src/prism/build.mjs) links six typed Form functions
   into one standalone `prism.wasm`. The [rules](src/prism/game.stor),

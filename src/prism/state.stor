@@ -12,7 +12,7 @@
   random #u32 88    landing #u32 89  lock-clock #u32 90
   lock-resets #u32 91 hold-piece #u32 92 hold-used #u32 93
   combo #u32 94     b2b #u32 95      turned #u32 96   last-kick #u32 97
-  burst #u32 98     commit #u32 108
+  burst #u32 98     removed #u32 100   deal-seed #u32 101   commit #u32 108
   start-level #u32 109   resume-level #u32 110   muted #u32 111
 
   ready #u32 0      playing #u32 1   paused #u32 2    ended #u32 3

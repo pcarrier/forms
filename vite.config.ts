@@ -200,7 +200,7 @@ export default defineConfig(() => {
         Form: ["src/prism/state.stor", "src/prism/game.stor", "src/prism/controls.stor", "src/prism/gamepad.stor",
           "src/prism/frame.stor", "src/prism/view.stor", "src/prism/layout.stor"],
         Shaders: ["src/prism/shader.stor", "src/prism/vertex.stor", "src/prism/horizon.stor", "src/prism/fragment.stor"],
-        Music: ["src/prism/music.stor", "src/prism/transport.stor", "src/prism/music.ts", "src/beats/audio.ts"],
+        Music: ["src/prism/music.stor", "src/prism/effects.stor", "src/prism/transport.stor", "src/prism/music.ts", "src/beats/audio.ts"],
         Page: ["prism.html", "src/prism.ts", "src/prism/renderer.ts", "src/prism.css", ...shared],
       },
       runtime: {},

@@ -9,11 +9,12 @@ const { source, signature } = prismProgram("game");
 const { bytes } = compile(source, signature);
 const game = new WebAssembly.Module(bytes);
 
-function start() {
+function start(seed = 123) {
   const { memory, run } = new WebAssembly.Instance(game).exports;
   const state = new Uint32Array(memory.buffer, 8, 112);
   new Uint32Array(memory.buffer)[0] = state.length;
-  const send = (command, elapsed = 0) => state.set(run(2048, 128, 0, command, elapsed, 123));
+  const send = (command, elapsed = 0, nextSeed = seed) =>
+    state.set(run(2048, 128, 0, command, elapsed, nextSeed));
   const cells = (start = 40) => Array.from(state.slice(start, start + 4), cell => cell & 65535);
   const place = (piece, rotation = 0, origin = 325) => {
     state[77] = 1;
@@ -55,6 +56,30 @@ test("the randomizer deals every tetromino once per bag and shows five next piec
   send(5);
   expect(new Set([...dealt, state[52]]).size).toBe(7);
   expect(state.slice(48, 53)).toHaveLength(5);
+});
+
+test("the seed reproduces three bags across restarts and replays regardless of timing", () => {
+  const deals = [0, 1, 0xffff_ffff].map(seed => {
+    const { state, send } = start(seed);
+    function deal(elapsed) {
+      send(6);
+      return Array.from({ length: 21 }, () => {
+        state.fill(0, 0, 40); // Keep the well clear across bags.
+        send(0, elapsed);
+        const piece = state[83];
+        send(5);
+        return piece;
+      });
+    }
+    const first = deal(16);
+    for (let i = 0; i < first.length; i += 7) expect(new Set(first.slice(i, i + 7)).size).toBe(7);
+    send(7);
+    expect(deal(1200)).toEqual(first);
+    state[77] = 3;
+    expect(deal(250)).toEqual(first);
+    return first.join("");
+  });
+  expect(new Set(deals).size).toBe(deals.length);
 });
 
 test("clockwise and counterclockwise SRS rotations are inverse and kicks stay in the well", () => {
@@ -114,6 +139,33 @@ test("soft and hard drops score by distance and stamp the ghost", () => {
     }
   }
   expect(settled.sort((a, b) => a - b)).toEqual(final.slice().sort((a, b) => a - b));
+});
+
+test("the view reports each audible landing once and preserves the deal seed", async () => {
+  const { source, signature } = prismProgram("view");
+  const { instance } = await WebAssembly.instantiate(compile(source, signature).bytes);
+  const { memory, run: view } = instance.exports;
+  const seed = 0x89ab_cdef;
+  const { state, send, occupy, place } = start(seed);
+  function effect(command) {
+    send(command, 16, 0); // Only a new deal can replace the seed.
+    new Uint32Array(memory.buffer).set([state.length, 0, ...state]);
+    const [sound, dealSeed] = view(0, 0, 0, command).slice(-2);
+    expect(dealSeed >>> 0).toBe(seed);
+    return sound;
+  }
+  expect(effect(3)).toBe(-1);
+  expect(effect(10)).toBe(-1);
+  expect(effect(5)).toBe(0);
+  expect(effect(0)).toBe(-1);
+  state.fill(0, 0, 40);
+  occupy(39, [0, 1, 2, 7, 8, 9]);
+  place(1, 0, 645);
+  expect(effect(5)).toBe(1);
+  expect(state[79]).toBe(1);
+  expect(effect(0)).toBe(-1);
+  expect(effect(14)).toBe(-1);
+  expect(effect(5)).toBe(-1);
 });
 
 test("a single clears only its row and ten lines advance the level", () => {

@@ -13,4 +13,7 @@ score read-slot lines read-slot current start-level read-slot
 target target current > target max-jump-level <
 hold-piece read-slot #u32 0 =
 enabled enabled mode playing = &
+#c "A lock sounds once. Zero is a plain landing, 1–4 add a clear."
+commit read-slot #u32 1 = enabled & [ removed read-slot >i32 ] [ #i32 -1 ] if
+deal-seed read-slot
 leave

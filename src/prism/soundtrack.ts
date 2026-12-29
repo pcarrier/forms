@@ -11,6 +11,7 @@ export type Soundtrack = {
   steps: number[][];
   offsets: number[];
   duration: number;
+  effects: number[][];
 };
 
 // Only round timestamps when exporting them. Each bar starts on the Beats clock.
@@ -21,12 +22,13 @@ export async function soundtrack(wasm: BufferSource, read: (path: string) => str
   const stork = read("stork.stor");
   const setup = prelude(stork, read("plot/sliders.stor"), beats("notebook"), beats("library"),
     beats("sound"), beats("perform"), beats("plots"), beats("lyrics"));
-  const lines = [...setup, ...blocks(read("prism/music.stor"))];
+  const notebook = (name: string) => [...setup, ...blocks(read("prism/" + name + ".stor"))];
+  const music = notebook("music");
   const { call, audio } = createWorkspace(await createVM(wasm), beats("workspace"), setup, {});
   const frame = createReader(await createVM(wasm), stork, beats("score"));
   const vm = await createVM(wasm);
 
-  function compileBar(bar: number) {
+  function compileBar(lines: string[], bar: number) {
     vm.init();
     vm.recv(0, 0, call("compile", { lines, bar, inspecting: false }));
     vm.advance(0, barStepLimit);
@@ -48,7 +50,8 @@ export async function soundtrack(wasm: BufferSource, read: (path: string) => str
     return id;
   }
 
-  let score = compileBar(0);
+  const voices = (step: Patch[], master: Master) => step.flat().map(layer => noteId(layer, master));
+  let score = compileBar(music, 0);
   const { master } = score;
   const buses = audio<AudioCommand[]>("audio-buses", { graph: master.graph });
   const steps: number[][] = [], offsets: number[] = [];
@@ -59,15 +62,17 @@ export async function soundtrack(wasm: BufferSource, read: (path: string) => str
     ticks += score.steps.length;
     if (ticks > 2047) throw Error("Prism music must loop within 2,047 steps");
     for (const [index, step] of score.steps.entries()) {
-      const layers = step.flat();
-      if (!layers.length) continue;
+      const chord = voices(step, score.master);
+      if (!chord.length) continue;
       offsets.push(timestamp(elapsed + score.clock.offsets[index]));
-      steps.push(layers.map(layer => noteId(layer, score.master)));
+      steps.push(chord);
     }
     elapsed += score.clock.offsets[score.steps.length];
     if (!score.next) break;
-    score = compileBar(score.next);
+    score = compileBar(music, score.next);
   }
   if (!steps.length) throw Error("Prism music is empty");
-  return { master, buses, notes, steps, offsets, duration: timestamp(elapsed) };
+  const cues = compileBar(notebook("effects"), 0);
+  const effects = cues.steps.map(step => voices(step, cues.master));
+  return { master, buses, notes, steps, offsets, duration: timestamp(elapsed), effects };
 }
