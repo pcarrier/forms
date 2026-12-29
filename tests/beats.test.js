@@ -9,6 +9,7 @@ const prelude = [stork, source("notebook"), ...parts("library"), ...parts("sound
   source("perform"), ...parts("plots")];
 const starter = parts("blank").slice(2);
 const techno = source("techno");
+const point = (mode, seconds, value) => ({ mode, seconds, value });
 // One simultaneous strike on each channel exposes the actual audio commands.
 const audition = ' "X..." four-times kick "X..." four-times snare "X..." four-times hat' +
   ' "1..." four-times bass "1..." four-times pluck "1..." four-times chord "X..." four-times air';
@@ -24,9 +25,9 @@ async function render() {
     vm.advance(500000);
     const [, status, , , error, , stack] = vm.snapshot();
     if (status[1] !== "HALT") throw Error(error[1] || "instruction limit");
-    const { score, results } = readFrame(stack, lines.length, inspecting);
+    const { score, results, words } = readFrame(stack, lines.length, inspecting);
     const patterns = Object.fromEntries(results.flatMap(result => result.patterns));
-    return { ...patterns, score, results };
+    return { ...patterns, score, results, words };
   };
 }
 
@@ -138,6 +139,8 @@ test("the editable STORM evaluator captures values, definitions and inline outpu
   const run = await render();
   const bar = run(source("techno"), 2, ["{ square-it ( dup * ) } enter", "bar square-it"]);
   expect(bar.results.at(-1).text).toBe("#u32 4");
+  expect(bar.words).toEqual(expect.arrayContaining(["bar", "kick", "section", "seven", "square-it"]));
+  expect(run(techno).words).not.toContain("square-it");
   expect(bar.results[prelude.length].text).toBe("134 bpm · A B C D E F G A");
   expect(bar.results[prelude.length + 1].text).toBe("A A [F] D");
   expect(bar.results.filter(r => r.patch)).toHaveLength(7);
@@ -150,10 +153,10 @@ test("Form scales tune both melodic voices, including custom step intervals", as
   const minor = pitches("A minor");
   expect(pitches('A "2122122" scale')).toEqual(minor);
   expect(pitches("Fs major")).toEqual(pitches("Gb major"));
-  expect(minor[0][0][0].pitch).toBe(440);
-  expect(minor[4][0][0].pitch).toBe(880);
-  expect(pitches("C major")[0][0][0].pitch).toBeCloseTo(523.25);
-  expect(run('A minor "1..." four-times bass', 0, starter).score.steps[0][0][0].pitch).toBe(55);
+  expect(minor[0][0][0].pitch.at(-1).value).toBe(440);
+  expect(minor[4][0][0].pitch.at(-1).value).toBe(880);
+  expect(pitches("C major")[0][0][0].pitch.at(-1).value).toBeCloseTo(523.25);
+  expect(run('A minor "1..." four-times bass', 0, starter).score.steps[0][0][0].pitch.at(-1).value).toBe(55);
   expect(run("D dorian").results[prelude.length].text).toBe("D E F G A B C D");
   expect(() => run('A "012" scale')).toThrow("scale steps");
   expect(() => run('"109" progression')).toThrow("degrees");
@@ -162,14 +165,18 @@ test("Form scales tune both melodic voices, including custom step intervals", as
 test("STORM compiles oscillators, filters, envelopes and accents", async () => {
   const run = await render();
   const [kick, snare, hat, bass] = run(techno + audition).score.steps[0];
-  expect(kick[0]).toMatchObject({ wave: "sine", pitch: 52, start: 197.6, level: 0.32 });
-  expect(snare[3]).toMatchObject({ wave: "noise", filter: "bandpass", cutoff: 3200 });
-  expect(hat[0].duration).toBeCloseTo(0.22);
-  expect(bass[0].hold).toBeCloseTo(0.56 * 15 / 134);
+  expect(kick[0].wave).toBe("sine");
+  expect(kick[0].pitch).toEqual([point("set", 0, 197.6), point("exponential", 0.045, 52)]);
+  expect(kick[0].gain).toEqual([
+    point("set", 0, 0), point("linear", 0.001, 0.32), point("set", expect.closeTo(0.026), 0.32), point("exponential", 0.34, 0.0001),
+  ]);
+  expect(snare[3]).toMatchObject({ wave: "noise", filter: "bandpass", cutoff: [point("set", 0, 3200)] });
+  expect(hat[0].gain.at(-1).seconds).toBeCloseTo(0.22);
+  expect(bass[0].gain[2].seconds - bass[0].gain[1].seconds).toBeCloseTo(0.56 * 15 / 134);
   const edit = "'pluck-sound layers saw #u32 800 lowpass #f64 0.1 gain #u32 90 ms mix set";
-  expect(run(techno + audition, 0, [edit]).score.steps[0][4][0]).toMatchObject({
-    wave: "sawtooth", filter: "lowpass", duration: 0.09,
-  });
+  const pluck = run(techno + audition, 0, [edit]).score.steps[0][4][0];
+  expect(pluck).toMatchObject({ wave: "sawtooth", filter: "lowpass" });
+  expect(pluck.gain.at(-1).seconds).toBe(0.09);
   expect(() => run(techno, 0, [edit.replace("0.1", "1.5")])).toThrow("level");
   expect(() => run(techno, 0, [edit.replace("90 ms", "90 hold #u32 90 ms")])).toThrow("Duration");
 });
@@ -188,22 +195,24 @@ test("failed edits are isolated from later bars and browser bindings stay off", 
 test("the original sound palettes automate timbre, harmony and stereo space", async () => {
   const run = await render();
   const hits = run(techno + audition).score.steps[0];
-  expect(hits[3][1]).toMatchObject({ wave: "sawtooth", target: 128, resonance: 5.2 });
-  expect(run(techno + audition, 7).score.steps[0][3][1].cutoff).toBeGreaterThan(hits[3][1].cutoff);
+  expect(hits[3][1]).toMatchObject({ wave: "sawtooth", resonance: 5.2 });
+  expect(hits[3][1].cutoff).toEqual([point("set", 0, 750), point("exponential", 0.112, 128)]);
+  expect(run(techno + audition, 7).score.steps[0][3][1].cutoff[0].value).toBeGreaterThan(750);
   const chord = key => run(key + ' "1..." four-times chord', 0, starter).score.steps[0][0];
-  expect(chord("A minor")[1].pitch).toBeCloseTo(220 * 2 ** (3 / 12));
-  expect(chord("A major")[1].pitch).toBeCloseTo(220 * 2 ** (4 / 12));
-  expect(chord("A major")[2].pitch).toBeCloseTo(220 * 2 ** (7 / 12));
+  expect(chord("A minor")[1].pitch.at(-1).value).toBeCloseTo(220 * 2 ** (3 / 12));
+  expect(chord("A major")[1].pitch.at(-1).value).toBeCloseTo(220 * 2 ** (4 / 12));
+  expect(chord("A major")[2].pitch.at(-1).value).toBeCloseTo(220 * 2 ** (7 / 12));
   const dub = run(source("dub") + audition).score;
   const [direct, left, right] = dub.steps[0][4];
   expect(left.delay).toBeCloseTo(dub.seconds[0] * 3);
   expect(right.delay).toBeCloseTo(dub.seconds[0] * 6);
   expect(left.pan * right.pan).toBeLessThan(0);
-  expect(direct.level).toBeGreaterThan(left.level);
-  expect(left.level).toBeGreaterThan(right.level);
+  expect(direct.gain[1].value).toBeGreaterThan(left.gain[1].value);
+  expect(left.gain[1].value).toBeGreaterThan(right.gain[1].value);
   const glass = run(source("glass") + audition).score.steps[0];
-  expect(glass[4].map(l => l.pitch)).toContainEqual(expect.closeTo(440 * 2 ** (3 / 12) * 2.756));
-  expect(glass[5][0]).toMatchObject({ attack: 0.46, duration: 2.84 });
+  expect(glass[4].map(l => l.pitch.at(-1).value)).toContainEqual(expect.closeTo(440 * 2 ** (3 / 12) * 2.756));
+  expect(glass[5][0].gain[1].seconds).toBe(0.46);
+  expect(glass[5][0].gain.at(-1).seconds).toBe(2.84);
   expect(glass[6][0].room).toBeGreaterThan(0.5);
 });
 
@@ -211,6 +220,8 @@ test("the notebook computes loops, active tracks, standalone strips and envelope
   const run = await render();
   const bar = run(techno, 3, ["four loop", "'hat mute", '"13" five euclid']);
   expect(bar.score.next).toBe(0);
+  expect(bar.score.marks.get("x")).toEqual(["x", "on soft"]);
+  expect(bar.score.marks.get(".")).toEqual(["", ""]);
   expect(run(techno, 4).score.next).toBe(5);
   const hats = bar.results.flatMap(r => r.patterns).filter(([voice]) => voice === "hat");
   expect(hats.map(([, , live]) => live)).toEqual([false, true]);
@@ -232,4 +243,29 @@ test("the master block supplies a symmetric transfer and a fading stereo impulse
   expect(reflections[0]).toBe(0);
   expect(reflections[64]).toBe(0.125);
   expect(reflections[128]).toBe(0);
+});
+
+test("an edited gain curve drives both the sound and its inline plot", async () => {
+  const run = await render();
+  const edit = `{ gain-curve (
+    #f64 0 begin-curve
+    'linear #f64 0.02 #f64 0.2 ramp
+    'set #f64 0.1 #f64 0.1 ramp
+    'linear #f64 0.2 #f64 0 ramp
+  ) } enter`;
+  const { score } = run(techno, 0, [edit]);
+  expect(score.steps[0][0][0].gain).toEqual([
+    point("set", 0, 0), point("linear", 0.02, 0.2), point("set", 0.1, 0.1), point("linear", 0.2, 0),
+  ]);
+  expect(score.shapes.get("kick").lines[0]).toBe("0,29 24,18 120,18 120,23 240,29");
+});
+
+test("replacing the sound compiler cannot bypass Web Audio limits", async () => {
+  const run = await render();
+  const ramp = steps => "{ pitch-curve ( #f64 440 begin-curve " + steps + " ) } enter";
+  expect(() => run(techno, 0, [ramp("'bogus #f64 1 #f64 200 ramp")])).toThrow("Expected one of");
+  expect(() => run(techno, 0, [ramp("'linear #f64 0 #f64 200 ramp")])).toThrow("increasing");
+  expect(() => run(techno, 0, [ramp("'set #f64 3 #f64 200 ramp")])).toThrow("number");
+  expect(() => run(techno, 0, ["{ gain-curve ( #f64 0 begin-curve 'linear #f64 1 #f64 1 ramp ) } enter"]))
+    .toThrow("0.5");
 });

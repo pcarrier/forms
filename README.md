@@ -157,17 +157,23 @@ previews and shows the top value of a calculation. The
 [musical vocabulary](src/beats/library.stor) defines scales, rhythms and
 harmony. [perform](src/beats/perform.stor) maps degrees to frequencies
 and compiles hits with the [sound definitions](src/beats/sound.stor).
-Every layer specifies an oscillator or noise source, pitch sweep, filter
-and envelope, with optional pan, delay and room reverb. STORM also computes
-the master transfer curve, stereo impulse envelope, [inline plots](src/beats/plots.stor)
-and the active pattern for each voice. The browser checks these commands
-and schedules them with [Web Audio](src/synth.ts). The notebook worker has no JavaScript,
-canvas or fetch bindings.
+Each oscillator or noise layer has gain, pitch and filter cutoff curves.
+The [inline plot](src/beats/plots.stor) and [Web Audio](src/synth.ts) read
+the same gain curve. Try replacing the final `'exponential` in `gain-curve`
+with `'linear` and running that block to see and hear the difference.
+Each ramp takes a shape, an end time in seconds from the start of the layer
+and a target value. A `'set` holds the previous value until that time.
+
+STORM also computes the master transfer curve, stereo impulse envelope,
+pattern symbols and active tracks. The browser checks the commands before
+scheduling them. The notebook worker has no JavaScript, canvas or fetch
+bindings.
 
 Expand the blocks below the instruments to edit the words used by the music.
-These definitions run first. **Sources** provides read-only views and direct links
-to the original Form, browser and VM files.
-The notebook runs the linked Form files directly.
+These definitions run first. The editor highlights words the program defines,
+including your own. The ↗ links beside presets and definitions open the
+original Form files the notebook runs. **Sources** shows the page, editor
+and audio code. Expand **Runtime** for the worker and VM.
 
 ### How Life advances
 

@@ -6,9 +6,15 @@ import react from "@vitejs/plugin-react";
 
 const sourcePath = (file: string) => `sources/${file}`;
 
-function links(label: string, files: string[]) {
-  const anchors = files.map((file) => `<a href="/${file}">${basename(file)}</a>`);
-  return `<div>${label} · ${anchors.join(" ")}</div>`;
+function sourceRows(groups: Record<string, string[]>, expandable = false) {
+  return Object.entries(groups).map(([label, files]) => {
+    const links = files.map(file => {
+      const path = "/" + sourcePath(file), name = basename(file);
+      if (!expandable) return `<a href="${path}">${name}</a>`;
+      return `<details><summary>${name}<a href="${path}" aria-label="Open ${name}" target="_blank">↗</a></summary><pre></pre></details>`;
+    });
+    return `<div><span>${label} ·</span> ${links.join(" ")}</div>`;
+  }).join("\n      ");
 }
 
 // Match xmit's source headers and extensionless HTML routes in development and preview.
@@ -36,19 +42,20 @@ export default defineConfig(({ mode }) => {
     Browser: ["src/stor.ts", ...browser],
     VM: [...vm, wat ? "wat/canvas.wat" : "src/canvas.nim"],
   };
+  const presets = ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "blank"];
+  const programs = ["notebook", "library", "sound", "perform", "plots", ...presets]
+    .map(name => `src/beats/${name}.stor`);
   const beatsSources = {
-    Library: ["src/beats/notebook.stor", "src/beats/library.stor", "src/beats/sound.stor", "src/beats/perform.stor", "src/beats/plots.stor"],
-    Examples: ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "blank"]
-      .map(name => `src/beats/${name}.stor`),
     Page: ["beats.html", "src/beats.css", "src/style.css", "src/fonts.css"],
     Editor: ["src/beats.ts", "src/beats/notebook.ts", "src/beats/editor.ts", "src/beats/session.ts"],
     Audio: ["src/beats/score.ts", "src/beats/player.ts", "src/synth.ts"],
+  };
+  const beatsRuntime = {
     Browser: ["src/sap.ts", ...browser],
     VM: wat ? vm : [...vm, "src/stor.nim", "src/snapshot.nim", "src/sap.nim"],
   };
-  const sources = new Map(
-    [...Object.values(lifeSources), ...Object.values(beatsSources)].flat().map(file => [sourcePath(file), file])
-  );
+  const files = [lifeSources, beatsSources, beatsRuntime].flatMap(groups => Object.values(groups).flat());
+  const sources = new Map([...files, ...programs].map(file => [sourcePath(file), file]));
   return {
     resolve: {
       alias: wat ? { "./formicid.js": fileURLToPath(new URL("./wat/runtime.js", import.meta.url)) } : {},
@@ -82,12 +89,15 @@ export default defineConfig(({ mode }) => {
             return html.replace("<!-- wasm size -->",
               `<span title="${bytes.toLocaleString("en-US")} bytes uncompressed">${size}&nbsp;kB</span>`);
           }
-          if (path !== "/life.html" && path !== "/beats.html") return;
-          const beats = path === "/beats.html";
-          const rows = Object.entries(beats ? beatsSources : lifeSources).map(([label, files]) =>
-            links(label, files.map(sourcePath))
+          if (path === "/life.html") return html.replace("<!-- life sources -->", sourceRows(lifeSources));
+          if (path !== "/beats.html") return;
+          const buttons = presets.map(name =>
+            `<span><button>${name}</button><a href="/sources/src/beats/${name}.stor" ` +
+            `title="Open ${name}.stor" aria-label="Open ${name}.stor" target="_blank">↗</a></span>`
           );
-          return html.replace(beats ? "<!-- beats sources -->" : "<!-- life sources -->", rows.join("\n      "));
+          return html.replace("<!-- beats presets -->", buttons.join("\n            "))
+            .replace("<!-- beats sources -->", sourceRows(beatsSources, true))
+            .replace("<!-- beats runtime -->", sourceRows(beatsRuntime, true));
         },
       },
       {
