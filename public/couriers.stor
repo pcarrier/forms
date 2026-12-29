@@ -1,0 +1,10 @@
+[
+  [ carrying? ]
+    [ homeward leave-trail ]
+  [ smell-food? ]
+    [ toward-food ]
+  [ blocked? ]
+    [ left left left ]
+  [ follow-trail ]
+] cond
+forward forward

@@ -1,0 +1,8 @@
+[
+  [ blocked? ]
+    [ right right ]
+  [ curious? ] [ right ]
+  [ left ]
+] cond
+leave-trail
+forward forward forward

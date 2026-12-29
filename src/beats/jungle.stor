@@ -38,10 +38,11 @@ if snare
 "x.X.x.X........." eight fill hat
 
 #c "Air · swells start a beat before the next downbeat."
-bar eight % zero = [ "X..............." ] [
-  five #u32 22 chance [ "......x........." ] [ rest ] if
-  "............x..." four fill
-] if air
+[ [ bar eight % zero = ]  [ "X..............." ]
+  [ four every ]          [ "............x..." ]
+  [ five #u32 22 chance ] [ "......x........." ]
+  [ rest ]
+] cond air
 
 #c "Bass · catch the kick, leave space for the snare roll."
 [ "1......1" "1..8..1." "1......." "1.....1." ] section get

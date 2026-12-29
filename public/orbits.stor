@@ -1,0 +1,9 @@
+homeward
+[
+  [ blocked? ] [ homeward ]
+  [ curious? trail? & ]
+    [ right right right ]
+  [ left left ]
+] cond
+leave-trail
+forward forward

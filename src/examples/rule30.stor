@@ -1,8 +1,9 @@
 #c "Rule 30 uses the same renderer, with the rule itself fetched as CBOR."
 #c "Decode a CBOR array of small unsigned integers and tag-6 instructions."
 { byte ( dup size #i32 0 = [ "truncated CBOR" fault ] when lpop )
-  uint ( dup #u8 24 > [ "unsupported CBOR value" fault ] when
-         dup #u8 24 = [ drop byte ] when )
+  uint ( [ [ dup #u8 24 > ] [ "unsupported CBOR value" fault ]
+           [ dup #u8 24 = ] [ drop byte ]
+         ] cond )
   item ( byte dup #u8 198 =
          [ drop byte uint >immediate ] [ uint >u64 ] if )
   cbor> ( >vec byte #u8 128 - uint >i32 swap [ ] swap

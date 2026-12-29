@@ -11,9 +11,10 @@
 [ "Drift" "Rise" "Bloom" "Fade" ] section get say
 
 #c "Kick · a soft downbeat. Let the mallet bounce at the crest."
-"x.......x......." rest two fill
-section two = [ drop "x....x..x......." ] when
-eight every [ drop rest ] when kick
+[ [ eight every ]   [ rest ]
+  [ section two = ] [ "x....x..x......." ]
+  [ "x.......x......." rest two fill ]
+] cond kick
 
 #c "Snare · one brush stroke before the next breath."
 "............x..." rest two fill

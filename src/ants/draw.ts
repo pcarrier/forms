@@ -1,4 +1,4 @@
-import { CELL, HEIGHT, WIDTH, type Point, type World } from "./world";
+import { CELL, type Point, type World } from "./world";
 
 type Context = CanvasRenderingContext2D;
 const tau = 2 * Math.PI;
@@ -23,14 +23,16 @@ function halo(ctx: Context, x: number, y: number, radius: number, color: string)
   ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
 }
 
-// Subtle contour lines and grains of soil stay fixed behind the moving ants.
-function terrain() {
-  const ctx = layer(WIDTH, HEIGHT);
-  const image = ctx.createImageData(WIDTH, HEIGHT);
+// Cache the soil in tiles. Growing the map only generates newly visible tiles,
+// and the contours use world coordinates so they meet across tile edges.
+const tile = 512;
+function terrain(left: number, top: number) {
+  const ctx = layer(tile, tile);
+  const image = ctx.createImageData(tile, tile);
   const { sin, cos } = Math;
-  let seed = 41;
-  for (let y = 0, i = 0; y < HEIGHT; y++) {
-    for (let x = 0; x < WIDTH; x++) {
+  let seed = 41 + left + top * tile;
+  for (let y = top, i = 0; y < top + tile; y++) {
+    for (let x = left; x < left + tile; x++) {
       const z = sin(x / 68 + cos(y / 53)) + cos(y / 39 + sin(x / 40)) +
         .36 * sin((x + y) / 28) + .17 * cos(x / 16 - y / 22);
       seed = Math.imul(seed, 16807) >>> 0;
@@ -118,15 +120,30 @@ function food(ctx: Context, { x, y }: Point, amount: number) {
 
 export function renderer(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d", { alpha: false })!;
-  ctx.scale(canvas.width / WIDTH, canvas.height / HEIGHT);
-  const ground = terrain();
+  const ground: HTMLCanvasElement[][] = [];
   const sprites = [sprite(1, false), sprite(-1, false), sprite(1, true), sprite(-1, true)];
-  const grid = layer(WIDTH / CELL, HEIGHT / CELL);
-  const image = grid.createImageData(grid.canvas.width, grid.canvas.height);
-  const glow = layer(WIDTH / 2, HEIGHT / 2);
-  glow.filter = "blur(4px)";
+  let grid: Context, glow: Context, image: ImageData;
   return function draw(world: World, showTrails: boolean, selected: number, cursor?: Point & { radius: number }) {
-    ctx.drawImage(ground, 0, 0);
+    const { width, height, walls } = world.layout;
+    const cols = width / CELL, rows = height / CELL;
+    if (!grid || grid.canvas.width !== cols || grid.canvas.height !== rows) {
+      // Use whole pixels per cell and keep the backing canvas below 1.6 MP.
+      const pixels = Math.min(4 * CELL, Math.floor(Math.sqrt(1_600_000 / (cols * rows))));
+      canvas.width = cols * pixels;
+      canvas.height = rows * pixels;
+      ctx.scale(pixels / CELL, pixels / CELL);
+      grid = layer(cols, rows);
+      image = grid.createImageData(cols, rows);
+      const blurScale = pixels >= 2 * CELL ? 2 : 1;
+      glow = layer(cols * blurScale, rows * blurScale);
+      glow.filter = `blur(${2 * blurScale}px)`;
+    }
+    for (let y = 0; y < height; y += tile) {
+      const row = ground[y / tile] ??= [];
+      for (let x = 0; x < width; x += tile) {
+        ctx.drawImage(row[x / tile] ??= terrain(x, y), x, y);
+      }
+    }
     if (showTrails) {
       // Draw the same field the ants sense, with a tighter luminous core.
       for (let i = 0; i < world.trail.length; i++) {
@@ -139,14 +156,13 @@ export function renderer(canvas: HTMLCanvasElement) {
       grid.putImageData(image, 0, 0);
       glow.clearRect(0, 0, glow.canvas.width, glow.canvas.height);
       glow.drawImage(grid.canvas, 0, 0, glow.canvas.width, glow.canvas.height);
-      ctx.drawImage(glow.canvas, 0, 0, WIDTH, HEIGHT);
-      ctx.drawImage(grid.canvas, 0, 0, WIDTH, HEIGHT);
+      ctx.drawImage(glow.canvas, 0, 0, width, height);
+      ctx.drawImage(grid.canvas, 0, 0, width, height);
     }
-    const { walls } = world.layout;
     for (let i = 0; i < walls.length; i++) {
       if (!walls[i]) continue;
-      const x = i % grid.canvas.width, y = Math.floor(i / grid.canvas.width);
-      ctx.fillStyle = !walls[i - grid.canvas.width] ? "#b9babc" : (x + y) % 4 ? "#5d626c" : "#767b83";
+      const x = i % cols, y = Math.floor(i / cols);
+      ctx.fillStyle = !walls[i - cols] ? "#b9babc" : (x + y) % 4 ? "#5d626c" : "#767b83";
       ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
     }
     for (const pile of world.layout.food) food(ctx, pile, pile.amount);
@@ -159,7 +175,7 @@ export function renderer(canvas: HTMLCanvasElement) {
       ctx.drawImage(sprites[phase + (ant.carrying ? 2 : 0)], -8, -6, 16, 12);
       ctx.restore();
     }
-    if (selected >= 0) {
+    if (world.ants[selected]) {
       const { x, y } = world.ants[selected];
       circle(ctx, x, y, 13);
       ctx.strokeStyle = "#ffed50";

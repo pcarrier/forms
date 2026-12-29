@@ -299,17 +299,24 @@
     'height ( nip #u8 1 get >u32 cols swap resize )
     'scale ( nip #u8 1 get >u32 current 'scale >sym rot set size-canvas )
     'template ( nip #u8 1 get brushes swap get current 'brush >sym rot set )
-    'click ( nip index board swap brush undef? [ dup alive [ dissoc ] [ insert ] if ] [ stamp ] if with-board )
+    'click (
+      nip index board swap
+      [
+        [ brush undef? ! ] [ stamp ]
+        [ dup alive ]      [ dissoc ]
+        [ insert ]
+      ] cond with-board
+    )
   }
   #c "The current game state is a temporary scope. A negative delay waits for input."
   tick (
     enter draw
     running [ interval ] [ #i32 -1 ] if frame
-    canvas-event dup undef? [
-      drop running [ advance ] [ drop current ] if
-    ] [
-      dup #u8 0 get events swap get eval
-    ] if
+    canvas-event [
+      [ dup undef? ! ] [ dup #u8 0 get events swap get eval ]
+      [ running ]      [ drop advance ]
+      [ drop drop current ]
+    ] cond
     leave tick
   )
 } enter

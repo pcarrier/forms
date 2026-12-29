@@ -13,47 +13,53 @@
 stage get say
 
 #c "Kick · a different pickup on each landing."
-"X......." [ "X.x....." "X....x.." "X..X...." ] two choose +
-secret? [ drop rest ] when
-stage three = [ drop "X..." four-times ] when
-boss? [ drop "X.x.X..X" twice ] when
+[ [ boss? ]         [ "X.x.X..X" twice ]
+  [ stage three = ] [ "X..." four-times ]
+  [ secret? ]       [ rest ]
+  [ "X......." [ "X.x....." "X....x.." "X..X...." ] two choose + ]
+] cond
 "X.....X.X..X...." eight fill kick
 
 #c "Snare · keep the backbeat, then roll into the next level."
-secret? [ rest ] [
-  "....X..." [ "....X..." "..x.X..." "....X..x" ] three choose +
-  boss? [ drop "....X..x....X.xx" ] when
-  [ "....X.....x.X.xx" "....X...X.x.Xxxx" "....X...x..xX..X" ]
-  four choose four fill
-] if snare
+[ [ secret? ] [ rest ]
+  [ four every ] [
+    [ "....X.....x.X.xx" "....X...X.x.Xxxx" "....X...x..xX..X" ] four choose
+  ]
+  [ boss? ] [ "....X..x....X.xx" ]
+  [ "....X..." [ "....X..." "..x.X..." "....X..x" ] three choose + ]
+] cond snare
 
 #c "Hat · speed up as the lava rises."
-"x.X." [ "x.Xx" "x.X." "xxX." ] five choose + twice
-secret? [ drop "..x....." twice ] when
-stage three = [ drop "x" bar four % ten + euclid ] when
-boss? [ drop "Xxxx" four-times ] when
+[ [ boss? ]         [ "Xxxx" four-times ]
+  [ stage three = ] [ "x" bar four % ten + euclid ]
+  [ secret? ]       [ "..x....." twice ]
+  [ "x.X." [ "x.Xx" "x.X." "xxX." ] five choose + twice ]
+] cond
 "x.X.x.X.x......." #u32 24 fill hat
 
 #c "Air · collect a coin, or dodge a pair of laser bolts."
-"X..............." six vary
-secret? [ drop "x.......X......." seven vary ] when
-boss? [
-  drop [ "X..x....X.x....." "X..x..X.....x..." ] eight choose
-  bar four % shift
-] when air
+[ [ boss? ] [
+    [ "X..x....X.x....." "X..x..X.....x..." ] eight choose
+    bar four % shift
+  ]
+  [ secret? ] [ "x.......X......." seven vary ]
+  [ "X..............." six vary ]
+] cond air
 
 #c "Bass · vary the octave answer without losing the root."
-"1.1.5.1." [ "8.1.5.1." "8..15.3." "5.3.8.5." ] nine choose +
-secret? [ drop "1.......5......." ] when
-stage three = [ drop "1.235.35" twice ] when
-boss? [ drop "1151" four-times ] when
+[ [ boss? ]         [ "1151" four-times ]
+  [ stage three = ] [ "1.235.35" twice ]
+  [ secret? ]       [ "1.......5......." ]
+  [ "1.1.5.1." [ "8.1.5.1." "8..15.3." "5.3.8.5." ] nine choose + ]
+] cond
 "1.5.1.5.1..1...." #u32 24 fill harmony bass
 
 #c "Chord · stab between bass notes. Let the secret room ring."
-[ "..1...1." ".1...1.1" "..1.1..." "...1..1." ] jump get twice
-secret? [ drop "1......1....1..." ] when
-stage three = [ drop ".1" four-times twice ] when
-boss? [ drop "1..1..1." twice ] when
+[ [ boss? ]         [ "1..1..1." twice ]
+  [ stage three = ] [ ".1" four-times twice ]
+  [ secret? ]       [ "1......1....1..." ]
+  [ [ "..1...1." ".1...1.1" "..1.1..." "...1..1." ] jump get twice ]
+] cond
 "1...1...1......." #u32 24 fill harmony chord
 
 #c "Lead · each digit picks a rung on a five-note ladder."

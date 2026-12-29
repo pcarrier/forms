@@ -59,12 +59,16 @@ test("Life links only to original sources", () => {
     .map((match) => match[1])).toEqual(["/life.stor"]);
 });
 
-test("the homepage opens Form Ants with links to its program, simulation and debugger", () => {
+test("the homepage opens Form Ants with links to each program, simulation and debugger", () => {
   expect(files.get("index.html").source).toContain('href="/ants"');
   const page = files.get("ants.html").source;
+  expect(page).toMatch(/<body>\s*<a href="\/">formic\.id<\/a>\s*<h1>Form Ants<\/h1>/);
   const section = page.match(/<details class="sources">(.*?)<\/details>/s)[1];
+  const presets = [...page.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
+  expect(presets).toEqual(["forage", "couriers", "orbits", "lace", "weave"]);
   expect(checkLinks(section)).toEqual(expect.arrayContaining([
-    "stork.stor", "forage.stor", "sources/ants.html", "sources/src/ants/policy.ts",
+    "stork.stor", ...presets.map(name => name + ".stor"), "sources/ants.html",
+    "sources/src/ants/policy.ts", "sources/src/ants/clock.ts",
     "sources/src/ants/world.ts", "sources/src/ants-worker.ts", "sources/src/debugger.tsx",
   ]));
 });
@@ -112,7 +116,7 @@ test("the browser loads Form files without embedding copies in JavaScript", () =
   expect(code).not.toContain("four-on-the-floor (");
   expect(code).not.toContain("layer-defaults {");
   expect(code).not.toContain("homeward leave-trail");
-  expect(code).toContain("/forage.stor");
+  expect(code).not.toContain("forward forward forward");
   expect(code).toContain("/stork.stor");
 });
 

@@ -1,10 +1,9 @@
-carrying? [
-  homeward leave-trail
-] [
-  smell-food? [ toward-food ] [
-    curious? [ wander ] [
-      follow-trail
-    ] if
-  ] if
-] if
+[
+  [ carrying? ]
+    [ homeward leave-trail ]
+  [ smell-food? ]
+    [ toward-food ]
+  [ curious? ] [ wander ]
+  [ follow-trail ]
+] cond
 forward

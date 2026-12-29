@@ -28,11 +28,10 @@
     ] while nip )
   #c "Pattern expressions get a strip. Other expressions print as STOR."
   pattern? (
-    dup str? [
-      dup size #i32 0 > [
-        #t swap >vec frequencies [ drop chars swap has & ] each-kv
-      ] [ drop #f ] if
-    ] [ drop #f ] if )
+    [ [ dup str? ! ]        [ drop #f ]
+      [ dup size #i32 0 = ] [ drop #f ]
+      [ #t swap >vec frequencies [ drop chars swap has & ] each-kv ]
+    ] cond )
   inspect-value (
     [ <data size #i32 3 > ] [ nip ] while
     dup pattern? [
@@ -110,9 +109,10 @@
   #c "Show the piece before its definitions, then any added blocks."
   max-blocks #u32 64
   layout ( [ ] max-blocks [
-    i piece-count < [ setup-count i + ] [
-      i setup-count piece-count + < [ i piece-count - ] [ i ] if
-    ] if rpush
+    [ [ i piece-count < ]               [ setup-count i + ]
+      [ i setup-count piece-count + < ] [ i piece-count - ]
+      [ i ]
+    ] cond rpush
   ] each-index )
   block-key ( i setup-count < [ "d" i ] [ "p" i setup-count - ] if >str + )
   edits ( [ ] lines size >u32 [
@@ -122,12 +122,11 @@
   ] each-index )
   #c "Old links had four setup blocks, tempo, progression, groove and lead."
   legacy-slot (
-    i #u32 4 < [ i ] [
-      i #u32 6 < [ setup-count i + #u32 4 - ] [
-        i #u32 7 = preset "blank" = ! &
-          [ setup-count #u32 9 + ] [ dup size >u32 ] if
-      ] if
-    ] if )
+    [ [ i #u32 4 < ] [ i ]
+      [ i #u32 6 < ] [ setup-count i + #u32 4 - ]
+      [ i #u32 7 = preset "blank" = ! & ] [ setup-count #u32 9 + ]
+      [ dup size >u32 ]
+    ] cond )
   write-block (
     { } swap 'text >sym swap set swap 'slot >sym swap set enter
     slot max-blocks < [

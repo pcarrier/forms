@@ -18,6 +18,18 @@ test("the foraging program chooses actions in stack order for every sensor combi
   }
 });
 
+test.each([
+  ["couriers", 8, "left left left forward forward"],
+  ["orbits", 20, "homeward right right right leave-trail forward forward"],
+  ["lace", 16, "right leave-trail forward forward forward"],
+  ["weave", 4, "right right forward forward"],
+])("%s compiles all sensor combinations and chooses its own movement", async (name, mask, decision) => {
+  const vm = await createVM(wasm);
+  const policy = compile(vm, stork, readFileSync("public/" + name + ".stor", "utf8"));
+  expect(policy).toHaveLength(32);
+  expect(policy[mask]).toEqual(decision.split(" "));
+});
+
 test("edits use the other sensors and can leave ants stationary", async () => {
   const vm = await createVM(wasm);
   const policy = compile(vm, stork, "blocked? [ left ] [ trail? [ right forward ] when ] if");
@@ -34,7 +46,10 @@ test("stepping starts at the selected ant's first word and matches the cached de
   const start = state();
   expect(start[1][1]).toBe("RUNNING");
   expect(start[6]).toEqual([11]);
-  expect(start[7][1]).toEqual([8, "carrying?"]);
+  expect(start[7][1][0]).toBe(11);
+  expect(start[7][2]).toEqual([8, "cond"]);
+  for (let i = 0; i < 128 && state()[7][1]?.[1] !== "carrying?"; i++) vm.advance(0, 1);
+  expect(state()[7][1]).toEqual([8, "carrying?"]);
   vm.advance(0, 1);
   expect(state()[7][1]).toEqual([3, true]);
   vm.advance(0, 1);
