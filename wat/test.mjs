@@ -228,6 +228,21 @@ test("STORK each and frequencies keep tagged code and symbols as data", async ()
   ]);
 });
 
+test("Str and Bin keys compare all bytes across word boundaries", async () => {
+  const cases = [];
+  for (const prefix of ["", "#b "]) {
+    for (let n = 0; n <= 17; ++n) {
+      const key = prefix + JSON.stringify("a".repeat(n));
+      cases.push(`{ ${key} #t } ${key} get`);
+      for (let i = 0; i < n; ++i) {
+        const other = prefix + JSON.stringify("a".repeat(i) + "b" + "a".repeat(n - i - 1));
+        cases.push(`${key} ${other} = !`);
+      }
+    }
+  }
+  assert.deepEqual(await evaluate(cases.join(" ")), cases.map(() => [3, true]));
+});
+
 test("frequencies counts repeated keys across map growth", async () => {
   const keys = Array.from({ length: 8192 }, (_, i) => "#u32 " + i);
   const [counts] = await evaluate("[ " + keys.join(" ") + " #u32 0 #u32 8192 #u32 8192 ] frequencies");
@@ -895,6 +910,134 @@ test("reused if, when and eval still expand their operands after a cache hit", a
     { choose ( dup [ 'yes ] [ 'no ] if swap [ 'extra ] when [ 'end ] eval ) } enter
     #t choose #f choose #t choose
   `), ["yes", "extra", "end", "no", "end", "yes", "extra", "end"].map(s => [9, s]));
+});
+
+test("a quotation can fill, shrink and refill the data stack across several growths", async () => {
+  const values = Array.from({ length: 259 }, (_, i) => "#u32 " + i);
+  const vm = await runtime();
+  vm.recv(`{ copy ( #u8 0 %49 ) push ( ${values.join(" ")} ) } %8
+    [ 'start push ${"%48 ".repeat(255)} ${"copy ".repeat(513)} 'end ] %2`);
+  vm.advance();
+  vm.vm.collect();
+  const [, status, , , error, , stack, stream] = vm.snapshot();
+  assert.equal(status[1], "HALT", error[1]);
+  assert.deepEqual(stack, [11, [9, "start"], [17, "0"], [17, "1"], [17, "2"],
+    ...Array(514).fill([17, "3"]), [9, "end"]]);
+  assert.deepEqual(stream, [11]);
+});
+
+test("STORK fits in two pages and repeated booleans, null and undef share storage", async () => {
+  const m = await runtime();
+  m.bootstrap();
+  assert.ok(m.vm.memoryUsage().linear <= 2 * 65536);
+  m.vm.init();
+  const group = [[48, "1.0"], [3, true], [2], [1]];
+  m.recv("[ " + "#f64 1 #t #n #u ".repeat(1024) + "]");
+  m.advance();
+  m.vm.collect();
+  // 4,096 pointers, 1,024 numbers and at most 1 KiB of VM headers.
+  assert.ok(m.vm.memoryUsage().heap <= 4096 * 4 + 1024 * 16 + 1024);
+  const data = m.snapshot()[6];
+  assert.deepEqual(data, [11, [11, ...Array(1024).fill(group).flat()]]);
+});
+
+test("mixed record sizes survive relocation on the stream, in scopes and on the stack", async () => {
+  const m = await runtime();
+  m.recv(`{ x [ #18446744073709551615 #9 #t #n #u #f %37 { x #u32 5 } #i16 -32768 #f16 5.75 ] }
+    %8 #u64 123 %8 x %9 x %9`);
+  for (let i = 0; i < 32; i++) {
+    m.vm.collect();
+    m.advance(1);
+    if (m.vm.status() === 2) break;
+  }
+  m.vm.collect();
+  const value = [11, [0, "18446744073709551615", [0, "9", [3, true]]], [2], [1], [3, false],
+    [0, "6", [19, "37"]], [12, [8, "x"], [17, "5"]], [34, "-32768"], [50, "5.75"]];
+  assert.deepEqual(JSON.parse(m.vm.result(0)), [[9, "HALT"], [1], [11, value, value]]);
+});
+
+test("compact numeric literals preserve escapes, comments and adjacent symbols", async () => {
+  const m = await runtime();
+  m.recv(String.raw`[ word #u8 +1\32 #i32 #c 'skip -3 #u16 \'42 #f64 .125 %4_9 word ]`);
+  m.vm.collect();
+  m.advance();
+  assert.deepEqual(m.snapshot()[6], [11, [11, [8, "word"], [19, "12"], [33, "-3"],
+    [18, "42"], [48, "0.125"], [0, "6", [19, "49"]], [8, "word"]]]);
+});
+
+test("F64 arithmetic crosses memory pages and a collection without losing live results", async () => {
+  const vm = await runtime();
+  vm.bootstrap();
+  // Over 4 MiB of transient results. All operations are exact in binary64.
+  vm.recv(`#f64 0 #f64 -1 * #f64 0
+    [ dup #f64 65536 < ] [ ${"#f64 0.25 + ".repeat(16)} ] while
+    #f64 0.5 * #f64 1 -`);
+  vm.advance();
+  vm.vm.collect();
+  const [, status, , , error, , stack] = vm.snapshot();
+  assert.equal(status[1], "HALT", error[1]);
+  assert.deepEqual(stack, [11, [48, "-0.0"], [48, "32767.0"]]);
+});
+
+test("direct quotation execution agrees with stepping at every instruction budget", async () => {
+  // Keep the dictionary small so both the normal run and the debugger start
+  // with warm bindings. The nested calls must resume the caller in order.
+  const source = `{
+    dup ( #u8 0 %49 ) swap ( #u8 1 %47 ) add %64 if %39
+    increment ( #u8 1 add ) alias increment
+    inner ( dup #u8 5 %72 [ increment ] [ #u8 1 %65 ] if 'inner )
+    outer ( #u8 2 inner %48 dup add #u8 0 %49 swap alias 'outer )
+  } %8`;
+  async function ready() {
+    const vm = await runtime();
+    vm.recv(source);
+    vm.advance();
+    const start = Number(vm.snapshot()[2][1]);
+    vm.recv("outer 'end");
+    vm.advance(0);
+    return { vm, start };
+  }
+  const { vm: reference, start } = await ready();
+  for (let budget = 0; budget < 100; ++budget) {
+    const { vm } = await ready();
+    vm.advance(budget);
+    // A branch and its expansion can cross the budget in one operation.
+    while (Number(reference.snapshot()[2][1]) < start + budget && reference.vm.status() === 0) {
+      reference.advance(1);
+    }
+    assert.deepEqual(vm.snapshot(), reference.snapshot(), "budget " + budget);
+    if (vm.vm.status() === 2) return;
+  }
+  assert.fail("quotation failed to halt");
+});
+
+test("a fault in a nested quotation leaves just its unexecuted suffix before the caller", async () => {
+  for (const [body, message] of [
+    ["#u8 1 #i8 1 %64", "kind mismatch"],
+    ["[ ] #u32 0 %31", "invalid get index"],
+    ["[ ] #u32 0 'x %30", "invalid set index"],
+    ["#u8 2 %49", "invalid stack index"],
+  ]) {
+    const vm = await runtime();
+    vm.recv(`{ inner ( ${body} 'inner ) outer ( 'start inner 'outer ) } %8 outer 'tail`);
+    vm.advance();
+    const [, status, , , error, , data, stream] = vm.snapshot();
+    assert.equal(status[1], "FAULT");
+    assert.equal(error[1], message);
+    assert.deepEqual(data, [11, [9, "start"]]);
+    assert.deepEqual(stream, [11, [9, "inner"], [9, "outer"], [9, "tail"]]);
+    vm.vm.collect();
+    vm.deFault();
+    vm.advance();
+    assert.deepEqual(vm.snapshot()[6], [11, [9, "start"], ...stream.slice(1)]);
+  }
+});
+
+test("a quotation restores pending instructions before stream access or a rebinding", async () => {
+  assert.deepEqual(await evaluate(`
+    { x 'original inner ( x literal ) outer ( inner x { x 'shadow } enter x leave x ) } enter
+    outer 'tail
+  `), [[9, "original"], [8, "x"], [9, "shadow"], [9, "original"], [9, "tail"]]);
 });
 
 for (const [op, result] of [[47, "bcda"], [49, "abcda"]]) {

@@ -291,12 +291,6 @@
   (local.get $acc))
 
 (func $numFloatOp (param $op i32) (param $k i32) (param $x f64) (param $y f64) (result i32)
-  (if (i32.eq (local.get $op) (i32.const 64))
-    (then (return (call $numFloat (local.get $k) (f64.add (local.get $x) (local.get $y))))))
-  (if (i32.eq (local.get $op) (i32.const 65))
-    (then (return (call $numFloat (local.get $k) (f64.sub (local.get $x) (local.get $y))))))
-  (if (i32.eq (local.get $op) (i32.const 66))
-    (then (return (call $numFloat (local.get $k) (f64.mul (local.get $x) (local.get $y))))))
   (if (i32.eq (local.get $op) (i32.const 67))
     (then (return (call $numFloat (local.get $k) (f64.div (local.get $x) (local.get $y))))))
   (if (i32.eq (local.get $op) (i32.const 71))
@@ -307,8 +301,6 @@
                            (f64.eq (f64.abs (local.get $y)) (f64.const inf))))
         (then (return (call $numFloat (local.get $k) (f64.const 1)))))
       (return (call $numFloat (local.get $k) (call $pow (local.get $x) (local.get $y))))))
-  (if (i32.eq (local.get $op) (i32.const 72))
-    (then (return (call $bool (f64.lt (local.get $x) (local.get $y))))))
   (if (i32.eq (local.get $op) (i32.const 75))
     (then (return (call $bool (f64.le (local.get $x) (local.get $y))))))
   (@fail "expected integer")
@@ -333,12 +325,6 @@
 
 (func $numIntOp (param $op i32) (param $k i32) (param $x i64) (param $y i64) (result i32)
   (local $signed i32)
-  (if (i32.eq (local.get $op) (i32.const 64))
-    (then (return (call $numInt (local.get $k) (i64.add (local.get $x) (local.get $y))))))
-  (if (i32.eq (local.get $op) (i32.const 65))
-    (then (return (call $numInt (local.get $k) (i64.sub (local.get $x) (local.get $y))))))
-  (if (i32.eq (local.get $op) (i32.const 66))
-    (then (return (call $numInt (local.get $k) (i64.mul (local.get $x) (local.get $y))))))
   (if (i32.le_u (local.get $op) (i32.const 70))
     (then (return (call $numDivision (local.get $op) (local.get $k) (local.get $x) (local.get $y)))))
   (local.set $signed (i32.ge_u (local.get $k) (i32.const 32)))
@@ -347,9 +333,6 @@
       (if (i32.and (local.get $signed) (i64.lt_s (local.get $y) (i64.const 0)))
         (then (@fail "negative integer exponent") (return (call $undef))))
       (return (call $numInt (local.get $k) (call $numPower (local.get $x) (local.get $y))))))
-  (if (i32.eq (local.get $op) (i32.const 72))
-    (then (return (call $bool (select (i64.lt_s (local.get $x) (local.get $y))
-                                      (i64.lt_u (local.get $x) (local.get $y)) (local.get $signed))))))
   (if (i32.eq (local.get $op) (i32.const 75))
     (then (return (call $bool (select (i64.le_s (local.get $x) (local.get $y))
                                       (i64.le_u (local.get $x) (local.get $y)) (local.get $signed))))))
@@ -369,8 +352,74 @@
             (i64.shr_u (local.get $x) (local.get $amount))
             (i32.ge_u (local.get $k) (i32.const 32)))))
 
+;; The four basic operations take same-kind operands and produce one result.
+;; For add, subtract and multiply the low bits are independent of signedness.
+(func $basic (param $op i32) (param $a i32) (param $b i32) (result i32)
+  (local $k i32) (local $x f64) (local $y f64) (local $p i32) (local $end i32)
+  local.get $a call $kind local.tee $k local.get $b call $kind i32.ne if
+    (@fail "kind mismatch") call $undef return
+  end
+  local.get $k i32.const 48 i32.ge_u if
+    local.get $k i32.const 48 i32.eq if
+      local.get $a f64.load offset=8 local.set $x
+      local.get $b f64.load offset=8 local.set $y
+    else
+      local.get $a call $numReal local.set $x
+      local.get $b call $numReal local.set $y
+    end
+    block $pack (result f64)
+      local.get $op i32.const 64 i32.eq if
+        local.get $x local.get $y f64.add br $pack
+      end
+      local.get $op i32.const 65 i32.eq if
+        local.get $x local.get $y f64.sub br $pack
+      end
+      local.get $op i32.const 66 i32.eq if
+        local.get $x local.get $y f64.mul br $pack
+      end
+      local.get $x local.get $y f64.lt call $bool return
+    end
+    local.set $x
+    local.get $k i32.const 48 i32.eq if
+      ;; A binary64 result needs just a fixed-size Form. Keep the common
+      ;; bump and stores together. The general allocator handles page growth.
+      global.get $heap local.tee $p i32.const 16 i32.add local.tee $end
+      memory.size i32.const 16 i32.shl i32.le_u if
+        local.get $end global.set $heap
+        local.get $p i64.const 48 i64.store
+        local.get $p local.get $x f64.store offset=8
+        local.get $p return
+      end
+    end
+    local.get $k local.get $x call $numFloat return
+  end
+  local.get $k i32.const 16 i32.ge_u if
+    local.get $op i32.const 64 i32.eq if
+      local.get $k local.get $a call $bits local.get $b call $bits i64.add call $numInt return
+    end
+    local.get $op i32.const 65 i32.eq if
+      local.get $k local.get $a call $bits local.get $b call $bits i64.sub call $numInt return
+    end
+    local.get $op i32.const 66 i32.eq if
+      local.get $k local.get $a call $bits local.get $b call $bits i64.mul call $numInt return
+    end
+    local.get $k i32.const 32 i32.lt_u if
+      local.get $a call $bits local.get $b call $bits i64.lt_u call $bool return
+    end
+    local.get $a call $numWord local.get $b call $numWord i64.lt_s call $bool return
+  end
+  (if (i32.and (i32.eq (local.get $op) (i32.const 64))
+               (i32.le_u (i32.sub (local.get $k) (i32.const 9)) (i32.const 3)))
+    (then (return (call $concat (local.get $a) (local.get $b)))))
+  (@fail "invalid operand") call $undef)
+(func $isBasic (param $op i32) (result i32)
+  local.get $op i32.const 64 i32.sub i32.const 2 i32.le_u
+  local.get $op i32.const 72 i32.eq i32.or)
 (func $numBinary (param $op i32) (param $a i32) (param $b i32) (result i32)
   (local $k i32)
+  local.get $op call $isBasic if
+    local.get $op local.get $a local.get $b call $basic return
+  end
   (if (i32.eq (local.get $op) (i32.const 68))
     (then (return (call $cast (local.get $a) (local.get $b)))))
   (if (i32.eq (local.get $op) (i32.const 74))
@@ -397,9 +446,6 @@
   (if (i32.gt_u (local.get $k) (i32.const 48))
     (then (return (call $numFloatOp (local.get $op) (local.get $k)
       (call $numReal (local.get $a)) (call $numReal (local.get $b))))))
-  (if (i32.and (i32.eq (local.get $op) (i32.const 64))
-               (i32.le_u (i32.sub (local.get $k) (i32.const 9)) (i32.const 3)))
-    (then (return (call $concat (local.get $a) (local.get $b)))))
   (if (i32.eq (local.get $k) (i32.const 3))
     (then
       (if (i32.eq (local.get $op) (i32.const 77))

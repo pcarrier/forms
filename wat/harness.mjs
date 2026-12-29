@@ -10,9 +10,9 @@ export const stork = read("src/stork.stor").toString();
 export const life = read("public/life.stor").toString();
 const binary = read("wasm/storm.wasm");
 
-export async function runtime() {
+export async function runtime(bytes = binary) {
   const scripts = [];
-  const vm = withCanvas(withBrowser(await createVM(binary), js => scripts.push(js)));
+  const vm = withCanvas(withBrowser(await createVM(bytes), js => scripts.push(js)));
   return {
     scripts,
     vm,

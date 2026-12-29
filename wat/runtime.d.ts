@@ -21,6 +21,8 @@ export function bindWords(vm: VM, words: Record<string, [number, (args: Argument
 export interface VM {
   init(): void;
   collect(): void;
+  /** Wasm linear memory and heap bytes in use, including uncollected allocations. */
+  memoryUsage(): { linear: number; heap: number };
   deFault(slot: number): void;
   /** Synchronous functions take 0–255 F64s (function.length). False if already bound. */
   bindFunctions(words: Record<string, (...args: number[]) => number | boolean | void>): boolean;

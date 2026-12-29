@@ -1,12 +1,12 @@
-;; Pointer 0 indicates absence. Form headers occupy 24 bytes:
-;; kind, length, 8-byte payload, capacity/child, ring head or map key summary.
-;; Scalars store raw bits, tags a u64 and a child pointer, containers a
-;; storage pointer and a shared flag. The heap moves only between instructions.
+;; Pointer 0 indicates absence. Numbers and tags take 16 bytes: kind, child
+;; (zero for numbers), and 64 payload bits. Only kinds 8..12 need 24 bytes:
+;; kind, length, storage pointer, shared flag, capacity and ring head or map
+;; key summary. The heap moves only between instructions.
 ;; Immutable symbols store their byte pointer, binding epoch, hash and
 ;; packed dispatch entry at offsets 8, 12, 16 and 20 respectively.
-(memory (export "memory") 16 16384)
+(memory (export "memory") 2 16384)
 (global $heap (mut i32) (i32.const 65536))
-(global $limit (mut i32) (i32.const 4259840))
+(global $limit (mut i32) (i32.const 0))
 
 (func $alloc (export "alloc") (param $n i32) (result i32)
   (local $p i32) (local $end i32) (local $pages i32)
@@ -30,20 +30,33 @@
 (func $setLen (param $f i32) (param $n i32) (i32.store offset=4 (local.get $f) (local.get $n)))
 (func $num (param $k i32) (param $bits i64) (result i32)
   (local $p i32)
-  (local.set $p (call $alloc (i32.const 24)))
+  (local.set $p (call $alloc (i32.const 16)))
   (i64.store (local.get $p) (i64.extend_i32_u (local.get $k)))
   (i64.store offset=8 (local.get $p) (local.get $bits))
-  (i64.store offset=16 (local.get $p) (i64.const 0))
   (local.get $p))
-(func $empty (param $k i32) (result i32) (call $num (local.get $k) (i64.const 0)))
-(func $bool (param $v i32) (result i32) (call $num (i32.const 3) (i64.extend_i32_u (local.get $v))))
-(func $undef (result i32) (call $empty (i32.const 1)))
-(func $null (result i32) (call $empty (i32.const 2)))
+;; Four immutable records between the host return slot and the literal pool.
+;; Page zero never moves. Repeated comparisons need no heap allocation.
+(data (i32.const 400) "\01")
+(data (i32.const 416) "\02")
+(data (i32.const 432) "\03")
+(data (i32.const 448) "\03\00\00\00\00\00\00\00\01")
+(func $undef (result i32) i32.const 400)
+(func $null (result i32) i32.const 416)
+(func $bool (param $v i32) (result i32)
+  i32.const 448 i32.const 432 local.get $v select)
+(func $empty (param $k i32) (result i32)
+  (local $p i32)
+  local.get $k i32.const 1 i32.eq if call $undef return end
+  local.get $k i32.const 2 i32.eq if call $null return end
+  i32.const 24 call $alloc local.tee $p local.get $k i64.extend_i32_u i64.store
+  local.get $p i64.const 0 i64.store offset=8
+  local.get $p i64.const 0 i64.store offset=16
+  local.get $p)
 (func $buffer (result i32) (call $empty (i32.const 9)))
 (func $vec (result i32) (call $empty (i32.const 11)))
 (func $map (result i32) (call $empty (i32.const 12)))
 (func $tagNumber (param $f i32) (result i64) (call $bits (local.get $f)))
-(func $child (param $f i32) (result i32) (i32.load offset=16 (local.get $f)))
+(func $child (param $f i32) (result i32) (i32.load offset=4 (local.get $f)))
 
 ;; A pick on a unique collection creates a second stack reference (2).
 ;; A read that consumes one of those references restores uniqueness.
@@ -64,19 +77,28 @@
 (func $tag (param $n i64) (param $value i32) (result i32)
   (local $f i32)
   (local.set $f (call $num (i32.const 0) (local.get $n)))
-  (i32.store offset=16 (local.get $f) (call $share (local.get $value)))
+  (i32.store offset=4 (local.get $f) (call $share (local.get $value)))
   (local.get $f))
 
 ;; Text and binary data use byte lengths, without a trailing NUL.
+(func $lastBuffer (param $b i32) (result i32)
+  ;; The allocator rounds up by at most seven bytes.
+  global.get $heap local.get $b call $ptr i32.sub local.get $b call $cap i32.sub
+  i32.const 8 i32.lt_u)
 (func $reserveBytes (param $b i32) (param $n i32)
   (local $p i32) (local $double i32)
   (if (i32.le_u (local.get $n) (call $cap (local.get $b))) (then return))
   (local.set $double (i32.mul (call $cap (local.get $b)) (i32.const 2)))
   (if (i32.lt_u (local.get $n) (local.get $double)) (then (local.set $n (local.get $double))))
   (if (i32.lt_u (local.get $n) (i32.const 8)) (then (local.set $n (i32.const 8))))
-  (local.set $p (call $alloc (local.get $n)))
-  (memory.copy (local.get $p) (call $ptr (local.get $b)) (call $len (local.get $b)))
-  (i32.store offset=8 (local.get $b) (local.get $p))
+  ;; Grow the most recent buffer in place, especially during serialization.
+  local.get $b call $lastBuffer if
+    local.get $b call $ptr local.get $n i32.add global.get $heap i32.sub call $alloc drop
+  else
+    (local.set $p (call $alloc (local.get $n)))
+    (memory.copy (local.get $p) (call $ptr (local.get $b)) (call $len (local.get $b)))
+    (i32.store offset=8 (local.get $b) (local.get $p))
+  end
   (i32.store offset=16 (local.get $b) (local.get $n)))
 (func $write (param $b i32) (param $p i32) (param $n i32)
   (local $old i32)
@@ -106,10 +128,16 @@
 ;; whether this is a fresh key or an exact byte match.
 (global $symbols (mut i32) (i32.const 0))
 (func $sym (param $s i32) (result i32)
-  ;; The reader and casts pass a fresh, finished byte buffer.
+  (local $last i32) (local $name i32)
+  ;; Discard a duplicate spelling immediately if its fresh header and bytes
+  ;; are the last allocation. A hit in $mslot never grows the index.
+  local.get $s call $lastBuffer
+  local.get $s i32.const 24 i32.add local.get $s call $ptr i32.eq i32.and local.set $last
   local.get $s i32.const 8 i32.store
   local.get $s local.get $s call $hashForm i32.store offset=16
-  global.get $symbols local.get $s call $mslot i32.const 4 i32.sub i32.load)
+  global.get $symbols local.get $s call $mslot i32.const 4 i32.sub i32.load local.tee $name
+  local.get $s i32.ne local.get $last i32.and if local.get $s global.set $heap end
+  local.get $name)
 
 ;; Literal references store the UTF-8 byte length in the low eight bits
 ;; and the address in the upper bits. Only materialize a Form when needed.
@@ -220,6 +248,23 @@
   local.get $k i32.const 8 i32.sub i32.const 4 i32.gt_u
   if local.get $a call $bits local.get $b call $bits i64.eq return end
   local.get $a call $len local.tee $i local.get $b call $len i32.ne if i32.const 0 return end
+  ;; Compare eight bytes at a time from the end. Allocation rounds up to
+  ;; eight bytes, so a short prefix can load a word and shift out padding.
+  local.get $k i32.const 11 i32.lt_u if
+    local.get $i i32.eqz if i32.const 1 return end
+    local.get $a call $ptr local.set $a
+    local.get $b call $ptr local.set $b
+    loop $bytes
+      local.get $i i32.const 8 i32.le_u if
+        local.get $a i64.load local.get $b i64.load i64.xor
+        i32.const 8 local.get $i i32.sub i32.const 3 i32.shl i64.extend_i32_u i64.shl i64.eqz return
+      end
+      local.get $i i32.const 8 i32.sub local.set $i
+      local.get $a local.get $i i32.add i64.load align=1
+      local.get $b local.get $i i32.add i64.load align=1 i64.ne if i32.const 0 return end
+      br $bytes
+    end
+  end
   block $diff loop $compare
     local.get $i i32.eqz if i32.const 1 return end
     local.get $i i32.const 1 i32.sub local.set $i
@@ -227,21 +272,24 @@
       local.get $a local.get $i call $vget local.get $b local.get $i call $vget call $eq
       i32.eqz br_if $diff br $compare
     end
-    local.get $k i32.const 12 i32.eq if
-      local.get $a local.get $i call $mkey local.get $b local.get $i call $mkey call $eq
-      i32.eqz br_if $diff
-      local.get $a local.get $i call $mval local.get $b local.get $i call $mval call $eq
-      i32.eqz br_if $diff br $compare
-    end
-    local.get $a call $ptr local.get $i i32.add i32.load8_u
-    local.get $b call $ptr local.get $i i32.add i32.load8_u i32.ne br_if $diff
-    br $compare
+    local.get $a local.get $i call $mkey local.get $b local.get $i call $mkey call $eq
+    i32.eqz br_if $diff
+    local.get $a local.get $i call $mval local.get $b local.get $i call $mval call $eq
+    i32.eqz br_if $diff br $compare
   end end
   i32.const 0)
 (func $mix (param $h i32) (param $v i32) (result i32)
   local.get $h local.get $v i32.xor i32.const 16777619 i32.mul)
 (func $hash (param $key i32) (result i32)
   local.get $key call $kind i32.const 8 i32.eq if local.get $key i32.load offset=16 return end
+  ;; Str and Bin are immutable once exposed. Cache their hash in the
+  ;; spare last word. A zero hash simply gets recomputed on the next use.
+  local.get $key call $kind i32.const 9 i32.sub i32.const 1 i32.le_u if
+    local.get $key i32.load offset=20 i32.eqz if
+      local.get $key local.get $key call $hashForm i32.store offset=20
+    end
+    local.get $key i32.load offset=20 return
+  end
   local.get $key call $hashForm)
 (func $hashForm (param $key i32) (result i32)
   (local $k i32) (local $h i32) (local $i i32)

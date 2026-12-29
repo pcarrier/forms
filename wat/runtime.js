@@ -288,6 +288,8 @@ export default async function createVM(bytes) {
       vm.init();
     },
     collect: vm.collect,
+    // alloc(0) reads the current frontier. The first page is reserved for I/O.
+    memoryUsage: () => ({ linear: vm.memory.buffer.byteLength, heap: vm.alloc(0) - 65536 }),
     deFault: vm.deFault,
     status: vm.status,
     error: () => vm.status() === 1 ? readForm(vm.error()) : "",

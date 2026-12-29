@@ -245,6 +245,16 @@
           (br $digit)))))
   (i32.const 1))
 
+;; A numeric literal or opcode needs only its value after parsing. The reader
+;; owns all storage since $start here. Keep the error message on failure.
+(func $literalNumber (param $start i32) (param $kind i32) (param $p i32) (param $n i32) (result i32)
+  (local $value i32)
+  local.get $kind local.get $p local.get $n call $parseNumber local.set $value
+  global.get $status i32.const 1 i32.eq if i32.const 0 return end
+  local.get $start local.get $value i32.const 16 memory.copy
+  local.get $start i32.const 16 i32.add global.set $heap
+  local.get $start)
+
 (func $storPrefix (param $token i32) (param $depth i32) (result i32)
   (local $p i32) (local $n i32) (local $c i32) (local $kind i32)
   (local $arg i32) (local $tagValue i64)
@@ -271,6 +281,15 @@
   (local.set $kind (call $storNumKind (local.get $p) (local.get $n)))
   (if (local.get $kind)
     (then
+      ;; Read a plain numeric token without interning its digits. Comments,
+      ;; quoted symbols and other forms still go through the full reader.
+      (if (i32.and (i32.lt_u (local.get $depth) (i32.const 256))
+                   (call $txtRange (call $txtSkip) (i32.const 43) (i32.const 57)))
+        (then
+          (local.set $arg (call $txtToken (i32.const 0) (i32.const 0)))
+          (if (i32.eq (global.get $status) (i32.const 1)) (then (return (i32.const 0))))
+          (return (call $literalNumber (local.get $token) (local.get $kind)
+            (call $ptr (local.get $arg)) (call $len (local.get $arg))))))
       (local.set $arg (call $storRead (local.get $depth) (i32.const 0)))
       (if (i32.eqz (local.get $arg)) (then (return (i32.const 0))))
       (if (i32.ne (call $kind (local.get $arg)) (i32.const 8))
@@ -341,7 +360,7 @@
       (then
         (if (call $storOpcode (local.get $token))
           (then (return (call $tag (i64.const 6)
-            (call $parseNumber (i32.const 19)
+            (call $literalNumber (local.get $token) (i32.const 19)
               (i32.add (call $ptr (local.get $token)) (i32.const 1))
               (i32.sub (call $len (local.get $token)) (i32.const 1))))))))))
   (call $sym (local.get $token)))

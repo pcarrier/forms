@@ -1038,6 +1038,17 @@ and [SAP snapshots](wat/snapshot.wat). The [JavaScript host](wat/runtime.js)
 transfers data, binds host words and provides floating-point
 parsing, formatting and exponentiation.
 
+The VM starts with two 64 KiB Wasm pages. The first holds I/O scratch
+space, constants and shared records for `#u`, `#n`, `#t` and `#f`. Numbers and
+tags take 16 bytes each. A symbol or collection uses a 24-byte header plus
+its storage. The reader reuses temporary token space for numeric literals
+and releases duplicate symbol spellings.
+
+`vm.memoryUsage()` returns byte counts for `linear` (current Wasm memory)
+and `heap` (allocated bytes beyond page zero). Calling `vm.collect()` first
+lets you measure the live heap. Collection reclaims space for reuse inside
+the instance. Wasm linear memory can grow but cannot shrink.
+
 The [workspace controllers](src/evaluate.ts) use
 `vm.runJSON(program, json, steps, drain)` to clear the data stack, queue
 one JSON value followed by trusted code and run it. STORM checks the
@@ -1115,6 +1126,13 @@ the cache in constant time and resolve names on demand. A map with no symbol
 keys has no effect on lookup. After garbage collection, the VM rebuilds the
 intern table from surviving symbols and resolves their bindings on first use.
 
+STORM can execute a quotation directly from its vector. A tail call
+continues in the next vector. A nested call puts the caller's remaining
+instructions on the stream first. Before a word inspects the stream,
+changes scopes or calls the host, the VM queues the unexecuted suffix.
+It also switches back to individual steps near the debugger's instruction
+limit, so the stack and pending instructions stay visible at each step.
+
 Run `pnpm test run` for the site and `pnpm test:wat` for the VM.
 Both commands rebuild the Wasm module before running the tests.
 The [STORK suite](wat/test-stork.mjs) runs each example in a fresh VM
@@ -1123,6 +1141,9 @@ loaded dictionary, so a new binding needs a test. It also checks all 256
 opcode numbers, including unused numbers and unbound host slots.
 
 ### Benchmarking STORM
+
+The [cross-runtime benchmarks](benchmarks/vms/README.md) compare STORM,
+the original Nim VM, JSS and native Nim on word counts and audio analysis.
 
 Run `node wat/build.mjs` followed by `node benchmarks/vm.mjs` to time
 the factorial, PRNG and Fibonacci examples. The benchmark excludes parsing,

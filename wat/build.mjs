@@ -46,6 +46,6 @@ execFileSync(process.execPath, [
   "--enable-bulk-memory", "--enable-multivalue", "--enable-sign-ext", "--enable-nontrapping-float-to-int",
   // Limit inlining of larger helpers and reuse locals to keep the optimized VM compact.
   ...(process.argv.includes("--debug") ? ["-g"] :
-    ["-O3", "--flexible-inline-max-function-size=10", "--coalesce-locals-learning"]),
+    ["-O3", "--flexible-inline-max-function-size=6", "--coalesce-locals-learning"]),
 ], { cwd: dir, stdio: "inherit" });
 console.log("STORM WAT assembled (" + statSync(new URL("storm.wasm", dir)).size + " bytes)");
