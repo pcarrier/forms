@@ -1,0 +1,5 @@
+angle #f64 6 *
+r log #f64 12 * +
+t #f64 3 * + sin
+r log #f64 7 * +
+t + sea

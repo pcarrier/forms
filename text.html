@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" class="studio text">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Form text · formic.id</title>
+    <meta name="description" content="Write a branching story, solve a mystery or draw a night train map with live Form code. Share the program and seed." />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/studio.css" />
+  </head>
+  <body>
+    <a href="/">formic.id</a>
+    <h1>Form text</h1>
+    <div id="examples" role="group" aria-label="Example programs"></div>
+    <main>
+      <section aria-label="Result">
+        <article class="paper">
+          <header><span id="masthead"></span><span id="issue"></span></header>
+          <div id="output" aria-live="polite"></div>
+          <footer aria-hidden="true"><span id="ornament"></span></footer>
+        </article>
+        <div class="row controls">
+          <label for="seed">Seed</label>
+          <input id="seed" type="number" min="0" max="4294967295" step="1" value="42" />
+          <button id="next" disabled>Generate ↻</button>
+        </div>
+      </section>
+      <!-- editor -->
+      <details class="guide">
+        <summary>How to write a generator</summary>
+        <p>Leave one string on the stack. Change the seed for another variation. The same program and seed always give the same result.</p>
+        <pre>[ "An owl" "A snail" ] choose
+[ "sings" "snores" ] choose join
+"." +</pre>
+        <dl>
+          <dt>choose</dt><dd>Pick one item from a vector. Repeat an entry to make it more likely.</dd>
+          <dt>join line +</dt><dd>Combine two strings with a space, a line break or nothing between them.</dd>
+          <dt>link</dt><dd>Append a choice that reruns your program with another seed. Try <code>"Room" seed &gt;str join "Next room" seed #u32 1 + link</code>. Use the browser’s Back button to retrace your steps.</dd>
+          <dt>eval</dt><dd>Run a quotation. Try <code>[ [ "tea" ] [ "coffee" ] ] choose eval</code>.</dd>
+        </dl>
+      </details>
+    </main>
+    <!-- sources -->
+    <script type="module" src="/src/studio.ts"></script>
+  </body>
+</html>

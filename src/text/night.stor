@@ -1,0 +1,80 @@
+def story [
+  #c "Scene 0"
+  [ "The phone rings in the" place join "." +
+    "\n\n“It’s you, eight minutes from now. " +
+    "Listen carefully. In a moment, " +
+    stranger + " will knock. Don’t let them in.”" +
+    "Ask for proof" #u32 1 go
+    "Unlock the door" #u32 2 go ]
+
+  #c "Scene 1"
+  [ "“In your left pocket. Check.”\n\n"
+    [ "A warm brass key." "A milk tooth."
+      "A little paper boat." ] choose +
+    " You put it in your right pocket this morning." +
+    "\n\nThree knocks." +
+    "Hide under the counter" #u32 3 go
+    "Open the door a crack" #u32 2 go ]
+
+  #c "Scene 2"
+  [ "On the step stands" stranger join
+    " with a phone pressed to one ear." +
+    "\n\n“Thank God. I’ve called this place " +
+    [ "six" "nineteen" "a hundred" ] choose +
+    " times. You always hide under the counter.”" +
+    "Trade phones" #u32 4 go
+    "Invite them inside" #u32 5 go ]
+
+  #c "Scene 3"
+  [ "Under the counter, in your handwriting,"
+    " there are seven tally marks.\n\n" +
+    "The phone is down here too. " +
+    "It’s already dialling." +
+    "Warn yourself" #u32 6 go
+    "Say something different" #u32 7 go ]
+
+  #c "Scene 4"
+  [ "The line goes dead. You’re outside now, "
+    "looking in at yourself.\n\n" +
+    "Your knuckles hurt. The phone rings." +
+    "Knock three times" #u32 1 go
+    "Walk away" #u32 7 go ]
+
+  #c "Scene 5"
+  [ "You make coffee. Eight minutes pass. "
+    "Nothing happens. Another eight.\n\n" +
+    "Across the street, seven versions of you " +
+    "lower their binoculars." +
+    again ]
+
+  #c "Scene 6"
+  [ "“It’s you, eight minutes from now.”\n\n"
+    "You scratch an eighth mark into the wood." +
+    " It’s getting crowded under here." +
+    "Listen to the other end" #u32 0 go ]
+
+  #c "Scene 7"
+  [ "At sunrise, the" place join
+    " is still there. The phone is gone.\n\n" +
+    "For the first time in eight minutes, " +
+    "it’s tomorrow." +
+    again ]
+]
+
+#c "Four digits for the world. The rest select the scene."
+def world ( seed #u32 10000 % )
+def scene ( seed #u32 10000 / #u32 8 % )
+def go    ( #u32 10000 * world + link )
+def again ( "Start again" #u32 0 go )
+
+def place (
+  [ "all-night diner" "empty laundromat"
+    "hotel lobby" "bus station" ]
+  world #u32 4 % get )
+def stranger (
+  [ "a man in a diving suit" "a girl with a cello"
+    "a bride in muddy boots" "a retired astronaut"
+    "a nun on roller skates" ]
+  world #u32 4 / #u32 5 % get )
+
+story scene get eval

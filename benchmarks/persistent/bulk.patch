@@ -1,0 +1,20 @@
+--- a/wat/form.wat
++++ b/wat/form.wat
+@@ -304,11 +304,12 @@
+ (func $edit (param $f i32) (result i32)
+   (local $out i32)
+   local.get $f i32.load offset=12 i32.eqz if local.get $f return end
+-  local.get $f call $kind i32.const 11 i32.eq if local.get $f call $vclone return end
+-  ;; Buckets store indices, so a shallow copy preserves the whole index.
+-  ;; Keys and values were already shared when inserted.
+-  call $map local.tee $out local.get $f call $len call $setLen
+-  local.get $out local.get $f call $cap i32.store offset=16
++  local.get $f call $kind i32.const 11 i32.eq local.get $f call $len i32.const 32 i32.lt_u i32.and
++  if local.get $f call $vclone return end
++  ;; At $edit, references inside either collection are already shared.
++  ;; Keep the ring head or map index. Do not change stack snapshots ($vclone).
++  i32.const 24 call $alloc local.tee $out local.get $f i32.const 24 memory.copy
++  local.get $out i32.const 0 i32.store offset=12
+   local.get $out local.get $f call $storage call $alloc i32.store offset=8
+   local.get $out call $ptr local.get $f call $ptr local.get $f call $storage memory.copy
+   local.get $out)

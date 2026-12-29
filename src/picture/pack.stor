@@ -1,0 +1,31 @@
+#c "Capture the actual STORK and picture dictionaries before introducing
+    any compiler words. The host bindings follow studio-run.ts."
+{ x %128 y %129 t %130 sin %131 cos %132
+  atan2 %133 sqrt %134 abs %135 floor %136 log %137 }
+<contexts #u8 1 get + <contexts #u8 0 get +
+{ } swap 'words >sym swap set enter
+
+{
+  #c "The accumulator sits below the remaining tokens. Resolve symbols
+      against the loaded contexts, inlining immediate definitions only.
+      Negative kinds distinguish data from primitive opcodes."
+  emit ( rot swap rpush swap )
+  sequence (
+    [ ] swap [ dup #u8 0 has ] [
+      lpop
+      dup kind F64Kind = [
+        [ #i8 -48 ] swap rpush emit
+      ] [ dup bool? [
+        [ #i8 -3 ] swap >u8 rpush emit
+      ] [ dup vec? [
+        #c "Keep the quotation intact. Prefix it with its packed length."
+        sequence [ #i8 -11 ] over size rpush lpush
+        rot swap + swap
+      ] [
+        words swap get untag
+        dup vec? [ swap + ] [ [ ] swap rpush #u8 0 rpush emit ] if
+      ] if ] if ] if
+    ] while drop )
+  pack ( 'code get stor> <data { } swap 'tokens >sym swap set enter
+         clear-data tokens sequence leave )
+} enter

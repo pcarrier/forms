@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en" class="factory">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Form a factory · formic.id</title>
+    <meta name="description" content="Program a conveyor belt in Form. Copy, swap and rotate crates to fill eight orders with stack operations." />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/factory.css" />
+  </head>
+  <body>
+    <a href="/">formic.id</a>
+    <h1>Form a factory</h1>
+    <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+      <defs>
+        <g id="crate">
+          <rect x="3" y="6" width="58" height="56" rx="4" fill="currentColor" />
+          <rect x="3" y="6" width="58" height="56" rx="4" fill="#000" opacity=".4" />
+          <rect x="3" y="3" width="58" height="54" rx="4" fill="currentColor" />
+          <path fill="white" opacity=".38" d="M5 8Q5 4 9 4H55Q59 4 59 8Z" />
+          <rect x="11" y="11" width="42" height="38" rx="2" fill="#111" fill-opacity=".08" stroke="#111" stroke-opacity=".5" stroke-width="1.5" />
+          <path stroke="#111" stroke-opacity=".6" stroke-width="2.5" stroke-linecap="round" d="M8 9h0M56 9h0M8 51h0M56 51h0" />
+        </g>
+        <pattern id="roller" width="34" height="28" patternUnits="userSpaceOnUse">
+          <circle cx="17" cy="14" r="11" stroke="#55595d" stroke-width="2" fill="#323639" />
+          <circle cx="17" cy="14" r="4" fill="#141618" stroke="#797e82" stroke-width="1.5" />
+          <path d="M10 15A7 7 0 0 1 16 7" fill="none" stroke="#777c81" />
+        </pattern>
+      </defs>
+    </svg>
+    <template id="box">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <use href="#crate" />
+        <text x="32" y="41" text-anchor="middle" fill="#121416" font-size="32" font-weight="bold"></text>
+      </svg>
+    </template>
+    <main>
+      <div class="progress">
+        <h2>Orders</h2>
+        <div id="orders" role="group" aria-label="Orders"></div>
+        <span id="shipped"></span>
+      </div>
+      <div class="brief">
+        <h2 id="name">Loading…</h2>
+        <p>Match the goal in <strong id="limit"></strong> words or fewer. The top is on the right.</p>
+        <button id="hint" aria-expanded="false" aria-controls="clue">Hint</button>
+      </div>
+      <p id="clue" hidden></p>
+      <div class="line">
+        <section class="scene" aria-label="Conveyor">
+          <div class="row">
+            <h3>Goal</h3>
+            <div class="crates" id="goal" role="img"></div>
+          </div>
+          <div class="row">
+            <h3>Stack</h3>
+            <div class="crates" id="stack" role="img"></div>
+          </div>
+          <div class="conveyor">
+            <svg width="100%" height="28" aria-hidden="true"><rect width="100%" height="28" fill="url(#roller)"/></svg>
+          </div>
+          <div class="transport">
+            <button id="rewind" disabled>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h2v12H2zm12 0L5 8l9 6z"/></svg>Rewind
+            </button>
+            <button id="play" disabled>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1l11 7-11 7z"/><path d="M3 1h4v14H3zM10 1h4v14h-4z"/></svg>
+              <span>Replay</span>
+            </button>
+            <button id="step" disabled>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l9 6-9 6zm10 0h2v12h-2z"/></svg>Step
+            </button>
+            <output id="position"></output>
+          </div>
+        </section>
+        <div id="words" role="group" aria-label="Add a word to the program"></div>
+        <template id="key">
+          <button>
+            <b></b>
+            <span class="diagram" aria-hidden="true"><span></span> → <span></span></span>
+            <span></span>
+          </button>
+        </template>
+      </div>
+      <section class="program" aria-label="Program">
+        <div class="tools">
+          <h2>Program</h2>
+          <output id="count"></output>
+          <button id="undo" disabled>Undo</button>
+          <button id="reset" disabled>Clear</button>
+          <button id="share" disabled>Copy link</button>
+        </div>
+        <div id="tape" role="group" aria-label="Program words"></div>
+        <div class="message">
+          <p id="status" role="status">Choose a word to run it and add it to your program.</p>
+          <button id="next" hidden>Next order →</button>
+        </div>
+      </section>
+    </main>
+    <!-- sources -->
+    <script type="module" src="/src/factory.ts"></script>
+  </body>
+</html>

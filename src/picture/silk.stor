@@ -1,0 +1,5 @@
+y #f64 11 *
+x #f64 5 * t + sin +
+x #f64 3 * y + t - cos
+#f64 3 * + sin
+#f64 2 * y #f64 4 * + sea

@@ -1,0 +1,14 @@
+"The"
+[ "Lesser" "Common" "Spotted"
+  "Clockwork" "Long-tailed" ] choose join
+[ "Ink" "Pillow" "Pocket" "Velvet" ] choose join
+[ "Moth" "Crab" "Finch" "Eel" ] choose join
+
+[
+  [ "Nests in" [ "coat pockets"
+    "old dictionaries" "doorbells" ] choose ]
+  [ "Feeds on" [ "erased pencil marks"
+    "loose change" "bad news" ] choose ]
+  [ "Mimics" [ "the kettle"
+    "a distant train" "your laugh" ] choose ]
+] choose eval join "." + line

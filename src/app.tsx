@@ -25,6 +25,12 @@ function App({ worker }: { worker: Worker }) {
 
   const validBatch = Number.isInteger(ipf) && ipf >= 1 && ipf <= 0x7fffffff;
 
+  // The initial VM snapshot pushes Sources below the browser's fragment target.
+  const ready = storm[0] !== Type.Undef;
+  useEffect(() => {
+    if (ready) document.querySelector("#sources:target")?.scrollIntoView();
+  }, [ready]);
+
   // Schedule one batch per snapshot so a slow worker can't accumulate frames.
   useEffect(() => {
     if (!running || batchPending.current || !canAdvance(storm)) return;

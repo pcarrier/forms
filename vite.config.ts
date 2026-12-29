@@ -6,21 +6,69 @@ import react from "@vitejs/plugin-react";
 
 const sourcePath = (file: string) => `sources/${file}`;
 
-// Compare the standard Brotli modes with a small window and the default one.
-function brotliSize(wasm: Buffer) {
+// Compress shared files once, checking for edits when serving in development.
+const sizes = new Map<string, { data: Buffer; bytes: number }>();
+function brotliSize(file: string) {
+  const data = readFileSync(file.startsWith("/") ? "public" + file : file);
+  const cached = sizes.get(file);
+  if (cached?.data.equals(data)) return cached.bytes;
+
+  // Compare the standard Brotli modes with a small window and the default one.
   const c = constants;
   let best = Infinity;
   for (const mode of [c.BROTLI_MODE_GENERIC, c.BROTLI_MODE_TEXT, c.BROTLI_MODE_FONT]) {
     for (const window of [16, c.BROTLI_DEFAULT_WINDOW]) {
       const params = { [c.BROTLI_PARAM_QUALITY]: 11, [c.BROTLI_PARAM_MODE]: mode, [c.BROTLI_PARAM_LGWIN]: window };
-      best = Math.min(best, brotliCompressSync(wasm, { params }).length);
+      best = Math.min(best, brotliCompressSync(data, { params }).length);
     }
   }
+  sizes.set(file, { data, bytes: best });
   return best;
 }
 
 type SourceGroups = Record<string, string[]>;
-type SourcePage = { main: SourceGroups; runtime: SourceGroups };
+type SourcePage = { main: SourceGroups; runtime: SourceGroups; inline?: string[] };
+
+function pageFiles({ main, runtime, inline = [] }: SourcePage) {
+  const shared = new Set(Object.values(runtime).flat());
+  const files = new Set([...Object.values(main).flat(), ...inline]);
+  return { Page: [...files].filter(file => !shared.has(file)), Runtime: [...shared] };
+}
+
+const format = (bytes: number) => bytes.toLocaleString("en-US");
+
+function sourceChart(label: string, files: string[]) {
+  const sum = (pattern: RegExp) => files.filter(file => pattern.test(file))
+    .reduce((total, file) => total + brotliSize(file), 0);
+  const parts = ([
+    ["WASM", "#be9aff", files.some(file => file.endsWith(".wat")) ? brotliSize("wasm/storm.wasm") : 0],
+    ["HTML", "#ff9478", sum(/\.html$/)],
+    ["CSS", "#76bbff", sum(/\.css$/)],
+    ["TS/JS", "#65e9c5", sum(/\.(tsx?|js)$/)],
+    ["STOR", "#ffed50", sum(/\.stor$/)],
+  ] as const).filter(([, , bytes]) => bytes > 0);
+  const total = parts.reduce((sum, [, , bytes]) => sum + bytes, 0);
+  const bar = parts.map(([name, color, bytes]) =>
+    `<span style="flex:${bytes};background:${color}" title="${name} ${(100 * bytes / total).toFixed(1)}%"></span>`);
+  const legend = parts.map(([name, color, bytes]) =>
+    `<li><span style="color:${color}">${name}</span> ${format(bytes)}</li>`);
+  const html = `<figure>
+        <figcaption class="source-heading"><strong>${label}</strong> <span>${format(total)} bytes</span></figcaption>
+        <div class="source-bar" aria-hidden="true">${bar.join("")}</div>
+        <ul class="source-legend" aria-label="Brotli-compressed bytes by language">${legend.join("")}</ul>
+      </figure>`;
+  return { total, html };
+}
+
+function sourceSizes(page: SourcePage) {
+  const charts = Object.entries(pageFiles(page)).map(([label, files]) => sourceChart(label, files));
+  const total = charts.reduce((sum, chart) => sum + chart.total, 0);
+  return `<div class="source-heading">
+        <h2 id="sources">Sources</h2>
+        <span title="Compiled WASM and original source files, each compressed separately at quality 11">${format(total)} bytes with Brotli</span>
+      </div>
+      <div class="source-charts">${charts.map(chart => chart.html).join("")}</div>`;
+}
 
 function sourceRows(groups: SourceGroups) {
   return Object.entries(groups).map(([label, files]) => {
@@ -33,14 +81,14 @@ function sourceRows(groups: SourceGroups) {
   }).join("\n      ");
 }
 
-function sourceSection({ main, runtime }: SourcePage) {
+function sourceSection(page: SourcePage) {
   return `<section class="sources" aria-labelledby="sources">
-      <h2 id="sources">Sources</h2>
+      ${sourceSizes(page)}
       <p>Expand a file to preview it. Use ↗ to open it.</p>
-      ${sourceRows(main)}
+      ${sourceRows(page.main)}
       <details class="runtime">
         <summary>Runtime</summary>
-        ${sourceRows(runtime)}
+        ${sourceRows(page.runtime)}
       </details>
     </section>`;
 }
@@ -54,18 +102,19 @@ function routes(server: { middlewares: Connect.Server }) {
     } else if (path.endsWith(".cbor")) {
       res.setHeader("Content-Type", "application/cbor+form");
     }
-    req.url = req.url?.replace(/^\/(life|toy|beats|ants|plot)\/?(?=\?|$)/, "/$1.html");
+    req.url = req.url?.replace(/^\/(life|toy|beats|ants|plot|picture|text|yourself|factory)\/?(?=\?|$)/, "/$1.html");
     next();
   });
 }
 
 export default defineConfig(() => {
-  const browser = ["src/worker.ts", "wat/runtime.js"];
+  const browser = ["src/sap.ts", "wat/runtime.js"];
   const vm = ["wat/storm.wat", "wat/form.wat", "wat/heap.wat", "wat/numeric.wat", "wat/stor.wat", "wat/snapshot.wat"];
-  const debuggerFiles = ["src/debug.ts", "src/debugger.tsx", "src/storm.tsx", "src/sap-view.tsx"];
+  const inspector = ["src/storm.tsx", "src/sap-view.tsx"];
+  const debuggerFiles = ["src/inspect.ts", "src/debug.ts", "src/debugger.tsx", ...inspector];
   const shared = ["src/style.css", "src/sources.ts"];
   const programRuntime = {
-    Browser: ["src/evaluate.ts", "src/sap.ts", ...browser],
+    Browser: ["src/evaluate.ts", "src/worker.ts", ...browser],
     Debugger: debuggerFiles,
     VM: vm,
   };
@@ -73,19 +122,42 @@ export default defineConfig(() => {
   const programs = ["notebook", "library", "sound", "perform", "plots", "lyrics", ...presets]
     .map(name => `src/beats/${name}.stor`);
   const shapes = ["pen.stor", "sliders.stor", "workspace.stor"];
+  const studios = ["picture", "text", "yourself"];
+  const studioRuntime = { Browser: ["src/evaluate.ts", "src/sap.ts", "wat/runtime.js"], VM: vm };
   const pages: Record<string, SourcePage> = {
+    "/toy.html": {
+      main: {
+        Form: ["/stork.stor", "/automaton.stor"],
+        Examples: readdirSync("src/examples").filter(file => file.endsWith(".stor"))
+          .sort().map(file => "src/examples/" + file),
+        Page: ["toy.html", "src/main.tsx", "src/app.tsx", "src/examples.ts", ...shared],
+      },
+      runtime: {
+        Browser: ["src/toy-worker.ts", "src/script.ts", "src/fetch.ts", ...browser],
+        Inspector: inspector,
+        VM: vm,
+      },
+    },
+    "/factory.html": {
+      main: {
+        Form: ["/stork.stor", "src/factory/workspace.stor"],
+        Page: ["factory.html", "src/factory.ts", "src/factory.css", ...shared],
+      },
+      runtime: studioRuntime,
+    },
     "/life.html": {
       main: {
         Form: ["/stork.stor", "/life.stor"],
         Page: ["life.html", ...shared],
       },
       runtime: {
-        Browser: ["src/stor.ts", "src/sap.ts", ...browser],
+        Browser: ["src/stor.ts", "src/canvas-worker.ts", "src/script.ts", ...browser],
         Debugger: debuggerFiles,
         VM: [...vm, "wat/canvas.wat"],
       },
     },
     "/beats.html": {
+      inline: ["/stork.stor", "src/plot/sliders.stor", ...programs],
       main: {
         Page: ["beats.html", "src/beats.css", "src/editor.css", ...shared],
         Editor: ["src/beats.ts", "src/beats/workspace.stor",
@@ -104,7 +176,7 @@ export default defineConfig(() => {
       },
       runtime: {
         Interpreter: ["src/ants/policy.ts", "src/ants-worker.ts", "src/sap.ts", "wat/runtime.js"],
-        Debugger: debuggerFiles.slice(1),
+        Debugger: ["src/debugger.tsx", ...inspector],
         VM: vm,
       },
     },
@@ -119,15 +191,30 @@ export default defineConfig(() => {
       runtime: programRuntime,
     },
   };
+  for (const page of studios) {
+    const dir = "src/" + page + "/";
+    const files = readdirSync(dir).filter(name => name.endsWith(".stor")).sort();
+    const library = ["examples.stor", "library.stor", "pack.stor"];
+    pages["/" + page + ".html"] = {
+      main: {
+        Form: ["/stork.stor", "src/studio.stor", ...library.filter(name => files.includes(name)).map(name => dir + name)],
+        Examples: files.filter(name => !library.includes(name)).map(name => dir + name),
+        ...(page === "picture" ? { WebGL: ["src/picture/gpu.ts", "src/picture/shader.ts"] } : {}),
+        Page: [page + ".html", "src/studio.html", "src/studio.css", "src/studio.ts", "src/studio-worker.ts", "src/studio-run.ts",
+          "src/beats/editor.ts", "src/editor.css", ...shared],
+      },
+      runtime: studioRuntime,
+    };
+  }
   // Absolute URLs already point at files served from public/.
-  const files = Object.values(pages).flatMap(({ main, runtime }) =>
-    [...Object.values(main), ...Object.values(runtime)].flat());
-  const sources = new Map([...files, ...programs].filter(file => !file.startsWith("/"))
+  const files = Object.values(pages).flatMap(page => Object.values(pageFiles(page)).flat());
+  const sources = new Map(files.filter(file => !file.startsWith("/"))
     .map(file => [sourcePath(file), file]));
   return {
     assetsInclude: ["**/*.stor"],
+    worker: { format: "es" },
     build: {
-      rolldownOptions: { input: ["index.html", "life.html", "toy.html", "beats.html", "ants.html", "plot.html", "demo.html"] },
+      rolldownOptions: { input: ["index.html", "demo.html", ...Object.keys(pages).map(page => page.slice(1))] },
     },
     plugins: [
       { name: "html-routes", configureServer: routes, configurePreviewServer: routes },
@@ -148,10 +235,14 @@ export default defineConfig(() => {
         },
         transformIndexHtml(html, { path }) {
           if (path === "/index.html") {
-            const wasm = readFileSync("wasm/storm.wasm");
-            return html.replace("<!-- wasm brotli -->", brotliSize(wasm).toLocaleString("en-US"));
+            return html.replace("<!-- wasm brotli -->", brotliSize("wasm/storm.wasm").toLocaleString("en-US"));
           }
           if (!pages[path]) return;
+          if (html.includes("<!-- editor -->")) {
+            const editor = readFileSync("src/studio.html", "utf8").trim();
+            html = html.replace("<!-- editor -->", editor.replace("<!-- export -->",
+              path === "/picture.html" ? "Save PNG" : path === "/text.html" ? "Copy text" : "Copy output"));
+          }
           if (path === "/beats.html") {
             const buttons = presets.map(name => `<button>${name}</button>`);
             html = html.replace("<!-- beats presets -->", buttons.join("\n            "));

@@ -1,0 +1,23 @@
+{
+  first "night" start #i64 42 param "seed"
+  words [ "choose" "join" "line" "link" "def" "eval" "if" "when" "dup" "over" "swap" "rot" "drop"
+    "seed" "world" "scene" "go" "again" "place" "stranger" "get" "set" "enter" "each-index"
+    "track" "station" "stops" "shuffle" "reveal" "case" "guess" "guests" "reseed"
+    "contact" "source" "spell" "echo" ]
+  examples {
+    'night [ "Night shift" "Follow a choice. To change where it leads, edit the scene number before go. Scene 0 is the first call." "Eight minutes" "☾" ]
+    'alibi [ "Alibi" "Choose a suspect. For the seating chart, change reveal to #t on the first line. Try naming the guests yourself." "Case notes" "♢" ]
+    'metro [ "Metro" "Try replacing the body of stops with #u32 2, or write your own announcement for the night service." "Night train" "◎" ]
+    'headlines [ "Headlines" "Add a suspect to the first list. Each new seed picks one entry per list." "The Daily Form" "❦" ]
+    'haiku [ "Haiku" "Add a line to the middle list. Keep the three lines at five, seven and five syllables." "Seasonal notes" "✳" ]
+    'rumors [ "Rumors" "Change the depth after #u32 to pass the rumor through more mouths." "Overheard" "¶" ]
+    'spells [ "Spells" "Change the last sound. The spell repeats it for the echo." "Pocket grimoire" "✧" ]
+    'field [ "Field guide" "Add an observation in brackets. One of the quotations runs each time." "Field notes" "❧" ]
+    'postcards [ "Postcards" "Add a destination. The sign-off remembers where you went." "Par avion" "✈" ]
+  }
+  compile ( "def seed #u32 " 'value field >str + "\n" + files 'library get + "\n" + swap + )
+  next (
+    drop 'value 'value field >u32 #u32 1 +
+    preset "alibi" = [ #u32 100000 % ] when
+    >i64 update view )
+} enter

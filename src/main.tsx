@@ -3,7 +3,8 @@ import { StrictMode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import App from "./app.tsx";
-import { createWorker } from "./stor";
+import { connect } from "./script";
+import ToyWorker from "./toy-worker.ts?worker";
 import type { Sap } from "./sap";
 
 let contexts: Sap;
@@ -15,7 +16,8 @@ function onSnapshot(data: string) {
   window.$ui(state);
 }
 
-const worker = createWorker(
+const worker = connect(
+  new ToyWorker(),
   onSnapshot,
   () => document.querySelector<HTMLInputElement>("#allowJS")?.checked === true
 );

@@ -1,0 +1,21 @@
+x t cos #f64 0.055 * - sq
+y t sin #f64 0.035 * - sq +
+#f64 0.36 sq < [
+  #f64 0.025 #f64 0.018 #f64 0.065
+] [
+  r #f64 0.35 - dup #f64 0 < [
+    drop #f64 1 #f64 0.97 #f64 0.84
+  ] [
+    #c "Stretch the corona into rays."
+    angle #f64 9 * t + sin
+    angle #f64 27 * t - sin +
+    angle #f64 64 * r #f64 16 * + t + sin +
+    angle #f64 147 * t #f64 2 * - sin +
+    #f64 0.18 * #f64 1 + *
+
+    #f64 8 * #f64 1 + sq #f64 1 swap /
+    dup #f64 2.4 * #f64 0.02 +
+    over sq #f64 1.65 * #f64 0.018 +
+    rot sq sq #f64 0.72 * #f64 0.12 +
+  ] if
+] if

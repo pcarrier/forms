@@ -1,0 +1,4 @@
+[ A ]
+[ swap def A ( [ A B ] + ) def B ( [ A ] + ) [ ] swap eval >stor '\n + swap >stor + '\ndup\neval + ]
+dup
+eval

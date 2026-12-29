@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" class="studio picture">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Form a picture · formic.id</title>
+    <meta name="description" content="Write a pixel shader in Form. Inspect a pixel, animate the whole picture or save a PNG." />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/studio.css" />
+  </head>
+  <body>
+    <a href="/">formic.id</a>
+    <h1>Form a picture</h1>
+    <div id="examples" role="group" aria-label="Example programs"></div>
+    <main>
+      <section aria-label="Result">
+        <canvas id="image" width="640" height="480" aria-label="Image produced by the pixel program"></canvas>
+        <div class="row controls">
+          <button id="play" disabled>▶ Play</button>
+          <input type="range" id="time" min="0" max="6283" value="0" aria-label="Time in thousandths of a radian" />
+          <output id="clock" for="time"></output>
+        </div>
+        <div class="row readout">
+          <span id="point"></span>
+          <i id="swatch"></i><span id="color"></span>
+        </div>
+        <div class="row engines">
+          <label><input id="gpu" type="checkbox" checked /> Use WebGL when possible</label>
+          <output id="engine"></output>
+        </div>
+        <details class="instructions">
+          <summary>Inside the shader</summary>
+          <p>STORM expands the picture words into instructions. A WebGL 2 fragment shader runs the same instructions at every pixel, with a separate stack of 16 floats. Each <code>%</code> number is an opcode. Other numbers go directly onto the stack.</p>
+          <pre id="ops"></pre>
+          <p>Brackets hold quotations. Each pixel chooses which quotation to run with <code>if</code> (%39) or <code>when</code> (%40). <code>eval</code> (%2) runs the quotation on top of the stack.</p>
+          <p>The shader holds 160 instruction slots and uses 32-bit precision. Other programs run in the full WebAssembly VM. Uncheck WebGL to compare the 64-bit result.</p>
+        </details>
+      </section>
+      <!-- editor -->
+      <details class="guide">
+        <summary>How to color a pixel</summary>
+        <p>STORM runs your program once per pixel. Leave three <code>#f64</code> values on the stack, in red, green, blue order. A channel at 0 is dark and 1 is full brightness. Try a simple gradient.</p>
+        <pre>x wave   y wave   t wave</pre>
+        <p>Try a warm circle on a cool background. Each pixel runs just one branch.</p>
+        <pre>r #f64 0.5 &lt; [
+  x t + dusk
+] [
+  y t - sea
+] if</pre>
+        <dl>
+          <dt>x y</dt><dd>The center is (0, 0). The horizontal axis runs from −1 to 1. The vertical axis runs from −0.75 at the top to 0.75 at the bottom. Point at the picture to inspect a pixel.</dd>
+          <dt>t</dt><dd>Time loops from 0 to 2π in twelve seconds. Pause to render a detailed 640 × 480 still.</dd>
+          <dt>r angle</dt><dd>Distance and angle from the center. All angles use radians.</dd>
+          <dt>sin cos wave</dt><dd>Sine, cosine and a cosine scaled to the range 0 to 1.</dd>
+          <dt>prism dusk sea</dt><dd>Turn a single number into three color channels. Swap the last word of a program to try another palette.</dd>
+          <dt>if when</dt><dd>Use <code>test [ yes ] [ no ] if</code> or <code>test [ yes ] when</code>. For WebGL, both paths must leave the same stack types.</dd>
+        </dl>
+      </details>
+    </main>
+    <!-- sources -->
+    <script type="module" src="/src/studio.ts"></script>
+  </body>
+</html>

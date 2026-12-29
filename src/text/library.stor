@@ -1,0 +1,17 @@
+#c "Start every draft from the same seed. Offset zero before mixing,
+    since xorshift64* would otherwise treat seeds 0 and 1 alike."
+{
+  reseed (
+    >u64 #u64 1 + #u64 11400714819323198485 *
+    <contexts #u8 0 get '~state~ >sym rot set leave enter )
+  choose (
+    dup vec? ! [ "Give choose a vector." fault ] when
+    dup size #i32 0 = [ "Give choose at least one option." fault ] when
+    ~state~ xorshift64* swap
+    <contexts #u8 0 get '~state~ >sym rot set leave enter
+    #u8 32 >> over size >u64 % get )
+  join ( " " swap + + )
+  line ( "\n" swap + + )
+  #c "Leave the story as plain text with a destination seed on each link."
+  link ( >u32 >str "\n→ " swap + swap join + )
+} enter seed reseed

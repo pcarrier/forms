@@ -1,0 +1,16 @@
+[ "Venus" "the year 1906"
+  "the bottom of the sea"
+  "next Tuesday" "the edge of the map"
+  "the room behind the mirror" ] choose
+
+[ "Greetings from" "Hello from"
+  "All my love from" ] choose over join "!" +
+[ "The towels are enormous."
+  "The hotel has no inside."
+  "The locals remember you."
+  "The sunsets run in reverse."
+  "It rains every day at noon."
+  "Even the statues tip well." ] choose line
+
+"P.S. If anyone asks, I’ve never been to "
+rot + "." + line

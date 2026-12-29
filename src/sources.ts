@@ -1,5 +1,5 @@
 export async function source(path: string) {
-  const response = await fetch(path);
+  const response = await fetch(path, { mode: "same-origin" });
   if (!response.ok) throw Error("Could not load " + path);
   return response.text();
 }

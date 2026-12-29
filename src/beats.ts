@@ -159,3 +159,5 @@ function navigate() {
 }
 window.addEventListener("hashchange", navigate);
 navigate();
+// The notebook is populated after the browser jumps to the fragment.
+document.querySelector("#sources:target")?.scrollIntoView();

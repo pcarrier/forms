@@ -9,15 +9,19 @@ beforeAll(async () => {
   files = new Map(output.map((file) => [file.fileName, file]));
 });
 
+function brotliBytes(data) {
+  return Math.min(...[16, 22].flatMap(window =>
+    [z.BROTLI_MODE_GENERIC, z.BROTLI_MODE_TEXT, z.BROTLI_MODE_FONT].map(mode =>
+      brotliCompressSync(data, { params: {
+        [z.BROTLI_PARAM_QUALITY]: 11, [z.BROTLI_PARAM_LGWIN]: window, [z.BROTLI_PARAM_MODE]: mode,
+      } }).byteLength)));
+}
+
 test("the homepage reports only the exact Brotli byte count for the emitted WebAssembly module", () => {
   const modules = [...files.keys()].filter((path) => path.endsWith(".wasm"));
   expect(modules).toEqual([expect.stringMatching(/^assets\/storm-.*\.wasm$/)]);
   const wasm = files.get(modules[0]).source;
-  const compressed = Math.min(...[16, 22].flatMap(window =>
-    [z.BROTLI_MODE_GENERIC, z.BROTLI_MODE_TEXT, z.BROTLI_MODE_FONT].map(mode =>
-      brotliCompressSync(wasm, { params: {
-        [z.BROTLI_PARAM_QUALITY]: 11, [z.BROTLI_PARAM_LGWIN]: window, [z.BROTLI_PARAM_MODE]: mode,
-      } }).byteLength)));
+  const compressed = brotliBytes(wasm);
   expect(compressed).toBeLessThan(8 * 1024);
   const home = files.get("index.html").source;
   expect(home).toContain(`The WebAssembly module is ${compressed.toLocaleString("en-US")} bytes with Brotli.`);
@@ -47,7 +51,47 @@ function checkLinks(html) {
   return links;
 }
 
-test.each(["life", "beats", "ants", "plot"])("%s has a shared Sources section with a folded runtime", page => {
+test("each demo has separate Brotli bars for page sources and runtime", () => {
+  const wasm = brotliBytes([...files.values()].find(file => file.fileName.endsWith(".wasm")).source);
+  const sizes = new Map();
+  const nav = files.get("index.html").source.match(/<nav>(.*?)<\/nav>/s)[1];
+  for (const [, page] of nav.matchAll(/href="\/(\w+)"/g)) {
+    const section = sources(files.get(page + ".html").source);
+    const groups = section.split('<details class="runtime">');
+    const charts = [...section.matchAll(/<figure>(.*?)<\/figure>/gs)].map(match => match[1]);
+    expect(charts, page).toHaveLength(2);
+    let total = 0;
+    for (const [i, label] of ["Page", "Runtime"].entries()) {
+      const paths = new Set([...groups[i].matchAll(/href="\/([^"]+)"/g)].map(match => match[1]));
+      if (page === "beats" && !i) {
+        paths.add("stork.stor").add("sources/src/plot/sliders.stor");
+        for (const file of readdirSync("src/beats")) {
+          if (file.endsWith(".stor")) paths.add("sources/src/beats/" + file);
+        }
+      }
+      const totals = { WASM: i ? wasm : 0, HTML: 0, CSS: 0, "TS/JS": 0, STOR: 0 };
+      for (const path of paths) {
+        const ext = path.split(".").at(-1);
+        if (ext === "wat") continue;
+        const group = ["ts", "tsx", "js"].includes(ext) ? "TS/JS" : ext.toUpperCase();
+        if (!sizes.has(path)) sizes.set(path, brotliBytes(files.get(path)?.source ?? readFileSync("public/" + path)));
+        totals[group] += sizes.get(path);
+      }
+      const chart = charts[i];
+      const segments = [...chart.matchAll(/style="flex:(\d+);/g)].map(match => Number(match[1]));
+      expect(segments, page + " " + label).toEqual(Object.values(totals).filter(Boolean));
+      for (const [group, bytes] of Object.entries(totals)) {
+        if (bytes) expect(chart, page).toContain(`>${group}</span> ${bytes.toLocaleString("en-US")}</li>`);
+      }
+      const subtotal = segments.reduce((sum, bytes) => sum + bytes, 0);
+      expect(chart, page).toContain(`<strong>${label}</strong> <span>${subtotal.toLocaleString("en-US")} bytes</span>`);
+      total += subtotal;
+    }
+    expect(section, page).toContain(total.toLocaleString("en-US") + " bytes with Brotli");
+  }
+});
+
+test.each(["toy", "life", "beats", "ants", "plot"])("%s has a shared Sources section with a folded runtime", page => {
   const section = sources(files.get(page + ".html").source);
   expect(section).toContain('<h2 id="sources">Sources</h2>');
   expect(section).toContain('href="/sources/src/sources.ts"');
@@ -55,11 +99,20 @@ test.each(["life", "beats", "ants", "plot"])("%s has a shared Sources section wi
   expect(section).not.toContain("·");
 });
 
+test("the interactive VM lists its examples and inspector", () => {
+  const links = checkLinks(sources(files.get("toy.html").source));
+  const examples = readdirSync("src/examples").filter(file => file.endsWith(".stor"));
+  expect(links).toEqual(expect.arrayContaining([
+    "stork.stor", "automaton.stor", ...examples.map(file => "sources/src/examples/" + file),
+    "sources/toy.html", "sources/src/toy-worker.ts", "sources/src/main.tsx", "sources/src/app.tsx", "sources/src/storm.tsx",
+  ]));
+});
+
 test("Life links only to original sources", () => {
   const html = files.get("life.html").source;
   const links = checkLinks(sources(html));
   expect(links).toEqual(expect.arrayContaining([
-    "stork.stor", "life.stor", "sources/life.html",
+    "stork.stor", "life.stor", "sources/life.html", "sources/src/canvas-worker.ts", "sources/src/script.ts",
     "sources/wat/storm.wat", "sources/wat/canvas.wat", "sources/wat/runtime.js",
   ]));
   expect(links.some((path) => path.includes("beats"))).toBe(false);
@@ -71,12 +124,27 @@ test.each([
   ["beats", "Form beats"],
   ["ants", "Form an ant colony"],
   ["plot", "Form shapes"],
+  ["picture", "Form a picture"],
+  ["text", "Form text"],
+  ["yourself", "Form yourself"],
+  ["factory", "Form a factory"],
 ])("/%s uses the same name on the homepage, in the title and in the heading", (route, name) => {
   expect(files.get("index.html").source).toContain(`<a href="/${route}">${name} →</a>`);
   const page = files.get(route + ".html").source;
   expect(page).toContain(`<title>${name} · formic.id</title>`);
   expect(page).toMatch(/<body>\s*<a href="\/">formic\.id<\/a>\s*<h1>/);
   expect(page).toContain(`<h1>${name}</h1>`);
+});
+
+test.each(["picture", "text", "yourself", "factory"])("%s publishes every original Form source", page => {
+  const html = files.get(page + ".html").source;
+  const links = checkLinks(sources(html));
+  const programs = readdirSync("src/" + page).filter(name => name.endsWith(".stor"));
+  expect(links).toEqual(expect.arrayContaining(["stork.stor", ...programs.map(name => "sources/src/" + page + "/" + name)]));
+  if (page !== "factory") {
+    expect(links).toContain("sources/src/studio.stor");
+    expect(html).toContain('id="code"');
+  }
 });
 
 test("Form an ant colony links to each program, simulation and debugger", () => {
@@ -114,7 +182,7 @@ test("Form beats and Form shapes publish their STOR files once", () => {
 
   const programs = ["workspace", "score", "notebook", "library", "sound", "perform", "plots", "lyrics", ...buttons]
     .map(name => `src/beats/${name}.stor`);
-  expect([...files.keys()].filter(file => file.endsWith(".stor")).sort())
+  expect([...files.keys()].filter(file => /^sources\/src\/(beats|plot)\/.*\.stor$/.test(file)).sort())
     .toEqual([...programs, ...plotPrograms].map(path => `sources/${path}`).sort());
   for (const path of programs) {
     expect(Buffer.from(files.get(`sources/${path}`).source), path).toEqual(readFileSync(path));
@@ -132,11 +200,22 @@ test("Beats shows the page, editor and audio sources and folds the runtime", () 
     "sources/src/beats.ts", "sources/src/beats/workspace.stor", "sources/src/beats/score.stor", "sources/src/synth.ts",
   ].sort());
   expect(checkLinks(runtime)).toEqual([
-    "sources/src/evaluate.ts", "sources/src/sap.ts", "sources/src/worker.ts", "sources/wat/runtime.js",
+    "sources/src/evaluate.ts", "sources/src/worker.ts", "sources/src/sap.ts", "sources/wat/runtime.js",
+    "sources/src/inspect.ts",
     "sources/src/debug.ts", "sources/src/debugger.tsx", "sources/src/storm.tsx", "sources/src/sap-view.tsx",
     "sources/wat/storm.wat", "sources/wat/form.wat", "sources/wat/heap.wat",
     "sources/wat/numeric.wat", "sources/wat/stor.wat", "sources/wat/snapshot.wat",
   ]);
+});
+
+test("the canvas worker excludes playground, plot and music code", () => {
+  const chunks = [...files.values()].filter(file => /^assets\/canvas-worker-.*\.js$/.test(file.fileName));
+  expect(chunks).toHaveLength(1);
+  const code = Buffer.from(chunks[0].source ?? chunks[0].code).toString();
+  expect(code).toContain("canvas-event");
+  for (const other of ["fetch failed:", "Too many instructions.", "application/cbor+form"]) {
+    expect(code).not.toContain(other);
+  }
 });
 
 test("the browser loads Form files without embedding copies in JavaScript", () => {

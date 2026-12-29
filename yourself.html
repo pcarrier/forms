@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" class="studio yourself">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Form yourself · formic.id</title>
+    <meta name="description" content="Run a quine and step through Form programs that print, rewrite and reproduce themselves." />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/studio.css" />
+  </head>
+  <body>
+    <a href="/">formic.id</a>
+    <h1>Form yourself</h1>
+    <div id="examples" role="group" aria-label="Example programs"></div>
+    <main>
+      <section aria-label="Result">
+        <div class="row heading">
+          <h2>Output</h2>
+          <span id="generation"></span>
+        </div>
+        <article class="mirror">
+          <div class="row"><span id="comparison"></span><span id="bytes"></span></div>
+          <pre id="output" aria-live="polite"></pre>
+          <div id="change"></div>
+        </article>
+        <div class="row controls">
+          <button id="back" disabled>← Back</button>
+          <button id="next" disabled>Run output →</button>
+        </div>
+        <p>Run the output as the next program. Back restores the previous generation.</p>
+      </section>
+      <!-- editor -->
+      <details class="guide">
+        <summary>How can a program print itself?</summary>
+        <p>A <strong>quine</strong> produces its own source without reading it. In Form a quotation is both a value you can print and a program you can run.</p>
+        <dl>
+          <dt>[ … ]</dt><dd>Keep a sequence of instructions as data.</dd>
+          <dt>dup eval</dt><dd>Make a second copy, then execute it with the original on the stack.</dd>
+          <dt>&gt;stor</dt><dd>Turn the quotation on the stack back into source text.</dd>
+          <dt>+</dt><dd>Append the instructions that made the copy. Spaces and line breaks count toward an exact match.</dd>
+        </dl>
+      </details>
+    </main>
+    <!-- sources -->
+    <script type="module" src="/src/studio.ts"></script>
+  </body>
+</html>

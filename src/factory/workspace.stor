@@ -1,0 +1,122 @@
+#c "Each machine pairs a STORK quotation with the shortest useful test
+    stack. Run the same quotation to print its keycap and to move freight."
+{
+  machines {
+    'dup  [ [ dup  ] [ "A" ]         "Copy the top crate" ]
+    'swap [ [ swap ] [ "A" "B" ]     "Trade the top two" ]
+    'drop [ [ drop ] [ "A" ]         "Discard the top" ]
+    'over [ [ over ] [ "A" "B" ]     "Copy the second" ]
+    'rot  [ [ rot  ] [ "A" "B" "C" ] "Move third to top" ]
+    'nip  [ [ nip  ] [ "A" "B" ]     "Discard the second" ]
+  }
+  #c "Name, incoming stack, requested stack, maximum words, hint."
+  orders [
+    [ "Double take" [ "A" "B" "C" ] [ "A" "C" "B" "B" ] #i32 3
+      "Swap the last two crates, then copy B with dup." ]
+    [ "Return to sender" [ "B" "A" "D" ] [ "B" "A" "B" ] #i32 3
+      "Drop D. Which word copies the crate just below the top?" ]
+    [ "About face" [ "A" "B" "C" ] [ "C" "B" "A" ] #i32 3
+      "Get C next to A, then rotate A to the top." ]
+    [ "Spare parts" [ "A" "B" "C" "D" ] [ "A" "D" "D" "B" ] #i32 4
+      "Use nip to take C out of circulation. Make a spare D before moving B." ]
+    [ "Hidden cargo" [ "A" "B" "C" "D" ] [ "C" "D" "A" "D" ] #i32 5
+      "Rotate B to the top and discard it. With only three crates, you can reach A." ]
+    [ "Bookends" [ "A" "B" "C" ] [ "C" "A" "B" "B" "A" ] #i32 6
+      "Start with two rotations. Two copies of the pair A B will almost get you there." ]
+    [ "Sandwich" [ "A" "B" "C" "D" ] [ "D" "B" "B" "B" "D" ] #i32 9
+      "Remove C, then A. Copy the pair D B, then duplicate the last B and rotate." ]
+    [ "Night shift" [ "A" "B" "C" "D" ] [ "D" "D" "C" "C" "D" "D" ] #i32 12
+      "Strip the stack down to C D. Arrange D D C before building the other half." ]
+  ]
+  capacity #i32 6
+  state ( <contexts #u8 0 get )
+  put ( >sym state swap rot set leave enter )
+  arg ( input swap get )
+  order ( orders number get )
+  tape ( drafts number [ ] get-or )
+  machine ( machines word get )
+  example ( machine #u8 1 get )
+  limit ( order #u8 3 get )
+
+  #c "The data stack is the conveyor. The only code we execute comes
+      from machines. Input strings select a quotation by exact key."
+  operate ( eval machine #u8 0 get eval <data 'cargo put clear-data )
+  keycap (
+    'word put example operate
+    keys [ ] word rpush machine #u8 2 get rpush example rpush cargo rpush
+    rpush 'keys put )
+  init (
+    drop { number #i32 0 drafts { } solved { } keys [ ] } enter
+    machines [ drop keycap ] each-kv
+    [ ] keys rpush orders [ #u8 0 get ] map rpush )
+
+  advance (
+    tape frames size #i32 1 - get 'word put
+    cargo size example size < [
+      word " needs " + example size >str + " " +
+      example size #i32 1 = [ "crate." ] [ "crates." ] if + 'problem put
+    ] [
+      cargo operate
+      cargo size capacity > [
+        "The belt only fits six crates." 'problem put
+      ] [
+        frames cargo rpush 'frames put
+      ] if
+    ] if )
+  run ( frames size tape size <= problem "" = & [ advance run ] when )
+  message (
+    [ [ problem "" = ! ] [ problem " Remove the highlighted word or change the order." + ]
+      [ matched solved size orders size = & ] [ "All eight orders shipped!" ]
+      [ matched ] [ "Order shipped in " tape size >str + " words!" + ]
+      [ tape size limit = ] [ "Out of slots. Remove a word or swap two of them." ]
+      [ tape size #i32 0 = ] [ "Each button runs one Form word. The small diagrams show what changes." ]
+      [ cargo size #i32 0 = ] [ "No crates left. Undo a word to get a crate back." ]
+      [ "Click a word in your program to remove it. Drag or use ← → to swap words." ]
+    ] cond )
+  inspect (
+    order #u8 1 get 'cargo put
+    [ ] cargo rpush 'frames put "" 'problem put
+    run
+    cargo order #u8 2 get = problem "" = & 'matched put
+    matched [ solved number #t set 'solved put ] when
+    [ ] number rpush order rpush tape rpush frames rpush matched rpush
+        solved >vec [ #u8 0 get ] map rpush problem rpush message rpush )
+
+  write ( drafts number rot set 'drafts put )
+  choose ( orders 'number arg >i32 has [ 'number arg >i32 'number put ] when )
+  next (
+    solved size orders size < [
+      number #i32 1 + orders size % 'number put
+      solved number has [ next ] when
+    ] when )
+  import (
+    choose
+    'program arg size limit <= [
+      #t 'program arg size >u32 [ machines 'program arg i get has & ] each-index
+      [ 'program arg write ] when
+    ] when )
+  add (
+    tape size limit < machines 'name arg has & [
+      tape 'name arg rpush write
+    ] when )
+  remove (
+    [ ] tape size >u32 [
+      i 'index arg >u32 = ! [ tape i get rpush ] when
+    ] each-index write )
+  from ( 'from arg >i32 )
+  to ( 'to arg >i32 )
+  exchange (
+    tape from has tape to has & [
+      tape from tape to get set to tape from get set write
+    ] when )
+  actions {
+    'import [ import ]
+    'choose [ choose ]
+    'next [ next ]
+    'add [ add ]
+    'remove [ remove ]
+    'exchange [ exchange ]
+    'reset [ [ ] write ]
+  }
+  handle ( 'input put actions 'event arg get eval inspect )
+} enter

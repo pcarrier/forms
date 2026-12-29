@@ -1,0 +1,313 @@
+--- a/wat/form.wat
++++ b/wat/form.wat
+@@ -47,7 +47,7 @@
+ ;; nesting, reading a literal or saving a continuation. Sharing is sticky.
+ (func $share (param $f i32) (result i32)
+   (if (i32.le_u (i32.sub (call $kind (local.get $f)) (i32.const 11)) (i32.const 1))
+-    (then (i32.store offset=12 (local.get $f) (i32.const 1))))
++    (then (i32.store offset=12 (local.get $f) (i32.or (i32.load offset=12 (local.get $f)) (i32.const 1)))))
+   (local.get $f))
+ (func $tag (param $n i64) (param $value i32) (result i32)
+   (local $f i32)
+@@ -102,12 +102,80 @@
+ (func $failLiteral (param $ref i32)
+   (call $fault (call $textLiteral (local.get $ref))))
+
++;; Large, shared collections have a flat directory of 128-byte chunks.
++;; Offset 12 on a collection holds two bits (shared=1, paged=2). On a
++;; private chunk it stores a weak owner pointer, cleared by the collector.
++(func $paged (param $f i32) (result i32)
++  local.get $f i32.load offset=12 i32.const 2 i32.and)
++(func $chunk (param $owner i32) (param $src i32) (param $kind i32) (result i32)
++  (local $p i32) (local $n i32)
++  ;; A vector holds 32 references. A binary holds 32 raw bucket indices.
++  i32.const 32 i32.const 128 local.get $kind i32.const 11 i32.eq select local.set $n
++  local.get $kind call $empty local.tee $p local.get $n call $setLen
++  local.get $p i32.const 128 call $alloc i32.store offset=8
++  local.get $p local.get $owner i32.store offset=12
++  local.get $p local.get $n i32.store offset=16
++  local.get $p call $ptr local.get $src i32.const 128 memory.copy
++  local.get $p)
++(func $paginate (param $f i32)
++  (local $size i32) (local $refs i32) (local $i i32) (local $dir i32)
++  local.get $f call $storage local.tee $size i32.const 512 i32.lt_u if return end
++  ;; GC scans entire reference chunks, including unused capacity.
++  local.get $f call $kind i32.const 11 i32.eq if
++    local.get $size local.set $refs
++    local.get $f call $len local.set $i
++    block $end loop $clear
++      local.get $i local.get $f call $cap i32.ge_u br_if $end
++      local.get $f local.get $i call $vaddr i32.const 0 i32.store
++      local.get $i i32.const 1 i32.add local.set $i br $clear
++    end end
++  else
++    local.get $size i32.const 1 i32.shr_u local.set $refs
++    local.get $f local.get $f call $len call $entry i32.const 0
++    local.get $refs local.get $f call $len i32.const 3 i32.shl i32.sub memory.fill
++  end
++  local.get $size i32.const 5 i32.shr_u call $alloc local.set $dir
++  i32.const 0 local.set $i
++  loop $fill
++    local.get $dir local.get $i i32.const 5 i32.shr_u i32.add
++    local.get $f local.get $f call $ptr local.get $i i32.add
++    i32.const 11 i32.const 10 local.get $i local.get $refs i32.lt_u select call $chunk i32.store
++    local.get $i i32.const 128 i32.add local.tee $i local.get $size i32.lt_u br_if $fill
++  end
++  local.get $f local.get $dir i32.store offset=8
++  local.get $f i32.const 3 i32.store offset=12)
++(func $chunkSlot (param $f i32) (param $off i32) (result i32)
++  local.get $f call $ptr local.get $off i32.const 5 i32.shr_u i32.const -4 i32.and i32.add)
++(func $addr (param $f i32) (param $off i32) (result i32)
++  local.get $f call $paged if
++    local.get $f local.get $off call $chunkSlot i32.load call $ptr
++    local.get $off i32.const 127 i32.and i32.add return
++  end
++  local.get $f call $ptr local.get $off i32.add)
++(func $waddr (param $f i32) (param $off i32) (result i32)
++  (local $slot i32) (local $p i32)
++  local.get $f call $paged if
++    local.get $f local.get $off call $chunkSlot local.tee $slot i32.load local.tee $p
++    i32.load offset=12 local.get $f i32.ne if
++      local.get $slot local.get $f local.get $p call $ptr local.get $p call $kind
++      call $chunk local.tee $p i32.store
++    end
++    local.get $p call $ptr local.get $off i32.const 127 i32.and i32.add return
++  end
++  local.get $f call $ptr local.get $off i32.add)
++
+ ;; Both the stream and stacks are vectors. A power-of-two ring keeps
+ ;; insertion at either end cheap when prepending quotations.
++(func $voff (param $v i32) (param $i i32) (result i32)
++  (i32.shl (i32.and (i32.add (i32.load offset=20 (local.get $v)) (local.get $i))
++    (i32.sub (call $cap (local.get $v)) (i32.const 1))) (i32.const 2)))
++;; The instruction stream is always a plain ring.
++(func $flatAddr (param $v i32) (param $i i32) (result i32)
++  local.get $v call $ptr local.get $v local.get $i call $voff i32.add)
+ (func $vaddr (param $v i32) (param $i i32) (result i32)
+-  (i32.add (call $ptr (local.get $v))
+-    (i32.shl (i32.and (i32.add (i32.load offset=20 (local.get $v)) (local.get $i))
+-      (i32.sub (call $cap (local.get $v)) (i32.const 1))) (i32.const 2))))
++  local.get $v local.get $v local.get $i call $voff call $addr)
++(func $vwaddr (param $v i32) (param $i i32) (result i32)
++  local.get $v local.get $v local.get $i call $voff call $waddr)
+ (func $vget (param $v i32) (param $i i32) (result i32)
+   (if (i32.ge_u (local.get $i) (call $len (local.get $v))) (then (return (i32.const 0))))
+   (i32.load (call $vaddr (local.get $v) (local.get $i))))
+@@ -122,13 +190,14 @@
+       (call $vget (local.get $v) (local.get $i)))
+     (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $again)))
+   (i32.store offset=8 (local.get $v) (local.get $p))
++  (i32.store offset=12 (local.get $v) (i32.const 0))
+   (i32.store offset=16 (local.get $v) (local.get $cap))
+   (i32.store offset=20 (local.get $v) (i32.const 0)))
+ (func $venqueue (param $v i32) (param $x i32)
+   (local $n i32)
+   (local.set $n (call $len (local.get $v)))
+   (if (i32.eq (local.get $n) (call $cap (local.get $v))) (then (call $vgrow (local.get $v))))
+-  (i32.store (call $vaddr (local.get $v) (local.get $n)) (local.get $x))
++  (i32.store (call $vwaddr (local.get $v) (local.get $n)) (local.get $x))
+   (call $setLen (local.get $v) (i32.add (local.get $n) (i32.const 1))))
+ (func $vpush (param $v i32) (param $x i32)
+   (call $venqueue (local.get $v) (call $share (local.get $x))))
+@@ -138,15 +207,15 @@
+   (if (i32.eq (local.get $n) (call $cap (local.get $v))) (then (call $vgrow (local.get $v))))
+   (i32.store offset=20 (local.get $v)
+     (i32.sub (i32.load offset=20 (local.get $v)) (i32.const 1)))
+-  (i32.store (call $vaddr (local.get $v) (i32.const 0)) (call $share (local.get $x)))
++  (i32.store (call $vwaddr (local.get $v) (i32.const 0)) (call $share (local.get $x)))
+   (call $setLen (local.get $v) (i32.add (local.get $n) (i32.const 1))))
+ (func $vshift (param $v i32) (result i32)
+   (if (i32.eqz (call $len (local.get $v))) (then (return (i32.const 0))))
+-  (call $takeFirst (local.get $v)))
++  (call $shiftHead (local.get $v) (i32.load (call $vaddr (local.get $v) (i32.const 0)))))
+ ;; The main interpreter loop already checked for an empty stream.
+ (func $takeFirst (param $v i32) (result i32)
+-  (local $x i32)
+-  (local.set $x (i32.load (call $vaddr (local.get $v) (i32.const 0))))
++  (call $shiftHead (local.get $v) (i32.load (call $flatAddr (local.get $v) (i32.const 0)))))
++(func $shiftHead (param $v i32) (param $x i32) (result i32)
+   (i32.store offset=20 (local.get $v) (i32.add (i32.load offset=20 (local.get $v)) (i32.const 1)))
+   (call $setLen (local.get $v) (i32.sub (call $len (local.get $v)) (i32.const 1)))
+   (local.get $x))
+@@ -171,7 +240,9 @@
+ ;; Maps keep entries packed in insertion order, followed by an open-addressed
+ ;; index twice the entry capacity. Zero buckets are empty, others hold i+1.
+ (func $entry (param $m i32) (param $i i32) (result i32)
+-  local.get $m call $ptr local.get $i i32.const 3 i32.shl i32.add)
++  local.get $m local.get $i i32.const 3 i32.shl call $addr)
++(func $wentry (param $m i32) (param $i i32) (result i32)
++  local.get $m local.get $i i32.const 3 i32.shl call $waddr)
+ (func $mkey (param $m i32) (param $i i32) (result i32)
+   local.get $m local.get $i call $entry i32.load)
+ (func $mval (param $m i32) (param $i i32) (result i32)
+@@ -239,14 +310,15 @@
+     local.get $i i32.const 1 i32.add local.set $i br $again
+   end end
+   local.get $h local.get $h i32.const 16 i32.shr_u i32.xor)
++;; Return a byte offset. A write to the bucket can move its chunk.
+ (func $bucket (param $m i32) (param $key i32) (result i32)
+   (local $base i32) (local $mask i32) (local $h i32) (local $p i32) (local $i i32)
+-  local.get $m local.get $m call $cap call $entry local.set $base
++  local.get $m call $cap i32.const 3 i32.shl local.set $base
+   local.get $m call $cap i32.const 2 i32.mul i32.const 1 i32.sub local.set $mask
+   local.get $key call $hash local.set $h
+   block $found loop $probe
+-    local.get $base local.get $mask local.get $h i32.and i32.const 2 i32.shl i32.add local.tee $p
+-    i32.load local.tee $i i32.eqz br_if $found
++    local.get $m local.get $base local.get $mask local.get $h i32.and i32.const 2 i32.shl i32.add local.tee $p
++    call $addr i32.load local.tee $i i32.eqz br_if $found
+     local.get $m local.get $i i32.const 1 i32.sub call $mkey local.get $key call $eq br_if $found
+     local.get $h i32.const 1 i32.add local.set $h br $probe
+   end end
+@@ -254,20 +326,32 @@
+ (func $mget (param $m i32) (param $key i32) (result i32)
+   (local $i i32)
+   local.get $m call $len i32.eqz if i32.const 0 return end
+-  local.get $m local.get $key call $bucket i32.load local.tee $i i32.eqz if i32.const 0 return end
++  local.get $m local.get $m local.get $key call $bucket call $addr i32.load local.tee $i i32.eqz if i32.const 0 return end
+   local.get $m local.get $i i32.const 1 i32.sub call $mval)
+ (func $mgrow (param $m i32) (param $min i32)
+   (local $p i32) (local $cap i32) (local $i i32)
+   ;; Round the requested number of entries up to a power of two.
+   i32.const 1 i32.const 32 local.get $min i32.const 1 i32.sub i32.clz i32.sub i32.shl local.set $cap
+   local.get $cap i32.const 4 i32.shl call $alloc local.set $p
+-  local.get $p local.get $m call $ptr local.get $m call $len i32.const 3 i32.shl memory.copy
++  ;; Growth goes back to contiguous storage and rebuilds the index.
++  local.get $m call $paged if
++    block $done loop $copyEntries
++      local.get $i local.get $m call $len i32.ge_u br_if $done
++      local.get $p local.get $i i32.const 3 i32.shl i32.add
++      local.get $m local.get $i call $entry i64.load i64.store
++      local.get $i i32.const 1 i32.add local.set $i br $copyEntries
++    end end
++    i32.const 0 local.set $i
++    local.get $m i32.const 0 i32.store offset=12
++  else
++    local.get $p local.get $m call $ptr local.get $m call $len i32.const 3 i32.shl memory.copy
++  end
+   local.get $m local.get $p i32.store offset=8
+   local.get $m local.get $cap i32.store offset=16
+   local.get $m local.get $cap call $entry i32.const 0 local.get $cap i32.const 3 i32.shl memory.fill
+   block $end loop $again
+     local.get $i local.get $m call $len i32.ge_u br_if $end
+-    local.get $m local.get $m local.get $i call $mkey call $bucket
++    local.get $p local.get $m local.get $m local.get $i call $mkey call $bucket i32.add
+     local.get $i i32.const 1 i32.add local.tee $i i32.store br $again
+   end end)
+ ;; Return the address of the value pointer, adding a zero-initialized
+@@ -275,17 +359,17 @@
+ (func $mslot (param $m i32) (param $key i32) (result i32)
+   (local $n i32) (local $p i32) (local $i i32)
+   local.get $m call $cap if
+-    local.get $m local.get $key call $bucket local.tee $p i32.load local.tee $i if
+-      local.get $m local.get $i i32.const 1 i32.sub call $entry i32.const 4 i32.add return
++    local.get $m local.get $m local.get $key call $bucket local.tee $p call $addr i32.load local.tee $i if
++      local.get $m local.get $i i32.const 1 i32.sub call $wentry i32.const 4 i32.add return
+     end
+   end
+   local.get $m call $len local.tee $n local.get $m call $cap i32.eq if
+     local.get $m local.get $n i32.const 2 i32.mul i32.const 4 local.get $n select call $mgrow
+     local.get $m local.get $key call $bucket local.set $p
+   end
+-  local.get $p local.get $n i32.const 1 i32.add local.tee $i i32.store
++  local.get $m local.get $p call $waddr local.get $n i32.const 1 i32.add local.tee $i i32.store
+   local.get $m local.get $i call $setLen
+-  local.get $m local.get $n call $entry local.tee $p local.get $key call $share i32.store
++  local.get $m local.get $n call $wentry local.tee $p local.get $key call $share i32.store
+   local.get $p i32.const 0 i32.store offset=4
+   local.get $p i32.const 4 i32.add)
+ (func $mset (param $m i32) (param $key i32) (param $value i32)
+@@ -303,13 +387,16 @@
+   end end)
+ (func $edit (param $f i32) (result i32)
+   (local $out i32)
+-  local.get $f i32.load offset=12 i32.eqz if local.get $f return end
++  local.get $f i32.load offset=12 i32.const 1 i32.and i32.eqz if local.get $f return end
++  local.get $f call $cap i32.const 32 i32.ge_u if
++    local.get $f call $paged i32.eqz if local.get $f call $paginate end
++  end
+   local.get $f call $kind i32.const 11 i32.eq local.get $f call $len i32.const 32 i32.lt_u i32.and
+   if local.get $f call $vclone return end
+   ;; At $edit, references inside either collection are already shared.
+   ;; Keep the ring head or map index. Do not change stack snapshots ($vclone).
+   i32.const 24 call $alloc local.tee $out local.get $f i32.const 24 memory.copy
+-  local.get $out i32.const 0 i32.store offset=12
++  local.get $out local.get $f call $paged i32.store offset=12
+   local.get $out local.get $f call $storage call $alloc i32.store offset=8
+   local.get $out call $ptr local.get $f call $ptr local.get $f call $storage memory.copy
+   local.get $out)
+--- a/wat/heap.wat
++++ b/wat/heap.wat
+@@ -8,6 +8,13 @@
+   (local $k i32)
+   local.get $f call $kind local.tee $k i32.const 8 i32.sub i32.const 4 i32.gt_u
+   if i32.const 0 return end
++  local.get $k i32.const 11 i32.ge_u if
++    local.get $f call $paged if
++      ;; Divide the full byte count by 32 for the directory.
++      local.get $f call $cap
++      i32.const 3 i32.const 1 local.get $k i32.const 11 i32.eq select i32.shr_u return
++    end
++  end
+   local.get $k i32.const 11 i32.eq if local.get $f call $cap i32.const 2 i32.shl return end
+   local.get $k i32.const 12 i32.eq if local.get $f call $cap i32.const 4 i32.shl return end
+   local.get $f call $cap i32.const 7 i32.add i32.const -8 i32.and)
+@@ -18,6 +25,9 @@
+   ;; Drop excess capacity of empty containers after a large transient batch.
+   local.get $f call $kind i32.const 8 i32.sub i32.const 4 i32.le_u
+   local.get $f call $len i32.eqz i32.and if
++    local.get $f call $kind i32.const 11 i32.ge_u if
++      local.get $f local.get $f i32.load offset=12 i32.const 1 i32.and i32.store offset=12
++    end
+     local.get $f i32.const 0 i32.store offset=8
+     local.get $f i64.const 0 i64.store offset=16
+   end
+@@ -41,7 +51,20 @@
+   end
+   local.get $k i32.const 8 i32.eq if local.get $p i32.const 0 i32.store offset=12 end
+   local.get $k i32.const 8 i32.sub i32.const 4 i32.gt_u if return end
++  ;; A chunk's owner is a weak pointer. The next write will copy it.
++  local.get $p i32.load offset=12 i32.const 3 i32.gt_u if
++    local.get $p i32.const 0 i32.store offset=12
++  end
+   local.get $k i32.const 11 i32.ge_u if
++    local.get $p call $paged if
++      block $done loop $chunks
++        local.get $i local.get $p call $storage i32.ge_u br_if $done
++        local.get $p call $ptr local.get $i i32.add call $fix
++        local.get $i i32.const 4 i32.add local.set $i br $chunks
++      end end
++      local.get $p local.get $p call $ptr global.get $relocation i32.sub i32.store offset=8
++      return
++    end
+     block $end loop $scan
+       local.get $i local.get $p call $len i32.ge_u br_if $end
+       local.get $k i32.const 11 i32.eq if
+--- a/wat/storm.wat
++++ b/wat/storm.wat
+@@ -69,6 +69,7 @@
+   ;; Most quotations and their destination slots are contiguous. Their
+   ;; elements are already shared, so copy the references in one operation.
+   block $slow
++    local.get $code call $paged br_if $slow
+     local.get $code i32.load offset=20 br_if $slow
+     local.get $stream call $cap local.tee $cap local.get $stream call $len i32.sub
+     local.get $i i32.lt_u br_if $slow
+@@ -77,7 +78,7 @@
+     local.get $i i32.add local.get $cap i32.gt_u br_if $slow
+     local.get $stream local.get $head i32.store offset=20
+     local.get $stream local.get $stream call $len local.get $i i32.add call $setLen
+-    local.get $stream i32.const 0 call $vaddr local.get $code call $ptr
++    local.get $stream i32.const 0 call $flatAddr local.get $code call $ptr
+     ;; Two-form words such as dup and over fit in one load and store.
+     local.get $i i32.const 2 i32.eq if (param i32 i32)
+       i64.load align=4 i64.store align=4
+@@ -195,7 +196,7 @@
+     local.get $c i32.const 11 call $is i32.eqz if return end
+     local.get $key call $integer local.tee $i local.get $c call $len i32.ge_u
+     if (@fail "invalid set index") return end
+-    local.get $c call $edit local.tee $c local.get $i call $vaddr
++    local.get $c call $edit local.tee $c local.get $i call $vwaddr
+     local.get $value call $share i32.store
+   end
+   local.get $c call $push)

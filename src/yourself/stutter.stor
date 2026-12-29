@@ -1,0 +1,3 @@
+[ [ dup drop ] swap + >stor '\ndup\neval + ]
+dup
+eval

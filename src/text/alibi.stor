@@ -1,0 +1,88 @@
+def reveal #f  #c "Set to #t to check."
+def guests [ "Ada" "Gus" "Ivy" "Kit" "Pip" ]
+
+#c "A guess changes the link but keeps
+    the same seating and clues."
+def case ( seed #u32 100000 % )
+def guess ( seed #u32 100000 / #u32 6 % )
+case reseed
+
+#c "Move a random guest to the end,
+    then shuffle the remaining seats."
+def shuffle (
+  dup size #i32 1 > [
+    [ ] over size >u32 [ i rpush ]
+    each-index choose
+    { } swap 'slot >sym swap set enter
+    dup slot get swap
+    dup rpop nip slot swap set
+    rpop drop leave
+    shuffle swap rpush
+  ] when )
+
+{ } 'cast >sym guests shuffle set
+    'mirror >sym [ #t #f ] choose set
+    'target >sym [ #u8 0 #u8 3 ]
+    choose set
+    'gem >sym [ "ruby" "opal" "pearl" ]
+    choose set enter
+
+def a ( cast #u8 0 get )
+def b ( cast #u8 1 get )
+def c ( cast #u8 2 get )
+def d ( cast #u8 3 get )
+def e ( cast #u8 4 get )
+def side (
+  mirror [ "right of" ]
+         [ "left of" ] if )
+def seat (
+  mirror [ #u8 5 target - ]
+         [ target #u8 1 + ] if >str )
+
+"Midnight at the opera"
+"The" gem join
+"vanished in Act II." join line
+"A flash caught the thief in seat"
+seat join "." + line
+"Five seats, 1–5 from left to right."
+line
+
+[
+  [ a "sat at one end." join ]
+  [ "One seat separated" a join
+    "and" join c join "." + ]
+  [ b "sat immediately" join side join
+    c join "." + ]
+  [ d "sat somewhere" join side join
+    e join "." + ]
+  [ e "did not sit next to" join
+    a join "." + ]
+] shuffle
+#u32 5 [
+  lpop rot swap eval "•" swap join
+  line swap
+] each-index drop
+
+"Who stole the" gem join "?" + line
+def thief ( cast target get )
+def solved ( guess #u32 0 >
+  [ guests guess #u32 1 - get thief = ]
+  [ #f ] if )
+reveal solved | [
+  thief "did!" join line
+  "" #u32 5 [
+    i #u32 0 > [ "  " + ] when
+    i #u32 1 + >str +
+    cast mirror [ #u32 4 i - ] [ i ] if
+    get join
+  ] each-index line
+] [
+  guess #u32 0 > [
+    guests guess #u32 1 - get
+    "had an alibi. Try again." join line
+  ] when
+  #u32 5 [
+    guests i get
+    i #u32 1 + #u32 100000 * case + link
+  ] each-index
+] if

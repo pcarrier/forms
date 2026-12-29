@@ -202,6 +202,42 @@ th, td {
   margin: 0;
 }
 
+.source-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25em), 1fr));
+  gap: 1em 2em;
+  margin: .85em 0 1.15em;
+}
+
+.source-charts figure { margin: 0; }
+.source-charts strong { color: #fff; }
+
+.source-heading,
+.source-legend {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.source-bar {
+  display: flex;
+  height: .85em;
+  margin: .55em 0;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.source-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: .4em;
+}
+
+.source-legend li { text-align: center; }
+.source-legend span { display: block; }
+
 .sources p {
   color: #bdbdbd;
   text-align: left;

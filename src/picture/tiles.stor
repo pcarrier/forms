@@ -1,0 +1,3 @@
+x #f64 12 * t + sin
+y #f64 12 * t - cos *
+#f64 4 * t + dusk

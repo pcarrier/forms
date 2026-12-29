@@ -1,0 +1,4 @@
+angle #f64 9 * t + sin
+r #f64 7 * + sin
+#f64 3 * r #f64 14 * -
+t + prism

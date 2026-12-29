@@ -1,0 +1,4 @@
+[ #u64 0 #u64 1 ]
+[ swap lpop over #u8 0 get + rpush >stor '\n + swap >stor + '\ndup\neval + ]
+dup
+eval

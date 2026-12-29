@@ -1,0 +1,17 @@
+{
+  sq ( dup * )
+  r ( x sq y sq + sqrt )
+  angle ( y x atan2 )
+  wave ( cos #f64 0.5 * #f64 0.5 + )
+  prism ( dup wave over #f64 2.094 - wave rot #f64 2.094 + wave )
+  dusk (
+    dup wave
+    over #f64 1.25 - wave sq
+    rot #f64 1.8 + wave #f64 0.72 * #f64 0.16 + )
+  sea (
+    dup #f64 1.6 + wave sq
+    over wave #f64 0.9 *
+    rot #f64 0.8 - wave #f64 0.87 * #f64 0.13 + )
+  raster ( [ shade rgb <data size #i32 1 = !
+    [ "Leave three #f64 channels per pixel." fault ] when ] do-while )
+} enter

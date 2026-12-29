@@ -1,0 +1,17 @@
+{
+  first "plasma" start #i64 0 param "time"
+  words [ "x" "y" "t" "angle" "r" "sq" "sin" "cos" "wave" "atan2" "sqrt" "abs" "floor" "log"
+          "prism" "dusk" "sea" "if" "when" "eval" "dup" "over" "drop" "swap" "rot" "nip" ]
+  examples {
+    'plasma [ "Plasma" "Three waves share one palette. Change 6 to 16 to squeeze more waves across the picture." ]
+    'tunnel [ "Tunnel" "Each turn winds six ribbons around the center. Reverse the spin by changing 6 to -6." ]
+    'iris [ "Iris" "Change 9 to 5 to reduce the number of petals. Try sea instead of prism." ]
+    'ripples [ "Ripples" "Two sources interfere. Move them apart by increasing both distances from 0.38 to 0.6." ]
+    'tiles [ "Tiles" "Give the two axes different frequencies. Try 24 in place of the first 12." ]
+    'silk [ "Silk" "Two horizontal waves fold the fabric. Change the final word from sea to dusk for warmer folds." ]
+    'eclipse [ "Eclipse" "Nested if blocks separate the moon, sun and corona. Change 0.36 to 0.28 to reveal a ring of sunlight." ]
+    'loom [ "Loom" "when swaps the threads at alternate crossings. Change both 14s to 24 for a tighter weave." ]
+  }
+  compile ( files 'library get "\ndef shade (\n" + swap + "\n) raster" + )
+  sample ( 'key get files swap get compile )
+} enter

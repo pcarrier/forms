@@ -9,7 +9,7 @@ The STORM VM is written in WebAssembly Text (WAT). The build assembles
 it with Binaryen. Run `pnpm build` for the static site in `dist/` and
 `pnpm preview` to serve it locally. Restart the dev server after editing WAT.
 
-The homepage links to five independent pages.
+The homepage links to nine independent pages.
 
 - `/toy` opens the interactive VM with examples, stepping and stack inspection.
   Try [fizzbuzz](src/examples/fizzbuzz.stor) to see how `cond` handles
@@ -53,6 +53,26 @@ The homepage links to five independent pages.
   In [Vortex](src/plot/vortex.stor), change the angle from 91° to 90°
   to unwind the pinwheel into a square spiral. Press **Trace** to watch
   the pen or drag the timeline to see any stroke.
+- `/picture` runs a Form program at each pixel. Change `dusk` to `sea` in
+  [Plasma](src/picture/plasma.stor), press **Play** and pause to save a PNG.
+- `/text` runs nine editable generators. Follow the calls in
+  [Night shift](src/text/night.stor), solve [Alibi](src/text/alibi.stor) or
+  draw a [night train map](src/text/metro.stor). The word `link` takes the
+  story so far, a caption and a destination seed. Each choice reopens the
+  current draft at that seed, so you can share a scene or go back a turn.
+- `/yourself` compares a program with its output. The [quine](src/yourself/quine.stor)
+  reproduces all 33 bytes. **Run output** feeds the result back as the next
+  program. Try [Tick tock](src/yourself/clock.stor) and add a third word.
+- `/factory` gives you eight orders to fill using six stack operations.
+  The top crate is on the right. Select `swap` then `dup` for the first order.
+  The [factory](src/factory/workspace.stor) runs each operation in STORM.
+
+**Sources** shows separate Brotli sizes for the page and its runtime. **Page**
+counts the main file list, examples and editable STOR blocks. **Runtime** counts
+the files in the folded list, including any debugger, with the compiled WASM
+module counted once in place of its WAT files. Each bar shows the language
+mix within that group. TS/JS includes TSX. The build compresses each original
+file separately at quality 11 and excludes third-party dependencies.
 
 Open **Interactive VM debugger** at the bottom of `/life`, `/beats` or `/plot` to
 inspect the running page’s VM. Expand entries in **Contexts**, **Data**
@@ -63,6 +83,32 @@ resume normal timing. On `/beats`, the debugger shows the most recent
 bar. **Step** replays a finished bar from the start. **Run** finishes it.
 On `/plot`, step through the most recent sketch to see SVG strokes accumulate
 on the data stack beside the pen's position and heading.
+
+### Form a picture
+
+The origin is in the center. `x` runs from −1 to 1, `y` from −0.75 to
+0.75 and `t` from 0 to 2π over twelve seconds. Each pixel program leaves
+red, green and blue on the stack, with 1 at full brightness.
+
+The WebAssembly VM loads [STORK](src/stork.stor) and the
+[picture library](src/picture/library.stor). A [packer](src/picture/pack.stor)
+written in Form resolves names against those dictionaries and expands
+immediate definitions. It preserves literal quotations with their lengths.
+**Inside the shader** shows the resulting instruction stream.
+
+The WebGL 2 [fragment shader](src/picture/shader.ts) gives each pixel
+its own data stack and return stack. It runs `eval` (%2), `if` (%39)
+and `when` (%40) by jumping into a quotation and resuming where it left off.
+Try [Eclipse](src/picture/eclipse.stor) for nested branches or
+[Loom](src/picture/loom.stor) to see `when` alternate the threads.
+
+The [validator](src/picture/gpu.ts) checks both paths of each branch for
+compatible stack types. It allows 160 instruction slots, 16 values,
+16 nested calls and a budget of 512 steps across the paths it checks.
+The shader uses 32-bit floats. Programs that need more space, unsupported
+primitives or dynamic lookup run in the full WebAssembly VM. Uncheck
+**Use WebGL when possible** to compare the two. Pausing and saving a PNG
+both render at 640 × 480.
 
 ### Form shapes
 

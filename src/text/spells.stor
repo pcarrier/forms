@@ -1,0 +1,16 @@
+def spell (
+  [ "Sn" "Fr" "Gl" "Tw" "Shr" ] choose
+  swap +
+)
+def echo ( "br" swap + )
+
+[ "izzle" "amble" "oodle" "indle" ] choose
+dup spell "," + swap echo join "!" +
+
+"Turn this"
+[ "frog" "teapot" "wizard" "castle" ] choose join
+"into" join
+[ "a paid vacation" "an honest mirror"
+  "a jar of thunder" "a spare key"
+  "an unpaid invoice" ] choose join
+"." + line

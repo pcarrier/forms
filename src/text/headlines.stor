@@ -1,0 +1,13 @@
+[ "Town council" "Museum cat"
+  "Local goose" "Retired magician"
+  "Mayor" "Night watchman" ] choose
+
+[ "denies stealing" "takes credit for"
+  "quietly sells" "agrees to return"
+  "claims custody of" ] choose join
+
+[ "the last Tuesday in June"
+  "the concept of distance"
+  "the town’s only shadow"
+  "all six exits"
+  "the missing hour of sleep" ] choose join

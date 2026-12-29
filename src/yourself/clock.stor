@@ -1,0 +1,4 @@
+[ tick tock ]
+[ swap lpop rpush >stor '\n + swap >stor + '\ndup\neval + ]
+dup
+eval

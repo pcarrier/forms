@@ -1,20 +1,7 @@
 import { attachDebugger } from "./debug";
-import Worker from "./worker.ts?worker";
-
-// Keep script requests in order with the VM's snapshots or canvas frames.
-export function createWorker(receive: (packet: string) => void, allowJS: () => boolean) {
-  const worker = new Worker();
-  worker.onmessage = ({ data }: MessageEvent<string | { js: string }>) => {
-    if (typeof data === "string") return receive(data);
-    // The user can disable evaluation while a request is queued.
-    if (!("js" in data) || !allowJS()) return;
-    const script = document.createElement("script");
-    script.textContent = data.js;
-    document.head.append(script);
-    script.remove();
-  };
-  return worker;
-}
+import { connect } from "./script";
+import { source } from "./sources";
+import Worker from "./canvas-worker.ts?worker";
 
 type Input = [string, ...(string | number)[]];
 type Control = { args: Input; replace: boolean };
@@ -28,13 +15,9 @@ async function start() {
     'script[type="application/x-stor"][src]'
   );
   if (!scripts.length) return;
-  const sources = await Promise.all(Array.from(scripts, async (script) => {
-    const response = await fetch(script.src, { mode: "same-origin" });
-    if (!response.ok) throw Error(`${script.src} (${response.status})`);
-    return response.text();
-  }));
+  const sources = await Promise.all(Array.from(scripts, script => source(script.src)));
 
-  const worker = createWorker(onFrame, () => true);
+  const worker = connect(new Worker(), onFrame, () => true);
   const inputs: Input[] = [];
   let busy = true;
   let debugging = false;

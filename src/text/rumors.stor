@@ -1,0 +1,18 @@
+def contact (
+  [ "dentist" "parrot" "cousin" "spy"
+    "butler" "landlord" "twin" ] choose
+)
+
+def source (
+  dup #u32 0 = [ drop "my" ] [
+    #u32 1 - source contact join "’s" +
+  ] if
+)
+
+"I heard it from" #u32 2 source join
+contact join ":" +
+
+[ "The moon is a rental."
+  "The sea has a false bottom."
+  "The queen is three owls in a coat."
+  "The trees are moving closer." ] choose line

@@ -1,0 +1,36 @@
+--- a/wat/heap.wat
++++ b/wat/heap.wat
+@@ -58,6 +58,7 @@
+   end)
+ (func $collect (export "collect")
+   (local $p i32) (local $start i32)
++  global.get $collections i32.const 1 i32.add global.set $collections
+   global.get $heap local.tee $start local.tee $p i32.const 65536 i32.sub global.set $relocation
+   global.get $data call $copy global.set $data
+   global.get $stream call $copy global.set $stream
+@@ -73,6 +74,15 @@
+   end end
+   i32.const 65536 local.get $start local.get $p local.get $start i32.sub memory.copy
+   local.get $p global.get $relocation i32.sub global.set $heap
++  global.get $reclaimed local.get $start global.get $heap i32.sub i32.add global.set $reclaimed
+   global.get $heap i32.const 2 i32.mul i32.const 4194304 i32.add global.set $limit)
+ (func $checkHeap
+   global.get $heap global.get $limit i32.ge_u if call $collect end)
++
++;; Allocation between two readings is the change in heap size plus the
++;; space reclaimed by GC. Excludes the collector's temporary copy.
++(global $collections (mut i32) (i32.const 0))
++(global $reclaimed (mut i32) (i32.const 0))
++(func (export "stats") (result i32 i32)
++  global.get $heap global.get $reclaimed i32.add
++  global.get $collections)
+--- a/wat/runtime.js
++++ b/wat/runtime.js
+@@ -82,6 +82,7 @@
+   }
+
+   return {
++    stats: vm.stats,
+     init: vm.init,
+     collect: vm.collect,
+     deFault: vm.deFault,

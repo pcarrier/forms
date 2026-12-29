@@ -93,8 +93,11 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 #vocoder .current { text-decoration-color: #d3b1ff; }
 #formant .current { text-decoration-color: #82e6d0; }
 
-.phrase {
+.phrase, .beats .sources, .beats #sources {
   scroll-margin-top: 6em;
+}
+
+.phrase {
   background: #151515;
   display: grid;
   grid-template-columns: 2.4em minmax(0, 1fr) 23em;

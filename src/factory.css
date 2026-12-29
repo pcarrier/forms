@@ -1,0 +1,210 @@
+html.factory {
+  color-scheme: dark;
+  max-width: 1080px;
+  --line: #44474b;
+  --yellow: #ffed50;
+  --mint: #65e9c5;
+  --soft: #b7babf;
+}
+body { margin: 0 24px 2em; }
+h1 { margin: .5em 0 .85em; }
+main { font-size: 15px; }
+h2, h3, p { margin: 0; text-align: left; }
+h2 { font-size: 1.15em; }
+p { line-height: 1.5; color: var(--soft); }
+strong { color: #fff; }
+button {
+  background: #191a1c;
+  cursor: pointer;
+  border: 1px solid #585a5e;
+  border-radius: 4px;
+  min-height: 2.4em;
+  padding: .35em .75em;
+  color: #eee;
+}
+button:disabled { opacity: .5; cursor: default; }
+button:enabled:hover { background-color: #303133; border-color: #a0a3ab; color: white; }
+button:enabled:active { transform: translateY(1px); }
+:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.progress, #orders, .brief, .transport, .tools, .message, #tape {
+  display: flex;
+  gap: .75em;
+  align-items: center;
+}
+.progress { border-bottom: 1px solid var(--line); padding-bottom: 1.15em; }
+#orders { gap: .55em; }
+#orders button { min-width: 3em; }
+.shipped { color: var(--mint); }
+#orders .shipped::before { content: "✓ "; }
+#orders [aria-pressed=true], #hint[aria-expanded=true] {
+  border-color: var(--yellow);
+  color: var(--yellow);
+  background: #302f23;
+}
+#shipped, #hint, #position, #undo { margin-left: auto; }
+#shipped, #position, #count { color: var(--soft); white-space: nowrap; }
+.brief { margin: 1.15em 0; gap: 1em; }
+#name { color: var(--yellow); }
+#hint { background: transparent; }
+#clue { color: var(--yellow); margin-bottom: 1em; }
+
+.line { display: grid; grid-template-columns: minmax(0, 1fr) 25em; gap: 1.25em; }
+.scene {
+  background-color: #101214;
+  background-image: radial-gradient(#292b2e .8px, transparent .9px);
+  background-size: 20px 20px;
+  border: 1px solid var(--line);
+  padding: 1em 1.25em 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+.row { display: grid; grid-template-columns: 6ch 1fr; align-items: center; }
+h3 { text-transform: uppercase; font-size: .86em; letter-spacing: .1em; color: var(--soft); }
+.crates {
+  container-type: inline-size;
+  height: 5.2em;
+  position: relative;
+}
+.crates svg {
+  --side: min(16cqw, 5em);
+  width: var(--side);
+  height: var(--side);
+  position: absolute;
+  left: calc(50% + var(--slot) * var(--side));
+  bottom: 0;
+  transition: left .3s ease-in-out;
+  animation: load .3s ease-out;
+}
+@keyframes load {
+  from { opacity: 0; transform: translateY(-20%) scale(.8); }
+  to { opacity: 1; transform: none; }
+}
+#goal svg { top: 50%; transform: translateY(-50%); animation: none; opacity: .75; }
+#stack:empty::after { content: "Empty"; color: var(--soft); line-height: 5em; }
+.row:first-child { padding-bottom: 1em; border-bottom: 1px dashed #3c4248; }
+.row:nth-child(2) { flex: 1; }
+.row:nth-child(2) .crates { height: 100%; min-height: 5.2em; }
+[data-value=A] { color: #58e5c4; }
+[data-value=B] { color: #ff896c; }
+[data-value=C] { color: #ae98ff; }
+[data-value=D] { color: #ffdb61; }
+.conveyor {
+  position: relative;
+  margin: 0 -1.3em;
+  border-top: 5px dashed #70747a;
+  border-bottom: 4px solid #52565a;
+  background: #1b1e22;
+}
+.conveyor svg { width: calc(100% + 34px); display: block; }
+.scene:has(#play[aria-pressed=true]) .conveyor svg { animation: roll .7s linear infinite; }
+@keyframes roll { from { transform: translateX(-34px); } }
+.conveyor::before, .conveyor::after {
+  content: "";
+  position: absolute;
+  height: 100%;
+  width: 3.2em;
+  left: 0;
+  z-index: 1;
+  background: repeating-linear-gradient(115deg,#181a1d 0 8px,#ecbe46 8px 16px);
+}
+.conveyor::after { left: auto; right: 0; top: 0; }
+.transport { padding: .9em 0; }
+.transport button { display: flex; align-items: center; gap: .5em; justify-content: center; }
+.transport svg { width: .9em; height: .9em; fill: currentColor; }
+#play { color: var(--yellow); min-width: 7em; }
+#play[aria-pressed=true] path:first-child, #play:not([aria-pressed=true]) path:last-child { display: none; }
+
+#words { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6em; }
+#words button { display: grid; place-items: center; gap: .45em; line-height: 1.2; padding: .6em .2em; border-color: var(--line); }
+#words button:enabled:hover { border-color: var(--mint); }
+#words b { color: var(--mint); font-size: 1.15em; }
+#words button > span:last-child { color: var(--soft); font-size: .85em; }
+.diagram, .diagram span { display: flex; align-items: center; justify-content: center; }
+.diagram { gap: .45em; color: #94999e; }
+.diagram span { min-width: 1.3em; }
+.diagram svg { width: 1.35em; height: 1.35em; }
+.diagram span { gap: .1em; }
+
+.program { margin-top: 1.5em; }
+#tape {
+  margin: .75em 0 .35em;
+  padding: .65em .8em;
+  background: #101214;
+  min-height: 2.4em;
+  flex-wrap: wrap;
+  gap: .5em;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+#tape:empty::before { content: "Choose a word to start the conveyor."; color: #aaaeb5; }
+#tape button { color: var(--mint); border-color: #424e4b; }
+#tape button::after { content: " ×"; color: #92979c; }
+#tape [aria-current=true] { border-color: var(--mint); background: #17352d; }
+#tape button:hover { color: #ff9a89; border-color: #ff9a89; }
+.message { min-height: 2.6em; }
+#status { font-size: .95em; }
+#tape .blocked, #status.blocked { color: #ff9a89; border-color: #ff9a89; }
+#next { margin-left: auto; color: #151515; background: var(--yellow); border-color: var(--yellow); font-weight: bold; white-space: nowrap; }
+#next:hover { background: #fff581; }
+.sources { max-width: none; border-top: 1px solid var(--line); padding-top: 1.25em; }
+
+@media (max-width: 935px) {
+  body { margin-inline: 14px; }
+  main { font-size: 14px; }
+  .line { grid-template-columns: minmax(0, 1fr) 24em; gap: .9em; }
+  .transport { gap: .5em; }
+  .scene { padding-inline: .85em; }
+  .transport button { padding-inline: .55em; }
+}
+@media (max-width: 790px) {
+  .line { grid-template-columns: minmax(0, 1fr); }
+  #words { grid-template-columns: repeat(3, 1fr); }
+  .progress, .brief { flex-wrap: wrap; gap: .65em; }
+  #orders { order: 1; width: 100%; }
+  #orders button { flex: 1; min-width: 0; padding-inline: 0; }
+  .brief p { order: 1; width: 100%; }
+  .row:first-child { padding-bottom: .65em; }
+  .scene { padding-top: .65em; }
+  .row:nth-child(2) .crates { min-height: 5.8em; }
+}
+@media (max-width: 560px) {
+  body { margin-inline: 10px; }
+  h1 { margin-block: .35em .6em; }
+  .progress { padding-bottom: .85em; }
+  #orders { gap: .37em; }
+  #orders .shipped::before { content: ""; }
+  #orders .shipped { border-bottom: 3px solid var(--mint); }
+  .brief { margin: .7em 0; }
+  .brief p { font-size: .95em; }
+  .scene { padding: .4em .5em 0; }
+  .crates { height: 13vw; }
+  .row:nth-child(2) .crates { min-height: 15vw; }
+  .row:first-child { padding-bottom: .4em; }
+  .row { grid-template-columns: 5.5ch 1fr; }
+  #stack:empty::after { line-height: 15vw; }
+  .conveyor svg { height: 22px; }
+  .conveyor { border-width: 3px; }
+  .transport { padding: .6em 0; gap: .4em; }
+  #play { min-width: 6em; }
+  .transport button { padding: .3em .4em; }
+  .tools { gap: .55em; }
+  .tools button { padding-inline: .5em; }
+  #words { gap: .4em; }
+  #words button { padding: .55em .15em; gap: .4em; }
+  #words button > span:last-child { max-width: 11ch; }
+  .diagram { font-size: 3.1vw; gap: .28em; }
+  .diagram svg { width: 1.1em; height: 1.1em; }
+  .diagram span { gap: 0; }
+  .program { margin-top: 1em; }
+  #tape { padding: .4em; }
+  #tape:empty::before { font-size: .9em; }
+}
+@media (max-width: 375px) {
+  .transport, .tools { font-size: 12px; }
+  .tools button { padding-inline: .45em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .crates svg, .scene:has(#play[aria-pressed=true]) .conveyor svg { animation: none; transition: none; }
+}

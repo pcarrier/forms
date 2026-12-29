@@ -1,0 +1,7 @@
+x #f64 0.38 + sq y sq + sqrt
+#f64 27 * t - cos
+
+x #f64 0.38 - sq y sq + sqrt
+#f64 27 * t - cos
+
++ #f64 1.8 * prism

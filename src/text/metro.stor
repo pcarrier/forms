@@ -1,0 +1,38 @@
+#c "Each local stop adds three columns to the track."
+def stops ( [ #u32 1 #u32 2 #u32 3 ] choose )
+{ } 'west >sym stops set 'east >sym stops set enter
+
+def track ( "" swap [ "──○" + ] each-index "──" + )
+def space ( "" swap [ "   " + ] each-index )
+def indent ( west space "   " + )
+def signs (
+  swap west #u32 1 - space +
+  "  │  " + east space + swap +
+)
+def station (
+  [ "Ink" "Ghost" "Mirror" "Echo" "Cloud" "Pearl" ] choose
+  swap join
+)
+
+"NIGHT SERVICE       25:"
+[ "04" "17" "42" "59" ] choose +
+
+indent "●" + "Hill" station join line
+indent "│" + line
+indent "○" + "Park" station join line
+[ "Moth" "Swan" "Mint" ] choose
+[ "Wolf" "Wren" "Snow" ] choose signs line
+"●" west track + "◎" + east track + "●" + line
+[ "Gate" "Lane" "Mill" ] choose
+[ "Dock" "Bay" "Pier" ] choose signs line
+indent "○" + "Quay" station join line
+indent "│" + line
+indent "●" + [ "Ash" "World’s" "Fox" ] choose join "End" join line
+"" line
+
+"◎" [ "Midnight" "Tomorrow" "Elsewhere" ] choose
+join "Central" join line
+"!" [ "Buses replace gravity."
+      "Last train left tomorrow."
+      "Mind the gap in time."
+      "Change here for last year." ] choose join line

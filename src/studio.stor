@@ -1,0 +1,32 @@
+#c "Only the published controller runs here. Drafts are strings, including
+    any output fed back in as the next program. A worker runs them."
+{
+  init (
+    { } swap 'files >sym swap set enter
+    { drafts { } preset "" } enter
+    [ ] words rpush examples >vec rpush )
+  put ( >sym <contexts #u8 0 get swap rot set leave enter )
+  field ( draft swap get )
+  update ( draft rot rot set 'draft put )
+  initial ( { 'past [ ] } 'code files preset get set 'value start set )
+  view (
+    [ ] preset rpush 'code field rpush 'value field rpush 'past field size rpush
+    'code field size #i32 8192 > [ "" ] [ 'code field compile ] if rpush )
+  open ( 'draft put view )
+  navigate (
+    dup 'preset first get-or examples over has ! [ drop first ] when 'preset put
+    initial 'draft put
+    dup 'code has [ 'code over 'code get update ] when
+    dup 'value has [ 'value over 'value get update ] when
+    drop view )
+  choose (
+    drafts preset draft set 'drafts put
+    'key get 'preset put drafts preset initial get-or open )
+  reset ( drop initial open )
+  edit ( 'code get 'code swap update view )
+  parameter ( 'value get 'value swap update view )
+  share (
+    drop { } 'preset preset set
+    'code field files preset get = ! [ 'code 'code field set ] when
+    'value field start = ! [ param 'value field >str set ] when >vec )
+} enter

@@ -1,0 +1,26 @@
+{
+  first "quine" start #i64 0 param "generation"
+  words [ "dup" "eval" ">stor" "swap" "lpop" "rpush" "over" "get" "drop" "def" "A" "B" "if" ]
+  examples {
+    'quine [ "Quine" "dup keeps a copy of the quotation. eval runs the other copy, and >stor writes it back as source." "≡" ]
+    'clock [ "Tick tock" "lpop takes the first word. rpush puts it last. Add a third word to make a longer cycle." "⇄" ]
+    'fibonacci [ "Fibonacci" "Start with 2 and 1 for the Lucas numbers. Each step adds the last two values." "+" ]
+    'stutter [ "Stutter" "Each generation adds a pair of instructions. Why does the stack stay the same size?" "⋯" ]
+    'algae [ "Algae" "A grows into A B. B grows into A. Watch the population after each generation." "⋔" ]
+    'countdown [ "Countdown" "The countdown writes a different program at zero. Keep stepping after launch." "↓" ]
+  }
+  compile ( )
+  next (
+    'past 'past field 'code field rpush update
+    'output get 'code swap update
+    'value 'value field #i64 1 + update view )
+  back (
+    drop 'past field rpop 'code swap update 'past swap update
+    'value 'value field #i64 1 - update view )
+  compare (
+    'output get
+    dup 'code field = [ "Exact copy" ] [
+      'past field size #i32 0 > [ 'past field rpop swap drop over = ] [ #f ] if
+      [ "Two-step cycle" ] [ "New source" ] if
+    ] if [ ] swap rpush swap size >str " bytes" + rpush )
+} enter

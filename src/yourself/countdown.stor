@@ -1,0 +1,4 @@
+#u8 3
+[ swap dup #u8 0 = [ drop drop [ 'Liftoff! drop >stor '\ndup\neval + ] >stor ] [ #u8 1 - >stor '\n + swap >stor + ] if '\ndup\neval + ]
+dup
+eval
