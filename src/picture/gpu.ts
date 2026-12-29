@@ -1,17 +1,19 @@
 import type { VM } from "../../wat/runtime.js";
 import { unpack } from "../sap";
 import { vertex, fragment, wgsl } from "./shader";
+import { signalNames } from "./signals";
 
 type Instruction = [number, number];
 export type Shader = { ops: Instruction[]; source: string };
 
-export function compile(vm: VM, compiler: string, code: string, vars?: string, webgpu = false) {
+export function compile(vm: VM, compiler: string, code: string, vars?: string, webgpu = false, concert = false) {
   vm.init();
   vm.recv(0, 0, compiler);
-  const [status, , stack] = JSON.parse(vm.runJSON(webgpu ? "compile-wgsl" : "compile-shader", JSON.stringify({ code, vars }), 500_000)!);
+  const input = JSON.stringify({ code, vars, signals: concert ? signalNames : undefined });
+  const [status, , stack] = JSON.parse(vm.runJSON(webgpu ? "compile-wgsl" : "compile-shader", input, 500_000)!);
   if (status[1] !== "HALT" || stack.length !== 2) return;
   const [ops, body] = unpack(stack[1]) as [Instruction[], string];
-  return { ops, source: webgpu ? wgsl(body) : fragment(body) };
+  return { ops, source: webgpu ? wgsl(body, concert) : fragment(body, concert) };
 }
 
 function link(gl: WebGL2RenderingContext, body: string) {
@@ -30,7 +32,7 @@ function link(gl: WebGL2RenderingContext, body: string) {
     throw Error(message || "Could not link the shader.");
   }
   const uniform = (key: string) => gl.getUniformLocation(program, key);
-  return { program, body, stream: uniform("stream[0]"), size: uniform("size"), clock: uniform("time") };
+  return { program, body, stream: uniform("stream[0]"), size: uniform("size"), clock: uniform("time"), music: uniform("music[0]") };
 }
 
 export function renderer() {
@@ -40,7 +42,7 @@ export function renderer() {
   gl.disable(gl.DITHER);
   let current: ReturnType<typeof link> | undefined;
   let previous: Shader | undefined;
-  return async (shader: Shader, width: number, time: number, height: number) => {
+  return async (shader: Shader, width: number, time: number, height: number, signals?: number[]) => {
     if (current?.body !== shader.source) {
       const next = link(gl, shader.source);
       if (current) gl.deleteProgram(current.program);
@@ -59,6 +61,7 @@ export function renderer() {
     }
     gl.uniform2f(current.size, width, height);
     gl.uniform1f(current.clock, time / 1000);
+    if (signals) gl.uniform4fv(current.music, signals);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (!gl.isContextLost()) return canvas.transferToImageBitmap();
   };

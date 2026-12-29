@@ -3,14 +3,14 @@ import { formTokens, types } from "./syntax";
 const syntax = ["#t", "#f", "#n", "#u", ...types, "#c", "#b", "#B"];
 export const publicName = (s: string) => !!s && !/^[~'"#]|[\s\\]|^%[+\-\d]|^[\[\]{}()]$/.test(s);
 
-type Binding = { name: string; start: number; end: number; slider: boolean };
+type Binding = { name: string; at: number; from: number; start: number; end: number; slider: boolean };
 
 // Read declarations without running a partial program. Only a map followed
 // by enter contributes names. Data maps (e.g. instruments) aren't scopes.
 export function declarations(source: string) {
   const bindings: Binding[] = [];
   const scopes: Binding[][] = [[]];
-  let depth = 0, last = "", before = "", items: string[] = [];
+  let depth = 0, open = 0, last = "", before = "", items: [string, number][] = [];
   for (const { start, end, kind } of formTokens(source)) {
     if (kind === "comment" || kind === "payload") continue;
     const text = source.slice(start, end);
@@ -19,27 +19,29 @@ export function declarations(source: string) {
       if (depth) depth--;
       continue;
     }
-    if (depth === 1) items.push(kind === "word" ? text : "");
+    if (depth === 1) items.push([kind === "word" ? text : "", start]);
     if (depth) {
       if (kind === "open") depth++;
       continue;
     }
-    function bind(name: string, slider = false) {
+    function bind(name: string, at: number, slider = false) {
       if (!publicName(name)) return;
-      const binding = { name, start: end, end: Infinity, slider };
+      // Quoted bodies can refer to siblings in their own definition map.
+      const binding = { name, at, from: last === "{" ? open : end, start: end, end: Infinity, slider };
       bindings.push(binding);
       scopes[scopes.length - 1].push(binding);
     }
     if (kind === "open") {
       depth++;
+      open = start;
       items = [];
-    } else if (last === "def" && kind === "word") bind(text);
+    } else if (last === "def" && kind === "word") bind(text, start);
     else if (text === "enter" || text === "%8") {
       scopes.push([]);
-      if (last === "{") items.forEach((key, i) => { if (!(i % 2)) bind(key); });
+      if (last === "{") items.forEach(([key, at], i) => { if (!(i % 2)) bind(key, at); });
     } else if (text === "leave" && scopes.length > 1) {
       for (const entry of scopes.pop()!) entry.end = start;
-    } else if (text === "slider" && before === "[" && items.length) bind(items[0], true);
+    } else if (text === "slider" && before === "[" && items.length) bind(...items[0], true);
     before = last;
     last = text;
   }

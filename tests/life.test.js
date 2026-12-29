@@ -65,7 +65,7 @@ test("each demo has separate Brotli bars for page sources and runtime", { timeou
     let total = 0;
     for (const [i, label] of ["Page", "Runtime"].entries()) {
       const paths = new Set([...groups[i].matchAll(/href="\/([^"]+)"/g)].map(match => match[1]));
-      if (page === "beats" && !i) {
+      if ((page === "beats" || page === "concert") && !i) {
         paths.add("stork.stor").add("sources/src/plot/sliders.stor");
         for (const file of readdirSync("src/beats")) {
           if (file.endsWith(".stor")) paths.add("sources/src/beats/" + file);
@@ -93,7 +93,7 @@ test("each demo has separate Brotli bars for page sources and runtime", { timeou
   }
 });
 
-test.each(["toy", "life", "beats", "ants", "plot"])("%s has a shared Sources section with a folded runtime", page => {
+test.each(["toy", "life", "beats", "concert", "ants", "plot"])("%s has a shared Sources section with a folded runtime", page => {
   const section = sources(files.get(page + ".html").source);
   expect(section).toContain('<h2 id="sources">Sources</h2>');
   expect(section).toContain('href="/sources/src/sources.ts"');
@@ -124,6 +124,7 @@ test("Life links only to original sources", () => {
 
 test.each([
   ["beats", "Form beats"],
+  ["concert", "Form a concert"],
   ["ants", "Form an ant colony"],
   ["plot", "Form shapes"],
   ["picture", "Form a picture"],
@@ -138,11 +139,16 @@ test.each([
   expect(page).toContain(`<h1>${name}</h1>`);
 });
 
-test.each(["picture", "text", "yourself", "factory"])("%s publishes every original Form source", page => {
+test.each(["picture", "text", "yourself", "factory", "concert"])("%s publishes every original Form source", page => {
   const html = files.get(page + ".html").source;
   const links = checkLinks(sources(html));
   const programs = readdirSync("src/" + page).filter(name => name.endsWith(".stor"));
   expect(links).toEqual(expect.arrayContaining(["stork.stor", ...programs.map(name => "sources/src/" + page + "/" + name)]));
+  if (page === "concert") {
+    expect(html).toContain('id="score"');
+    expect(html).toContain('id="image"');
+    expect(links).toContain("sources/src/beats/score.stor");
+  }
   if (page !== "factory") {
     expect(links).toContain("sources/src/studio.stor");
     expect(html).toContain('id="code"');
@@ -175,14 +181,16 @@ test("Form shapes links to the original sketches", () => {
 
 test("Form beats and Form shapes publish their STOR files once", () => {
   const html = files.get("beats.html").source;
-  const presets = html.match(/<div id="presets"[^>]*>(.*?)<\/div>/s)[1];
-  const buttons = [...presets.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(match => match[1]);
-  expect(buttons).toEqual(["techno", "voices", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "jam", "blank"]);
+  const presets = html.match(/<select id="presets"[^>]*>(.*?)<\/select>/s)[1];
+  expect(presets).toContain("Load example…");
+  const examples = [...presets.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
+  expect(examples).toEqual(["blank", "jam", "voices", "techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit"]);
+  expect(files.get("concert.html").source).toContain(presets);
   expect([...html.matchAll(/href="([^"]+\.stor)"/g)].map(match => match[1]))
     .toEqual(["/sources/src/beats/workspace.stor", "/sources/src/beats/score.stor"]);
   expect(html).not.toContain("definition-links");
 
-  const programs = ["workspace", "score", "notebook", "library", "sound", "perform", "plots", "lyrics", "blocks", ...buttons]
+  const programs = ["workspace", "score", "notebook", "library", "sound", "perform", "plots", "lyrics", "blocks", ...examples]
     .map(name => `src/beats/${name}.stor`);
   expect([...files.keys()].filter(file => /^sources\/src\/(beats|plot)\/.*\.stor$/.test(file)).sort())
     .toEqual([...programs, ...plotPrograms].map(path => `sources/${path}`).sort());

@@ -7,6 +7,9 @@
   triangle ( 'triangle tone )
   saw      ( 'sawtooth tone )
   square   ( 'square tone )
+  #c "Five detuned oscillators feed one layer. Set the outside pair in cents."
+  unison ( 'unison swap set )
+  supersaw ( saw #u32 16 unison )
   noise    { 'wave 'noise 'attack #u32 1 }
   #c "Cycle a numeric setting on the grid, or on this voice's hits in each bar."
   control-pattern (
@@ -35,7 +38,8 @@
 
 #c "Pitch multiplies the note frequency. Drums start from 1 Hz."
 {
-  pitch ( 'pitch swap set )
+  pitch ( over vec? [ "Start a new oscillator after mix. Use supersaw to vocode all five saws." fault ] when
+          'pitch swap set )
   #c "Glide from a pitch multiplier back to the note over the sweep in ms."
   bend  ( 'bend swap set )
   sweep ( 'sweep swap set )
@@ -196,6 +200,11 @@
         [ [ source-layer 'vocal has ] [ #f64 0 rpush voice-plan rpush ]
           [ source-layer 'wave get 'noise = ] [ over2 size >u32 noise-offset rpush ]
         ] cond
+        source-layer 'unison has [
+          source-layer 'wave get 'noise = [ "Use a pitched oscillator for unison." fault ] when
+          source-layer 'vocal has ! [ #f64 0 rpush #u rpush ] when
+          'unison layer-number rpush
+        ] when
     leave leave )
 } enter
 

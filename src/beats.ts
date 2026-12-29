@@ -8,28 +8,30 @@ import { source } from "./sources";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const status = get<HTMLOutputElement>("status");
-const buttons = [...document.querySelectorAll<HTMLButtonElement>("#presets button")];
+const presets = get<HTMLSelectElement>("presets");
+const names = [...presets.options].map(option => option.value).filter(Boolean);
 const music = (name: string) => source("/sources/src/beats/" + name + ".stor");
 const [vm, controller, reader, stork, controls, notebook, library, sound, perform, plots, lyrics, templates, ...examples] = await Promise.all([
   createVM(), music("workspace"), music("score"), source("/stork.stor"), source("/sources/src/plot/sliders.stor"),
   music("notebook"), music("library"), music("sound"),
-  music("perform"), music("plots"), music("lyrics"), music("blocks"), ...buttons.map(button => music(button.textContent!)),
+  music("perform"), music("plots"), music("lyrics"), music("blocks"), ...names.map(music),
 ]).catch(error => {
   status.value = error.message;
   status.className = "error";
   throw error;
 });
 
+const stage = get("stage") ? await (await import("./concert")).concert(stork, controls) : undefined;
 const blocks = (text: string) => text.trim().split(/\n\n+/);
 const setup = [
   stork.trim(),
   controls.trim() + "\n" + notebook.trim(), ...blocks(library), ...blocks(sound), perform.trim(), ...blocks(plots), ...blocks(lyrics),
 ];
-const pieces = Object.fromEntries(examples.map((text, i) => [buttons[i].textContent!, blocks(text)]));
+const pieces = Object.fromEntries(examples.map((text, i) => [names[i], blocks(text)]));
 setPrelude(stork);
 const workspace = createWorkspace(vm, controller, setup, pieces);
 const render = musicSession(stork, reader, dispatch);
-const { addPhrase, removePhrase, preview, display, meters, tap, stopMeters, sliders } = notebookView(workspace.call, workspace.audio,
+const { addPhrase, removePhrase, present, preview, display, meters, tap, stopMeters, sliders } = notebookView(workspace.call, workspace.audio,
   (key, value) => dispatch("slider", { key, value }));
 const player = createPlayer(workspace.audio, now => dispatch("tick", { now }), highlight, workspace.call("player-settings"), tap);
 
@@ -37,7 +39,8 @@ type Row = [index: number, text: string, block: View, group: string];
 type Command =
   | ["page", string, Row[]] | ["add", Row, number] | ["remove", number] | ["changed", number, boolean] | ["dirty", ...boolean[]]
   | ["status", string, string] | ["text", string, string] | ["enabled", string, boolean] | ["playing", boolean]
-  | ["render", number, number, boolean, string, number[]] | ["present"] | ["queue", string?] | ["advance", boolean] | ["hits", [number, number][]]
+  | ["render", number, number, boolean, string, number[]] | ["present"] | ["queue", string?, number[]?]
+  | ["repeat", string] | ["advance", boolean] | ["hits", [number, number][]]
   | ["mix", string[], string] | ["position", number] | ["paint", ...number[]] | ["inspect", number] | ["error", number, string]
   | ["meters", ...View[]] | ["hidden", string, boolean] | ["sliders", [number, View[]][]]
   | ["start"] | ["stop"] | ["volume", number] | ["share", [string, string][]];
@@ -69,11 +72,16 @@ expand.onclick = () => {
 new MutationObserver(foldLabel).observe(score, { subtree: true, attributeFilter: ["aria-expanded"] });
 
 const picker = get<HTMLDialogElement>("picker");
+const filter = get<HTMLInputElement>("filter"), choices = get("choices");
 let before = 0;
 
 function choose(slot: number) {
   before = slot;
+  filter.value = "";
+  search();
   picker.showModal();
+  choices.scrollTop = 0;
+  filter.focus();
 }
 
 function insert(text: string) {
@@ -84,15 +92,46 @@ function insert(text: string) {
 get("add").onclick = () => choose(0);
 get("add-definition").onclick = () => choose(-1);
 get("empty").onclick = () => insert("");
-for (const text of blocks(templates)) {
+const catalog = blocks(templates).map(text => {
   const button = document.createElement("button");
-  const [title, line] = text.split("\n", 2);
+  const [heading, line] = text.split("\n", 2);
+  const title = heading.replace(/^#c "(.*)"$/, "$1");
   const code = document.createElement("code");
   code.textContent = line;
-  button.append(title.replace(/^#c "(.*)"$/, "$1"), code);
+  button.append(title, code);
   button.onclick = () => insert(text);
-  get("choices").append(button);
+  return { button, title: title.toLowerCase(), source: text.toLowerCase() };
+});
+
+function search() {
+  choices.querySelector(".suggested")?.classList.remove("suggested");
+  const terms = filter.value.toLowerCase().trim().split(/\s+/);
+  const matches = catalog.filter(({ source }) => terms.every(term => source.includes(term)));
+  const rank = (title: string) => terms.filter(term => title.includes(term)).length;
+  matches.sort((a, b) => rank(b.title) - rank(a.title));
+  choices.replaceChildren(...matches.map(match => match.button));
+  choices.scrollTop = 0;
+  get("found").textContent = matches.length === 1 ? "1 block" : matches.length + " blocks";
+  if (!matches.length) choices.textContent = "No matches. Try a voice like hat or a word like swing.";
+  else if (filter.value.trim()) matches[0].button.classList.add("suggested");
 }
+filter.oninput = search;
+filter.onkeydown = event => {
+  if (event.isComposing || !choices.firstElementChild) return;
+  const current = choices.querySelector<HTMLButtonElement>(".suggested");
+  if (event.key === "Enter") {
+    event.preventDefault();
+    (current ?? get("empty")).click();
+  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const down = event.key === "ArrowDown";
+    const next = down ? current?.nextElementSibling ?? choices.firstElementChild
+      : current?.previousElementSibling ?? choices.lastElementChild!;
+    current?.classList.remove("suggested");
+    next.classList.add("suggested");
+    next.scrollIntoView({ block: "nearest" });
+  }
+};
 
 function mount([index, text, block, group]: Row, next: HTMLElement | null = null) {
   const { box, input, fold } = addPhrase(index, text, block, () => runBlock(index), get(group), next);
@@ -105,7 +144,7 @@ function mount([index, text, block, group]: Row, next: HTMLElement | null = null
   const remove = box.querySelector<HTMLButtonElement>(".remove");
   if (remove) {
     remove.onclick = () => dispatch("remove", { index });
-    fold.before(remove);
+    fold.after(remove);
   }
   return { input, fold };
 }
@@ -130,7 +169,9 @@ function runBlock(index: number) {
 
 async function share(edits: [string, string][]) {
   const url = new URL(location.href);
-  url.hash = new URLSearchParams(edits).toString();
+  const params = new URLSearchParams(edits);
+  stage?.share(params);
+  url.hash = params.toString();
   try {
     await navigator.clipboard.writeText(url.href);
     get("share").textContent = "copied!";
@@ -148,7 +189,8 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
   for (const cmd of workspace.event<Command[]>(event, input)) {
     switch (cmd[0]) {
       case "page": {
-        for (const button of buttons) button.setAttribute("aria-pressed", String(button.textContent === cmd[1]));
+        presets.value = cmd[1] === "blank" ? "" : cmd[1];
+        presets.disabled = false;
         picker.close();
         solo.setAttribute("aria-pressed", "false");
         clearNotebook();
@@ -207,22 +249,26 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
       case "playing": get("play").classList.toggle("playing", cmd[1]); break;
       case "render": render(cmd[1], cmd[2], cmd[3], cmd[4], cmd[5]); break;
       case "present":
-        preview();
+        present();
         queued = undefined;
         current = frame;
         break;
       case "queue":
         queued = frame;
-        if (cmd[1]) preview(frame, cmd[1]);
+        if (cmd[1]) preview(frame, cmd[1], cmd[2]);
         break;
+      case "repeat": preview(current, cmd[1]); break;
       case "advance":
-        preview();
+        present(true);
         current = queued;
         queued = undefined;
         if (cmd[1]) player.connect(current!.score.master);
         break;
       case "hits":
-        for (const [step, at] of cmd[1]) player.hit(current!.score.steps[step], step, at);
+        for (const [step, at] of cmd[1]) {
+          player.hit(current!.score, step, at);
+          stage?.hit(current!.score, step, at);
+        }
         break;
       case "position": setBar(cmd[1]); break;
       case "paint": {
@@ -237,7 +283,8 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
       case "error": displayError(cmd[1], cmd[2]); break;
       case "start":
         try {
-          player.play(current!.score.master);
+          const bus = player.play(current!.score.master);
+          stage?.start(bus);
         } catch {
           return dispatch("audio-error");
         }
@@ -246,6 +293,7 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
         preview();
         stopMeters();
         player.stop();
+        stage?.stop();
         queued = undefined;
         break;
       case "share": void share(cmd[1]); break;
@@ -254,10 +302,14 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
   }
 }
 
-for (const button of buttons) button.onclick = () => dispatch("select", { requested: button.textContent });
+presets.onchange = () => dispatch("select", { requested: presets.value });
 for (const id of ["run", "play", "prev", "next", "share", "reset"]) {
   get(id).onclick = () => dispatch(id);
 }
+get("concert")?.addEventListener("click", () => {
+  const [[, edits]] = workspace.event<["share", [string, string][]][]>("share");
+  location.assign("/concert#" + new URLSearchParams(edits));
+});
 const volume = get<HTMLInputElement>("volume");
 const syncVolume = () => dispatch("volume", { level: volume.valueAsNumber });
 volume.oninput = syncVolume;
@@ -265,6 +317,7 @@ syncVolume();
 window.addEventListener("pagehide", () => dispatch("stop"));
 document.addEventListener("keydown", event => {
   if (picker.open || event.target instanceof Element && event.target.closest(".debugger")) return;
+  if (event.target === get("code") && event.key === "Enter" && !event.altKey) return;
   const index = rows.findIndex(row => row?.input === event.target);
   const action = workspace.call<string | undefined>("shortcut", {
     key: event.key, alt: event.altKey, ctrl: event.ctrlKey, meta: event.metaKey, shift: event.shiftKey, index,
@@ -277,6 +330,7 @@ document.addEventListener("keydown", event => {
 
 function navigate() {
   const params = new URLSearchParams(location.hash.slice(1));
+  stage?.navigate(params);
   const supplied = Object.fromEntries([...params].filter(([key, value]) => key.startsWith("v.") && Number.isFinite(+value))
     .map(([key, value]) => [key.slice(2), Number(value)]));
   dispatch("navigate", {

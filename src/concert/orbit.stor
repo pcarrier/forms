@@ -1,0 +1,32 @@
+#c "Orbit · comets chase the bar"
+[ comets 3 14 1 ] #f64 7 slider
+[ tilt 0.3 1 0.05 ] #f64 0.6 slider
+[ trail 6 48 1 ] #f64 16 slider
+[ gap 0 6.25 0.05 ] #f64 2.4 slider
+
+#c "Tilt the orbits and let the kick expand the central star."
+x tilt * y atan2
+x tilt * sq y sq + sqrt
+#f64 0.15 - kick #f64 0.04 * -
+dup #f64 0 < [
+  swap drop #f64 5.26 * #f64 1 + sq
+  #f64 1 #f64 1 over2 #f64 0.38 * - rot #f64 1 swap -
+] [
+  comets * #f64 1.25 *
+  dup floor dup comets < [
+    #c "The tail fades more slowly than the head."
+    swap fract #f64 0.5 - sq
+    rot over2 gap * - t #f64 0.19 * + #f64 6.283185 / phase +
+    #f64 0.05 + fract #f64 0.05 -
+    dup #f64 0 < [ #f64 19 * ] when
+    trail * sq
+    over #f64 500 * #f64 1 + #f64 0.29 swap /
+    rot #f64 48 * rot + #f64 0.3 + #f64 0.91 swap / +
+    swap #f64 1.2 * mid +
+    dup wave over2 * rot rot
+    dup #f64 2 - wave over2 * rot rot
+    #f64 2 + wave #f64 0.22 + *
+  ] [
+    drop drop drop #f64 0 dup dup
+  ] if
+] if

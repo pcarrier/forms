@@ -1,8 +1,10 @@
-import { createSynth, type AudioCommands, type Master, type Patch, type Tap } from "../synth";
+import { createSynth, type AudioCommands, type Master, type Tap } from "../synth";
+import { tickKey } from "./pulse";
+import type { Score } from "./score";
 
 // The workspace owns the cursor, deadlines and score changes. This adapter
 // holds the browser objects that survive between clock ticks.
-export function player(audio: AudioCommands, tick: (now: number) => void, highlight: (step: number) => void,
+export function player(audio: AudioCommands, tick: (now: number) => void, highlight: (step: number) => Set<number>,
     [poll, smooth, fade, release]: [number, number, number, number], tap: Tap) {
   let ctx: AudioContext, master: GainNode, bus: GainNode | undefined;
   let timer = 0, volume = 1;
@@ -29,11 +31,26 @@ export function player(audio: AudioCommands, tick: (now: number) => void, highli
       connect(plan);
       clock();
       timer = window.setInterval(clock, poll);
+      return bus;
     },
-    hit(patches: Patch[], step: number, at: number) {
+    hit(score: Score, step: number, at: number) {
       const session = bus;
-      sound(patches, at);
-      window.setTimeout(() => { if (bus === session) highlight(step); }, (at - ctx.currentTime) * 1000);
+      sound(score.steps[step], at);
+      // Only open editors need extra ticks for written rests between hits.
+      // Anchor all markers to the audio clock, including swung subdivisions.
+      window.setTimeout(() => {
+        if (bus !== session) return;
+        const positions = highlight(step);
+        const duration = score.seconds[step];
+        for (const [, offset] of score.cues[step] ?? []) {
+          const position = tickKey(step + offset / duration);
+          if (position > step && position < step + 1) positions.add(position);
+        }
+        for (const position of positions) {
+          const time = at + (position - step) * duration;
+          window.setTimeout(() => { if (bus === session) highlight(position); }, (time - ctx.currentTime) * 1000);
+        }
+      }, (at - ctx.currentTime) * 1000);
     },
     stop() {
       clearInterval(timer);

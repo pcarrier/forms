@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en" class="beats concert">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Form a concert · formic.id</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/beats.css" />
+    <link rel="stylesheet" href="/src/concert.css" />
+  </head>
+  <body>
+    <a href="/">formic.id</a>
+    <h1>Form a concert</h1>
+    <main>
+      <!-- transport -->
+      <aside id="stage">
+        <div id="screen">
+          <canvas id="image" aria-label="Live shader driven by the music"></canvas>
+          <div class="overlay">
+            <button id="stage-play">play</button>
+            <button id="fullscreen" title="Toggle fullscreen (F)">fullscreen</button>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="heading">
+            <h2>Picture</h2>
+            <button id="reset-picture">reset</button>
+          </div>
+          <div id="shaders" role="group" aria-label="Visuals"></div>
+          <p id="description"></p>
+          <div id="knobs"></div>
+          <template id="slider">
+            <label><span></span><input type="range" /></label>
+            <input type="number" />
+            <span></span>
+          </template>
+          <div class="render">
+            <select id="gpu" aria-label="Preferred renderer">
+              <option value="webgl">WebGL 2</option>
+              <option value="webgpu">WebGPU</option>
+              <option value="wasm">WASM</option>
+            </select>
+            <select id="resolution" aria-label="Resolution">
+              <option value="1">100%</option>
+              <option value=".75">75%</option>
+              <option value=".5">50%</option>
+              <option value=".25">25%</option>
+            </select>
+            <output id="engine"></output>
+          </div>
+        </div>
+        <details id="shader">
+          <summary>Edit shader</summary>
+          <p>Use a voice name like <code>kick</code> for a pulse on each hit.
+            <code>low</code>, <code>mid</code> and <code>high</code> follow the sound.
+            <code>phase</code> runs from 0 to 1 each bar, <code>beat</code> counts quarter notes
+            and <code>t</code> counts seconds. Try <code>kick bass hat</code> for RGB.</p>
+          <div class="editor">
+            <textarea id="code" rows="12" aria-label="Form shader" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea>
+          </div>
+          <details id="generated" hidden>
+            <summary>Compiled shader</summary>
+            <pre id="glsl"></pre>
+          </details>
+        </details>
+        <output id="stage-error" role="alert"></output>
+      </aside>
+      <!-- notebook -->
+      <!-- sources -->
+      <details class="debugger">
+        <summary>Interactive VM debugger</summary>
+        <div></div>
+      </details>
+    </main>
+    <script type="module" src="/src/beats.ts"></script>
+  </body>
+</html>

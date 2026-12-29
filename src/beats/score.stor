@@ -98,7 +98,7 @@
         'vibrato v #u8 8 has [ #u8 8 at number #i32 0 #i32 100 range ] [ #f64 0 ] if set
         'clarity v #u8 9 has [ #u8 9 at unit ] [ #f64 0 ] if set leave )
   layer (
-    #i32 13 list fields
+    #i32 14 list fields
     { } 'filter >sym #u8 1 at filters choice set
         'length >sym #u8 9 at number #i32 0 #i32 4 range set enter
     length #f64 0 = [ "Source duration must be positive." fault ] when
@@ -109,9 +109,15 @@
         'gain gains #u8 6 at get set 'pitch pitches #u8 7 at get set
         'cutoff cutoffs #u8 8 at get set 'duration length set
         'route #u8 10 at route set 'offset v #u8 11 has [ #u8 11 at unit ] [ #f64 0 ] if set
+    v #u8 13 has [
+      dup 'wave get "noise" = [ "Use a pitched oscillator for unison." fault ] when
+      'unison #u8 13 at number #i32 0 #i32 100 range set
+    ] when
     v #u8 12 has [
-      dup 'wave get "noise" = [ "Use a pitched carrier for a voice." fault ] when
-      'voice #u8 12 at voice-plan set
+      #u8 12 at #u8 0 get #i64 1 = ! [
+        dup 'wave get "noise" = [ "Use a pitched carrier for a voice." fault ] when
+        'voice #u8 12 at voice-plan set
+      ] when
     ] when
     leave leave )
   #c "Remember which block previews each layer. Sounds with no preview
@@ -146,15 +152,33 @@
         swap fields rot drop swap v v check eval set leave
       ] if
     ] each-kv leave )
-  #c "Bound parallel filter banks even if a custom compiler emits its own patches."
-  voice-count ( fields #i32 0 v size >u32 [ i at 'voice has >i32 + ] each-index leave )
-  patch (
-    #i32 6 list [ layers swap get ] collect
-    dup voice-count #i32 1 > [ "Use one voice layer per patch." fault ] when )
-  step (
-    #i32 16 list [ patch ] collect
-    dup fields #i32 0 v size >u32 [ i at voice-count + ] each-index leave
-    #i32 2 > [ "Start up to two voice layers per step." fault ] when )
+  patch ( #i32 6 list [ layers swap get ] collect )
+  step ( #i32 16 list [ patch ] collect )
+  #c "Give each vocal layer its own analyser, even for identical patches.
+      Only instrument names from this list can become part of a DOM id."
+  instruments { 'kick #t 'snare #t 'hat #t 'air #t 'bass #t 'chord #t 'pluck #t }
+  label-patch (
+    instruments over has ! [ drop "custom" ] when
+    { } swap 'part >sym swap set swap 'group >sym swap set enter
+    [ ] group size >u32 [
+      group i get dup 'voice has [
+        dup 'voice get
+        'label part " " + i #u32 1 + >str + set
+        dup 'mode get "-" + part + "-" + i #u32 1 + >str + 'meter swap set
+        'voice swap set
+      ] when rpush
+    ] each-index leave )
+  #c "Limit the combined number of filter banks in a single scheduled step."
+  vocal-limit (
+    dup fields [ ] v size >u32 [
+      i at [ 'voice #u get-or dup undef? [ drop ] [ 'label get rpush ] if ] each
+    ] each-index leave
+    dup size #i32 6 > [
+      { } swap 'labels >sym swap set enter
+      "Step " i #u32 1 + >str + " starts " + labels size >str + " vocal layers (" +
+      labels size >u32 [ i #u32 0 > [ ", " + ] when labels i get + ] each-index
+      "). Use at most six per step." + fault
+    ] [ drop ] if )
 } enter
 
 #c "The score can change routing and automation, within an acyclic graph."
@@ -238,22 +262,24 @@
     #i32 7 list dup size #i32 0 = [ drop #u ] [
       fields
       { } 'voice #u8 0 at text set 'viewBox #u8 1 at text set 'title #u8 2 at text set
-          'lines #u8 3 at #i32 6 list [ text ] collect set 'patch #u8 4 at patch set
+          'lines #u8 3 at #i32 6 list [ text ] collect set 'patch #u8 4 at patch #u8 0 at text label-patch set
           'duration #u8 5 at number #i32 0 #i32 7 range set 'scan #u8 6 at scan set leave
-      dup 'patch get fields v size >u32 [
-        i at 'voice has [ 'meter i at 'voice get 'mode get set ] when
-      ] each-index leave
     ] if )
   styles { "" #t "on" #t "on soft" #t "beat" #t "beat on" #t "beat on soft" #t }
   cell ( #i32 2 list fields [ ] #u8 0 at text rpush #u8 1 at styles choice rpush leave )
+  marker (
+    #i32 2 list fields [ ] #u8 0 at unit rpush #u8 1 at text rpush leave )
+  decision ( #i32 2 list fields [ ] #u8 0 at text rpush #u8 1 at number rpush leave )
   pattern (
-    #i32 6 list fields
+    #i32 8 list fields
     { } 'live >sym #u8 2 at [ #i64 3 #t ] = set 'notes >sym #u8 1 at text set
         'cells >sym #u8 5 at #i32 64 list nonempty set enter
     cells size notes size = ! live cells size lengths size = ! & |
       [ "The pattern and playhead lengths disagree." fault ] when
     { } 'voice #u8 0 at text set 'notes notes set 'live live set
-        'title #u8 3 at text set 'label #u8 4 at text set 'cells cells [ cell ] collect set leave leave )
+        'title #u8 3 at text set 'label #u8 4 at text set 'cells cells [ cell ] collect set
+    v #u8 6 has [ 'markers #u8 6 at #i32 64 list [ marker ] collect set ] when
+    v #u8 7 has [ 'decisions #u8 7 at #i32 128 list [ decision ] collect set ] when leave leave )
   block (
     #i32 4 list fields
     { } 'text #u8 0 at text set 'patterns #u8 1 at #i32 16 list [ pattern ] collect set
@@ -304,7 +330,7 @@
     fields v size >u32 [
       i at 'voice has [
         { } 'sound >sym i at set 'plan >sym i at 'voice get set enter
-        plan 'mode get over over has ! [ [ ] plan rpush ] [
+        plan 'meter get over over has ! [ [ ] plan rpush ] [
           over over get
         ] if
         start undef? ! [
@@ -322,6 +348,33 @@
       { } 'start >sym clock 'offsets get i get set enter
       steps i get fields v size >u32 [ i at meter-patch ] each-index leave leave
     ] each-index leave leave )
+  #c "Cues are data from editable code. Bound each offset to its own step
+      before adding it to the layer delays used for scheduling and meters."
+  cue (
+    #i32 2 list fields [ ] #u8 0 at text rpush
+    #u8 1 at number #i32 0 lengths i get range rpush leave )
+  cue-sheet (
+    plan #u8 7 [ #i64 11 ] get-or #i32 64 list
+    dup size #i32 0 > [
+      dup size lengths size = ! [ "Expected a cue list per step." fault ] when
+      fields [ ] v size >u32 [
+        i at #i32 16 list dup size patches i get size = !
+          [ "Expected one cue per patch." fault ] when [ cue ] collect rpush
+      ] each-index leave
+    ] when )
+  offset-patch (
+    { } swap 'lag >sym swap set enter
+    lag #f64 0 > [
+      [ dup 'delay get lag + 'delay swap set ] map
+    ] when leave )
+  apply-cues (
+    [ ] patches size >u32 [
+      { } 'batch >sym patches i get set 'cues >sym sheet i [ ] get-or set enter
+      [ ] batch size >u32 [
+        batch i get cues i [ "custom" #f64 0 ] get-or
+        lpop swap #u8 0 get rot swap offset-patch swap label-patch rpush
+      ] each-index vocal-limit rpush leave
+    ] each-index )
   performance (
     inspecting [
       { "bpm" #u32 0 "seconds" [ ] "steps" [ ] "next" #u32 0
@@ -331,10 +384,12 @@
     ] [
       plan fields
       #u8 3 at #u8 0 get #i64 17 = ! [ "Expected a bar number." fault ] when
+      { } 'patches >sym #u8 2 at #i32 64 list dup size lengths size = !
+          [ "Expected a complete bar." fault ] when [ step ] collect set enter
+      { } 'sheet >sym cue-sheet set enter
       { } 'bpm #u8 0 at number #i32 1 #i32 500 range set 'next #u8 3 at number >u32 set
           'seconds lengths set 'clock clock set 'master last-master #u8 1 get set
-          'steps #u8 2 at #i32 64 list dup size lengths size = !
-          [ "Expected a complete bar." fault ] when [ step ] collect set leave
+          'cues sheet set 'steps apply-cues set leave leave leave
     ] if )
   #c "Reuse a checked value only when its entire input is unchanged.
       Keep one bar of answers, replacing that scope only on success."
@@ -363,7 +418,7 @@
     { } 'stack >sym #u8 2 at #u8 2 get #i32 3 list set
         'count >sym #u8 0 at >i32 set 'inspecting >sym #u8 1 at set enter
     { } 'outputs >sym stack #u8 0 get #i32 62 list set
-        'plan >sym stack #u8 1 get #i32 7 list set enter
+        'plan >sym stack #u8 1 get #i32 8 list set enter
     outputs size #i32 2 + count = ! [ "Incomplete notebook result." fault ] when
     inspecting [ [ ] #u ] [ plan #u8 1 get timeline ] if
     { } swap 'clock >sym swap set swap 'lengths >sym swap set enter

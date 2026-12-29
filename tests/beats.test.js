@@ -225,8 +225,8 @@ test("live edits are atomic, stale replies are ignored and missed bars are recom
   const ws = await editor();
   const initial = navigate(ws);
   const { lines } = page(initial);
-  ws.event("resolved", { id: command(initial, "render")[0], info });
-  const [ready] = command(ws.event("play"), "render");
+  const [ready] = command(ws.event("resolved", { id: command(initial, "render")[0], info }), "render");
+  expect(command(ws.event("play"), "render")).toBeUndefined();
   expect(command(ws.event("tick", { now: 0 }), "hits")).toEqual([[[0, 0.025]]]);
   expect(ws.event("tick", { now: 0.08 })).toEqual([]);
   const [stale] = command(ws.event("run"), "render");
@@ -235,7 +235,7 @@ test("live edits are atomic, stale replies are ignored and missed bars are recom
   const failure = ws.event("rejected", { id: bad, index: prelude.length, message: "broken" });
   expect(command(failure, "status")).toEqual(["Check Block 1", "error"]);
   const second = { ...info, bar: "bar 1", next: 2 };
-  expect(ws.event("resolved", { id: ready, info: second })).toEqual([["queue"]]);
+  expect(ws.event("resolved", { id: ready, info: second })).toEqual([["queue", "bar 1"]]);
   const [late] = command(ws.event("run"), "render");
   const boundary = ws.event("tick", { now: 0.09 });
   expect(command(boundary, "advance")).toEqual([false]);
@@ -907,7 +907,7 @@ test("voice limits also apply to custom synthesis and malformed pronunciation pl
   expect(() => run(melody(layer + " [ " + tiny + " " + tiny + " ] bands"))).toThrow("increasing");
   expect(() => run(melody("saw [ #u32 200 #u32 100 ] ah #u32 220 formant"))).toThrow("three formants");
   expect(() => run(melody("noise ah ee #u32 110 formant"))).toThrow("pitched carrier");
-  expect(() => run(melody(layer + " #f64 0.2 gain #u32 370 ms mix " + layer))).toThrow("one voice layer");
+  expect(run(melody(layer + " #f64 0.2 gain #u32 370 ms mix " + layer)).plots.chord.patch).toHaveLength(2);
   const invalid = '{ voice-plan ( [ "vocoder" ] ah rpush oo rpush #f64 0.2 rpush #u32 120 rpush "test" rpush vocoder-bands rpush [ "t" "s" ] rpush ) } enter';
   expect(() => run(melody(layer), 0, [invalid])).toThrow("one vowel");
   expect(run(melody(layer)).plots.chord.patch[0].voice.bands).toHaveLength(16);
@@ -990,14 +990,14 @@ test("vibrato defaults to 16 cents for lyrics, stays off for plain vowels and ac
 test("the workspace draws the checked spectra and highlights repeated words at audio time", async () => {
   const ws = await editor(), run = await render();
   const { controls, score, plots } = run(melody('saw "my my" sing one behind'));
-  expect(plots.chord.meter).toBe("formant");
+  expect(plots.chord.patch[0].voice.meter).toBe("formant-chord-1");
   const page = navigate(ws);
   const update = ws.event("resolved", { id: command(page, "render")[0], info: { ...info, ...controls, clock: score.clock } });
   const [panel] = command(update, "meters");
-  expect(panel.slice(0, 2)).toEqual(["figure", ["id", "formant"]]);
+  expect(panel.slice(0, 2)).toEqual(["figure", ["id", "formant-chord-1"]]);
   expect(panel.at(-1).slice(2).map(span => span[2])).toEqual(["my", "my", "my", "my"]);
   const values = Array(1024).fill(0);
-  const read = now => ws.call("meter-frame", { id: "formant", samples: values, rate: 48000, now });
+  const read = now => ws.call("meter-frame", { id: "formant-chord-1", samples: values, rate: 48000, now });
   const [label, inactive, silent] = read(0);
   expect(label).toContain("Hz");
   expect(inactive).toBe(-1);
@@ -1017,10 +1017,10 @@ test("the workspace draws the checked spectra and highlights repeated words at a
 test("the vocoder meter displays one bar per band, including when a preview has a low sample rate", async () => {
   const ws = await editor(), run = await render();
   const { controls, score, plots } = run(source("voices"));
-  expect(plots.chord.meter).toBe("vocoder");
+  expect(plots.chord.patch[0].voice.meter).toBe("vocoder-chord-1");
   const page = navigate(ws);
   ws.event("resolved", { id: command(page, "render")[0], info: { ...info, ...controls, clock: score.clock } });
-  const [label, , chart] = ws.call("meter-frame", { id: "vocoder", samples: Array(1024).fill(100), rate: 8000, now: 0 });
+  const [label, , chart] = ws.call("meter-frame", { id: "vocoder-chord-1", samples: Array(1024).fill(100), rate: 8000, now: 0 });
   expect(label).toBe("16 bands · 115 Hz");
   const bars = chart.at(-1)[1].at(-1);
   expect(bars.match(/M/g)).toHaveLength(16);
@@ -1045,7 +1045,8 @@ test("Jam plays six patterned voices, flipping the fourth bass bar", async () =>
     expect(hat).toHaveLength(16);
   }
   expect(bars[0].pluck).not.toEqual(bars[1].pluck);
-  expect(bars[3].bass).toBe([...bars[0].bass].reverse().join(""));
+  // Reverse the durations of the nested subdivisions along with the notes.
+  expect(bars[3].bass).toBe("..5.3.6...51..1.");
 });
 
 test("each premade block can start a blank score", async () => {
@@ -1139,8 +1140,8 @@ test("inserting again before a reply retains both blocks without running other d
 test("live removal ignores stale renders and restarts from the submitted blocks", async () => {
   const ws = await editor(), first = prelude.length;
   const initial = navigate(ws);
-  ws.event("resolved", { id: command(initial, "render")[0], info });
-  const [preparing] = command(ws.event("play"), "render");
+  const [preparing] = command(ws.event("resolved", { id: command(initial, "render")[0], info }), "render");
+  ws.event("play");
   const index = first + 3;
   change(ws, index, "five heartbeat");
   const [writing] = command(ws.event("block", { index, selection: "" }), "render");
@@ -1175,8 +1176,8 @@ test("removing a dependency silences the queued bar and reports the surviving bl
   });
   const [initial, , , , order] = command(navigate(ws, "blank"), "render");
   const [definition, caller] = order.slice(-2);
-  ws.event("resolved", { id: initial, info });
-  const [next] = command(ws.event("play"), "render");
+  const [next] = command(ws.event("resolved", { id: initial, info }), "render");
+  ws.event("play");
   expect(command(ws.event("resolved", { id: next, info }), "queue")).toBeDefined();
 
   const removed = ws.event("remove", { index: definition });
@@ -1275,21 +1276,55 @@ test("removing any block makes room at the limit and a reused slot starts empty"
   expect(command(ws.event("run"), "render")[1]).toBe(64);
 });
 
-test("only an accepted edit previews its queued bar and the latest edit wins", async () => {
+test("the lower bar is ready while stopped, follows a loop and becomes the current bar on advance", async () => {
+  const ws = await editor();
+  const ready = ws.event("resolved", { id: command(navigate(ws), "render")[0], info });
+  const [id, , , program] = command(ready, "render");
+  expect(program).toContain("bar #u32 1");
+  const wrapped = { ...info, bar: "bar 1", next: 0 };
+  expect(command(ws.event("resolved", { id, info: wrapped }), "queue")).toEqual(["bar 1"]);
+  const second = ws.event("next");
+  expect(command(second, "position")).toEqual([1]);
+  expect(command(second, "advance")).toEqual([false]);
+  const [loop, , , source] = command(second, "render");
+  expect(source).toContain("bar #u32 0");
+  expect(command(ws.event("resolved", { id: loop, info }), "queue")).toEqual(["bar 0"]);
+  expect(command(ws.event("play"), "render")).toBeUndefined();
+  ws.event("tick", { now: 0 });
+  const back = ws.event("tick", { now: 0.1 });
+  expect(command(back, "position")).toEqual([0]);
+  expect(command(back, "render")[3]).toContain("bar #u32 1");
+});
+
+test("a broken following bar previews the repeat without replacing the current score", async () => {
+  const ws = await editor();
+  const ready = ws.event("resolved", { id: command(navigate(ws), "render")[0], info });
+  const [id] = command(ready, "render");
+  const failure = ws.event("rejected", { id, index: prelude.length, message: "broken" });
+  expect(command(failure, "repeat")).toEqual(["bar 0"]);
+  expect(command(failure, "error")).toBeUndefined();
+  expect(command(failure, "status")).toEqual(["Bar 1 · Block 1 · broken", "error"]);
+  expect(command(ws.event("play"), "start")).toBeDefined();
+  expect(command(ws.event("tick", { now: 0 }), "hits")).toBeDefined();
+});
+
+test("an accepted edit replaces the lower bar and suspends source pulses only for changed blocks", async () => {
   const ws = await editor();
   const resolve = (batch, bar) => ws.event("resolved", { id: command(batch, "render")[0], info: { ...info, bar } });
-  resolve(navigate(ws), "bar 0");
-  const playing = ws.event("play");
-  expect(command(resolve(playing, "bar 1"), "queue")).toEqual([]);
+  const ready = resolve(navigate(ws), "bar 0");
+  expect(command(resolve(ready, "bar 1"), "queue")).toEqual(["bar 1"]);
+  ws.event("play");
   const earlier = ws.event("run");
+  const index = prelude.length + 3;
+  change(ws, index, '"X..............." kick');
   const edit = ws.event("run");
   expect(resolve(earlier, "bar 1")).toEqual([]);
-  expect(command(resolve(edit, "bar 1"), "queue")).toEqual(["bar 1"]);
+  expect(command(resolve(edit, "bar 1"), "queue")).toEqual(["bar 1", [index]]);
   expect(command(ws.event("tick", { now: 0 }), "hits")).toBeDefined();
   expect(command(ws.event("tick", { now: 0.1 }), "advance")).toBeDefined();
 });
 
-test("seq subdivides nested groups and compact strings before rounding to the meter", async () => {
+test("seq subdivides nested groups and compact strings before projecting the preview onto the meter", async () => {
   const run = await render();
   const groove = run("[ X [ x x ] . X ] seq kick", 0, starter);
   expect(groove.kick).toBe("X...x.x.....X...");
@@ -1301,7 +1336,7 @@ test("seq subdivides nested groups and compact strings before rounding to the me
   expect(run("three sixteen meter [ . . . [ . x ] . . . ] seq hat", 0, starter).hat).toBe("..x");
 });
 
-test("alt cycles by bar and stack keeps the last non-rest hit on each step", async () => {
+test("alt cycles by bar and stack keeps simultaneous hits even in the same voice", async () => {
   const run = await render();
   const code = `A minor [ [ 1 3 5 ] [ 8 . 6 3 ] ] alt pluck
     [ [ X . X . ] [ x x . x ] ] stack hat`;
@@ -1310,7 +1345,8 @@ test("alt cycles by bar and stack keeps the last non-rest hit on each step", asy
   expect(answer.pluck).toBe("8.......6...3...");
   expect(run(code, 12, starter).pluck).toBe(first.pluck);
   expect(first.hat).toBe("x...x...X...x...");
-  expect(first.score.steps[0]).toHaveLength(2);
+  expect(first.score.steps[0]).toHaveLength(3);
+  expect(first.score.cues[0]).toEqual([["hat", 0], ["hat", 0], ["pluck", 0]]);
   expect(first.score.steps[8]).toHaveLength(1);
 });
 
@@ -1322,16 +1358,39 @@ test("fast and slow change the pattern clock and every can reverse a single bar"
   expect(bars.map(b => b.bass)).toEqual(["1.......2.......", "3.......4.......", "1.......2.......", "3.......4......."]);
   expect(bars[0].pluck).toBe(".2.3.4.1.2.3.4.1");
   expect(bars[2].pluck).toBe(bars[0].pluck);
-  expect(bars[3].pluck).toBe("4.3.2.1.4.3.2.1.");
+  expect(bars[3].pluck).toBe(".3.2.1.4.3.2.1.4");
   expect(bars.every(b => b.score.bpm === 120 && b.score.steps.length === 16)).toBe(true);
 });
 
-test("fast fits 64 repeats on the longest bar within the music VM budget", async () => {
+test("fast plays all 64 hits in a bar and flags excess density", async () => {
   const run = await render();
-  const dense = "sixteen four meter [ " + "x ".repeat(63) + "X ] #u32 64 fast kick";
-  const { kick, score } = run(dense, 0, starter);
-  expect(kick).toBe("x".repeat(63) + "X");
+  const { kick, score } = run("sixteen four meter [ x ] #u32 64 fast kick", 0, starter);
+  expect(kick).toBe("x".repeat(64));
   expect(score.steps.flat()).toHaveLength(64);
+  expect(() => run("[ x x ] #u32 33 fast kick", 0, starter)).toThrow("64 hits");
+});
+
+test("fractional onsets survive playback, swing, previews and per-hit settings", async () => {
+  const run = await render();
+  const code = `[ x X x ] seq hat
+    'hat-sound layers noise #u32 80 ms #f64 0.1 gain
+    [ #f64 -1 #f64 0 #f64 1 ] per-hit pan mix set`;
+  const { score, results } = run(code);
+  const hits = score.steps.flatMap((step, i) => step.map(([layer]) =>
+    [score.clock.offsets[i] + layer.delay, layer.pan]));
+  expect(hits).toHaveLength(3);
+  hits.forEach(([at, pan], i) => {
+    expect(at).toBeCloseTo(i * 2 / 3, 10);
+    expect(pan).toBe(i - 1);
+  });
+  expect(results.at(-1).patterns[0].markers).toEqual([[0, "x"], [1 / 3, "X"], [2 / 3, "x"]]);
+  const swung = run("#u32 75 swing " + code, 9).score;
+  expect(swung.cues[5][0][1]).toBeCloseTo(0.0625 / 3, 10);
+  expect(swung.steps[5][0][0].delay).toBeCloseTo(0.0625 / 3, 10);
+  const close = run("[ x ] #u32 32 fast kick", 0, starter).score;
+  expect(close.steps[0]).toHaveLength(2);
+  expect(close.steps[0][1][0].delay).toBe(0.0625);
+  expect(run("[ x x x ] seq", 0, [], true).results.at(-1).patterns[0].markers).toHaveLength(3);
 });
 
 test("degrade thins hits by decision, seed and bar while preserving rests and accents", async () => {
@@ -1395,4 +1454,143 @@ test("removing a slider immediately forgets only its manual value", async () => 
   const params = Object.fromEntries(command(ws.event("share"), "share")[0]);
   expect(params["v.s0"]).toBeUndefined();
   expect(params["v.s1"]).toBe("70");
+});
+
+test("a supersaw carrier can be pitched an octave down and sing a different line per bar", async () => {
+  const run = await render();
+  const block = parts("blocks").find(s => s.startsWith('#c "Voice · Supersaw'));
+  for (let bar = 0; bar < 3; bar++) {
+    const { score, plots } = run("A minor\n\n" + block, bar);
+    expect(score.steps.flat()).toHaveLength(5);
+    expect(plots.chord.patch[0]).toMatchObject({
+      wave: "sawtooth", unison: 16, voice: { mode: "vocoder", clarity: 0 },
+    });
+    expect(plots.chord.patch[0].pitch[0].value).toBe(110);
+  }
+  expect(() => run(melody("saw #u32 101 unison"))).toThrow("0 to 100");
+  expect(() => run(melody("noise five unison"))).toThrow("pitched oscillator");
+  expect(() => run(melody("saw #f64 0.2 gain #u32 300 ms mix #f64 0.5 pitch"))).toThrow("after mix");
+});
+
+test("every line of every vocal block has one syllable per note", async () => {
+  const run = await render();
+  const voices = parts("blocks").filter(s => s.startsWith('#c "Voice ·'));
+  expect(voices.length).toBeGreaterThanOrEqual(7);
+  for (const block of voices) {
+    const lineLengths = ["", "seven eight meter", "three four meter"].map(meter => {
+      const { score } = run(source("blank"), 0, [meter, block]);
+      return score.steps.flat().filter(patch => patch.some(layer => layer.voice)).length;
+    });
+    const lines = [...block.split("'chord-sound")[1].matchAll(/"([^"]+)"/g)];
+    expect(lines.length).toBeGreaterThan(0);
+    for (const [line] of lines) {
+      const count = Number(run(line + " lyric-words size >str say").results.at(-1).text);
+      expect(lineLengths, line).toEqual([count, count, count]);
+    }
+  }
+});
+
+test("the strip lays out actual onsets and groups simultaneous notes", async () => {
+  const run = await render(), ws = await editor();
+  const pattern = run("A minor [ [ 1 3 5 ] [ 8 . ] ] stack pluck", 0, starter).results[prelude.length].patterns[0];
+  const strip = ws.call("strip-view", { ...pattern, step: 0 });
+  const columns = strip.slice(2).filter(child => child[0] === "b");
+  expect(columns).toHaveLength(3);
+  expect(columns[0].slice(2).map(item => item[2])).toEqual(["1", "8"]);
+  expect(+columns[1][1][3]).toBeCloseTo(16 / 3);
+  expect(+columns[2][1][3]).toBeCloseTo(32 / 3);
+});
+
+test("per-step controls on a seven-beat meter stay on the grid after a seek", async () => {
+  const run = await render();
+  const { score } = run(`seven eight meter [ x x x x x x x ] seq hat
+    'hat-sound layers noise [ #f64 0.1 #f64 0.2 ] per-step gain #u32 80 ms mix set`, 15);
+  expect(score.steps.map(step => step.length).join("")).toBe("10101010101010");
+  expect(score.steps.flat(2).map(layer => layer.gain[1].value)).toEqual(Array(7).fill(0.074));
+});
+
+test("two vocoders on the same chord have independent analysers, lyrics and modulators", async () => {
+  const run = await render(), ws = await editor();
+  const duet = parts("blocks").find(s => s.startsWith('#c "Voice · Two vocoders'));
+  const { score, controls } = run("A minor\n\n" + duet);
+  const ids = ["vocoder-chord-1", "vocoder-chord-2"];
+  expect(Object.keys(controls.meters)).toEqual(ids);
+  expect(score.steps[0][0].map(layer => layer.voice.meter)).toEqual(ids);
+  const page = navigate(ws);
+  const changes = ws.event("resolved", { id: command(page, "render")[0], info: { ...info, ...controls, clock: score.clock } });
+  const panels = command(changes, "meters");
+  expect(panels.map(panel => panel.at(-1).slice(2).map(s => s[2]).join(" ")))
+    .toEqual(["come and sing with me", "we can shake the sky"]);
+  expect(ids.map(id => ws.call("meter-frame", { id, samples: [], rate: 48000, now: 0 })[0]))
+    .toEqual(["16 bands · 115 Hz", "16 bands · 170 Hz"]);
+  const audio = ws.audio("audio-step", { graph: score.master.graph, patches: score.steps[0], rate: 48000 });
+  expect(audio.filter(c => c[2] === "tap").map(c => c[3])).toEqual(ids);
+  const crowded = duet.replace('"5...3.1.5...8..." seq', '[ [ . 1 ] [ . 3 ] [ . 5 ] [ . 8 ] ] stack');
+  expect(() => run("A minor\n\n" + crowded)).toThrow(/Step 9 starts 8 vocal layers .*chord 1, chord 2/);
+});
+
+test("the air playhead follows the actual branch, phrase and rotation across the entire Chiptune cycle", async () => {
+  const { sourceSteps } = await import("../src/beats/pulse");
+  const run = await render(), blocks = parts("chiptune");
+  const row = blocks.findIndex(s => s.startsWith('#c "Air · grab'));
+  const code = blocks[row];
+  const choices = [...code.matchAll(/"([xX.]+)"/g)].map(m => m.index + 1);
+  const seen = new Set();
+  for (let bar = 0; bar < 24; bar++) {
+    const { patterns } = run(source("chiptune"), bar).results[prelude.length + row];
+    const [{ notes, decisions }] = patterns;
+    const branch = bar < 8 || bar >= 20 ? 4 : bar < 12 ? 3 : bar < 16 ? 4 : 1;
+    expect(decisions[0]).toEqual(["cond", branch]);
+    const phrase = branch === 1 ? decisions[1][1] : branch === 3 ? 2 : 3;
+    const shift = decisions.at(-1)[1];
+    if (branch === 1) expect(shift).toBe(bar % 4);
+    seen.add(phrase);
+    const route = [], steps = sourceSteps(code, patterns, bar, route);
+    const active = route.map(([start, len]) => code.slice(start, start + len));
+    expect(active).toEqual(expect.arrayContaining(["cond", "air", branch === 1 ? "shift" : "vary"]));
+    expect(active.includes("boss?")).toBe(branch === 1);
+    expect(active.includes("choose")).toBe(branch === 1);
+    expect(active.includes("secret?")).toBe(branch === 3);
+    for (let i = 0; i < 16; i++) {
+      const start = choices[phrase] + (i + shift) % 16;
+      expect(steps[i]).toEqual([[start, 1]]);
+      expect(code[start]).toBe(notes[i]);
+    }
+  }
+  expect(seen.size).toBe(4);
+});
+
+test("playback follows identical branches, nested eval and literal arms without changing the program", async () => {
+  const { sourceSteps } = await import("../src/beats/pulse");
+  const run = await render();
+  for (const [code, last] of [
+    ['#f [ "1." ] [ "1." ] if bass', true],
+    ['#f [ "1." bass ] [ "1." bass ] if', true],
+    ['[ [ #t [ "1." ] [ "2." ] if ] ] zero get eval bass', false],
+    ['[ "1." "1." ] #i32 1 get bass', true],
+    ['#t "1." "1." if bass', false],
+    ['#t "1." when bass', false],
+    ['#f #u when "1." bass', false],
+    ['literal if drop "1." bass', false],
+  ]) {
+    const { patterns } = run("C major\n\n" + code, 0, starter).results[prelude.length + 1];
+    const steps = sourceSteps(code, patterns, 0);
+    const start = (last ? code.lastIndexOf('"1.') : code.indexOf('"1.')) + 1;
+    expect(steps[0], code).toEqual([[start, 1]]);
+    expect(steps[1], code).toEqual([[start + 1, 1]]);
+  }
+});
+
+test("the notebook starts silent and only loads an example when selected or linked", async () => {
+  const ws = createWorkspace((await runtime()).vm, source("workspace"), prelude, {
+    blank: parts("blank"), techno: parts("techno"), jam: parts("jam"),
+  });
+  const first = page(navigate(ws, ""));
+  expect(first.name).toBe("blank");
+  expect(first.lines.slice(prelude.length)).toEqual(parts("blank"));
+  change(ws, prelude.length, "A minor");
+  expect(page(ws.event("select", { requested: "jam" })).name).toBe("jam");
+  expect(page(ws.event("select", { requested: "blank" })).lines[prelude.length]).toBe("A minor");
+  expect(page(navigate(ws, "techno", { p0: "D major" })).lines[prelude.length]).toBe("D major");
+  expect(page(navigate(ws, "unknown")).name).toBe("blank");
 });

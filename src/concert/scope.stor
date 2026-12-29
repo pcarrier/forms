@@ -1,0 +1,32 @@
+#c "Scope · bass and treble on two glowing traces"
+[ cycles 1 36 0.5 ] #f64 11 slider
+[ bend 0 9 0.25 ] #f64 2.5 slider
+[ focus 4 120 2 ] #f64 52 slider
+[ sweep 0 1 0.05 ] #f64 0.6 slider
+
+#c "The kick pushes out the amber trace. The bass shifts its phase."
+x cycles * t +
+x #f64 3.2 * t - sin bend * +
+bass + sin
+kick low + #f64 0.16 * #f64 0.29 + *
+y #f64 0.18 + - abs focus * #f64 1 +
+#f64 1.7 swap /
+
+#c "The blue trace follows the snare and the top of the spectrum."
+x cycles * #f64 1.5 * t -
+x #f64 5 * t + cos bend * +
+hat + sin
+snare high + #f64 0.17 * #f64 0.27 + *
+y #f64 0.18 - - abs focus * #f64 1 +
+#f64 1.8 swap /
+
+#c "A phosphor trail sweeps across the grid once per bar."
+x #f64 0.25 * #f64 0.5 + phase - fract
+sq sq sq sq dup sq sq sq + sweep *
+x #f64 4 * fract #f64 0.025 <
+y #f64 4 * fract #f64 0.025 < | [ #f64 0.12 + ] when
+
+over2 #f64 1.1 * over #f64 0.08 * +
+#u8 3 pick #f64 0.52 * #u8 3 pick #f64 0.78 * +
+over2 #f64 0.28 * +
+#u8 4 roll drop #u8 3 roll #u8 3 roll #f64 0.34 * + #f64 0.05 +

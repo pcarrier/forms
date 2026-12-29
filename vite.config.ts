@@ -102,7 +102,7 @@ function routes(server: { middlewares: Connect.Server }) {
     } else if (path.endsWith(".cbor")) {
       res.setHeader("Content-Type", "application/cbor+form");
     }
-    req.url = req.url?.replace(/^\/(life|toy|beats|ants|plot|picture|text|yourself|factory)\/?(?=\?|$)/, "/$1.html");
+    req.url = req.url?.replace(/^\/(life|toy|beats|concert|ants|plot|picture|text|yourself|factory)\/?(?=\?|$)/, "/$1.html");
     next();
   });
 }
@@ -119,7 +119,7 @@ export default defineConfig(() => {
     Debugger: debuggerFiles,
     VM: vm,
   };
-  const presets = ["techno", "voices", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "jam", "blank"];
+  const presets = ["blank", "jam", "voices", "techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit"];
   const programs = ["notebook", "library", "sound", "perform", "plots", "lyrics", "blocks", ...presets]
     .map(name => `src/beats/${name}.stor`);
   const shapes = ["pen.stor", "sliders.stor", "workspace.stor"];
@@ -192,6 +192,21 @@ export default defineConfig(() => {
       runtime: programRuntime,
     },
   };
+  const beats = pages["/beats.html"];
+  const studio = ["src/studio-worker.ts", "src/studio-run.ts", "src/picture/signals.ts"];
+  const pictureRuntime = ["src/picture/gpu.ts", "src/picture/webgpu.ts", "src/picture/shader.ts"];
+  pages["/concert.html"] = {
+    main: {
+      Concert: ["concert.html", "src/concert.ts", "src/concert.css", "src/concert/stage.stor"],
+      Visuals: readdirSync("src/concert").filter(file => file.endsWith(".stor") && file !== "stage.stor")
+        .sort().map(file => "src/concert/" + file),
+      Picture: ["/stork.stor", "src/plot/sliders.stor", "src/studio.stor", "src/slider.ts", ...studio, ...pictureRuntime,
+        ...["library", "examples", "pack", "controls"].map(name => "src/picture/" + name + ".stor")],
+      ...beats.main,
+    },
+    inline: beats.inline,
+    runtime: beats.runtime,
+  };
   for (const page of studios) {
     const dir = "src/" + page + "/";
     const files = readdirSync(dir).filter(name => name.endsWith(".stor")).sort();
@@ -201,8 +216,8 @@ export default defineConfig(() => {
         Form: ["/stork.stor", "src/studio.stor", ...(page === "picture" ? ["src/plot/sliders.stor"] : []),
           ...library.filter(name => files.includes(name)).map(name => dir + name)],
         Examples: files.filter(name => !library.includes(name)).map(name => dir + name),
-        ...(page === "picture" ? { GPU: ["src/picture/gpu.ts", "src/picture/webgpu.ts", "src/picture/shader.ts"] } : {}),
-        Page: [page + ".html", "src/studio.html", "src/studio.css", "src/studio.ts", "src/studio-worker.ts", "src/studio-run.ts",
+        ...(page === "picture" ? { GPU: pictureRuntime } : {}),
+        Page: [page + ".html", "src/studio.html", "src/studio.css", "src/studio.ts", ...studio,
           ...(page === "picture" ? ["src/slider.ts", "src/picture/viewer.ts"] : []),
           ...editing],
       },
@@ -247,8 +262,17 @@ export default defineConfig(() => {
               path === "/picture.html" ? "Save PNG" : path === "/text.html" ? "Copy text" : "Copy output"));
           }
           if (path === "/beats.html") {
-            const buttons = presets.map(name => `<button>${name}</button>`);
-            html = html.replace("<!-- beats presets -->", buttons.join("\n            "));
+            html = html.replace("<!-- concert link -->", '<button id="concert">Open in Form a concert →</button>');
+          }
+          if (path === "/concert.html") {
+            const notebook = readFileSync("beats.html", "utf8").split("<main>")[1].split("<!-- sources -->")[0];
+            const body = notebook.indexOf("<section>");
+            html = html.replace("<!-- transport -->", notebook.slice(0, body))
+              .replace("<!-- notebook -->", notebook.slice(body).replace("<!-- concert link -->", "<h2>Music</h2>"));
+          }
+          if (path === "/beats.html" || path === "/concert.html") {
+            const options = presets.map(name => `<option value="${name}">${name[0].toUpperCase() + name.slice(1)}</option>`);
+            html = html.replace("<!-- beats presets -->", options.join("\n          "));
           }
           return html.replace("<!-- sources -->", sourceSection(pages[path]));
         },

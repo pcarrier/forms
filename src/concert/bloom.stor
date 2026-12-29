@@ -1,0 +1,28 @@
+#c "Bloom · the kick opens a spiral of petals"
+[ petals 3 21 1 ] #f64 9 slider
+[ curl -14 14 0.25 ] #f64 5.25 slider
+[ rings 4 28 0.5 ] #f64 18 slider
+[ hue 0 6 0.1 ] #f64 0.6 slider
+
+#c "Turn the leaves, then tuck the next tier between them."
+r angle petals * over curl * + t #f64 0.75 * +
+bass #f64 0.4 * + wave
+dup sqrt #f64 3.8 *
+over2 #f64 0.17 + log rings * -
+t #f64 1.4 * + kick #f64 0.95 * + wave
+
+#c "Give each leaf a bright rim and a translucent center."
+dup sq sq sq #f64 0.72 *
+over #f64 0.44 - sq #f64 450 * #f64 1 + #f64 0.32 swap / +
+swap #f64 0.36 * +
+over #f64 0.7 * #f64 0.36 + *
+pluck #f64 0.22 * #f64 1 + *
+#f64 0.04 +
+over2 sq sq #f64 0.72 * #f64 1 + /
+
+#c "Shift the color from warm gold to violet to blue."
+swap #f64 1.1 * rot #f64 5.2 * - hue +
+chord #f64 0.45 * +
+dup #f64 0.2 + wave over2 * #f64 1.6 * rot rot
+dup #f64 1.8 - wave over2 * #f64 1.12 * rot rot
+#f64 2 + wave #f64 0.18 + * #f64 1.35 *

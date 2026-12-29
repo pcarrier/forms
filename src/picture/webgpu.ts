@@ -1,5 +1,6 @@
 import type { Shader } from "./gpu";
 import { maxOps } from "./shader";
+import { signalNames } from "./signals";
 
 export async function renderer() {
   const gpu = navigator.gpu;
@@ -17,8 +18,8 @@ export async function renderer() {
   context.configure({ device, format });
 
   const uniform = (size: number) => device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  const params = uniform(16), stream = uniform(maxOps * 16);
-  const frame = new Float32Array(4);
+  const frame = new Float32Array(4 + signalNames.length);
+  const params = uniform(frame.byteLength), stream = uniform(maxOps * 16);
   // Bind both uniforms even if the program uses no literal operands.
   const buffers = [params, stream];
   const layout = device.createBindGroupLayout({
@@ -41,7 +42,7 @@ export async function renderer() {
 
   let current: Awaited<ReturnType<typeof link>> | undefined;
   let previous: Shader | undefined;
-  return async (shader: Shader, width: number, time: number, height: number) => {
+  return async (shader: Shader, width: number, time: number, height: number, signals?: number[]) => {
     try {
       if (failure) throw failure;
       const limit = device.limits.maxTextureDimension2D;
@@ -58,6 +59,7 @@ export async function renderer() {
       frame[0] = width;
       frame[1] = height;
       frame[2] = time / 1000;
+      if (signals) frame.set(signals, 4);
       device.queue.writeBuffer(params, 0, frame);
 
       const commands = device.createCommandEncoder();

@@ -1,0 +1,27 @@
+#c "Prism · a staircase of shifting glass cubes"
+[ scale 1 11 0.25 ] #f64 3.25 slider
+[ speed -2 2 0.1 ] #f64 0.3 slider
+[ depth 0 0.35 0.01 ] #f64 0.14 slider
+[ tint 0 6 0.1 ] #f64 2.4 slider
+
+#c "Choose the nearer of two staggered rows."
+x scale * t speed * +
+#f64 1.732 / #f64 0.5 + fract #f64 0.5 - #f64 1.732 *
+y scale * kick depth * + #f64 3 / #f64 0.5 + fract #f64 0.5 - #f64 3 *
+over abs #f64 0.57735 * over abs + #f64 1 > [
+  dup #f64 0 < [ #f64 1.5 + ] [ #f64 1.5 - ] if
+  swap dup #f64 0 < [ #f64 0.866 + ] [ #f64 0.866 - ] if swap
+] when
+
+#c "Cast light onto the top, then the left and right faces."
+over abs #f64 0.57735 * over < [
+  drop drop #f64 0.91 hat #f64 0.14 * +
+] [
+  drop #f64 0 < [ #f64 0.5 snare #f64 0.18 * + ] [ #f64 0.19 bass #f64 0.13 * + ] if
+] if
+
+x #f64 2 * y #f64 2.4 * +
+t speed * + tint + pluck #f64 0.5 * +
+dup wave over2 * rot rot
+dup #f64 1.3 - wave sq over2 * rot rot
+#f64 1.65 + wave #f64 0.36 + *

@@ -189,6 +189,20 @@
     ops source leave )
   validate ( #n check-program drop )
   validated-pack ( pack validate )
+  #c "Concert inputs follow rgb (%138) in the host dictionary. Bind each
+      name to a fixed component of the frame uniform, never its current value."
+  bind-signals (
+    { } swap 'inputs >sym swap set enter
+    words effects inputs size >u32 [
+      { } 'id >sym #u8 139 i >u8 + set enter
+      id [ F64Kind vacant ]
+        "music[" i #u32 4 / >str + "][" + i #u32 4 % >str + "]" + rpush
+        [ assign ] + set
+      swap inputs i get >sym id >immediate set swap leave
+    ] each-index
+    { } swap 'effects >sym swap set swap 'words >sym swap set leave enter )
   compile-wgsl ( { wgsl #t } enter compile-shader leave )
-  compile-shader ( pack "" check-program [ ] rot rpush swap rpush )
+  compile-shader (
+    dup 'signals [ ] get-or bind-signals
+    pack "" check-program leave [ ] rot rpush swap rpush )
 } enter

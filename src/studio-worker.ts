@@ -8,11 +8,11 @@ const ready = createVM();
 type Draw = ReturnType<typeof renderer>;
 let webgl: Draw | null, webgpu: Draw | null;
 let lastRequest: string | undefined, prepared: ReturnType<typeof prepare>;
-let shader: Shader | null | undefined, wgsl = false;
+let shader: Shader | null | undefined, wgsl = false, concert = false;
 onmessage = async ({ data }: MessageEvent<Job>) => {
   try {
     const vm = await ready;
-    const { picture, width, height, time = 0 } = data;
+    const { picture, width, height, signals, time = 0 } = data;
     if (!picture || !width || !height) {
       const result = run(vm, data);
       const state = vm.displayVM(0);
@@ -21,9 +21,10 @@ onmessage = async ({ data }: MessageEvent<Job>) => {
       return;
     }
     const { setup, compiler, library } = picture;
-    if (lastRequest !== data.program) {
+    if (lastRequest !== data.program || concert !== !!signals) {
       prepared = prepare(vm, setup, data.program);
       lastRequest = data.program;
+      concert = !!signals;
       shader = undefined;
     }
     const { code, vars, controls, program } = prepared;
@@ -42,11 +43,11 @@ onmessage = async ({ data }: MessageEvent<Job>) => {
         try {
           if (wgsl !== useGPU) shader = undefined;
           wgsl = useGPU;
-          shader ??= compile(vm, compiler, code, vars, wgsl) ?? null;
+          shader ??= compile(vm, compiler, code, vars, wgsl, concert) ?? null;
           if (!shader) break;
           if (!wgsl && webgl === undefined) webgl = renderer() ?? null;
           const draw = wgsl ? webgpu : webgl;
-          const result = await draw?.(shader, width, time, height);
+          const result = await draw?.(shader, width, time, height, signals);
           if (!result) break;
           self.postMessage({ result, width, controls, wgsl, ...shader }, { transfer: [result] });
           return;
@@ -61,9 +62,12 @@ onmessage = async ({ data }: MessageEvent<Job>) => {
         }
       }
     }
-    const result = run(vm, { program: library + "\n" + program, width, height, time });
+    // Keep the CPU fallback responsive enough to follow the music.
+    const scale = concert ? Math.min(1, 128 / Math.max(width, height)) : 1;
+    const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
+    const result = run(vm, { program: library + "\n" + program, width: w, height: h, time, signals });
     if (typeof result !== "string") {
-      self.postMessage({ result, width, controls }, { transfer: [result.buffer] });
+      self.postMessage({ result, width: w, controls }, { transfer: [result.buffer] });
     }
   } catch (problem) {
     self.postMessage({ error: (problem as Error).message });

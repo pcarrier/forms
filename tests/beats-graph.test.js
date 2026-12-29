@@ -23,7 +23,7 @@ async function graphAndAudio(edit = "") {
 async function play(edit = "", step, tap) {
   const { graph, audio } = await graphAndAudio(edit);
   const wires = [], controls = {}, starts = [];
-  for (const kind of ["WaveShaper", "Convolver", "Oscillator", "BiquadFilter", "Gain", "StereoPanner"]) {
+  for (const kind of ["WaveShaper", "Convolver", "Oscillator", "BiquadFilter", "Gain", "StereoPanner", "AudioBufferSource"]) {
     vi.stubGlobal(kind + "Node", class {
       kind = kind;
       frequency = { setValueAtTime(value) { controls[kind] = value; }, exponentialRampToValueAtTime() {} };
@@ -210,7 +210,40 @@ test("a full step fits the workspace instruction budget and shares one onset acr
   expect(controls).toEqual({ Oscillator: 1, BiquadFilter: 44100 * 0.49 });
   const { graph, audio } = await graphAndAudio();
   const longest = { ...voice, clarity: 0.5, vibrato: 25, lyric: "strengths", phones: ["s", "t", "r", "V", "ng", "k", "th", "s"] };
-  const patches = Array.from({ length: 8 }, (_, i) => [i < 2 ? { ...layer, voice: longest } : layer, ...Array(5).fill(layer)]);
+  const patches = Array.from({ length: 8 }, (_, i) => [i < 6 ? { ...layer, voice: longest } : layer, ...Array(5).fill(layer)]);
   const batch = audio("audio-step", { graph, patches, rate: 44100 });
-  expect(batch.filter(c => c[0] === 1 && c[3] === "gain")).toHaveLength(40);
+  expect(batch.filter(c => c[0] === 1 && c[3] === "gain")).toHaveLength(120);
+
+  // Keep the six filter banks together in one patch, alongside 90 more unison layers.
+  const unison = { ...layer, unison: 16 };
+  const step = Array(16).fill(Array(6).fill(unison));
+  step[0] = Array(6).fill({ ...unison, voice: longest });
+  const tap = vi.fn();
+  const { wires } = await play("", step, tap);
+  expect(wires.filter(([from, to]) => from === "StereoPanner" && to === "Gain")).toHaveLength(96 * 5);
+  expect(tap).toHaveBeenCalledTimes(6);
+});
+
+test("the entire unison bank feeds a single vocoder with no dry path", async () => {
+  const { graph, audio } = await graphAndAudio();
+  const layer = {
+    wave: "sawtooth", unison: 16, delay: 0.125, duration: 0.35,
+    pitch: [{ mode: "set", seconds: 0, value: 110 }], gain: [], route: ["gain", "out"],
+    voice: { ...voice, vibrato: 16, clarity: 0 },
+  };
+  const batch = audio("audio-step", { graph, rate: 48000, patches: [[layer]] });
+  const names = ["left-far", "left-near", "centre", "right-near", "right-far"];
+  for (const [i, id] of names.entries()) {
+    expect(batch).toContainEqual([0, id, "oscillator", "sawtooth"]);
+    expect(batch).toContainEqual([1, id, "weight"]);
+    expect(batch).toContainEqual([1, "depth", id, "detune"]);
+    expect(batch.find(c => c[0] === 2 && c[1] === id)[4]).toBeCloseTo(110 * 2 ** ([-16, -7, 0, 7, 16][i] / 1200));
+    expect(batch).toContainEqual([3, id, 0.125]);
+    expect(batch).toContainEqual([4, id, 0.475]);
+  }
+  expect(batch.filter(c => c[0] === 1 && c[1] === "width")).toEqual(Array(5).fill([1, "width", "source"]));
+  expect(batch.filter(c => c[0] === 1 && c[1] === "source")).toEqual(voice.bands.map(() => [1, "source", "carrier"]));
+  expect(batch).toContainEqual([1, "spoken", "gain"]);
+  expect(batch).not.toContainEqual([1, "detail", "spoken"]);
+  expect(batch.filter(c => c[0] === 0 && c[1] === "mod")).toHaveLength(1);
 });

@@ -40,9 +40,41 @@
     ] cond )
   inspect-value (
     [ <data size #i32 3 > ] [ nip ] while
-    dup pattern? [
+    dup pattern-value? [ bar-events dup event-line { } swap 'line swap set swap 'events swap set ] when
+    dup map? [ dup 'events has ] [ dup pattern? ] if [
       { } swap 'pattern swap set 'preview swap set
     ] [ >stor 'caption swap set ] if )
+  #c "Follow control flow in the music VM. Prefix only the executable
+      branches, leaving tests, literal vectors and sequence data alone."
+  ~decisions~ #u
+  ~branch~ (
+    [ ] swap lpush swap rpush [ ~remember~ drop ] + swap
+    dup vec? [ ~watch~ ] [ [ %19 ] swap rpush [ %2 ] + ] if + )
+  ~clauses~ (
+    { } swap '~cases~ >sym swap set enter
+    [ ] ~cases~ size >u32 [
+      ~cases~ i get i #u32 2 % #u32 1 = i #u32 1 + ~cases~ size >u32 = | [
+        'cond i ~branch~
+      ] when rpush
+    ] each-index leave )
+  ~pair~ ( swap 'if #u32 0 ~branch~ swap 'if #u32 1 ~branch~ )
+  ~body~ ( dup vec? [ ~watch~ ] when )
+  ~single~ ( over dup bool? [ >u32 'when ~remember~ ] when drop ~body~ )
+  ~index~ ( over vec? over u? over2 i? | & [ 'get ~remember~ ] when )
+  ~hooks~ { cond [ ~clauses~ ] if [ ~pair~ ] when [ ~single~ ] get [ ~index~ ] eval [ ~body~ ] }
+  #c "Words that explicitly read the stream must see the original tokens."
+  ~reads~ { def #t read #t literal #t discard-stream #t <stream #t }
+  ~watch~ (
+    dup [ ] #f rot [
+      dup sym? [ ~reads~ over has [ swap drop #t swap ] when ] when
+      rot over dup sym? [ ~hooks~ swap [ ] get-or + ] [ drop ] if
+      swap rpush swap
+    ] each [ drop ] [ nip ] if )
+  ~voices~ { kick #t snare #t hat #t air #t bass #t chord #t pluck #t
+             cond #t if #t when #t }
+  ~observe~ (
+    #f over [ dup sym? [ ~voices~ swap has | ] [ drop ] if ] each
+    [ ~watch~ [ ] ~recording~ ] when )
   #c "The stack holds a list of results and a score. A block can also leave values."
   record (
     <data size #i32 2 > [ inspect-value ] when
@@ -55,8 +87,8 @@
     'caption dissoc 'preview dissoc 'patch dissoc )
   next-block (
     over size blocks size < [
-      blocks over2 size get stor> eval
-      record next-block
+      blocks over2 size get stor> ~observe~ eval
+      ~decisions~ vec? [ #u ~recording~ ] when record next-block
     ] when )
   #c "Resolve the last writer of each instrument to drive the playhead."
   find-owners (
@@ -82,9 +114,13 @@
     { } swap 'row >sym swap set enter
     views row get dup #u8 0 get [ ] swap rpush
     [ ] over2 #u8 1 get [
-      continuous
+      dup map? [ dup 'phrase has ] [ #f ] if [
+        dup 'decisions get { } swap '~path~ >sym swap set enter 'phrase get
+      ] [ { ~path~ [ ] } enter ] if
+      dup map? [ dup 'events get rot rot 'line get ] [ [ ] rot rot continuous ] if
       over 'pattern = inspecting | [ #f ] [ owners over2 get row = ] if
-      strip rpush
+      strip swap [ lpop swap one get swap bar >f64 - [ ] swap lpush swap rpush ] map rpush
+      ~path~ size #i32 0 > [ ~path~ rpush ] when rpush leave
     ] each-kv rpush
     swap #u8 2 get instrument-plot rpush row-sliders leave )
   previews (
@@ -123,7 +159,7 @@
           over 'seconds get playback-clock rpush
           over 'events get rpush
           over next-bar rpush master noise-plan rpush audio-graph rpush rpush spectrum rpush
-          dup transport rpush nip
+          dup transport rpush over 'cues [ ] get-or rpush nip
     ] if vocabulary )
 } enter
 notebook

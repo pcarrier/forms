@@ -3,7 +3,7 @@ import { runtime, stork } from "../wat/harness.mjs";
 import { scopeNames } from "../src/sap";
 import { formTokens } from "../src/syntax";
 import { completionRange, declarations, publicName, suggestions } from "../src/complete";
-import { setPrelude, updateVocabulary, vocabulary } from "../src/editor";
+import { definitionAt, setPrelude, updateVocabulary, vocabulary } from "../src/editor";
 
 function tokens(source) {
   return [...formTokens(source)].map(({ start, end, kind }) => [kind, source.slice(start, end)]);
@@ -98,4 +98,22 @@ test("word matching preserves punctuation and offers subwords and type prefixes"
   expect(names("vec?", true)).toEqual(["vec?"]);
   expect(names("")).toEqual([]);
   expect(names("", true)).toContain("#c");
+});
+
+test("jump resolves visible definitions by exact source offset, including drafts and slider names", () => {
+  const lib = { value: '#c "💫 pick"\n{ pick ( next ) next #u8 3 } enter' };
+  const slider = { value: "[ seed 0 999 1 ] #u32 89 slider" };
+  const code = { value: 'pick seed { pick ( seed ) } enter pick leave pick\n"pick" #c pick' };
+  const later = { value: "def pick #t" };
+  const blocks = [lib, slider, code, later];
+  const find = (at, block = code) => definitionAt(block, blocks, at);
+  expect(find(1)).toEqual({ block: lib, at: lib.value.indexOf("pick ("), word: "pick" });
+  expect(find(lib.value.indexOf("next"), lib).at).toBe(lib.value.lastIndexOf("next"));
+  expect(find(9)).toEqual({ block: slider, at: 2, word: "seed" });
+  expect(find(code.value.indexOf("pick leave")).at).toBe(code.value.indexOf("pick ("));
+  expect(find(code.value.indexOf("pick\n")).block).toBe(lib);
+  expect(find(code.value.indexOf('"pick"') + 1)).toBeUndefined();
+  expect(find(code.value.lastIndexOf("pick"))).toBeUndefined();
+  lib.value = "def pick #f";
+  expect(find(0).at).toBe(4);
 });

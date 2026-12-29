@@ -1,17 +1,22 @@
 import { highlightForm } from "./syntax";
 import { completionRange, declarations, publicName, suggestions } from "./complete";
 
-const prelude = new Map<string, string>();
+let prelude = new Map<string, string>();
 let live = new Set<string>();
 
 // Available before a first successful run, even on a broken shared link.
-export function setPrelude(stork: string, ...libraries: string[]) {
-  prelude.clear();
+export function editorWords(stork: string, ...libraries: string[]) {
+  const words = new Map<string, string>();
   for (const source of [stork, ...libraries]) {
     for (const { name, end } of declarations(source)) {
-      if (end === Infinity) prelude.set(name, source === stork ? "STORK" : "library");
+      if (end === Infinity) words.set(name, source === stork ? "STORK" : "library");
     }
   }
+  return words;
+}
+
+export function setPrelude(stork: string, ...libraries: string[]) {
+  prelude = editorWords(stork, ...libraries);
 }
 
 export function updateVocabulary(names: string[]) {
@@ -37,8 +42,8 @@ function draft(input: Input) {
 
 // The VM sees a whole notebook. Bring it back to the insertion point,
 // including earlier blocks edited since the last successful bar.
-export function vocabulary(input: Input, blocks: Iterable<Input>, cursor: number) {
-  const words = new Map(prelude);
+export function vocabulary(input: Input, blocks: Iterable<Input>, cursor: number, scope?: Map<string, string>) {
+  const words = new Map(scope ?? prelude);
   const declared = new Set<string>();
   let before = true;
   for (const block of blocks) {
@@ -50,8 +55,25 @@ export function vocabulary(input: Input, blocks: Iterable<Input>, cursor: number
     }
     if (block === input) before = false;
   }
-  for (const name of live) if (!declared.has(name) && !words.has(name)) words.set(name, "scope");
+  if (!scope) for (const name of live) if (!declared.has(name) && !words.has(name)) words.set(name, "scope");
   return words;
+}
+
+// Search the editable drafts in execution order. A word supplied only by
+// the runtime has no source location to open.
+export function definitionAt(input: Input, blocks: Iterable<Input>, cursor: number) {
+  const range = completionRange(input.value, cursor);
+  if (!range || range.start === range.end) return;
+  const word = input.value.slice(range.start, range.end);
+  let found: { block: Input; at: number; word: string } | undefined;
+  for (const block of blocks) {
+    const position = block === input ? range.start : block.value.length;
+    for (const { name, at, from, end } of draft(block).bindings) {
+      if (name === word && from <= position && position < end) found = { block, at, word };
+    }
+    if (block === input) break;
+  }
+  return found;
 }
 
 // The overlay shares the textarea's font, wrapping and scroll position.
@@ -80,13 +102,13 @@ export function destroyEditor(input: Input) {
   editors.delete(input);
 }
 
-export function editor(input: Input, blocks = (): Iterable<Input> => [input]) {
+export function editor(input: Input, blocks = (): Iterable<Input> => [input], scope?: Map<string, string>) {
   const layer = document.createElement("pre");
   layer.setAttribute("aria-hidden", "true");
   input.before(layer);
   input.setAttribute("aria-autocomplete", "list");
-  input.setAttribute("aria-keyshortcuts", "Control+Space");
-  input.title ||= "Ctrl+Space for suggestions · Tab to complete · Esc to dismiss";
+  input.setAttribute("aria-keyshortcuts", "Control+Space F12");
+  input.title ||= "Ctrl+Space for suggestions · Tab to complete · Esc to dismiss · F12 or Ctrl/⌘-click for definition";
 
   const list = document.createElement("div");
   list.className = "completions";
@@ -126,7 +148,7 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input]) {
     const range = completionRange(input.value, cursor);
     if (!range || (!explicit && !range.prefix)) return;
     const { prefix, start, end } = range;
-    const matches = suggestions(prefix, vocabulary(input, blocks(), cursor), explicit);
+    const matches = suggestions(prefix, vocabulary(input, blocks(), cursor, scope), explicit);
     if (!matches.length) return;
     accept = index => {
       close();
@@ -171,10 +193,32 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input]) {
     window.addEventListener("scroll", scroll, true);
   }
 
+  function jump() {
+    const target = definitionAt(input, blocks(), input.selectionStart);
+    if (!target) return false;
+    close();
+    const { block, at, word } = target;
+    const details = block.closest("details");
+    if (details) details.open = true;
+    block.closest(".phrase")?.querySelector<HTMLButtonElement>('.fold[aria-expanded="false"]')?.click();
+    block.focus({ preventScroll: true });
+    block.setSelectionRange(at, at + word.length);
+    // A definition can be hundreds of lines into an expanded block.
+    const overlay = block.previousElementSibling as HTMLElement;
+    const rect = caret(overlay, at);
+    const box = block.getBoundingClientRect();
+    block.scrollTop += rect.top - box.top - box.height / 2;
+    overlay.scrollTop = block.scrollTop;
+    window.scrollBy(0, caret(overlay, at).top - innerHeight / 2);
+    return true;
+  }
+
   function keydown(event: KeyboardEvent) {
     const { key, ctrlKey, metaKey, altKey, shiftKey } = event;
     if (event.isComposing) return;
-    if (ctrlKey && key === " " && !altKey && !metaKey) suggest(true);
+    if (key === "F12" && !ctrlKey && !metaKey && !shiftKey && !altKey) {
+      if (!jump()) return;
+    } else if (ctrlKey && key === " " && !altKey && !metaKey) suggest(true);
     else if (!accept) return;
     else if (ctrlKey || metaKey || altKey || shiftKey) {
       if (key !== "Shift" && key !== "Control") close();
@@ -193,7 +237,7 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input]) {
     layer.scrollLeft = input.scrollLeft;
   }
   function paint() {
-    const names = new Set([...prelude.keys(), ...live]);
+    const names = new Set(scope ? scope.keys() : [...prelude.keys(), ...live]);
     for (const { name } of draft(input).bindings) names.add(name);
     layer.replaceChildren(highlightForm(input.value, names), "\n");
     sync();
@@ -203,6 +247,9 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input]) {
   list.onmousedown = e => e.preventDefault();
   input.addEventListener("scroll", sync, options);
   input.addEventListener("keydown", keydown, options);
+  input.addEventListener("click", event => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && jump()) event.preventDefault();
+  }, options);
   input.addEventListener("blur", close, options);
   input.addEventListener("pointerdown", close, options);
   input.addEventListener("input", event => {

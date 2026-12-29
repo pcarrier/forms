@@ -3,6 +3,8 @@ import type { Plot } from "./beats/score";
 export type Curve = { mode: "set" | "linear" | "exponential"; seconds: number; value: number }[];
 export type Patch = {
   wave: OscillatorType | "noise";
+  unison?: number;
+  voice?: { meter: string; mode: "formant" | "vocoder" };
   offset: number;
   filter: BiquadFilterType | "none";
   pan: number;
@@ -95,10 +97,12 @@ export function createSynth(context: BaseAudioContext, destination: AudioNode, m
   }
   apply(audio("audio-buses", { graph }), 0);
   return (step: Patch[], onset: number) => {
-    // Limit a batch to 48 layers even for custom scores with all 16 voices.
-    for (let i = 0; i < step.length; i += 8) {
+    // Unison schedules five pitch curves per layer. Leave room in the VM
+    // instruction budget for six simultaneous vocoders in the same patch.
+    const batchSize = step.some(patch => patch.some(layer => layer.unison !== undefined)) ? 2 : 8;
+    for (let i = 0; i < step.length; i += batchSize) {
       apply(audio("audio-step", {
-        graph, patches: step.slice(i, i + 8), rate: context.sampleRate, "tape-seconds": noise.duration,
+        graph, patches: step.slice(i, i + batchSize), rate: context.sampleRate, "tape-seconds": noise.duration,
       }), onset);
     }
   };
@@ -106,7 +110,7 @@ export function createSynth(context: BaseAudioContext, destination: AudioNode, m
 
 // Render the same instrument and master chain as playback, with no audio output.
 // Read the browser's FFT at render-quantum boundaries, centered on the note.
-export async function spectrogram(plot: Plot, master: Master, color: string, audio: AudioCommands, peaks?: Uint8Array) {
+export async function spectrogram(plot: Plot, master: Master, color: string, audio: AudioCommands, peaks: Map<string, Uint8Array>) {
   const { low, high, rate, size, bins, bands } = plot.spectrum;
   const { frames, width, start, stride } = plot.scan;
   const height = bands.length - 1;
@@ -118,7 +122,13 @@ export async function spectrogram(plot: Plot, master: Master, color: string, aud
   analyser.maxDecibels = high;
   analyser.minDecibels = low;
   analyser.connect(context.destination);
-  createSynth(context, analyser, master, audio)([plot.patch], 0);
+  const meters = new Map<string, AnalyserNode>();
+  createSynth(context, analyser, master, audio, (id, node) => {
+    const meter = new AnalyserNode(context, { fftSize: size, smoothingTimeConstant: 0, minDecibels: low, maxDecibels: high });
+    node.connect(meter);
+    meters.set(id, meter);
+    peaks.set(id, new Uint8Array(meter.frequencyBinCount));
+  })([plot.patch], 0);
 
   const palette = document.createElement("canvas").getContext("2d")!;
   const gradient = palette.createLinearGradient(0, 0, 256, 0);
@@ -131,8 +141,12 @@ export async function spectrogram(plot: Plot, master: Master, color: string, aud
   const spectrum = new Uint8Array(analyser.frequencyBinCount);
 
   function column(x: number) {
+    for (const [id, meter] of meters) {
+      meter.getByteFrequencyData(spectrum);
+      const peak = peaks.get(id)!;
+      for (let k = 0; k < peak.length; k++) peak[k] = Math.max(peak[k], spectrum[k]);
+    }
     analyser.getByteFrequencyData(spectrum);
-    if (peaks) for (let k = 0; k < peaks.length; k++) peaks[k] = Math.max(peaks[k], spectrum[k]);
     for (let y = 0; y < height; y++) {
       const { k, mix } = bands[y];
       // Interpolate narrow bands in the bass and keep peaks in wider bands.

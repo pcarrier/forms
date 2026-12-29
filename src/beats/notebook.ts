@@ -1,10 +1,11 @@
 import { spectrogram, type AudioCommands, type Master, type Tap } from "../synth";
-import { pulse } from "./pulse";
+import { pulse, tickKey } from "./pulse";
 import type { Frame, Result, Pattern, Plot } from "./score";
 import { destroyEditor, editor } from "../editor";
 
 const program = document.querySelector(".beats main > section")!;
-type Row = { input: HTMLTextAreaElement; result: HTMLOutputElement; box: HTMLElement; repaint: () => void; stamp?: string; patterns?: Pattern[] };
+type Row = { input: HTMLTextAreaElement; result: HTMLOutputElement; box: HTMLElement; repaint: () => void;
+  stamp?: string; spectrum?: string; patterns?: Pattern[]; waiting?: boolean };
 export const rows: Row[] = [];
 let step = -1, bar = 0;
 export function setBar(position: number) { bar = position; }
@@ -52,18 +53,28 @@ function mark(strip: Element, position: number) {
   strip.children[position]?.classList.add("current");
 }
 
-function highlightCode({ input, patterns, box }: Row) {
+function highlightCode({ input, patterns, box, waiting }: Row) {
   if (!input.parentElement!.hidden && patterns?.length) {
-    pulse(input, patterns, bar, box.classList.contains("dirty") || box.querySelector(".upcoming") ? -1 : step);
+    return pulse(input, patterns, bar, box.classList.contains("dirty") || waiting ? -1 : step);
   }
 }
 
 export function highlight(position: number) {
-  step = position;
-  rows.forEach(highlightCode);
+  step = tickKey(position);
+  const fractions = new Set<number>();
+  rows.forEach(row => {
+    const times = highlightCode(row);
+    if (times && Number.isInteger(step)) {
+      for (const time of times) if (time > step && time < step + 1) fractions.add(time);
+    }
+  });
   for (const strip of program.querySelectorAll(".strip:not(.preview, .upcoming .strip)")) {
-    mark(strip, step);
+    if (Number.isInteger(step)) mark(strip, step);
+    for (const hit of strip.querySelectorAll<HTMLElement>(".onset")) {
+      hit.classList.toggle("sounding", tickKey(+hit.dataset.step!) === step);
+    }
   }
+  return fractions;
 }
 
 export function notebook(call: <T>(word: string, data?: object) => T, audio: AudioCommands,
@@ -159,7 +170,10 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
         samples: Array.from(input?.samples ?? previews.get(id)?.samples ?? []),
       });
       panel.querySelector("figcaption span")!.textContent = caption;
-      panel.querySelector(".chart")!.replaceChildren(element(chart));
+      const plot = panel.querySelector(".chart")!;
+      const fresh = !plot.firstElementChild;
+      plot.replaceChildren(element(chart));
+      if (fresh) layout.observe(plot);
       mark(panel.lastElementChild!, index);
       if (input) wake();
     }
@@ -172,7 +186,17 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
     node.connect(live.get(id)!.analyser);
     wake();
   };
+  // The plot fills the panel. Undo its nonuniform scaling on SVG labels.
+  const layout = new ResizeObserver(entries => {
+    for (const { target, contentRect: { width, height } } of entries) {
+      const box = target.querySelector("svg")?.viewBox.baseVal;
+      if (box && width && height) {
+        (target as HTMLElement).style.setProperty("--axis-scale", String((height / box.height) / (width / box.width)));
+      }
+    }
+  });
   function meters(...panels: View[]) {
+    layout.disconnect();
     rack.replaceChildren(...panels.map(panel => element(panel)));
     rack.hidden = !panels.length;
     if (rack.hidden) previews.clear();
@@ -181,7 +205,7 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
   function stopMeters() { live.clear(); wake(); }
 
   const [limit, fallback, unavailable] = call<[number, string, string]>("preview-settings");
-  const spectra = new Map<string, { image: Promise<ImageData>; peaks?: Uint8Array }>();
+  const spectra = new Map<string, { image: Promise<ImageData>; peaks: Map<string, Uint8Array> }>();
   function signal(plot: Plot, master: Master, key: string, upcoming: boolean) {
     const { voice, title, viewBox, lines } = plot;
     const panel = view("signal-view", { voice, title, viewBox, lines });
@@ -202,15 +226,15 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
       if (!spectra.has(key)) {
         if (spectra.size >= limit) spectra.delete(spectra.keys().next().value!);
         const color = getComputedStyle(panel).getPropertyValue("--voice").trim() || fallback;
-        const peaks = plot.meter ? new Uint8Array(plot.spectrum.size / 2) : undefined;
+        const peaks = new Map<string, Uint8Array>();
         spectra.set(key, { image: spectrogram(plot, master, color, audio, peaks), peaks });
       }
       try {
         const { image: pending, peaks } = spectra.get(key)!;
         const image = await pending;
         if (!panel.isConnected) return;
-        if (!upcoming && plot.meter && peaks) {
-          previews.set(plot.meter, { rate: plot.spectrum.rate, samples: peaks });
+        if (!upcoming && peaks.size) {
+          for (const [id, samples] of peaks) previews.set(id, { rate: plot.spectrum.rate, samples });
           wake();
         }
         canvas.width = image.width;
@@ -229,7 +253,7 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
     meters();
     sliders([]);
     rows.forEach(row => {
-      row.stamp = row.patterns = undefined;
+      row.stamp = row.spectrum = row.patterns = undefined;
       row.result.replaceChildren();
       row.result.classList.remove("error");
       row.repaint();
@@ -237,17 +261,37 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
     resizeAll();
   }
 
-  // A queued bar is already compiled and validated. Reuse its strips and
-  // patch plots without moving the playhead or changing the live meters.
-  function preview(frame?: Frame, label?: string) {
+  // Reserve the bottom row while the worker computes its successor. The
+  // validated bar below moves up without changing the height of the page.
+  let advancing = false;
+  function present(advance = false) {
+    advancing = advance;
+    rows.forEach(row => {
+      row.waiting = false;
+      row.result.querySelector(".upcoming")?.classList.add("reserved");
+    });
+  }
+
+  function preview(frame?: Frame, label?: string, edits?: number[]) {
     const previous = program.querySelectorAll(".upcoming");
     if (!frame && !previous.length) return;
     const active = document.activeElement?.closest(".phrase") && document.activeElement;
     const top = active?.getBoundingClientRect().top;
     for (const panel of previous) panel.remove();
     if (frame && label) {
-      frame.results.forEach((result, index) => display(index, result, frame.score.master, label));
+      rows.forEach((row, index) => {
+        row.waiting = edits?.includes(index);
+        if (row.waiting) highlightCode(row);
+        const result = frame.results[index];
+        if (!result || row.result.classList.contains("error")) return;
+        // Normal playback previews rhythms only. Show a changed caption
+        // or spectrogram when a submitted edit will replace it.
+        if (edits || result.patterns.length || row.patterns?.length) {
+          display(index, result, frame.score.master, label);
+        }
+      });
     }
+    advancing = false;
     // Keep the block being edited still when the preview appears or clears.
     if (active && top !== undefined && top > 0 && top < innerHeight) {
       window.scrollBy(0, active.getBoundingClientRect().top - top);
@@ -258,35 +302,44 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
     const row = rows[index];
     if (!row || !data) return;
     const { text, patterns, plot } = data;
-    const stamp = JSON.stringify([data, plot && master]);
-    if (row.stamp === stamp && !(upcoming && patterns.length)) return;
+    const spectrum = plot?.lines.length ? JSON.stringify([plot, master]) : undefined;
+    const stamp = JSON.stringify([text, patterns]);
+    const same = row.stamp === stamp && row.spectrum === spectrum;
+    if (same && !(patterns.length && (upcoming || advancing))) return;
+    const lower = row.result.querySelector(".upcoming");
     let panel: HTMLElement = row.result;
     if (upcoming) {
       if (!text && !patterns.length && !plot && !row.result.childElementCount && !row.result.textContent) return;
       panel = view("upcoming-view", { label: upcoming });
-      row.result.prepend(panel);
+      row.result.append(panel);
     } else {
       row.stamp = stamp;
+      row.spectrum = spectrum;
       if (row.patterns?.length && !patterns.length) pulse(row.input, row.patterns, bar, -1);
       row.patterns = patterns;
       row.result.classList.remove("error");
       row.result.replaceChildren();
     }
-    if (text) panel.append(text);
-    for (const p of patterns) panel.append(view("strip-view", { ...p, step: upcoming ? -1 : step }));
-    if (plot?.lines.length) panel.append(signal(plot, master, stamp, !!upcoming));
+    if (text && !(same && upcoming)) panel.append(text);
+    for (const p of patterns) {
+      const strip = view("strip-view", { ...p, step: upcoming ? -1 : step });
+      if (advancing) strip.classList.add("arriving");
+      panel.append(strip);
+    }
+    if (plot && spectrum && !(upcoming && row.spectrum === spectrum)) panel.append(signal(plot, master, spectrum, !!upcoming));
+    if (!upcoming && lower) panel.append(lower);
     if (upcoming && !text && !patterns.length && !plot) panel.append("—");
     // Results can reclaim the right column after a removal or edit.
-    if (row.box.classList.contains("expanded") && row.input.offsetWidth) resize(row.input);
+    if (!(upcoming && row.patterns?.length) && row.box.classList.contains("expanded") && row.input.offsetWidth) resize(row.input);
   }
-  return { addPhrase, removePhrase, preview, display, sliders, meters, tap, stopMeters };
+  return { addPhrase, removePhrase, present, preview, display, sliders, meters, tap, stopMeters };
 }
 
 export function displayError(index: number, message: string) {
   const row = rows[index];
   if (!row) return;
   if (row.patterns) pulse(row.input, row.patterns, bar, -1);
-  row.stamp = row.patterns = undefined;
+  row.stamp = row.spectrum = row.patterns = undefined;
   row.result.classList.add("error");
   row.result.textContent = message;
   const group = row.box.closest("details");

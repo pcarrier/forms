@@ -8,7 +8,18 @@
   #c "Collect labels and note patterns next to the block that made them."
   say ( over 'caption "" get-or dup "" = [ drop ] [ " · " + swap + ] if
         'caption swap set )
-  track ( over2 'preview { } get-or over2 over2 set
+  #c "The notebook records decisions while a pattern block runs. Keep the
+      actual index, even when two choices sound exactly alike."
+  ~decisions~ #u
+  ~recording~ ( <contexts #u8 0 get '~decisions~ >sym rot set leave enter )
+  ~remember~ (
+    ~decisions~ vec? [ ~decisions~ size #i32 128 < ] [ #f ] if [
+      [ ] swap lpush over rpush ~decisions~ swap rpush ~recording~
+    ] [ drop ] if )
+  track ( over2 'preview { } get-or over2 over2
+          ~decisions~ vec? [
+            { } swap 'phrase swap set 'decisions ~decisions~ set [ ] ~recording~
+          ] when set
           { } swap 'updated >sym swap set enter
           set 'preview updated set leave )
   names [ "C" "D♭" "D" "E♭" "E" "F" "G♭" "G" "A♭" "A" "B♭" "B" ]
@@ -78,14 +89,23 @@
     dup str? ! [ "Use a string for the pattern." fault ] when
     dup size #i32 0 = [ "Use a nonempty pattern." fault ] when )
   drum-chars { #u8 46 #t #u8 120 #t #u8 88 #t }
-  check-drums ( check-phrase dup >vec frequencies [
+  drum-line ( check-phrase dup >vec frequencies [
     drop drum-chars swap has ! [ "Use x, X or . for drums." fault ] when
   ] each-kv )
-  check-notes ( check-phrase dup >vec frequencies [
+  note-line ( check-phrase dup >vec frequencies [
     drop dup #u8 46 = ! [
       dup #u8 49 < over #u8 56 > | [ "Use notes 1–8 or . for rests." fault ] when
     ] when drop
   ] each-kv )
+  #c "Resolve a pattern once per track. Validate every sound, even when
+      two onsets share a preview cell. Strings still use the step grid."
+  materialize (
+    { } swap 'check >sym swap set enter
+    dup zero has [ "" over [ two get + ] each check eval drop ] when
+    { } swap 'events swap set dup 'events get event-line 'line swap set leave )
+  check-voice ( over pattern-value? [ swap bar-events swap materialize ] [ eval ] if )
+  check-drums ( [ drum-line ] check-voice )
+  check-notes ( [ note-line ] check-voice )
   kick  ( check-drums 'kick  swap track )
   snare ( check-drums 'snare swap track )
   hat   ( check-drums 'hat   swap track )
@@ -97,12 +117,12 @@
   loop ( dup zero = [ "Use a positive loop length." fault ] when 'loop swap set )
   next-bar ( dup 'loop has [ 'loop get bar one + swap % ] [ drop bar one + ] if )
   #c "Repeat a phrase, cycle through a list or fill every Nth bar."
-  twice ( dup + )
+  twice ( dup pattern-value? [ two fast ] [ dup + ] if )
   four-times ( twice twice )
   at    ( over size >u32 % get )
   cycle ( bar at )
   every ( bar one + swap % zero = )
-  fill  ( every [ nip ] [ drop ] if )
+  fill  ( every dup >u32 'fill ~remember~ drop [ nip ] [ drop ] if )
   #c "The same bar and seed always give the same answer, even after a jump."
   seed #u32 1
   seed! ( dup kind U32Kind = ! [ "Use #u32 for the seed." fault ] when
@@ -114,11 +134,11 @@
   roll ( dup zero = [ "Choose from a nonempty range." fault ] when
          swap bar swap draw swap % )
   chance ( swap #u32 100 roll swap < )
-  choose ( over size >u32 roll get )
-  vary ( over size >u32 roll shift )
+  choose ( over size >u32 roll 'choose ~remember~ get )
+  vary ( over pattern-value? [ bar-steps ] [ over size >u32 ] if roll shift )
   #c "Keep a choice for a phrase. Give held a vector, bar count and decision number."
   held ( swap dup zero = [ "Hold for at least one bar." fault ] when
-         bar swap / swap draw over size >u32 % get )
+         bar swap / swap draw over size >u32 % 'held ~remember~ get )
   #c "Fill only the gaps in a pattern, with a separate chance on each step."
   lace (
     { } swap 'percent >sym swap set swap 'salt >sym swap set
@@ -153,7 +173,59 @@
           "" zero [ dup bar-steps < ] [
             swap over play eval + swap one +
           ] while drop leave )
-  #c "Keep the onset as part/whole through each subdivision. Round only at a hit."
+  #c "A pattern is a quotation. Read from and until in bars and return
+      [ start end glyph ] events whose onsets fall in [from, until)."
+  pattern-value? ( dup map? [ 'query #u get-or vec? ] [ drop #f ] if )
+  pattern ( dup vec? ! [ "Give pattern a quotation." fault ] when { } swap 'query swap set )
+  #c "The last boundary up to which an F64 clock can count every whole bar."
+  ~last-bar~ #f64 9007199254740992
+  in-window? ( dup from >= swap until < & )
+  check-event (
+    dup vec? [ dup size #i32 3 = ] [ #f ] if !
+      [ "Return [ start end glyph ] for each event." fault ] when
+    dup zero get over one get
+    over kind F64Kind = over kind F64Kind = & !
+      [ "Use #f64 bar times for events." fault ] when
+    over in-window? over ~last-bar~ <= & rot rot < & !
+      [ "Start each event in the query window and end it later." fault ] when
+    dup two get { "x" #t "X" #t "1" #t "2" #t "3" #t "4" #t
+                  "5" #t "6" #t "7" #t "8" #t } swap has !
+      [ "Use x, X or 1–8 for each event." fault ] when )
+  #c "Keep simultaneous notes in source order. Most events append directly."
+  insert-event (
+    { } swap 'entry >sym swap set enter
+    [ ] [ over zero has [
+      over dup size #i32 1 - get zero get entry zero get >
+    ] [ #f ] if ] [ swap rpop rot swap lpush ] while
+    swap entry rpush swap + leave )
+  ~tracking~ #f
+  check-count ( dup size #i32 64 > ~tracking~ & [ "Use up to 64 hits per voice per bar." fault ] when )
+  query (
+    { } swap >f64 'until >sym swap set swap >f64 'from >sym swap set
+        '~query-depth~ >sym <data size #i32 2 - set enter
+    from #f64 0 >= from until <= & until ~last-bar~ <= & !
+      [ "Use an ordered, nonnegative range of bars." fault ] when
+    dup pattern-value? ! [ "Give query a pattern." fault ] when
+    from until = [ drop [ ] ] [ 'query get eval ] if
+    <data size ~query-depth~ = [ dup vec? ] [ #f ] if !
+      [ "Return one vector of events from a pattern." fault ] when
+    check-count [ ] swap [ check-event insert-event ] each leave )
+  bar-events ( { ~tracking~ #t } enter bar >f64 dup #f64 1 + query leave )
+  event-step ( zero get dup bar >f64 - bar-steps >f64 * >u32
+               dup >f64 #f64 0.5 + bar-steps >f64 / bar >f64 + rot <= [ one + ] when
+               dup bar-steps >= [ drop bar-steps one - ] when )
+  event-line (
+    { } swap [ dup event-step swap two get set ] each
+    { } swap 'hits >sym swap set enter [ hits swap "." get-or ] steps leave )
+  #c "Run a quotation for each bar intersecting the window. It appends
+      events to an accumulator and reads the bar start as origin."
+  across-bars (
+    { } swap 'visit >sym swap set enter
+    [ ] from >u64 >f64 [ dup until < ] [
+      { } swap 'origin >sym swap set enter
+      visit eval origin #f64 1 + leave
+    ] while drop leave )
+  #c "Compile nested divisions to event spans relative to the start of one bar."
   subdivide (
     dup sym? [ >str ] when
     dup vec? over str? | ! [ "Use symbols, strings or vectors in seq." fault ] when
@@ -166,44 +238,82 @@
       items i get items vec? [ subdivide ] [
         dup #u8 46 = [ drop ] [
           chars swap #u get-or dup undef? [ "Use x, X, 1–8 or . in seq." fault ] when
-          rpush part rpush whole rpush [ place-hit ] +
+          [ ] part rpush whole rpush swap rpush rpush
         ] if
       ] if leave
     ] each-index leave )
-  #c "In repetition i, a hit falls at (i + part/whole) / repeats of the span."
-  place-hit (
-    dup i >f64 * rot + length >f64 * swap repeats >f64 * / #f64 0.5 + >u32
-    dup length >= [ drop length one - ] when swap set )
-  #c "Compile the hits once. A later hit wins and rests let earlier hits through."
-  overlay (
-    { part #f64 0 whole #f64 1 } swap 'repeats >sym swap set swap 'bars >sym swap set enter
-    { } 'length >sym bar-steps bars * set enter
-    [ ] swap [ subdivide ] each
-    { } swap 'phrase >sym swap set enter
-    { } repeats [ phrase eval ] each-index leave
-    { } swap 'hits >sym swap set enter
-    [ bar bars % bar-steps * + hits swap "." get-or ] steps leave leave leave )
-  stack ( one one overlay )
-  seq ( [ ] swap rpush stack )
+  repeat-events (
+    { } swap 'phrase-events >sym swap set enter
+    [ phrase-events [
+      #c "Use (origin * whole + part) / whole to agree with slow at the boundary."
+      dup one get origin * over zero get + dup over2 one get / dup in-window? [
+        [ ] swap rpush swap #f64 1 + over2 one get / rpush swap two get rpush rpush check-count
+      ] [ drop drop drop ] if
+    ] each ] across-bars leave )
+  seq ( dup pattern-value? ! [
+          { part #f64 0 whole #f64 1 } enter [ ] swap subdivide leave
+          [ repeat-events ] swap lpush pattern
+        ] when )
+  #c "Layer simultaneous patterns or switch patterns at each bar line."
+  together ( [ ] swap [ from until query + ] each )
+  alternate (
+    { } swap 'choices >sym swap set enter
+    [ choices origin >u64 choices size >u64 % get
+      origin dup from < [ drop from ] when
+      origin #f64 1 + dup until > [ drop until ] when query +
+    ] across-bars leave )
+  stack ( dup vec? ! [ "Give stack a vector of sequences." fault ] when
+          [ seq ] map [ together ] swap lpush pattern )
   alt ( dup vec? ! [ "Give alt a vector of sequences." fault ] when
-        dup size #i32 0 = [ "Give alt at least one sequence." fault ] when cycle seq )
-  #c "Repeat within a bar or stretch across several bars."
+        dup size #i32 0 = [ "Give alt at least one sequence." fault ] when
+        [ seq ] map [ alternate ] swap lpush pattern )
+  #c "Scale the query into the source clock and the answers back out."
   check-rate ( dup one < over #u32 64 > | [ "Use a factor from 1 to 64." fault ] when )
-  fast ( check-rate swap [ ] swap rpush one rot overlay )
-  slow ( check-rate swap [ ] swap rpush swap one overlay )
-  rev ( seq { } swap 'line >sym swap set enter
-        [ bar-steps one - swap - line swap note ] steps leave )
+  source-time ( repeats * span / )
+  #c "Recover exact bar boundaries when division and multiplication round
+      differently. Snap only if that boundary maps to this exact source time."
+  target-time ( dup span * repeats / dup #f64 0.5 + >u64 >f64
+                dup source-time #u8 3 pick = [ nip nip ] [ drop nip ] if )
+  rescale (
+    { } swap 'span >sym swap set swap 'repeats >sym swap set enter
+    from source-time until source-time query [
+      zero over zero get target-time dup from < [ drop from ] when set
+      one over one get target-time set
+    ] map leave )
+  fast ( check-rate >f64 [ #f64 1 rescale ] swap lpush swap seq lpush pattern )
+  slow ( check-rate >f64 [ rescale ] swap lpush #f64 1 lpush swap seq lpush pattern )
+  #c "Reverse or rotate within the bar. Preserve the length of each hit."
+  reposition (
+    { } swap 'move >sym swap set swap 'input-pattern >sym swap set enter
+    [ input-pattern origin origin #f64 1 + query [
+      dup move eval dup in-window? [
+        over one get over2 zero get - over + rot one rot set zero rot set rpush
+      ] [ drop drop ] if
+    ] each ] across-bars leave )
+  reverse-start ( one get origin - #f64 1 swap - dup #f64 0 < [ drop #f64 0 ] when origin + )
+  rev ( seq [ [ reverse-start ] reposition ] swap lpush pattern )
+  rotate-start ( zero get displacement - dup origin < [ #f64 1 + ] when )
+  rotate-pattern ( { } swap 'displacement >sym swap set enter [ rotate-start ] reposition leave )
   #c "Choose a decision number and the percentage of hits to drop."
+  thin-events (
+    { } swap 'percent >sym swap set swap 'salt >sym swap set enter
+    from until query [ ] swap [
+      dup zero get dup >u64 dup >f64 rot swap - bar-steps >f64 *
+      #c "Keep integer-step decisions. Fold substeps into the upper 26 bits."
+      dup >u32 swap over >f64 - #f64 67108864 * >u32 #u8 6 << +
+      salt + draw #u32 100 % percent < [ drop ] [ rpush ] if
+    ] each leave )
   degrade (
     dup #u32 100 > [ "Use a percentage from 0 to 100." fault ] when
-    { } swap 'percent >sym swap set swap 'salt >sym swap set enter
-    seq { } swap 'line >sym swap set enter
-    [ dup salt + percent chance [ drop "." ] [ line swap note ] if ] steps leave leave )
+    [ thin-events ] swap lpush swap lpush swap seq lpush pattern )
   #c "Shift a pattern left by N steps, wrapping at its end."
-  shift ( swap check-phrase swap
-          { } swap 'offset >sym swap set
-              swap 'pattern >sym swap set enter
-          [ offset + pattern swap note ] steps leave )
+  shift ( 'shift ~remember~ over pattern-value? [
+            bar-steps % >f64 bar-steps >f64 / [ rotate-pattern ] swap lpush swap lpush pattern
+          ] [
+            swap check-phrase swap
+            { } swap 'offset >sym swap set swap 'line >sym swap set enter
+            [ offset + line swap note ] steps leave
+          ] if )
   #c "Spread N pulses evenly over the bar, cycling through the notes."
   euclid ( dup bar-steps > [ drop bar-steps ] when
            swap check-phrase swap
@@ -213,32 +323,49 @@
              [ bar-steps / notes swap note ] [ drop "." ] if
            ] steps leave )
   #c "Keep playing a phrase across bar lines, even at odd lengths."
-  continuous ( dup size >u32 bar-steps = ! [ bar bar-steps * shift ] when )
+  continuous ( dup pattern-value? ! [ dup size >u32 bar-steps = ! [ bar bar-steps * shift ] when ] when )
   #c "One scale degree per bar. Move a melody with the chord roots."
   progression ( dup size #i32 1 < [ "Progression needs degrees 1–8." fault ] when
                 'progression swap set show-progression )
-  harmony ( continuous over 'progression "1" get-or bar at #u8 49 - >u32
-            dup seven > [ "progression needs degrees 1 to 8" fault ] when
-            { } swap 'transpose >sym swap set
-                swap 'melody >sym swap set enter
-            [ melody swap at dup #u8 46 =
-              [ drop "." ]
-              [ #u8 48 - >u32 transpose +
-                dup eight > [ seven - ] when >str ] if
-            ] steps leave )
+  root-at ( over size >u64 % get #u8 49 - >u32
+            dup seven > [ "progression needs degrees 1 to 8" fault ] when )
+  raise-note ( swap #u8 48 - >u32 + dup eight > [ seven - ] when >str )
+  harmonize (
+    { } swap 'changes >sym swap set enter
+    from until query [
+      two over two get zero get changes #u8 3 pick zero get >u64 root-at raise-note set
+    ] map leave )
+  harmony ( continuous over 'progression "1" get-or
+            over pattern-value? [ [ harmonize ] swap lpush swap lpush pattern ] [
+              bar >u64 root-at
+              { } swap 'transpose >sym swap set swap 'melody >sym swap set enter
+              [ melody swap at dup #u8 46 = [ drop "." ] [ transpose raise-note ] if ] steps leave
+            ] if )
   #c "Silence one voice or all seven. Try 'hat mute or hush."
   mute ( rest track )
   hush ( 'kick mute 'snare mute 'hat mute 'air mute 'bass mute 'chord mute 'pluck mute )
   #c "Override a step in the current bar, starting at 1."
+  step-start ( >f64 bar-steps >f64 / bar >f64 + )
+  override-events (
+    { ~tracking~ #t } 'onset >sym position one - step-start set
+        'finish >sym position step-start set enter
+    [ ] swap 'events get [
+      dup zero get dup onset >= swap finish < & [ drop ] [ rpush ] if
+    ] each
+    sound "." = ! [
+      sound str? sound size #i32 1 = & ! [ "Use a single character for hit." fault ] when
+      [ ] onset rpush finish rpush sound rpush insert-event check-count
+    ] when
+    { 'kick #t 'snare #t 'hat #t 'air #t } voice has
+      [ [ drum-line ] ] [ [ note-line ] ] if materialize leave )
   hit ( { } swap 'sound >sym swap set
             swap 'position >sym swap set
             swap 'voice >sym swap set enter
         position one < position bar-steps > | [ "Step outside the current bar." fault ] when
-        dup voice rest get-or continuous
-        { } swap 'pattern >sym swap set enter
-        voice [ dup one + position =
-                [ drop sound ] [ pattern swap note ] if
-              ] steps track leave leave )
+        dup voice rest get-or dup map? [ override-events ] [
+          continuous { } swap 'line >sym swap set enter
+          [ dup one + position = [ drop sound ] [ line swap note ] if ] steps leave
+        ] if voice swap track leave )
 } enter
 
 #c "Grooves and arpeggios"

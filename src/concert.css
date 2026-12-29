@@ -1,0 +1,42 @@
+.concert h1 { margin-bottom: .3em; }
+#stage { margin-top: 1em; display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(18.5em, 1fr); gap: .75em; }
+#screen { position: relative; background: #101010; min-height: 18em; }
+#image { position: absolute; inset: 0; width: 100%; height: 100%; }
+#screen.cover { position: fixed; inset: 0; z-index: 20; }
+html:has(#screen.cover) { overflow: hidden; }
+#screen .overlay { position: absolute; bottom: .7em; right: .7em; display: flex; gap: .5em; transition: opacity .2s; }
+#screen .overlay button { background: #111b; border-color: #fff7; border-radius: .2em; }
+#screen .overlay button:hover { background: #111; border-color: white; }
+#screen:not(:fullscreen, .cover) #stage-play { display: none; }
+#screen.running.idle:where(.cover, :fullscreen) { cursor: none; }
+#screen.running.idle .overlay:not(:has(:focus-visible)) { opacity: 0; }
+#stage .panel { padding: .8em 1em; background: #151515; display: flex; flex-direction: column; }
+#stage .heading h2 { flex-basis: auto; }
+#stage .heading { justify-content: space-between; }
+#stage .panel button { border: 0; background: none; padding: 0; color: #ff0; }
+#shaders { display: flex; flex-wrap: wrap; gap: .5em .9em; }
+#shaders button[aria-pressed=true] { color: white; text-decoration: underline; text-underline-offset: .3em; }
+#stage .panel button:hover { text-decoration: underline; }
+#stage p { text-align: left; line-height: 1.5; color: #bbb; }
+#description { min-height: 1.5em; font-size: .92em; margin: .75em 0; }
+#description::first-letter { text-transform: uppercase; }
+#knobs { display: grid; grid-template-columns: auto 1fr 6ch auto; gap: .45em; align-items: center; margin-bottom: 1em; }
+#knobs label { display: contents; }
+#knobs span { text-align: left; overflow-wrap: anywhere; max-width: 6em; }
+#knobs input { min-width: 0; box-sizing: border-box; width: 100%; margin: 0; }
+#knobs input[type=number] { padding-block: .2em; border-color: #555; color: #ff0; border-radius: .2em; appearance: textfield; }
+#knobs input::-webkit-inner-spin-button { appearance: none; }
+#stage .render { margin-top: auto; display: flex; align-items: center; flex-wrap: wrap; gap: .5em; font-size: .86em; }
+#stage select { border-color: #555; padding: .2em; }
+#engine { color: #afe0ce; margin-left: auto; }
+#stage details, #stage-error { grid-column: 1 / -1; min-width: 0; }
+#stage-error { color: #ff978a; overflow-wrap: anywhere; }
+#stage-error:empty { display: none; }
+#stage summary { cursor: pointer; color: #ff0; text-align: left; padding-block: .3em; }
+#glsl { font-size: .9em; max-height: 26em; overflow: auto; white-space: pre; }
+.concert section { margin-top: 1em; }
+@media (max-width: 760px) {
+  #stage { grid-template-columns: minmax(0, 1fr); }
+  #screen { min-height: 0; height: auto; aspect-ratio: 16/9; }
+  #screen:is(:fullscreen, .cover) { aspect-ratio: auto; }
+}

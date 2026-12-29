@@ -1,0 +1,53 @@
+#c "Form a concert · one visual score for the speakers and the screen"
+{
+  first "bloom"
+  examples {
+    'bloom "Bloom" 'scope "Scope" 'tide "Tide"
+    'prism "Prism" 'orbit "Orbit" 'flare "Flare"
+  }
+  #c "The browser hands us the last second of scheduled steps, including
+      the lookahead. Listen only to events that have actually arrived.
+      Each step carries [ audio-time index count duration cues ]."
+  elapsed ( now >f64 frame #u8 0 get >f64 - )
+  progress ( frame #u8 1 get >f64 elapsed frame #u8 3 get >f64 / #f64 1 min + )
+  min ( over over > [ swap ] when drop )
+  max ( over over < [ swap ] when drop )
+  heard (
+    { } history [
+      { } swap 'frame >sym swap set enter
+      elapsed #f64 0 >= [
+        'step frame set
+        frame #u8 4 get [
+          lpop swap #u8 0 get >f64 elapsed swap -
+          dup #f64 0 >= [
+            over2 over2 #f64 1 get-or min set
+          ] [ drop drop ] if
+        ] each
+      ] when leave
+    ] each )
+  #c "The drum heads settle quickly. Let bass and chords ring longer."
+  pulse (
+    swap last swap #f64 1 get-or
+    dup #f64 1 >= [ drop drop #f64 0 ] [ swap / #f64 1 swap - #f64 0 max dup * ] if )
+  #c "Peak level in a band of the master output, scaled to 0..1."
+  bin ( >f64 bins size >f64 * #f64 2 * rate >f64 / bins size >f64 min >u32 )
+  band (
+    bin swap bin
+    { } swap 'left >sym swap set enter
+    left - #u8 0 swap [ bins left i + get >u8 max ] each-index
+    >f64 #f64 255 / leave )
+  signals (
+    { } swap 'request >sym swap set enter
+    { } 'history >sym request 'history get set 'now >sym request 'now get set
+        'bins >sym request 'bins get set 'rate >sym request 'rate get set enter
+    { } 'last >sym heard set enter
+    [ ] last 'step has [
+      { } 'frame >sym last 'step get set enter
+      progress frame #u8 2 get >f64 / rpush progress #f64 4 / rpush leave
+    ] [ #f64 0 rpush #f64 0 rpush ] if
+    'kick #f64 0.36 pulse rpush 'snare #f64 0.28 pulse rpush
+    'hat #f64 0.16 pulse rpush 'air #f64 0.65 pulse rpush
+    'bass #f64 0.42 pulse rpush 'chord #f64 0.8 pulse rpush 'pluck #f64 0.35 pulse rpush
+    #u32 0 #u32 220 band rpush #u32 220 #u32 2000 band rpush #u32 2000 #u32 12000 band rpush
+    leave leave leave )
+} enter

@@ -12,14 +12,17 @@ The STORM VM is written in WebAssembly Text (WAT). The build assembles
 it with Binaryen. Run `pnpm build` for the static site in `dist/` and
 `pnpm preview` to serve it locally. Restart the dev server after editing WAT.
 
-The [homepage](https://formic.id/) lists nine playgrounds. The language
+The [homepage](https://formic.id/) lists ten playgrounds. The language
 reference follows the examples. Open a topic there or jump straight to
 it using the links above.
 
+- [`/concert`](https://formic.id/concert) pairs the Beats notebook with a
+  live shader. Load [Jam](https://formic.id/concert#preset=jam) and press
+  **play** to watch the kick drum open a spiral of petals.
 - `/picture` compiles Form to GLSL or WGSL. Change `dusk` to `sea` in
   [Plasma](src/picture/plasma.stor), press **Play** and adjust the rings.
 - `/beats` is a live coding notebook with a prefilled, editable
-  [Form library](src/beats/library.stor). Press **play** to hear the score.
+  [Form library](src/beats/library.stor). Use **Load example…** or add a block.
   Each block shows its output beside the code, with a moving playhead for
   musical patterns. On narrow screens the output sits below the block.
 - `/plot` draws fourteen editable Form sketches with a programmable pen.
@@ -94,12 +97,12 @@ module counted once in place of its WAT files. Each bar shows the language
 mix within that group. TS/JS includes TSX. The build compresses each original
 file separately at quality 11 and excludes third-party dependencies.
 
-Open **Interactive VM debugger** at the bottom of `/life`, `/beats` or `/plot` to
+Open **Interactive VM debugger** at the bottom of `/life`, `/beats`, `/concert` or `/plot` to
 inspect the running page’s VM. Expand entries in **Contexts**, **Data**
 and **Stream**. Set an instruction count and press **step** to advance.
 On `/life`, opening the debugger holds the simulation between frames.
 Press **run** to advance to the next frame or close the debugger to
-resume normal timing. On `/beats`, the debugger shows the most recent
+resume normal timing. On `/beats` and `/concert`, the debugger shows the most recent
 bar. **Step** replays a finished bar from the start. **Run** finishes it.
 On `/plot`, step through the most recent sketch to see SVG strokes accumulate
 on the data stack beside the pen's position and heading.
@@ -345,29 +348,71 @@ for arrays of unsigned integers and tag-6 instructions. The bytes
 rule number and the shift count. The renderer runs this quotation for
 each three-cell neighborhood to select one bit of the rule.
 
+### Form a concert
+
+[Form a concert](https://formic.id/concert) opens with a silent starter kit and
+[Bloom](src/concert/bloom.stor). Choose **Load example…** and select
+[Jam](https://formic.id/concert#preset=jam). Press **play** and try **Scope**,
+**Tide**, **Prism**, **Orbit** or **Flare** while the music plays.
+Choose **fullscreen** or press F outside the editor to fill the screen.
+To bring your own piece over from Beats, choose **Open in Form a concert**.
+**Copy link** saves the score, shader, sliders, renderer and resolution
+in the URL fragment.
+
+Open **Edit shader** and replace the program with `kick bass hat`.
+Each kick flashes red, the bass adds green and the hi-hat adds blue.
+Try `low mid high` to follow the sound of the whole mix. The
+[stage](src/concert/stage.stor) calculates three kinds of signals
+from the audio clock, scheduled notes and a spectrum analyser.
+
+- `phase` runs from 0 to 1 over the bar. `beat` counts quarter notes
+  within it, including fractions. `t` counts seconds since playback began.
+- `kick`, `snare`, `hat`, `air`, `bass`, `chord` and `pluck` jump to 1 on
+  each hit and fade to 0 at different rates.
+- `low`, `mid` and `high` give peak levels from 0 to 1 in three bands
+  spanning 0–220 Hz, 220 Hz–2 kHz and 2–12 kHz.
+
+WebGL 2 renders at 100% of the device resolution by default. Choose
+WebGPU to try WGSL. The browser passes changing signals to the compiled
+shader as uniforms. Expand **Compiled shader** to see the generated code.
+If WebGPU is unavailable, the renderer tries WebGL 2. The WASM fallback
+limits the longer edge to 128 pixels to keep up with the music.
+
 ### Form beats
 
 Try [Jam](https://formic.id/beats#preset=jam). Press **play** and **expand**
 to watch the notes light up in the code. Replace the first `X` in the kick
 with `[ x x ]` and press Ctrl or Command + Enter. The upper strip shows
-the queued bar. The playhead stays on the lower strip until the change
-takes effect. For a computed pattern, the editor can flash the voice
-word on each hit when it can’t match the individual source notes.
+the current bar and the lower strip shows the next one, even when stopped.
+When the bar changes, the lower strip moves up to meet the playhead.
 
-Choose **blank** to build a piece from scratch. It starts silent with a
+In [Chiptune](https://formic.id/beats#preset=chiptune), open **Air** and
+watch the code as you play. The chosen branch and phrase stay marked.
+Yellow follows each hit and lavender follows written rests. The notebook
+records choices in Form, so `choose` can distinguish even identical
+alternatives. A shift moves the cursor back to the original character.
+When a computed pattern has no matching source notes, the editor flashes
+the voice word on each hit.
+
+Both pages open on **Blank** unless a shared link specifies a piece.
+Use **Load example…** to switch pieces. The menu keeps each draft
+until you leave the page. **Blank** starts silent with a
 tempo slider, A minor and a kit of seven sounds. Choose **+ block** and
 pick **Groove · Night drive**, then press **play**. Playback starts at
 100% volume.
 
 Use **+** above any music block to insert there. **+ block** appends
-at the end of the music. Pick a [premade block](src/beats/blocks.stor)
-to run it immediately, or **Write your own** to open an empty editor.
+at the end of the music. Type to filter the [75 premade blocks](src/beats/blocks.stor)
+by title or code. Try `hat swing` or `supersaw`. Use ↑ and ↓ to choose
+a match and Enter to insert and run it, or pick **Write your own**
+to open an empty editor.
 When several blocks set the same instrument, the last pattern plays.
 The others stay visible as dimmed previews.
 
 Each block starts folded to its first line. The supplied blocks start
 with a `#c` comment. Click the title to expand the code, edit it and
-press Ctrl or Command + Enter to run it.
+press Ctrl or Command + Enter to run it. Put the cursor on a word and
+press F12, or Ctrl-click or Command-click it, to open its definition.
 Select an expression first to inspect its value without changing the loop.
 Escape returns to the live result. Add Shift to run the whole program.
 Successful edits take effect on the next bar. Beats allows one million
@@ -409,15 +454,34 @@ Use nested Form vectors to subdivide a beat. Try these together in
 ```
 
 - `seq` fits one sequence into the bar. `alt` chooses the next sequence
-  each bar. `stack` overlays them on one voice. A later hit wins a collision.
+  each bar. `stack` plays sequences together on one voice, including
+  simultaneous notes. Try `[ [ 1 3 5 ] [ 8 . ] ] stack pluck`.
 - `fast` repeats a sequence within one bar. `slow` stretches it across
   bars. Both take a factor from 1 to 64.
-- `rev` reverses the grid. `seven #u32 35 degrade` uses decision seven
-  to drop each hit with a 35% probability. All these words return
-  pattern strings, so you can still use `shift`, `harmony` or `fill`.
+- `rev` reverses each bar. `one shift` rotates it one step to the left.
+  `harmony` transposes each note to follow the progression.
+  `seven #u32 35 degrade` uses decision seven to give each hit a 35%
+  chance of dropping out.
 
-Timing rounds to the nearest sixteenth after subdivision, with late hits
-clamped to the last step. Changing the meter changes the grid.
+A plain string plays one character per sixteenth. Patterns keep fractional
+timing, so `[ 1 3 5 ] seq` plays three evenly spaced notes in a straight
+4/4 bar. With swing, each hit keeps its position within the lengthened
+or shortened step. A voice can play up to 64 hits per bar. Each step
+can start up to 16 patches, each with up to six layers.
+
+Inspect `[ 1 3 5 ] seq #f64 0 #f64 1 query` to see the events in the
+first bar. Each event is a vector of start time, end time and a string
+such as `"1"`. Times are `#f64` values measured in bars from the start
+of the piece. To build a pattern, pass a quotation to `pattern`. It reads
+`from` and `until` and returns one vector of events. Include starts at
+`from` and exclude starts at `until`. An event can end after `until`.
+During playback Beats queries one bar at a time. This quotation doubles
+the hi-hat speed every other bar.
+
+```stor
+[ [ X x x ] seq from >u32 two % one = [ two fast ] when
+  from until query ] pattern hat
+```
 
 Pattern a sound setting with a vector of numbers. `per-step` advances
 on every step, including rests, and continues across bar lines. `per-hit`
@@ -491,6 +555,22 @@ resonances and filtered noise. Pronunciation is approximate. Edit
 to teach the instrument a word. For a vowel glide without words, try
 `saw ah oo #u32 220 formant` or `saw oh ee #u32 310 vocode`.
 
+Try **Voice · Supersaw vocoder**. The word `supersaw` expands to
+`saw #u32 16 unison`. Five saws spread across the stereo field at
+−16, −7, 0, +7 and +16 cents. Their sum feeds one vocoder.
+Use `#f64 0.5 pitch` to lower the whole bank one octave and
+`#f64 0 clarity` after `chant` to hear it entirely through the vocoder.
+To pick new lyrics each bar, give `choose` a vector and a decision number,
+as in `[ "I can hear the sea" "Way up in the sky" ] seven choose chant`.
+
+For two independent singers, insert **Voice · Two vocoders in harmony**.
+Each layer has its own lyrics, modulator and meter. Start with
+`'chord-sound layers`, end each oscillator with `mix`, then `set` once.
+A second assignment to `'chord-sound` replaces the whole patch. To give
+the singers different rhythms, put one on `chord` and the other on
+`pluck` with its own `'pluck-sound`. Up to six vocal layers can start
+in one step across all instruments.
+
 #### Patterns and instruments
 
 In **blank**, keep the first block in A minor. Choose **+ block** and
@@ -508,8 +588,8 @@ seven eight meter #u32 57 swing
 ```
 
 Each step is a sixteenth note. The default 4/4 bar has 16 steps.
-`seven eight meter` gives 14. A bar can hold 1 to 64 steps. Any nonempty
-pattern repeats continuously across bar lines. Here the five-step hat
+`seven eight meter` gives 14. A bar can hold 1 to 64 steps. A nonempty
+string repeats continuously across bar lines. Here the five-step hat
 pattern starts on a different step of its phrase each bar. It lines up
 with the four-bar progression again after 20 bars. Use any positive bar
 count with `loop`, or leave it out to keep the bar counter advancing.

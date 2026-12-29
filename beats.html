@@ -13,6 +13,10 @@
     <h1>Form beats</h1>
     <main>
       <div class="transport">
+        <select id="presets" aria-label="Load example" title="Load example…" disabled>
+          <option value="" selected disabled>Load example…</option>
+          <!-- beats presets -->
+        </select>
         <button id="play" disabled title="Play or stop">play</button>
         <div class="counter">
           <button id="prev" aria-label="Previous bar" disabled>‹</button>
@@ -28,19 +32,16 @@
       </div>
       <section>
         <div class="heading">
-          <h2>Program</h2>
-          <div id="presets" role="group" aria-label="Examples">
-            <!-- beats presets -->
-          </div>
+          <!-- concert link -->
           <button id="expand" aria-controls="score">expand</button>
           <button id="reset">reset</button>
           <button id="run">run all</button>
         </div>
-        <p>Click a title to edit. Use <b>+</b> to insert. <kbd>Ctrl Space</kbd> suggests words and <kbd>Tab</kbd> completes one. <kbd>Ctrl ↵</kbd> or <kbd>⌘ ↵</kbd> runs the block or inspects a selection. Add <kbd>Shift</kbd> to run all. <kbd>Ctrl .</kbd> stops.</p>
+        <p>Click a title to edit. Use <b>+</b> to insert. <kbd>Ctrl Space</kbd> suggests words and <kbd>Tab</kbd> completes one. Press <kbd>F12</kbd> or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>-click a word to jump to its definition. <kbd>Ctrl ↵</kbd> or <kbd>⌘ ↵</kbd> runs the block or inspects a selection. Add <kbd>Shift</kbd> to run all. <kbd>Ctrl .</kbd> stops.</p>
         <div class="caption">
           <span id="tip"><span id="seed-tip" hidden>Move the <b>seed</b> slider for a new take. </span>Try <code>seven rotating-arp</code> in a new block.</span>
           <span id="jam-tip" hidden>Press <b>play</b> and <b>expand</b>. Split a kick into <code>[ x x ]</code> or change the pluck’s pan pattern.</span>
-          <span id="blank-tip" hidden>Start with <b>+ block</b> below the kit. Pick a groove and press <b>play</b>, or write your own.</span>
+          <span id="blank-tip" hidden>Use <b>+ block</b> to add a groove or <b>Load example…</b> for a full piece. Press <b>play</b>.</span>
           <span id="sing-tip" hidden>Edit the words before <code>chant</code> or <code>sing</code>. Use hyphens to split syllables across notes.</span>
           <output id="status" role="status">loading…</output>
         </div>
@@ -63,8 +64,12 @@
           <h2 id="picker-title">Insert block</h2>
           <button>cancel</button>
         </form>
-        <button id="empty">Write your own</button>
-        <p>Premade blocks run when inserted. The last pattern for each instrument plays.</p>
+        <div class="find">
+          <input id="filter" type="search" placeholder="Search blocks and code…" aria-label="Search blocks and code"
+            aria-controls="choices" autofocus spellcheck="false" autocapitalize="off" autocomplete="off" />
+          <button id="empty">Write your own</button>
+        </div>
+        <p><output id="found" aria-live="polite"></output> · Blocks play on insertion. The last pattern for each instrument wins.</p>
         <div id="choices"></div>
       </dialog>
       <!-- sources -->

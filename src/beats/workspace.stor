@@ -150,7 +150,7 @@
   init-editor (
     editor-input
     { preset "" link #u pages { } drafts { } lines [ ] position #n
-      active [ ] active-order [ ] owner "" candidate [ ] cursor #i64 0
+      active [ ] active-order [ ] sounding [ ] owner "" candidate [ ] cursor #i64 0
       playing #f resuming #f current { } queued #u serial #i64 0
       slider-groups [ ]
       writing #u preparing #u watching #u focus #u problem #u
@@ -216,7 +216,13 @@
     'candidate put clear-view next-id 'writing put
     target 'destination put candidate execution destination #f request )
   replay ( selected? [ active ] [ lines ] if submit )
-  prepare ( next-id 'preparing put active active-order target #f request )
+  #c "The lower strips always come from the next validated score, including
+      while stopped. Follow the score's own next-bar rule across loops."
+  prepare ( next-id 'preparing put active active-order current 'next get #f request )
+  changed-blocks (
+    [ ] active size >u32 [
+      active i get sounding i #u get-or = ! [ i rpush ] when
+    ] each-index )
   #c "Re-evaluate the running program, leaving unsubmitted text alone.
       Keep one adjustment in flight and fold further input into the next."
   adjust-now (
@@ -256,11 +262,12 @@
       accept-sliders
       playing [
         info 'preset preset set 'edited #t set 'queued put
-        [ "queue" ] info 'bar get rpush rpush
+        [ "queue" ] info 'bar get rpush changed-blocks rpush rpush
         "queued for bar " destination >str + "pending" status
       ] [
+        #u 'queued put active 'sounding put
         info 'preset preset set 'current put [ "present" ] rpush
-        paint controls normal
+        paint controls normal prepare
         resuming [ #f 'resuming put play ] when
       ] if
     ] if )
@@ -268,7 +275,8 @@
     id writing = [ adjusting [ apply-adjustment ] [ accept ] if ] when
     id preparing = [
       #u 'preparing put
-      info 'preset owner set 'queued put [ "queue" ] rpush
+      info 'preset owner set 'queued put
+      [ "queue" ] selected? [ info 'bar get rpush ] when rpush
     ] when
     id watching = [
       #u 'watching put [ "inspect" ] focus rpush rpush
@@ -285,7 +293,16 @@
       ] if
     ] when
     id preparing = [
-      #u 'preparing put selected? problem undef? & [ fail ] when
+      #u 'preparing put
+      #c "If a later bar fails, the scheduler repeats the current bar. Keep
+          its working strips and source intact and show the actual repeat."
+      selected? [
+        [ "repeat" ] current 'bar get rpush rpush
+        problem undef? focus undef? & [
+          "Bar " current 'next get >str + " · " + index >u32 display-index block-name +
+          " · " + message + "error" status
+        ] when
+      ] when
     ] when
     id watching = [
       #u 'watching put [ "error" ] focus rpush message rpush rpush
@@ -336,7 +353,7 @@
       #u8 0 get { } swap open-piece
     ] [
       { } 'drafts put
-      pieces requested has [ params 'values supplied set 'bindings { } set requested ] [ { } "techno" ] if open-piece
+      pieces requested has [ params 'values supplied set 'bindings { } set requested ] [ { } "blank" ] if open-piece
     ] if )
   navigate (
     pieces requested has [ hash ] [ "" ] if
@@ -378,16 +395,16 @@
       ] when
     ] when )
   #c "Only advance once a complete, validated bar is available."
-  boundary (
-    playing queued undef? ! & [
-      [ "advance" ] queued 'master #u get-or current 'master #u get-or = ! rpush rpush
-      target 'cursor put queued 'current put #u 'queued put
-      paint controls normal prepare
-    ] when )
+  advance (
+    [ "advance" ] queued 'master #u get-or current 'master #u get-or = ! playing & rpush rpush
+    current 'next get 'cursor put queued 'current put #u 'queued put active 'sounding put
+    paint controls normal prepare )
+  boundary ( playing queued undef? ! & [ advance ] when )
   play (
     playing [ silence controls replay ] [
       ready? selected? & [
-        #t 'playing put [ "start" ] rpush controls normal prepare
+        #t 'playing put [ "start" ] rpush controls normal
+        queued undef? preparing undef? & [ prepare ] when
       ] when
     ] if )
   shortcut (
@@ -419,7 +436,8 @@
     'stop [ #f 'resuming put playing [ silence controls replay ] when ]
     'audio-error [ silence controls "Audio unavailable in this browser." "error" status ]
     'prev [ current 'prev get 'cursor put replay ]
-    'next [ current 'next get 'cursor put replay ]
+    'next [ selected? writing undef? & queued undef? ! &
+            [ clear-view advance ] [ current 'next get 'cursor put replay ] if ]
     'tick [ playing [ poll ] when ]
     'resolved [ resolved ]
     'rejected [ rejected ]
@@ -510,19 +528,17 @@
       [onset, duration, voice] from the checked score."
   meters ( current 'meters { } get-or )
   meter-panels (
-    [ "meters" ] #u32 2 [
-      { } 'id >sym [ "vocoder" "formant" ] i get set enter
-      meters id has [
-        { } 'notes >sym meters id get lpop drop set enter
-        [ "figure" ] [ "id" ] id rpush rpush
-          [ "figcaption" [ ] ] id "vocoder" = [ "Vocoder" ] [ "Formants" ] if rpush
-              [ "span" [ ] ] rpush rpush
-          [ "div" [ "class" "chart" ] ] rpush
-          [ "div" [ "class" "lyrics" ] ] notes size >u32 [
-            [ "span" [ ] ] notes i get #u8 2 get 'lyric get rpush rpush
-          ] each-index rpush rpush leave
-      ] when leave
-    ] each-index )
+    [ "meters" ] meters [
+      lpop
+      { } swap 'preview >sym swap set swap 'notes >sym swap set swap 'id >sym swap set enter
+      [ "figure" ] [ "id" ] id rpush rpush
+        [ "figcaption" [ ] ] preview 'mode get "vocoder" = [ "Vocoder" ] [ "Formants" ] if
+            " · " + preview 'label get + rpush [ "span" [ ] ] rpush rpush
+        [ "div" [ "class" "chart" ] ] rpush
+        [ "div" [ "class" "lyrics" ] ] notes size >u32 [
+          [ "span" [ ] ] notes i get #u8 2 get 'lyric get rpush rpush
+        ] each-index rpush rpush leave
+    ] each-kv )
   #c "Use audio time for both the highlighted word and the formant cursor.
       A repeated word still gets its own position in the phrase."
   meter-frame (
@@ -602,15 +618,40 @@
   #c "The playhead follows only strips that still own an instrument."
   upcoming-view (
     [ "div" ] [ "class" "upcoming" "role" "group" "aria-label" ] label rpush rpush )
+  #c "Keep the grid as a moving ruler. Stack simultaneous glyphs at
+      their shared onset and stop each column before the next one."
+  markers [ ]
+  event-strip? ( markers size #i32 0 > )
+  columns (
+    { } markers [
+      lpop swap #u8 0 get
+      over2 over2 [ ] get-or swap rpush set
+    ] each >vec )
+  column-view (
+    { } 'left >sym groups i get #u8 0 get >f64 set
+        'glyphs >sym groups i get #u8 1 get set
+        'right >sym groups i #u32 1 + [ #f64 1 ] get-or #u8 0 get >f64 set enter
+    [ "b" ] [ "class" "onset" "data-step" ] left cells size >f64 * >str rpush
+    "style" rpush "left:" left #f64 100 * >str + "%;width:" +
+      right left - #f64 1 cells size >f64 / over over > [ swap ] when drop
+      #f64 100 * >str + "%" + rpush rpush
+    glyphs [
+      [ "span" ] [ "class" ] over2 "x" = [ "soft" ] [ "" ] if rpush rpush swap rpush rpush
+    ] each leave )
   strip-view (
-    [ "span" ] [ "role" "img" "class" ] "strip " voice + live ! [ " preview" + ] when rpush
+    [ "span" ] [ "role" "img" "class" ] "strip " voice + live ! [ " preview" + ] when
+        event-strip? [ " events" + ] when rpush
         "data-voice" rpush voice rpush "aria-label" rpush label rpush
         "title" rpush title rpush rpush
     cells size >u32 [
       [ "i" ] [ "class" ] cells i get #u8 1 get
           live i >i64 step = & [ " current" + ] when rpush rpush
-          cells i get #u8 0 get rpush rpush
-    ] each-index )
+          event-strip? [ "" ] [ cells i get #u8 0 get ] if rpush rpush
+    ] each-index
+    event-strip? [
+      { } 'groups >sym columns set enter
+      groups size >u32 [ column-view rpush ] each-index leave
+    ] when )
 
   #c "Maximum cached spectrograms, fallback color and offline rendering error."
   preview-settings [ #u8 24 "#eee" "Spectrogram unavailable" ]
@@ -869,7 +910,10 @@
       [ 'depth 'gain #f64 0 ] audio-node
       [ 'depth 'gain 'setValueAtTime #f64 0 ] delay #f64 0.1 + rpush audio-ramp
       [ 'depth 'gain 'linearRampToValueAtTime ] depth rpush delay #f64 0.32 + rpush audio-ramp
-      'lfo 'depth wire [ 'depth 'source 'detune ] audio-connect
+      'lfo 'depth wire
+      layer 'unison has [
+        bank [ #u8 0 get [ 'depth ] swap rpush 'detune rpush audio-connect ] each
+      ] [ [ 'depth 'source 'detune ] audio-connect ] if
       [ 'lfo ] delay rpush audio-start
       [ 'lfo ] delay length + rpush audio-stop
     ] when leave )
@@ -878,26 +922,53 @@
     vibrato
     voice 'mode get 'vocoder = [ vocoder ] [ 'source 'spoken vowels ] if
     leave 'spoken )
+  #c "Detune, pan and sum before the common filter or vocal tract.
+      Each row holds an oscillator ID, fraction of the spread, pan and weight."
+  bank [
+    [ 'left-far   #f64 -1      #f64 -0.85 #f64 0.16 ]
+    [ 'left-near  #f64 -0.4375 #f64 -0.38 #f64 0.21 ]
+    [ 'centre     #f64  0      #f64  0    #f64 0.26 ]
+    [ 'right-near #f64  0.4375 #f64  0.38 #f64 0.21 ]
+    [ 'right-far  #f64  1      #f64  0.85 #f64 0.16 ]
+  ]
+  oscillator (
+    [ ] swap rpush nodes 'tone get #u8 0 get rpush wave rpush audio-node )
+  pitch-curve ( layer nodes 'tone get #u8 1 get get )
+  detuned (
+    { } swap 'row >sym swap set enter
+    { } 'id >sym row #u8 0 get set
+        'ratio >sym #f64 2 layer 'unison get >f64 row #u8 1 get * #f64 1200 / ^ set enter
+    id oscillator
+    id 'frequency pitch-curve [
+      dup 'value get >f64 ratio * 'value swap set
+    ] map automate
+    [ 'weight 'gain ] row #u8 3 get rpush audio-node
+    [ 'width 'stereo ] row #u8 2 get rpush audio-node
+    id 'weight wire 'weight 'width wire 'width 'source wire
+    [ ] id rpush delay rpush audio-start
+    [ ] id rpush delay layer 'duration get >f64 + rpush audio-stop
+    leave leave )
   audio-layer (
     { } swap 'layer >sym swap set enter
     layer 'route get size #i32 0 > [
       { } 'wave >sym layer 'wave get set 'delay >sym layer 'delay get >f64 set enter
-      wave 'noise = [
-        [ 'source ] nodes 'noise get #u8 0 get rpush audio-node
-      ] [
-        [ 'source ] nodes 'tone get #u8 0 get rpush wave rpush audio-node
-        'source 'frequency layer nodes 'tone get #u8 1 get get automate
-      ] if
+      [ [ wave 'noise = ] [ [ 'source ] nodes 'noise get #u8 0 get rpush audio-node ]
+        [ layer 'unison has ] [
+          [ 'source 'gain #f64 1 ] audio-node bank [ detuned ] each ]
+        [ 'source oscillator 'source 'frequency pitch-curve automate ]
+      ] cond
       layer 'voice has [ articulate ] [ 'source ] if layer 'route get
       [ dup size #i32 0 > ] [ lpop rot swap audio-stage swap ] while drop drop
       layer 'voice has [
-        [ 'gain 'tap ] layer 'voice get 'mode get rpush
+        [ 'gain 'tap ] layer 'voice get dup 'mode get 'meter swap get-or rpush
           [ #u32 2048 #f64 -85 #f64 -15 #f64 0.57 ] + audio-node
       ] when
-      [ 'source ] delay rpush wave 'noise = [
-        layer nodes 'noise get #u8 1 get get >f64 tape-seconds >f64 * rpush
-      ] when audio-start
-      [ 'source ] delay layer 'duration get >f64 + rpush audio-stop leave
+      layer 'unison has ! [
+        [ 'source ] delay rpush wave 'noise = [
+          layer nodes 'noise get #u8 1 get get >f64 tape-seconds >f64 * rpush
+        ] when audio-start
+        [ 'source ] delay layer 'duration get >f64 + rpush audio-stop
+      ] when leave
     ] when leave )
   audio-step (
     { } graph size >u32 [ graph i get lpop swap set ] each-index
@@ -960,15 +1031,15 @@
       { } 'bins >sym samples size >f64 #f64 2 * rate >f64 / set
           'last-bin >sym samples size >u32 #u32 1 - set enter
       voice 'mode get 'vocoder = [
-        [ 'linearGradient [ 'id 'vocoder-fill 'gradientUnits 'userSpaceOnUse 'x1 "0" 'y1 "91" 'x2 "0" 'y2 "4" ]
-          [ 'stop [ 'offset "0" 'stop-color "#633294" ] ] [ 'stop [ 'offset ".8" 'stop-color "#dbadff" ] ]
-          [ 'stop [ 'offset "1" 'stop-color "#fff" ] ] ] rpush
-        [ 'path ] [ 'fill "url(#vocoder-fill)" 'd ] meter-bars rpush rpush rpush
+        [ 'linearGradient ] [ 'id ] id "-fill" + rpush [ 'gradientUnits 'userSpaceOnUse 'x1 "0" 'y1 "91" 'x2 "0" 'y2 "4" ] + rpush
+          [ 'stop [ 'offset "0" 'stop-color "#633294" ] ] rpush [ 'stop [ 'offset ".8" 'stop-color "#dbadff" ] ] rpush
+          [ 'stop [ 'offset "1" 'stop-color "#fff" ] ] rpush rpush
+        [ 'path ] [ 'fill ] "url(#" id + "-fill)" + rpush 'd rpush meter-bars rpush rpush rpush
       ] [
-        [ 'linearGradient [ 'id 'formant-fill 'gradientUnits 'userSpaceOnUse 'x1 "0" 'y1 "91" 'x2 "0" 'y2 "4" ]
-          [ 'stop [ 'offset "0" 'stop-color "#1e544e" ] ] [ 'stop [ 'offset ".8" 'stop-color "#7ff0db" ] ]
-          [ 'stop [ 'offset "1" 'stop-color "#fff" ] ] ] rpush
-        [ 'path ] [ 'fill "url(#formant-fill)" 'fill-opacity ".52" 'stroke "#8ff9df" 'd ] meter-trace rpush rpush rpush
+        [ 'linearGradient ] [ 'id ] id "-fill" + rpush [ 'gradientUnits 'userSpaceOnUse 'x1 "0" 'y1 "91" 'x2 "0" 'y2 "4" ] + rpush
+          [ 'stop [ 'offset "0" 'stop-color "#1e544e" ] ] rpush [ 'stop [ 'offset ".8" 'stop-color "#7ff0db" ] ] rpush
+          [ 'stop [ 'offset "1" 'stop-color "#fff" ] ] rpush rpush
+        [ 'path ] [ 'fill ] "url(#" id + "-fill)" + rpush [ 'fill-opacity ".52" 'stroke "#8ff9df" 'd ] + meter-trace rpush rpush rpush
       ] if leave
     ] when
     formants size >u32 [

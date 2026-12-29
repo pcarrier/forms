@@ -19,10 +19,18 @@ test("source pulses align independent voices and repeated or odd-length patterns
   expect(steps[0].map(([at]) => source[at])).toEqual(["X", "x"]);
 });
 
+test("harmony pulses the original degrees even when the chord root moves", () => {
+  const source = '"5...3.1.5...8..." harmony chord';
+  for (const [bar, notes] of ["5...3.1.5...8...", "3...8.6.3...6...", "8...6.4.8...4..."].entries()) {
+    expect(pulses(source, "chord", notes, bar).join("")).toBe("5...3.1.5...8...");
+  }
+  expect(pulses(source, "chord", ".5..............")[1]).toBe("chord");
+});
+
 test("nested sequence pulses identify the written note even at fractional subdivisions", () => {
   const seq = "[ X [ x x ] . X ] seq kick";
   const single = "X...x.x.....X...";
-  expect(pulses(seq, "kick", single)).toEqual([...single].map(note => note === "." ? "" : note));
+  expect(pulses(seq, "kick", single).join("")).toBe("Xxx.X");
   const alt = '[ [ X . ] [ x X x ] ] alt kick';
   const hits = sourceSteps(alt, [{ voice: "kick", notes: "x....X.....x....", live: true }], 1);
   expect(hits[5]).toEqual([[alt.lastIndexOf("X"), 1]]);
@@ -38,10 +46,28 @@ test("computed or changed patterns pulse the voice only on hits, never comments,
 
 test("slowed, compressed and reversed phrases use the source positions for this bar", () => {
   const slow = "[ 1 . 2 3 ] two slow chord";
-  expect(pulses(slow, "chord", "1...")).toEqual(["1", "", "", ""]);
+  expect(pulses(slow, "chord", "1...")).toEqual(["1", "", ".", ""]);
   expect(pulses(slow, "chord", "2.3.", 1)).toEqual(["2", "", "3", ""]);
   const fast = "[ 1 5 ] two fast four every [ rev ] when bass";
   expect(pulses(fast, "bass", "1515", 2)).toEqual([..."1515"]);
   expect(pulses(fast, "bass", "5151", 3)).toEqual([..."5151"]);
   expect(pulses(fast, "bass", "3131", 3)).toEqual(["bass", "bass", "bass", "bass"]);
+});
+
+test("query markers pulse fractional onsets and both members of a simultaneous chord", () => {
+  const source = "[ [ 1 3 5 ] [ 8 . ] ] stack harmony pluck";
+  const steps = sourceSteps(source, [{
+    voice: "pluck", live: true, notes: "6....8.....3....",
+    markers: [[0, "6"], [0, "6"], [1 / 3, "8"], [2 / 3, "3"]],
+  }], 3);
+  expect(steps[0].map(([i]) => source[i])).toEqual(["1", "8"]);
+  expect(steps[5.333333]).toEqual([[source.indexOf("3"), 1]]);
+  expect(steps[10.666667]).toEqual([[source.indexOf("5"), 1]]);
+});
+
+test("a rest in a triplet gets a fractional cursor without a musical onset", () => {
+  const code = "[ x . X ] seq kick";
+  const steps = sourceSteps(code, [{ voice: "kick", notes: "x..........X....", markers: [[0, "x"], [2 / 3, "X"]], live: true }], 0);
+  expect(steps[5.333333]).toEqual([[code.indexOf("."), 1]]);
+  expect(steps[10.666667]).toEqual([[code.indexOf("X"), 1]]);
 });

@@ -5,7 +5,6 @@ import type { Master, Patch } from "../synth";
 export const barStepLimit = 1_000_000;
 
 export type Plot = {
-  meter?: string;
   voice: string; viewBox: string; title: string; lines: string[];
   patch: Patch; duration: number;
   scan: { frames: number; width: number; start: number; stride: number };
@@ -13,6 +12,8 @@ export type Plot = {
     bands: { k: number; mix: number; label: string }[]; palette: [number, string][] };
 };
 export type Pattern = {
+  markers?: [number, string][];
+  decisions?: [string, number][];
   voice: string; notes: string; live: boolean; title: string; label: string; cells: [string, string][];
 };
 export type Score = {
@@ -20,6 +21,7 @@ export type Score = {
   seconds: number[];
   clock: { offsets: number[]; start: number; ahead: number; repeat: number };
   steps: Patch[][];
+  cues: [voice: string, offset: number][][];
   next: number;
   master: Master;
 };

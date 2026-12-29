@@ -1,9 +1,10 @@
 import type { VM } from "../wat/runtime.js";
 import { Type, unpack } from "./sap";
 import type { Slider } from "./slider";
+import { signalNames } from "./picture/signals";
 
 export type Job = {
-  program: string; width?: number; height?: number; time?: number;
+  program: string; width?: number; height?: number; time?: number; signals?: number[];
   picture?: { setup: string; library: string; compiler?: string; webgpu?: boolean };
 };
 
@@ -24,9 +25,9 @@ export function prepare(vm: VM, setup: string, program: string) {
 export const pictureX = (column: number, width: number, height: number) => (2 * column + 1 - width) / height;
 export const pictureY = (row: number, height: number) => (height - 2 * row - 1) / height;
 
-// In picture mode the only host functions read coordinates, do math or
-// write to the next pixel of a private buffer. The Form program drives the loop.
-export function run(vm: VM, { program, width = 0, height = width * 3 / 4, time = 0 }: Job) {
+// The Form program drives the loop. Concert adds read-only audio inputs
+// after the usual coordinates, math functions and pixel sink.
+export function run(vm: VM, { program, width = 0, height = width * 3 / 4, time = 0, signals }: Job) {
   vm.init();
   const pixels = new Uint8ClampedArray(width * height * 4);
   let i = 0;
@@ -48,6 +49,7 @@ export function run(vm: VM, { program, width = 0, height = width * 3 / 4, time =
       pixels[j + 3] = 255;
       return i < width * height;
     },
+    ...(signals && Object.fromEntries(signalNames.map((name, j) => [name, () => signals[j]]))),
   });
   vm.recv(0, 0, program);
   // Count full STORK expansions per pixel, including cached roll and pick pairs.
@@ -60,4 +62,17 @@ export function run(vm: VM, { program, width = 0, height = width * 3 / 4, time =
   }
   if (stack.length !== 2 || stack[1][0] !== Type.Str) throw Error("Leave one string on the stack.");
   return stack[1][1] as string;
+}
+
+export type Pixels = ImageBitmap | Uint8ClampedArray<ArrayBuffer>;
+export function draw(target: HTMLCanvasElement, pixels: Pixels, width: number) {
+  const height = pixels instanceof Uint8ClampedArray ? pixels.length / (4 * width) : pixels.height;
+  if (target.width !== width) target.width = width;
+  if (target.height !== height) target.height = height;
+  const ctx = target.getContext("2d", { willReadFrequently: false })!;
+  if (pixels instanceof Uint8ClampedArray) ctx.putImageData(new ImageData(pixels, width), 0, 0);
+  else {
+    ctx.drawImage(pixels, 0, 0);
+    pixels.close();
+  }
 }

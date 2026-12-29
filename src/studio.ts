@@ -3,7 +3,7 @@ import { createController } from "./evaluate";
 import { editor, setPrelude, updateVocabulary } from "./editor";
 import { source } from "./sources";
 import StudioWorker from "./studio-worker.ts?worker";
-import { type Job, pictureX, pictureY } from "./studio-run";
+import { type Job, type Pixels, draw, pictureX, pictureY } from "./studio-run";
 import { viewer } from "./picture/viewer";
 import type { Slider } from "./slider";
 
@@ -71,7 +71,6 @@ function cancel() {
     busy = false;
   }
 }
-type Pixels = ImageBitmap | Uint8ClampedArray<ArrayBuffer>;
 function submit(job: Job, done: (result: string | Pixels, width: number) => void) {
   worker ??= new StudioWorker();
   busy = true;
@@ -114,18 +113,6 @@ function submit(job: Job, done: (result: string | Pixels, width: number) => void
     done(data.result, data.width);
   };
   worker.postMessage(job);
-}
-
-function draw(target: HTMLCanvasElement, pixels: Pixels, width: number) {
-  const height = pixels instanceof Uint8ClampedArray ? pixels.length / (4 * width) : pixels.height;
-  if (target.width !== width) target.width = width;
-  if (target.height !== height) target.height = height;
-  const ctx = target.getContext("2d", { willReadFrequently: false })!;
-  if (pixels instanceof Uint8ClampedArray) ctx.putImageData(new ImageData(pixels, width), 0, 0);
-  else {
-    ctx.drawImage(pixels, 0, 0);
-    pixels.close();
-  }
 }
 
 let preset = "", program = "", playing = false, animation = 0;
