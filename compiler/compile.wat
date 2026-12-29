@@ -6,8 +6,9 @@
 (global $inputs (mut i32) (i32.const 0))
 (global $active (mut i32) (i32.const 0))
 (global $output (mut i32) (i32.const 0))
+(global $mapKeyKind (mut i32) (i32.const 0))
 
-;; Internal kinds 60 and 61 are read-only F64 and Str vectors.
+;; Internal kinds 60, 61 and 64 are read-only F64, Str and U32 vectors.
 ;; 62 and 63 are the single writable vector or map returned by run.
 (func $builder (param $v i32) (result i32)
   (local $k i32)
@@ -48,7 +49,15 @@
   call $pop call $builder local.tee $c call $kind local.set $k
   local.get $c call $loadLocal local.get $key call $loadLocal
   local.get $k i32.const 63 i32.eq if
-    local.get $key i32.const 9 call $is drop
+    ;; A single map is built across all branches and loop iterations.
+    ;; Its first access fixes the key type, even if it is only a lookup.
+    local.get $key call $kind local.tee $k i32.const 9 i32.ne
+    local.get $k i32.const 17 i32.ne i32.and if (@fail "expected Str or U32 map key") return end
+    global.get $mapKeyKind if
+      local.get $key global.get $mapKeyKind call $is i32.eqz if return end
+    end
+    local.get $k global.set $mapKeyKind
+    i32.const 0x41 local.get $k i32.const 17 i32.eq call $indexed
     local.get $value if
       i32.const 63 call $exclusive
       local.get $value i32.const 17 call $is drop
@@ -60,11 +69,12 @@
     end
     global.get $idxGet call $invoke i32.const 17 call $produce return
   end
-  local.get $k i32.const 60 i32.sub i32.const 2 i32.gt_u
+  local.get $k i32.const 60 i32.sub i32.const 2 i32.gt_u local.get $k i32.const 64 i32.ne i32.and
   local.get $op i32.const 31 i32.ne i32.or if (@fail "unsupported collection operation") return end
   local.get $key i32.const 17 call $is drop
-  local.get $k i32.const 61 i32.eq if
-    global.get $idxGetString call $invoke i32.const 9 call $produce return
+  local.get $k i32.const 61 i32.eq local.get $k i32.const 64 i32.eq i32.or if
+    global.get $idxGetString call $invoke
+    i32.const 9 i32.const 17 local.get $k i32.const 61 i32.eq select call $produce return
   end
   global.get $idxGetFloat call $invoke i32.const 48 call $produce)
 
@@ -77,6 +87,15 @@
   local.get $k i32.const 3 i32.eq local.get $op i32.const 74 i32.eq i32.and i32.or
   i32.eqz if (@fail "expected numeric operands") return end
   local.get $a call $loadLocal local.get $b call $loadLocal
+  local.get $op i32.const 70 i32.eq local.get $op i32.const 67 i32.eq local.get $k i32.const 17 i32.eq i32.and i32.or if
+    local.get $k i32.const 17 i32.ne if (@fail "expected U32 operands for /%") return end
+    i32.const 0x6e call $emit local.get $k call $produce ;; i32.div_u
+    local.get $op i32.const 70 i32.eq if
+      local.get $a call $loadLocal local.get $b call $loadLocal
+      i32.const 0x70 call $emit local.get $k call $produce ;; i32.rem_u
+    end
+    return
+  end
   local.get $k call $wasmType local.set $t
   local.get $op i32.const 67 i32.le_u if
     local.get $op i32.const 67 i32.eq local.get $t i32.const 0x7e i32.ge_u i32.and if
@@ -240,6 +259,7 @@
     local.get $op call $collection return
   end
   local.get $op i32.const 64 i32.sub i32.const 3 i32.le_u
+  local.get $op i32.const 70 i32.eq i32.or
   local.get $op i32.const 72 i32.eq i32.or
   local.get $op i32.const 74 i32.sub i32.const 1 i32.le_u i32.or if
     local.get $op call $math return
@@ -309,6 +329,7 @@
   i32.const 0 global.set $resultKind
   i32.const 0 global.set $shading
   i32.const 0 global.set $output
+  i32.const 0 global.set $mapKeyKind
   call $map global.set $symbols
   call $map global.set $inputs
   call $vec global.set $contexts
@@ -334,6 +355,7 @@
     local.get $k call $numIsInt local.get $k i32.const 3 i32.eq i32.or
     local.get $k i32.const 48 i32.sub i32.const 1 i32.le_u i32.or
     local.get $k i32.const 60 i32.sub i32.const 1 i32.le_u i32.or
+    local.get $k i32.const 64 i32.eq i32.or
     i32.eqz if (@fail "unsupported input kind") return end
     global.get $inputs local.get $key local.get $k global.get $params call $len i64.extend_i32_u call $num call $mset
     global.get $params local.get $k call $wasmType call $byte
@@ -365,5 +387,6 @@
     local.get $k global.set $resultKind
   end
   local.get $v call $loadLocal
+  global.get $mapKeyKind i32.const 17 i32.eq if global.get $idxMarkU32Keys call $invoke end
   i32.const 0x0b call $emit
   local.get $k call $moduleBytes)

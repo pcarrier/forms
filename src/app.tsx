@@ -137,13 +137,18 @@ function App({ worker }: { worker: Worker }) {
           }}>
             {compilation?.busy ? "cancel" : "compile & run Wasm"}
           </button>
-          <output className={compilation?.error ? "error" : compilation && !compilation.busy ? "result" : undefined}>
-            {compilation?.text ?? "Try factorial or squares. Leave one result on a fresh stack."}
+          <output className={compilation?.error ? "error" : compilation && !compilation.busy ? "result" : undefined}
+            data-multiline={compilation?.multiline ? "" : undefined}
+            title={compilation?.multiline ? compilation.text : undefined}>
+            {compilation?.multiline ?? compilation?.text ?? "Fresh stack with STORK and same-origin fetch. Page JavaScript is disabled."}
           </output>
           {compilation?.download && (
-            <a href={compilation.download.url} download="program.wasm">
-              download .wasm ({compilation.download.size} bytes)
-            </a>
+            <span>
+              <a href={compilation.download.url} download="program.wasm">
+                download .wasm ({compilation.download.size.toLocaleString()} bytes)
+              </a>
+              {compilation.download.includesStorm && " · includes STORM"}
+            </span>
           )}
         </div>
         <p>

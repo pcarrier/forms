@@ -33,9 +33,9 @@ export function instantiate(bytes, signature, resultKind) {
     const args = params.map(([name, type]) => {
       if (!Object.hasOwn(inputs, name)) throw new TypeError(`Missing input ${name}`);
       const value = inputs[name];
-      if (type !== "f64[]" && type !== "str[]") return scalar(name, type, value);
-      const floats = type === "f64[]";
-      if (!Array.isArray(value) && !(floats && value instanceof Float64Array)) {
+      if (type !== "f64[]" && type !== "str[]" && type !== "u32[]") return scalar(name, type, value);
+      const floats = type === "f64[]", integers = type === "u32[]";
+      if (!Array.isArray(value) && !(floats && value instanceof Float64Array) && !(integers && value instanceof Uint32Array)) {
         throw new TypeError(`Expected ${type} for ${name}`);
       }
       const start = align(size);
@@ -43,7 +43,8 @@ export function instantiate(bytes, signature, resultKind) {
       size = start + 8 + value.length * (floats ? 8 : 4);
       const data = [];
       for (const item of value) {
-        if (floats) {
+        if (integers) scalar(name, "u32", item);
+        else if (floats) {
           if (typeof item !== "number") throw new TypeError(`Expected f64[] for ${name}`);
         } else {
           if (typeof item !== "string" || !item.isWellFormed()) throw new TypeError(`Expected str[] for ${name}`);
@@ -52,13 +53,13 @@ export function instantiate(bytes, signature, resultKind) {
           size += 4 + bytes.length;
         }
       }
-      vectors.push({ start, floats, value: floats ? value : data });
+      vectors.push({ start, floats, integers, value: floats || integers ? value : data });
       return start;
     });
     if (Object.keys(inputs).length !== params.length) throw new TypeError("Unexpected input");
 
     const out = align(size);
-    let capacity = options.capacity ?? (resultKind === 12 ? 2 * longest + 1 : Math.max(longest, 16));
+    let capacity = options.capacity ?? Math.max(16, resultKind === 12 ? 2 * longest + 1 : longest);
     if (!Number.isSafeInteger(capacity) || capacity < 0) throw new RangeError("Invalid output capacity");
     if (resultKind === 12) capacity = 2 ** Math.ceil(Math.log2(Math.max(1, capacity)));
     const end = out + (resultKind === 12 ? 4 + 12 * capacity : resultKind === 11 ? 8 + 8 * capacity : 0);
@@ -66,13 +67,14 @@ export function instantiate(bytes, signature, resultKind) {
     const extra = end - memory.buffer.byteLength;
     if (extra > 0) memory.grow(Math.ceil(extra / 65536));
     const view = new DataView(memory.buffer);
-    for (const { start, floats, value } of vectors) {
+    for (const { start, floats, integers, value } of vectors) {
       view.setUint32(start, value.length, true);
       const width = floats ? 8 : 4;
       let next = start + 8 + width * value.length;
       for (let i = 0; i < value.length; i++) {
         const p = start + 8 + width * i;
         if (floats) view.setFloat64(p, value[i], true);
+        else if (integers) view.setUint32(p, value[i], true);
         else {
           view.setUint32(p, next, true);
           view.setUint32(next, value[i].length, true);
@@ -90,9 +92,10 @@ export function instantiate(bytes, signature, resultKind) {
       if (resultKind !== 11 && resultKind !== 12) return raw;
       const p = raw >>> 0;
       if (resultKind === 11) return Array.from({ length: u32(p) }, (_, i) => view.getFloat64(p + 8 + i * 8, true));
-      return Object.fromEntries(Array.from({ length: u32(p) }, (_, i) => {
+      const header = u32(p), numeric = header >>> 31;
+      return Object.fromEntries(Array.from({ length: header & 0x7fffffff }, (_, i) => {
         const key = u32(p + 4 + i * 8);
-        return [decoder.decode(new Uint8Array(view.buffer, key + 4, u32(key))), u32(p + 8 + i * 8)];
+        return [numeric ? key : decoder.decode(new Uint8Array(view.buffer, key + 4, u32(key))), u32(p + 8 + i * 8)];
       }));
     }
     return { run: () => exports.run(out, capacity, ...args), read };

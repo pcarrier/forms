@@ -24,6 +24,9 @@ export function withBrowser(vm, post = js => self.postMessage({ js })) {
         return YIELD;
       }] });
     },
+    // Compiled entry points return a SAP result even when a host word
+    // yields. Retrieve that first request before resuming with advance.
+    pendingFetch: () => request,
     advance(slot, steps) {
       request = null;
       vm.advance(slot, steps);

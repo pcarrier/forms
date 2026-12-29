@@ -15,3 +15,12 @@ export function getCompiler(): Promise<Compiler> {
     throw error;
   });
 }
+
+export async function compileProgram(source: string) {
+  const compile = await getCompiler();
+  return compile.program(source, async () => {
+    const response = await fetch(new URL("../wasm/runtime.wasm", import.meta.url));
+    if (!response.ok) throw Error("Could not load the STORM runtime.");
+    return response.arrayBuffer();
+  });
+}

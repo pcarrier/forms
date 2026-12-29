@@ -36,6 +36,10 @@ export interface VM {
   /** Clear data, queue one JSON literal then trusted code, and return [status, error, data].
    * With drain, return the command batch in place of data and consume it. */
   runJSON(program: string, json: string, steps: number, drain?: boolean): string | null;
+  /** Only on modules compiled with the linked runtime. Returns the SAP result. */
+  runCompiled(): string;
+  /** Stack as a STOR vector after runCompiled(). */
+  compiledStack(): string;
   advance(slot: number, steps: number): void;
   displayVM(slot: number): string | null;
   result(slot: number): string | null;

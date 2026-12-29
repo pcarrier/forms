@@ -3,6 +3,7 @@ import binaryen from "binaryen";
 import { assemble } from "../wat/assemble.mjs";
 import { formTokens } from "../src/syntax.ts";
 import { runtimeTemplate } from "./link.mjs";
+import { dynamicTemplate } from "./dynamic.mjs";
 import { shaderTemplate } from "./shader.mjs";
 
 const read = file => readFileSync(new URL(file, import.meta.url));
@@ -15,19 +16,27 @@ const library = Buffer.from([...formTokens(stork)]
 const runtime = runtimeTemplate(8192 + library.length);
 const shader = shaderTemplate(runtime.end);
 if (shader.end > 65536) throw Error("Compiler data overlaps the heap");
+const f = binaryen.Features;
+const features = f.BulkMemory | f.BulkMemoryOpt | f.Multivalue | f.SignExt | f.NontrappingFPToInt | f.MutableGlobals;
+const libraryData = `"${library.toString("hex").replace(/../g, "\\$&")}"`;
+const librarySize = `(global $librarySize i32 (i32.const ${library.length}))`;
+const dynamic = dynamicTemplate(assemble(`
+  (data $library ${libraryData})
+  ${librarySize}
+  ${read("dynamic-runtime.wat")}`), features);
 const source = assemble(`
-  (data (i32.const 8192) "${library.toString("hex").replace(/../g, "\\$&")}")
-  (global $librarySize i32 (i32.const ${library.length}))
+  (data (i32.const 8192) ${libraryData})
+  ${librarySize}
+  ${dynamic.wat}
+  ${read("dynamic.wat")}
   ${runtime.wat}
   ${shader.wat}
   ${read("emit.wat")}
   ${read("compile.wat")}
   ${read("shader.wat")}`);
-const mod = binaryen.parseText(source);
-const f = binaryen.Features;
-mod.setFeatures(f.BulkMemory | f.BulkMemoryOpt | f.Multivalue | f.SignExt | f.NontrappingFPToInt | f.MutableGlobals);
+const mod = binaryen.parseText(source, features);
 // Keep just the reader and Form operations the compiler uses.
-const keep = new Set(["memory", "alloc", "reset", "compile", "shader", "error", "resultKind"]);
+const keep = new Set(["memory", "alloc", "reset", "compile", "dynamic", "shader", "error", "resultKind"]);
 for (let i = mod.getNumExports(); i--;) {
   const { name } = binaryen.getExportInfo(mod.getExportByIndex(i));
   if (!keep.has(name)) mod.removeExport(name);
@@ -39,4 +48,5 @@ mod.dispose();
 const dir = new URL("../wasm/", import.meta.url);
 mkdirSync(dir, { recursive: true });
 writeFileSync(new URL("compiler.wasm", dir), bytes);
+writeFileSync(new URL("runtime.wasm", dir), dynamic.bytes);
 console.log("Form compiler assembled (" + bytes.length + " bytes)");

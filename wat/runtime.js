@@ -300,6 +300,12 @@ export default async function createVM(bytes) {
       const [code, length] = write(program, 6144, 8192);
       return readForm(vm.runJSON(input, size, code, length, steps, drain));
     },
+    runCompiled: () => readForm(vm.run()),
+    compiledStack() {
+      const text = readForm(vm.compiledStack());
+      if (text === null) throw RangeError("STOR depth limit");
+      return text;
+    },
     advance: vm.advance,
     displayVM: slot => readForm(vm.displayVM(slot)),
     result: slot => readForm(vm.result(slot)),

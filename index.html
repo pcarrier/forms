@@ -325,13 +325,6 @@ greet leave</code>
           Small scopes replace only the names they define and restore the
           previous bindings on exit. Large scopes invalidate the cache at once.
         </p>
-        <p>
-          The <a href="https://nothing.pcarrier.com/posts/storm/">audio and word count benchmarks</a>
-          compare three builds of STORM. Download the
-          <a href="/benchmarks/storm-nim-os.wasm" download>Nim build</a>
-          or the WAT builds <a href="/benchmarks/storm-d08fc95.wasm" download>before</a>
-          and <a href="/benchmarks/storm-compact.wasm" download>after tuning</a>.
-        </p>
       </details>
       <details>
         <summary><h2>STORK <span>· STOR Kernel</span></h2></summary>
@@ -695,10 +688,52 @@ dup 'error has [ 'error get ] [ 'body get size ] if</code></pre>
           loading STORM.
         </p>
         <details>
-          <summary>What can I compile?</summary>
+          <summary>When does the program need STORM?</summary>
           <p>
-            The browser compiles the editor contents as a standalone
-            program with no inputs and one result. The
+            Try <strong>factorial</strong> and <strong>fibonacci</strong> in
+            the <a href="/toy">interactive VM</a>. Each compiles from the editor
+            with a fresh stack, STORK and same-origin <code>fetch</code>.
+            Page JavaScript stays disabled in the compiled worker. Factorial
+            compiles to a loop in a small module with no imports. Fibonacci
+            defines a recursive word. Its download says <strong>includes STORM</strong>.
+          </p>
+          <p>
+            For programs that need the full language, the compiler fetches
+            <code>runtime.wasm</code> (<!-- runtime brotli --> bytes with Brotli)
+            and links it into the output. It emits direct Wasm calls for
+            known top-level operations. Each call checks the current binding
+            and instruction stream. If either has changed, STORM evaluates
+            the actual instruction. Try redefining <code>swap</code>.
+          </p>
+          <pre><code>{ swap ( drop dup ) } enter
+#u8 3 #u8 4 swap leave</code>
+<samp>#u8 3 #u8 3</samp></pre>
+          <p>
+            The <a href="/sources/src/examples/doublings.stor">doublings</a>
+            example uses recursion to build a program at runtime. It keeps
+            one copy on the stack and runs the other with <code>eval</code>.
+            Four copies of <code>dup +</code> turn 3 into 48.
+          </p>
+          <pre><code>def doublings (
+  dup #u8 0 =
+  [ drop [ ] ]
+  [ #u8 1 - doublings [ dup + ] + ] if )
+#u8 4 doublings dup #u32 3 swap eval</code>
+<samp>[ dup + dup + dup + dup + ] #u32 48</samp></pre>
+          <p>
+            Continuations and branches that leave different numbers of
+            values also work this way. The linked module
+            exports <code>run()</code> and uses the same four host imports
+            as STORM. The <a href="/sources/wat/runtime.js">host adapter</a>
+            exposes the status, error and full stack through <code>runCompiled()</code>.
+            Compiled loops have no instruction budget. The browser demo stops
+            a run after five seconds. Use the interpreter for single stepping.
+          </p>
+        </details>
+        <details>
+          <summary>What fits in a typed module?</summary>
+          <p>
+            A typed program returns one result. The
             <a href="https://github.com/pcarrier/forms/tree/main/compiler#try-it">command-line tools</a>
             also let you declare typed inputs. The module exports
             <code>memory</code> and
@@ -711,7 +746,8 @@ dup 'error has [ 'error get ] [ 'body get size ] if</code></pre>
               and 64-bit integers, <code>#f32</code> and <code>#f64</code>.
               Arithmetic and comparisons require matching types. Integer
               <code>+</code>, <code>-</code> and <code>*</code> wrap at the
-              declared width. Division requires floats.</li>
+              declared width. Use <code>/</code> on floats or <code>#u32</code>
+              values, and <code>%</code> or <code>/%</code> on <code>#u32</code> values.</li>
             <li>Use <code>enter</code> and <code>leave</code> with static
               maps to define words. The compiler inlines known quotations.
               STORK names are reserved. <code>pick</code> and <code>roll</code>
@@ -719,23 +755,27 @@ dup 'error has [ 'error get ] [ 'body get size ] if</code></pre>
             <li>Both arms of <code>if</code> must leave the same stack types.
               A <code>while</code> test must preserve its inputs and add a
               boolean. Its body must preserve stack height and types.</li>
-            <li><code>get</code> reads vectors of doubles or strings by
+            <li><code>get</code> reads vectors of doubles, strings or <code>#u32</code> values by
               <code>#u32</code> index. Build one output vector of doubles
-              with <code>rpush</code> or a map from strings to
+              with <code>rpush</code> or a map from strings or <code>#u32</code> keys to
               <code>#u32</code> values with <code>set</code>. A write requires
               that no other reference to the old collection survives.</li>
           </ul>
           <p>
-            The compiler rejects recursion and code constructed at runtime.
             Reading a missing key or invalid index, or exceeding the output
             capacity, traps in Wasm.
-            Compiled loops have no instruction budget. The browser demo
-            stops a run after five seconds. Use STORM to step through a
-            program and inspect its instruction stream.
           </p>
         </details>
         <details>
           <summary>Compiling a single word</summary>
+          <p>
+            In <a href="/life">Life</a>, the worker compiles the
+            <a href="/sources/src/life-step.stor">neighbor tally and rule</a>.
+            Each live cell gives itself nine points and each wrapping neighbor one.
+            A score of three means birth, eleven or twelve means survival.
+            The worker computes all eighteen possible outcomes once. Open the
+            debugger to step through the same Form definitions in STORM.
+          </p>
           <p>
             In <a href="/plot">Shapes</a>, every pen move needs a sine
             and a cosine. The drawing worker compiles the

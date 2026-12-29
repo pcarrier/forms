@@ -34,9 +34,18 @@
 
 .toy-compiler output {
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  text-align: left;
+  max-width: 100%;
   max-height: 10em;
   overflow: auto;
 }
 
 .toy-compiler output.error { color: #ff9478; }
 .toy-compiler output.result { color: #a2e8ca; font-family: var(--mono); }
+.toy-compiler output[data-multiline] {
+  white-space: pre;
+  line-height: 1;
+  font-size: min(1em, 4.5vw);
+  max-height: min(50vh, 20em);
+}

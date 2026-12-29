@@ -117,6 +117,15 @@ test("bad input shapes fail at prepare, bounds and missing keys trap in Wasm", (
   assert.throws(missing.prepare({ words: ["a", "b"] }).run, WebAssembly.RuntimeError);
 });
 
+test("U32 division, remainder and /% preserve both unsigned results", () => {
+  const inputs = { x: 0xffffffff, y: 7 };
+  for (const [code, expected] of [["/", 613566756], ["%", 3], ["/% drop", 613566756], ["/% nip", 3]]) {
+    const program = build("x y " + code, { x: "u32", y: "u32" });
+    assert.equal(program.prepare(inputs).run(), expected);
+    assert.throws(program.prepare({ ...inputs, y: 0 }).run, WebAssembly.RuntimeError);
+  }
+});
+
 test("the signature fixes input widths and boolean conditions", () => {
   const signed = build("flag [ x y + ] [ x y - ] if", { flag: "bool", x: "i16", y: "i16" });
   assert.equal(signed.prepare({ flag: true, x: 32767, y: 1 }).run(), -32768);

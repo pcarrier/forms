@@ -1,0 +1,32 @@
+#c "A sparse Life board. Add one for each live neighbor and nine for
+    the live center. No empty cell can reach nine, even in a full ring."
+{
+  life-compiled? #f
+  north ( dup cols < [ cols rows #u32 1 - * + ] [ cols - ] if )
+  south ( cols + dup cols rows * >= [ cols rows * - ] when )
+  west  ( dup cols % #u32 0 = [ cols + ] when #u32 1 - )
+  east  ( #u32 1 + dup cols % #u32 0 = [ cols - ] when )
+
+  #c "scores index amount -- updated scores"
+  credit ( over2 over2 #u32 0 get-or + set )
+  neighbor ( #u32 1 credit )
+  sides ( swap over north neighbor over south neighbor swap )
+  column ( sides neighbor )
+  spread (
+    swap over west column over east column swap
+    sides #u32 9 credit )
+  tally (
+    { } #u32 0 [ dup population < ] [
+      swap cells over2 get spread swap #u32 1 +
+    ] while drop )
+
+  #c "One score in, one state out. Zero skips the cell. 1 = born,
+      2 = died, 3 = survived."
+  transition (
+    dup #u32 9 < [
+      #u32 3 = [ #u32 1 ] [ #u32 0 ] if
+    ] [
+      dup #u32 11 = swap #u32 12 = |
+      [ #u32 3 ] [ #u32 2 ] if
+    ] if )
+} enter

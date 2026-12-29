@@ -33,6 +33,8 @@ test("the homepage reports separate exact Brotli byte counts for the interpreter
   expect(home).toContain(`The WebAssembly module is ${compressed.toLocaleString("en-US")} bytes with Brotli.`);
   const compiler = brotliBytes(wasmAsset("compiler")).toLocaleString("en-US");
   expect(home).toContain(`<code>compiler.wasm</code> (${compiler} bytes`);
+  const runtime = brotliBytes(wasmAsset("runtime")).toLocaleString("en-US");
+  expect(home).toContain(`<code>runtime.wasm</code> (${runtime} bytes`);
   expect(home).not.toContain("bytes uncompressed");
 });
 
@@ -40,17 +42,23 @@ test("the separate compiler loads on demand and produces standalone Wasm", async
   const modules = [...files.keys()].filter(path => path.endsWith(".wasm")).sort();
   expect(modules).toEqual([
     expect.stringMatching(/^assets\/compiler-.*\.wasm$/),
+    expect.stringMatching(/^assets\/runtime-.*\.wasm$/),
     expect.stringMatching(/^assets\/storm-.*\.wasm$/),
   ]);
+  const [compiler, runtime] = modules;
+  expect(Buffer.from(wasmAsset("runtime"))).toEqual(readFileSync("wasm/runtime.wasm"));
   for (const [name, file] of files) {
-    if (/\.html$|^assets\/(?:canvas|ants|toy)-worker-.*\.js$/.test(name)) {
-      expect(file.code ?? Buffer.from(file.source).toString(), name).not.toContain(modules[0]);
-    }
+    if (!/\.html$|^assets\/.*\.js$/.test(name)) continue;
+    const text = file.code ?? Buffer.from(file.source).toString();
+    if (/\.html$|^assets\/(?:ants|toy)-worker-/.test(name)) expect(text, name).not.toContain(compiler);
+    // The lazy compiler chunks may contain the linker even if a page
+    // only uses the typed compiler. Only the playground calls it.
+    if (text.includes(runtime)) expect(name).toMatch(/^assets\/(?:toy-compiler-worker|compiler)-.*\.js$/);
   }
-  const fetch = vi.fn(async () => new Response(wasmAsset("compiler")));
+  const fetch = vi.fn(async url => new Response(wasmAsset(url.pathname.includes("runtime") ? "runtime" : "compiler")));
   vi.stubGlobal("fetch", fetch);
   try {
-    const { getCompiler } = await import("../src/compiler");
+    const { getCompiler, compileProgram } = await import("../src/compiler");
     expect(fetch).not.toHaveBeenCalled();
     const [compile, again] = await Promise.all([getCompiler(), getCompiler()]);
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -61,6 +69,12 @@ test("the separate compiler loads on demand and produces standalone Wasm", async
     const { module, instance } = await WebAssembly.instantiate(bytes);
     expect(WebAssembly.Module.imports(module)).toEqual([]);
     expect(instance.exports.run(0, 0, 7)).toBe(49);
+    // Only programs that need dynamic Form operations fetch the runtime template.
+    expect((await compileProgram("#u32 7 dup *")).resultKind).toBe(17);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect((await compileProgram("'hello")).resultKind).toBe(0);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[1][0].pathname).toMatch(/\/runtime(?:-[^/]+)?\.wasm$/);
   } finally {
     vi.unstubAllGlobals();
   }
@@ -92,6 +106,7 @@ function checkLinks(html) {
 test("each demo has separate Brotli bars for page sources and runtime", { timeout: brotliTimeout }, () => {
   const wasm = brotliBytes(wasmAsset("storm"));
   const compiler = brotliBytes(wasmAsset("compiler"));
+  const runtime = brotliBytes(wasmAsset("runtime"));
   const sizes = new Map();
   const nav = files.get("index.html").source.match(/<nav>(.*?)<\/nav>/s)[1];
   for (const [, page] of nav.matchAll(/href="\/(\w+)"/g)) {
@@ -108,9 +123,12 @@ test("each demo has separate Brotli bars for page sources and runtime", { timeou
           if (file.endsWith(".stor")) paths.add("sources/src/beats/" + file);
         }
       }
-      const compiles = i === 1 && ["picture", "concert", "toy", "plot", "beats", "ants"].includes(page);
+      const compiles = i === 1 && ["picture", "concert", "toy", "plot", "beats", "ants", "life"].includes(page);
+      const linksRuntime = i === 1 && page === "toy";
       expect(paths.has("sources/compiler/compile.wat"), page).toBe(compiles);
-      const totals = { WASM: (i ? wasm : 0) + (compiles ? compiler : 0), HTML: 0, CSS: 0, "TS/JS": 0, STOR: 0 };
+      expect(paths.has("sources/compiler/dynamic-runtime.wat"), page).toBe(linksRuntime);
+      const bytes = (i ? wasm : 0) + (compiles ? compiler : 0) + (linksRuntime ? runtime : 0);
+      const totals = { WASM: bytes, HTML: 0, CSS: 0, "TS/JS": 0, STOR: 0 };
       for (const path of paths) {
         const ext = path.split(".").at(-1);
         if (ext === "wat") continue;
@@ -146,6 +164,7 @@ test("the interactive VM lists its examples and inspector", () => {
   expect(links).toEqual(expect.arrayContaining([
     "stork.stor", "automaton.stor", ...examples.map(file => "sources/src/examples/" + file),
     "sources/toy.html", "sources/src/toy-worker.ts", "sources/src/main.tsx", "sources/src/app.tsx", "sources/src/storm.tsx",
+    "sources/src/toy-compiler.ts", "sources/src/toy-compiler-worker.ts", "sources/compiler/dynamic-runtime.wat",
   ]));
 });
 
@@ -154,6 +173,7 @@ test("Life links only to original sources", () => {
   const links = checkLinks(sources(html));
   expect(links).toEqual(expect.arrayContaining([
     "stork.stor", "life.stor", "sources/life.html", "sources/src/canvas-worker.ts", "sources/src/script.ts",
+    "sources/src/life-step.stor", "sources/src/life.ts", "sources/src/compiler.ts", "sources/compiler/compile.wat",
     "sources/wat/storm.wat", "sources/wat/canvas.js", "sources/wat/runtime.js",
   ]));
   expect(links.some((path) => path.includes("beats"))).toBe(false);
@@ -260,7 +280,8 @@ test("Beats shows the page, editor and audio sources and folds the runtime", () 
     "sources/wat/storm.wat", "sources/wat/form.wat", "sources/wat/heap.wat",
     "sources/wat/numeric.wat", "sources/wat/stor.wat", "sources/wat/snapshot.wat",
     "sources/src/compiler.ts", "sources/compiler/index.mjs", "sources/compiler/io.mjs",
-    ...readdirSync("compiler").filter(name => name.endsWith(".wat")).sort().map(name => "sources/compiler/" + name),
+    ...readdirSync("compiler").filter(name => name.endsWith(".wat") && name !== "dynamic-runtime.wat")
+      .sort().map(name => "sources/compiler/" + name),
   ]);
 });
 
@@ -269,6 +290,8 @@ test("the canvas worker excludes playground, plot and music code", () => {
   expect(chunks).toHaveLength(1);
   const code = Buffer.from(chunks[0].source ?? chunks[0].code).toString();
   expect(code).toContain("canvas-event");
+  expect(code).toContain("life-step");
+  expect(code).toMatch(/assets\/compiler-[\w-]+\.wasm/);
   for (const other of ["expected a same-origin URL", "Too many instructions.", "application/cbor+form"]) {
     expect(code).not.toContain(other);
   }

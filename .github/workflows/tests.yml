@@ -16,4 +16,4 @@ jobs:
         pnpm test run
         pnpm test:wat
         node compiler/build.mjs
-        node --test compiler/test.mjs
+        node --test compiler/*.test.mjs compiler/test.mjs

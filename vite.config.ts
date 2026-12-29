@@ -6,6 +6,7 @@ import { defineConfig, type Connect } from "vite";
 import react from "@vitejs/plugin-react";
 
 const sourcePath = (file: string) => `sources/${file}`;
+const dynamicRuntime = "compiler/dynamic-runtime.wat";
 
 // Compress shared files once, checking for edits when serving in development.
 const sizes = new Map<string, { data: Buffer; bytes: number }>();
@@ -43,8 +44,9 @@ function sourceChart(label: string, files: string[]) {
     .reduce((total, file) => total + brotliSize(file), 0);
   const vm = files.includes("wat/storm.wat") ? brotliSize("wasm/storm.wasm") : 0;
   const compiler = files.includes("compiler/compile.wat") ? brotliSize("wasm/compiler.wasm") : 0;
+  const template = files.includes(dynamicRuntime) ? brotliSize("wasm/runtime.wasm") : 0;
   const parts = ([
-    ["WASM", "#be9aff", vm + compiler],
+    ["WASM", "#be9aff", vm + compiler + template],
     ["HTML", "#ff9478", sum(/\.html$/)],
     ["CSS", "#76bbff", sum(/\.css$/)],
     ["TS/JS", "#65e9c5", sum(/\.(tsx?|m?js)$/)],
@@ -129,7 +131,8 @@ export default defineConfig(() => {
   const studios = ["picture", "text", "yourself"];
   const studioRuntime = { Browser: ["src/evaluate.ts", "src/sap.ts", "wat/runtime.js"], VM: vm };
   const compiler = ["src/compiler.ts", "compiler/index.mjs", "compiler/io.mjs",
-    ...readdirSync("compiler").filter(name => name.endsWith(".wat")).sort().map(name => "compiler/" + name)];
+    ...readdirSync("compiler").filter(name => name.endsWith(".wat")).sort()
+      .map(name => "compiler/" + name).filter(file => file !== dynamicRuntime)];
   const pages: Record<string, SourcePage> = {
     "/toy.html": {
       main: {
@@ -143,7 +146,7 @@ export default defineConfig(() => {
           "src/script.ts", "wat/browser.js", "src/fetch.ts", ...browser],
         Inspector: inspector,
         VM: vm,
-        Compiler: compiler,
+        Compiler: [...compiler, dynamicRuntime],
       },
     },
     "/factory.html": {
@@ -155,13 +158,14 @@ export default defineConfig(() => {
     },
     "/life.html": {
       main: {
-        Form: ["/stork.stor", "/life.stor"],
-        Page: ["life.html", ...shared],
+        Form: ["/stork.stor", "src/life-step.stor", "/life.stor"],
+        Page: ["life.html", "src/life.ts", ...shared],
       },
       runtime: {
         Browser: ["src/stor.ts", "src/canvas-worker.ts", "src/script.ts", "wat/browser.js", "wat/canvas.js", ...browser],
         Debugger: debuggerFiles,
         VM: vm,
+        Compiler: compiler,
       },
     },
     "/beats.html": {
@@ -239,6 +243,8 @@ export default defineConfig(() => {
     .map(file => [sourcePath(file), file]));
   return {
     assetsInclude: ["**/*.stor"],
+    // The WAT and compiler suites use Node's test runner.
+    test: { dir: "tests" },
     worker: { format: "es" },
     build: {
       rolldownOptions: { input: ["index.html", "demo.html", ...Object.keys(pages).map(page => page.slice(1))] },
@@ -269,7 +275,8 @@ export default defineConfig(() => {
         transformIndexHtml(html, { path }) {
           if (path === "/index.html") {
             return html.replace("<!-- wasm brotli -->", format(brotliSize("wasm/storm.wasm")))
-              .replace("<!-- compiler brotli -->", format(brotliSize("wasm/compiler.wasm")));
+              .replace("<!-- compiler brotli -->", format(brotliSize("wasm/compiler.wasm")))
+              .replace("<!-- runtime brotli -->", format(brotliSize("wasm/runtime.wasm")));
           }
           if (!pages[path]) return;
           if (html.includes("<!-- editor -->")) {

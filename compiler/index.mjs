@@ -4,10 +4,11 @@ export { instantiate } from "./io.mjs";
 const kinds = new Map([
   ["bool", 3], ["u64", 16], ["u32", 17], ["u16", 18], ["u8", 19],
   ["i64", 32], ["i32", 33], ["i16", 34], ["i8", 35],
-  ["f64", 48], ["f32", 49], ["f64[]", 60], ["str[]", 61],
+  ["f64", 48], ["f32", 49], ["f64[]", 60], ["str[]", 61], ["u32[]", 64],
 ]);
 const encode = new TextEncoder();
 const decode = new TextDecoder();
+class CompilerDiagnostic extends Error {}
 
 // Each compiler instance is reusable. The returned binaries own their data.
 export function createCompiler(bytes) {
@@ -18,14 +19,16 @@ export function createCompiler(bytes) {
     host: { parseFloat: (p, n, k) => parseFloatText(read(p, n), k) },
   });
   function input(text) {
-    const data = encode.encode(text);
+    if (typeof text !== "string" || !text.isWellFormed()) throw new TypeError("Expected STOR source");
+    return store(encode.encode(text));
+  }
+  function store(data) {
     const ptr = wasm.alloc(data.length);
     new Uint8Array(wasm.memory.buffer, ptr, data.length).set(data);
     return [ptr, data.length];
   }
 
   function compile(source, signature = {}) {
-    if (typeof source !== "string" || !source.isWellFormed()) throw new TypeError("Expected STOR source");
     const declarations = Object.entries(signature).map(([name, kind]) => {
       if (!name || !name.isWellFormed() || /[\s\p{Cc}\p{Cs}%#"'\\()[\]{}]/u.test(name)) {
         throw new TypeError("Invalid input name " + name);
@@ -40,13 +43,25 @@ export function createCompiler(bytes) {
   function output(result) {
     const header = new DataView(wasm.memory.buffer, result || wasm.error(), 12);
     const p = header.getUint32(8, true), n = header.getUint32(4, true);
-    if (!result) throw new Error(read(p, n));
+    if (!result) throw new CompilerDiagnostic(read(p, n));
     return new Uint8Array(wasm.memory.buffer, p, n).slice();
   }
   compile.shader = source => {
-    if (typeof source !== "string" || !source.isWellFormed()) throw new TypeError("Expected STOR source");
     wasm.reset();
     return output(wasm.shader(...input(source)));
+  };
+  compile.dynamic = (source, runtime) => {
+    wasm.reset();
+    return output(wasm.dynamic(...input(source), ...store(runtime instanceof Uint8Array ? runtime : new Uint8Array(runtime))));
+  };
+  compile.program = async (source, loadRuntime) => {
+    try {
+      return compile(source);
+    } catch (error) {
+      // Only a compiler diagnostic can mean that the stack is dynamic.
+      if (!(error instanceof CompilerDiagnostic)) throw error;
+      return { bytes: compile.dynamic(source, await loadRuntime()), resultKind: 0 };
+    }
   };
   return compile;
 }

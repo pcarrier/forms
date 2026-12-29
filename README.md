@@ -14,10 +14,10 @@ it with Binaryen. Run `pnpm build` for the static site in `dist/` and
 `pnpm preview` to serve it locally. Restart the dev server after editing WAT.
 
 The [experimental Form compiler](compiler/README.md) is a separate Wasm
-module. The browser loads it on demand for [standalone programs](#compiling-form-to-webassembly)
-in the interactive VM, the pen’s sine function in Shapes, distance calculations
-in the ant colony, spectrograms in Beats and Concert, and WebAssembly
-shaders in Picture and Concert.
+module. It compiles [programs in the interactive VM](#compiling-form-to-webassembly),
+the pen’s sine function in Shapes, distance calculations in the ant colony,
+[Life’s neighbor counts and rules](#how-life-advances), spectrograms in
+Beats and Concert, and WebAssembly shaders in Picture and Concert.
 
 The [homepage](https://formic.id/) lists ten playgrounds. The language
 reference follows the examples. Open a topic there or jump straight to
@@ -66,7 +66,7 @@ it using the links above.
   and do not count toward the current population.
 
   The **Sources** section below the board links to the Form programs, page
-  markup and styles, browser code and VM implementation.
+  markup and styles, browser code, VM and compiler.
 - `/factory` gives you eight orders to fill using six stack operations.
   The top crate is on the right. Select `swap` then `dup` for the first order.
   The [factory](src/factory/workspace.stor) runs each operation in STORM.
@@ -74,11 +74,12 @@ it using the links above.
   reproduces all 33 bytes. **Run output** feeds the result back as the next
   program. Try [Tick tock](src/yourself/clock.stor) and add a third word.
 - `/toy` opens the interactive VM with examples, stepping and stack inspection.
-  Select **factorial** or **squares** and **compile & run Wasm** to produce
-  a standalone module. Choose **download .wasm** to save it.
+  Choose **compile & run Wasm** with **factorial** for a module with no
+  imports or **fibonacci** for a recursive program that includes STORM.
+  Choose **download .wasm** to save either one.
   Try [fizzbuzz](src/examples/fizzbuzz.stor) to see how `cond` handles
   numbers divisible by both three and five.
-  Select **rule90** and submit to grow a Sierpiński triangle in the
+  Select **rule90** and **submit to STORM** to grow a Sierpiński triangle in the
   Data column. Change the seed or try rule 110. **rule30** downloads
   Rule 30 as a [CBOR program](public/rule30.cbor). Both examples fetch
   the same [Form renderer](public/automaton.stor) and run with page
@@ -104,14 +105,15 @@ Shift+F12 goes back one jump. Editing a definition preserves the trail.
 Use **×** to clear it.
 
 Expand a file in **Sources** to see it with syntax highlighting. The arrow
-opens the original file. **Sources** shows separate Brotli sizes for the page
-and its runtime. **Page**
-counts the main file list, examples and editable STOR blocks. **Runtime** counts
-the files in the folded list, including any debugger, with compiled Wasm
-counted in place of WAT source. The runtime bars on `/toy`, `/plot`, `/ants`,
-`/beats`, `/picture` and `/concert` include both `storm.wasm` and `compiler.wasm`. Each bar shows the
-language mix within that group. TS/JS includes TSX. The build compresses each original
-file separately at quality 11 and excludes third-party dependencies.
+opens the original file. **Page** counts the main file list, examples and
+editable STOR blocks. **Runtime** counts the files in the folded list,
+including the debugger and any optional modules. It counts compiled Wasm
+in place of WAT source. The bars on `/toy`, `/life`, `/plot`, `/ants`,
+`/beats`, `/picture` and `/concert` include both `storm.wasm` and
+`compiler.wasm`. Only `/toy` also counts the `runtime.wasm` template for
+programs that include STORM. Each bar shows the language mix within that
+group. TS/JS includes TSX. The build compresses each original file separately
+with Brotli at quality 11 and excludes third-party dependencies.
 
 Open **Interactive VM debugger** at the bottom of `/life`, `/beats`, `/concert` or `/plot` to
 inspect the running page’s VM. Expand entries in **Contexts**, **Data**
@@ -316,7 +318,9 @@ the display refreshes. The worker keeps at most one snapshot in flight.
 
 ### Running Life
 
-[The page](life.html) loads [life.stor](public/life.stor) as a single program.
+[The page](life.html) names [life.stor](public/life.stor) as its entry point.
+The [worker](src/canvas-worker.ts) loads STORK and the
+[Life rules](src/life-step.stor) before it runs that program.
 
 ```html
 <canvas></canvas>
@@ -326,8 +330,9 @@ the display refreshes. The worker keeps at most one snapshot in flight.
 
 The [browser adapter](wat/browser.js) binds `js` in Life and the interactive VM.
 The word consumes one source string and posts it to the page for execution.
-On `/toy`, check **allow page JavaScript** to enable it. Calling it while
-disabled faults. Workers without this adapter have no `js` binding.
+On `/toy`, check **allow page JavaScript** to enable it for **submit to STORM**.
+Calling it while disabled faults. The separate compilation worker has no
+`js` binding.
 
 The embedded worker enables JavaScript and the optional [canvas words](wat/canvas.js)
 separately. The first `js` instruction in [life.stor](public/life.stor) installs
@@ -352,9 +357,39 @@ drawings survive debugger steps and garbage collection.
 | `frame` | `milliseconds →` | Present the batch. Zero resumes immediately and −1 waits for input. |
 | `js` | `source →` | Send source text to the page for execution. |
 
+### How Life advances
+
+The board maps each live cell’s row-major `#u32` index to `#t`. In
+[life-step.stor](src/life-step.stor), `tally` gives one point to each
+of a live cell’s eight neighbors and nine points to the cell itself.
+Rows and columns wrap independently. Empty cells score 0–8 and live cells
+score 9–17. An empty cell surrounded by eight neighbors scores 8, while an
+isolated live cell scores 9.
+
+The [worker](src/canvas-worker.ts) compiles `tally` and `transition` once.
+The [Wasm adapter](src/life.ts) runs `transition` on all 18 possible scores
+to build a lookup table. For each preview, `board cols rows life-step`
+passes the live indices to the compiled tally as a `u32[]`. The adapter
+looks up each score and returns a map from cell index to state.
+
+| Score | State | Preview | Next board |
+| --- | --- | --- | --- |
+| 3 | 1 | Blue birth | Live |
+| 9–10 or 13–17 | 2 | Yellow death | Empty |
+| 11–12 | 3 | White survivor | Live |
+
+Other scores leave the cell empty and produce no entry.
+[life.stor](public/life.stor) draws the preview and builds the next board
+in one pass. The population label counts the current board. Opening the
+debugger makes `life-compiled?` return `#f`, so you can step through the
+same `tally` and `transition` definitions in STORM. The
+[worker tests](tests/life-worker.test.js) check both paths against a
+[cell-by-cell reference](tests/life-reference.js).
+
 ### Fetching programs in the playground
 
-The playground's [`fetch` binding](src/fetch.ts) takes a URL string or a
+Use **submit to STORM** for programs that fetch data. The playground’s
+[`fetch` binding](src/fetch.ts) takes a URL string or a
 map with a `'url` string. It yields while the worker makes a same-origin
 GET without credentials or redirects. The map accepts three optional keys.
 
@@ -928,16 +963,6 @@ when there’s no source declaration to show.
 **Sources** shows the page, editor and audio code.
 Expand **Runtime** for the worker and VM.
 
-### How Life advances
-
-Each live cell stores its eight wrapping neighbors once and its own position
-eight times. A single `frequencies` pass gives empty cells a score from 0 to 8
-and live cells a score from 8 to 16. The rules table marks births at 3 and
-survivors at 10 or 11. Only a score of 8 needs a membership check to tell
-an isolated live cell from an empty cell surrounded by eight neighbors.
-Survivors reuse their lists. The same pass draws the three colors and
-builds the next board. The rules and rendering decisions are in [life.stor](public/life.stor).
-
 ## STORM execution and the STORK vocabulary
 
 [STORM](wat/storm.wat) takes one form at a time from the instruction
@@ -1064,51 +1089,101 @@ traversal. Its former internal step `%41` is retired.
 
 ### Compiling Form to WebAssembly
 
-In the [interactive VM](https://formic.id/toy), choose **factorial** and
-**compile & run Wasm**. The compiler takes only the source in the editor.
-It has no access to the VM’s stack, loaded definitions or browser bindings.
-The worker allows 30 seconds to compile and five seconds to run. The
-**download .wasm** link remains available even if execution times out.
-Try [squares](src/examples/squares.stor) for a vector result. The demo
-reserves 65,536 slots for a collection.
+In the [interactive VM](https://formic.id/toy), select **factorial** and
+**compile & run Wasm**. Repeat with **fibonacci**. To see the code a recursive
+word builds and executes at runtime, try [doublings](src/examples/doublings.stor).
+It leaves both the quotation and the answer, `#u32 48`. Each run starts in
+a [fresh worker](src/toy-compiler-worker.ts) with STORK and an empty stack.
+The program sees only the editor contents. Use **submit to STORM** for
+the interactive stack, definitions from earlier submissions, optional
+page JavaScript and single stepping.
 
-The [compiler](compiler/compile.wat) reads STOR with the same
-[reader](wat/stor.wat) as STORM and uses the dictionary from
-[STORK](src/stork.stor). The [emitter](compiler/emit.wat) writes the
-Wasm binary directly. A standalone program leaves one result. Its module
-has no imports and runs without the interpreter or the compiler.
-The browser demo takes no inputs. The command line and JavaScript API
-let you declare a fixed input signature.
+The [compiler](compiler/compile.wat) shares STORM’s [STOR reader](wat/stor.wat)
+and uses [STORK](src/stork.stor) to resolve words. The compiler itself
+imports `host.parseFloat`. The [emitter](compiler/emit.wat) writes Wasm
+directly. The two examples show the two kinds of output.
 
-Try the [factorial example](src/examples/factorial.stor) from the
-repository root after `pnpm install`.
+| Example | Output | Calling convention |
+| --- | --- | --- |
+| [factorial](src/examples/factorial.stor) | Typed module with no imports | `run(out, capacity, …inputs)` returns one value. |
+| [fibonacci](src/examples/fibonacci.stor) | General module marked **includes STORM** | `run()` returns a pointer to a result containing the status, error and data stack. |
+
+Try both downloads locally or compile the examples from the repository
+root after `pnpm install`.
 
 ```sh
 node compiler/build.mjs
 node compiler/compile.mjs src/examples/factorial.stor wasm/factorial.wasm
+node compiler/compile.mjs src/examples/fibonacci.stor wasm/fibonacci.wasm
 node --input-type=module <<'JS'
 import { readFileSync } from "node:fs";
+import createVM from "./wat/runtime.js";
+
 const { instance } = await WebAssembly.instantiate(readFileSync("wasm/factorial.wasm"));
 console.log(instance.exports.run(0, 0)); // 2432902008176640000n
+
+const vm = await createVM(readFileSync("wasm/fibonacci.wasm"));
+const [status, error] = JSON.parse(vm.runCompiled());
+if (status[1] !== "HALT") throw Error(error[1] ?? status[1]);
+console.log(vm.compiledStack()); // [ #u64 75025 ]
 JS
 ```
+
+#### Typed programs
 
 In the factorial loop, `over` and `swap` rearrange references to Wasm
 locals at compile time. The multiplication becomes `i64.mul`. The two
 zeroes in `run(0, 0)` stand for the output buffer address and capacity.
-This program returns a scalar, so it needs no buffer.
+This program returns a scalar, so it needs no buffer. Try
+[squares](src/examples/squares.stor) for a vector result. The playground
+reserves 65,536 slots for a typed collection.
 
-The compiler checks both branches of `if` for matching stack types.
-A `while` test must leave its inputs intact and add a boolean. Its body
-must preserve stack height and types. Use balanced `enter` and `leave`
-with static dictionaries. Recursion, dynamic code construction and
-continuations are unsupported. Compiled loops have no step budget.
-Use STORM for single stepping and inspecting the instruction stream.
+The typed compiler checks both branches of `if` for matching stack types.
+A `while` test must preserve its inputs and add a boolean. Its body must
+preserve stack height and types. Use balanced `enter` and `leave` with
+static dictionaries. The command line accepts named inputs such as
+`samples=f64[]` and `count=u32`. Declaring inputs on the command line
+or calling `compile(source, signature)` in JavaScript selects the typed
+compiler. It reports unsupported operations at compile time.
+
+#### General programs
+
+Without declared inputs, the [command line](compiler/compile.mjs) and
+[playground](src/compiler.ts) use `compile.program(source, loadRuntime)`.
+It first tries typed compilation. If the compiler reports a diagnostic,
+the wrapper loads the matching `runtime.wasm` template and tries the
+[general compiler](compiler/dynamic.wat). A JavaScript type error or
+Wasm trap during compilation propagates directly. A returned
+`resultKind` of 0 identifies a module linked with STORM.
+
+The general compiler emits calls for the top-level forms and embeds the
+source and STORK in the module. The [linked runtime](compiler/dynamic-runtime.wat)
+checks the actual instruction and binding before using a predicted
+operation. STORM evaluates changes to the stream or definitions, including
+recursive calls and quotations built at runtime. The program can leave
+any number of values on the stack.
+
+The [JavaScript wrapper](wat/runtime.js) supplies the four imports
+`host.pow`, `host.word`, `host.parseFloat` and `host.formatFloat`.
+`vm.runCompiled()` returns JSON text encoding three SAP values
+`[status, error, data]`. `vm.compiledStack()` prints the stack as STOR.
+The linked module needs neither a separate copy of STORM nor the compiler
+to run.
+
+The playground distinguishes compilation errors from execution faults.
+For example, an unclosed `[` fails compilation. A missing word compiles
+and then faults when execution reaches it. The compiled worker supports
+same-origin `fetch` just like the interpreter. Try **rule30** or **rule90**.
+The host resumes the suspended module with the response map. Page JavaScript
+stays disabled, even if enabled in the interactive VM.
+**download .wasm** appears before execution and survives a fault or timeout.
+The worker allows 30 seconds to compile and five seconds to run. Downloaded
+programs have no instruction budget.
 
 See the [compiler guide](compiler/README.md) for the supported types,
-collection layout and JavaScript API. Run `node --test compiler/test.mjs`
-to check the compiler or `node compiler/bench.mjs` to compare compiled and
-interpreted versions of the same audio and word count programs.
+collection layout and JavaScript API. Run `node compiler/bench.mjs` to
+compare compiled and interpreted versions of the same audio and word
+count programs.
 
 ### Building and testing STORM
 
@@ -1119,8 +1194,10 @@ debug names for `pnpm dev` and uses `wasm-opt -O3` with limited inlining and
 local coalescing for production and tests. The homepage shows the exact
 Brotli byte count for the smallest result across all three modes at quality
 11 with 64 KiB and 4 MiB windows. The site tests check that the shared
-STORM module stays under 8 KiB with Brotli. Vite builds `wasm/compiler.wasm`
-separately with [the compiler build script](compiler/build.mjs).
+STORM module stays under 8 KiB with Brotli. Vite runs the separate
+[compiler build](compiler/build.mjs) to produce `wasm/compiler.wasm` and
+its matching `wasm/runtime.wasm` template. Rebuild them together after
+editing STORK or shared WAT files.
 
 Each STORM instance has a [moving heap](wat/heap.wat), [Form values](wat/form.wat), the
 [STOR and JSON readers](wat/stor.wat), [numeric primitives](wat/numeric.wat)
@@ -1223,8 +1300,18 @@ changes scopes or calls the host, the VM queues the unexecuted suffix.
 It also switches back to individual steps near the debugger's instruction
 limit, so the stack and pending instructions stay visible at each step.
 
-Run `pnpm test run` for the site and `pnpm test:wat` for the VM.
-Both commands rebuild the Wasm module before running the tests.
+The [CI workflow](.github/workflows/tests.yml) builds the site and runs
+three suites. Run `pnpm test run` for the site tests in `tests/` and
+`pnpm test:wat` for the VM. Both rebuild STORM. The compiler tests
+compare results against STORM, so build all three modules to run them
+from a clean checkout.
+
+```sh
+node wat/build.mjs
+node compiler/build.mjs
+node --test compiler/*.test.mjs compiler/test.mjs
+```
+
 The [STORK suite](wat/test-stork.mjs) runs each example in a fresh VM
 and checks its typed stack or fault. It checks the cases against the
 loaded dictionary, so a new binding needs a test. It also checks all 256

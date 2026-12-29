@@ -1,0 +1,8 @@
+#c "Build a quotation with one copy of dup + per doubling."
+def doublings (
+  dup #u8 0 =
+  [ drop [ ] ]
+  [ #u8 1 - doublings [ dup + ] + ] if )
+
+#c "Keep the generated program on the stack and run a copy on 3."
+#u8 4 doublings dup #u32 3 swap eval

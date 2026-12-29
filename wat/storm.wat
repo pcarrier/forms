@@ -630,7 +630,7 @@
 
 ;; Host ABI. Inputs are UTF-8 byte ranges and outputs are string Forms.
 ;; This single-slot instance owns all state, including optional bindings.
-(func (export "init")
+(func $init (export "init")
   i32.const 65536 global.set $heap
   call $setHeapLimit
   i32.const 0 global.set $status

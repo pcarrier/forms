@@ -75,8 +75,8 @@ export function withCanvas(vm) {
       width = height = delay = 0;
       rects.length = labels.length = events.length = 0;
     },
-    enableCanvas() {
-      if (!enabled) enabled = vm.bindPage(words);
+    enableCanvas(extra) {
+      if (!enabled) enabled = vm.bindPage({ ...words, ...extra });
     },
     canvasInput(json) {
       if (!enabled) throw Error("canvas disabled");

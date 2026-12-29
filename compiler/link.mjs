@@ -4,7 +4,8 @@ import binaryen from "binaryen";
 // Keep all helpers alive through optimization. Only the build uses these
 // exports, to learn the final function indices from the assembled module.
 function runtime() {
-  const helpers = ["setup", "getFloat", "getString", "emptyVector", "append", "emptyMap", "get", "has", "set"];
+  const helpers = ["setup", "getFloat", "getString", "emptyVector", "append",
+    "emptyMap", "get", "has", "set", "markU32Keys"];
   const read = name => readFileSync(new URL(name, import.meta.url), "utf8");
   const module = binaryen.parseText(`(module
     (memory (export "memory") 1)

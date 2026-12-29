@@ -4,6 +4,7 @@ export interface BrowserVM extends VM {
   bindPage(words: Parameters<typeof bindWords>[1]): boolean;
   enableJavaScript(enabled: number): void;
   enableFetch(): boolean;
+  pendingFetch(): string | null;
   advance(slot: number, steps: number): string | null;
 }
 
