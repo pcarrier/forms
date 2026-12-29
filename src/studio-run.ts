@@ -56,6 +56,7 @@ export function run(vm: VM, { program, width = 0, height = width * 3 / 4, time =
         const bin = Math.max(0, Math.min(spectrumSize - 1, Math.floor(x * spectrumSize)));
         return signals[signalNames.length + bin] ?? 0;
       },
+      "screen-x": () => (i % width + 0.5) / width,
     }),
   });
   vm.recv(0, 0, program);

@@ -361,9 +361,9 @@ for flowing ribbons of color. Switch to **Scope**, **Tide**, **Prism**, **Orbit*
 or **Flare** while the music plays. Each shader has a **speed** slider.
 Set it to zero so only the sound moves the picture.
 
-[Spectrum](https://formic.id/concert#preset=jam&light.preset=spectrum) mirrors a
-live spectrum analyzer across the screen. The center columns show the bass.
-Moving toward either edge takes you up through the treble. Adjust **gain**
+[Spectrum](https://formic.id/concert#preset=jam&light.preset=spectrum) displays
+128 LED columns by default, one per FFT bin, from bass on the left to
+treble on the right. Lower **bands** for wider columns. Adjust **gain**
 to fit the meter to the mix and **ripple** to distort its reflection.
 
 Choose **fullscreen** or press F outside the editor to fill the screen.
@@ -383,6 +383,8 @@ to the shader.
   each hit and fade to 0 at different rates.
 - `low`, `mid` and `high` give peak levels from 0 to 1 in three bands
   spanning 0–220 Hz, 220 Hz–2 kHz and 2–12 kHz.
+- `screen-x` runs from 0 at the left edge to 1 at the right edge, regardless
+  of the aspect ratio. Try `screen-x spectrum dup dup` for a grayscale meter.
 - `spectrum` reads one of the first 128 bins of the 512-point FFT and
   returns a level from 0 to 1. Its input runs from 0 to 1, clamped at
   the ends. At a 48 kHz sample rate each bin spans 93.75 Hz. Try

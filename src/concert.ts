@@ -31,7 +31,7 @@ export async function concert(stork: string, sliders: string) {
   const [words, menu] = run<[string[], [string, string][]]>("init", Object.fromEntries(files));
   const scope = editorWords(stork, pixels);
   for (const word of words) scope.set(word, "picture");
-  for (const word of [...signalNames, "spectrum"]) scope.set(word, "music");
+  for (const word of [...signalNames, "spectrum", "screen-x"]) scope.set(word, "music");
   const paint = editor(code, undefined, scope);
   for (const [key, title] of menu) {
     const button = document.createElement("button");

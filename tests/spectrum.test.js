@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
 import { compile } from "../src/picture/gpu";
 import { signalNames } from "../src/picture/signals";
-import { run } from "../src/studio-run";
+import { prepare, run } from "../src/studio-run";
 
 const source = name => readFileSync(`src/picture/${name}.stor`, "utf8");
 const library = stork + "\n" + source("library");
@@ -14,7 +14,7 @@ const program = code => library + "\ndef shade ( " + code + " ) raster";
 
 test("Concert reads every FFT bin after the scalar signals and clamps both ends", async () => {
   const { vm } = await runtime();
-  const row = run(vm, { program: program("x #f64 256 / #f64 0.5 + spectrum dup high"), width: 128, height: 1, signals });
+  const row = run(vm, { program: program("screen-x spectrum dup high"), width: 128, height: 1, signals });
   for (let i = 0; i < 128; i++) {
     expect([...row.slice(4 * i, 4 * i + 4)]).toEqual([i + 1, i + 1, 255, 255]);
   }
@@ -22,6 +22,30 @@ test("Concert reads every FFT bin after the scalar signals and clamps both ends"
   expect([...run(vm, { ...pixel, signals })]).toEqual([1, 39, 128, 255]);
   expect([...run(vm, { ...pixel, signals: scalars })]).toEqual([0, 0, 0, 255]);
   expect(() => run(vm, pixel)).toThrow(/spectrum/);
+});
+
+test("Spectrum maps all 128 bins from left to right on wide and tall frames", async () => {
+  const { vm } = await runtime();
+  const setup = [compiler, source("../plot/sliders"), source("controls")].join("\n");
+  const preset = source("../concert/spectrum");
+  const { program: pixels } = prepare(vm, setup, `{ 'code ${JSON.stringify(preset)} } prepare`);
+
+  // Seven binary patterns give each bin a unique signature. Read a lamp
+  // halfway up the frame, above the rippling reflection.
+  for (const [width, height] of [[384, 41], [128, 161]]) {
+    for (let bit = 1; bit < 128; bit *= 2) {
+      const levels = Array.from({ length: 128 }, (_, i) => Number(!!(i & bit)));
+      const frame = run(vm, {
+        program: library + "\n" + pixels, width, height, signals: scalars.concat(levels),
+      });
+      const lamps = levels.map((_, i) => {
+        const col = Math.floor((i + 0.5) * width / 128);
+        const offset = (Math.floor(height / 2) * width + col) * 4;
+        return Number(Math.max(...frame.slice(offset, offset + 3)) > 100);
+      });
+      expect(lamps).toEqual(levels);
+    }
+  }
 });
 
 test.each([false, true])("spectrum compiles only as a unary Concert sampler (WGSL %s)", async wgsl => {

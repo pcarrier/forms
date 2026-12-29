@@ -1,5 +1,5 @@
-#c "Spectrum · mirrored LED meters with bass in the middle and treble at the edges"
-[ bands 6 36 1 ] #f64 19 slider
+#c "Spectrum · LED meters from bass on the left to treble on the right"
+[ bands 6 128 1 ] #f64 128 slider
 [ rows 8 42 1 ] #f64 26 slider
 [ gain 0.2 2 0.05 ] #f64 1.15 slider
 [ ripple 0 0.2 0.01 ] #f64 0.06 slider
@@ -8,19 +8,19 @@
 
 #c "Distort only the reflection below the meters."
 y #f64 0.42 +
-x over #f64 0 < [
+screen-x over #f64 0 < [
   over #f64 52 * t speed * #f64 5 * + sin
-  over2 * ripple * +
+  over2 * ripple * #f64 0.28 * +
 ] when
-abs bands *
+bands *
 over abs #f64 0.7 * rows *
 
 #c "Leave dark gutters between the lamps."
-over fract #f64 0.87 > over fract #f64 0.79 > | [
+over fract #f64 0.8 > over fract #f64 0.79 > | [
   drop drop drop #f64 0.008 #f64 0.011 #f64 0.035
 ] [
-  #c "Sample one FFT bin per column. Square the address for more room at the low end."
-  floor swap floor #f64 0.5 + bands / #f64 0.56 * sq
+  #c "Cover both ends of the spectrum at any band count."
+  floor swap floor bands #f64 1 - /
   spectrum gain * rows * floor over -
 
   #c "A bright cap sits one lamp above each level."

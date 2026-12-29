@@ -211,6 +211,9 @@
     inputs size #i32 0 > [
       #u8 151 [ sample-spectrum ] set
       swap 'spectrum >sym literal %151 set swap
+      #c "Use the full width for meters, regardless of the frame shape."
+      #u8 152 [ F64Kind vacant wgsl [ "pixel.x / size.x" ] [ "gl_FragCoord.x / size.x" ] if assign ] set
+      swap 'screen-x >sym literal %152 set swap
     ] when
     { } swap 'effects >sym swap set swap 'words >sym swap set leave enter )
   compile-wgsl ( { wgsl #t } enter compile-shader leave )
