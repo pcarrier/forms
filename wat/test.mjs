@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { example, runtime, life } from "./harness.mjs";
+import { example, run, runtime, life } from "./harness.mjs";
+import { bindWords, UNDEF } from "./runtime.js";
 
-async function evaluate(program) {
-  const vm = await runtime();
-  vm.bootstrap();
-  vm.recv(program);
-  vm.advance();
-  const [, status, , , error, , data] = vm.snapshot();
-  assert.equal(status[1], "HALT", error[1]);
-  return data.slice(1);
+async function evaluate(program, options) {
+  const { status, error, data } = await run(program, options);
+  assert.equal(status, "HALT", error);
+  return data;
 }
 
 test("single stepping exposes each alias lookup across nested scopes", async () => {
@@ -29,6 +26,26 @@ test("single stepping exposes each alias lookup across nested scopes", async () 
     if (stream[1][0] === 8) symbols.push(stream[1][1]);
   }
   assert.deepEqual(symbols, Array(3).fill(["read-x", "alias", "x"]).flat());
+});
+
+test("a prepended clear-stream can be stepped through after a halt", async () => {
+  const vm = await runtime();
+  vm.bootstrap();
+  vm.recv("'kept halt literal %7 fault");
+  vm.advance();
+  vm.recv("clear-stream", 1);
+  for (let step = 0; step < 32; step++) {
+    vm.vm.collect();
+    vm.advance(1);
+    if (vm.vm.status() !== 0) break;
+  }
+  const [, status, , , error, , data, stream] = vm.snapshot();
+  assert.equal(status[1], "HALT", error[1]);
+  assert.deepEqual(data, [11, [9, "kept"]]);
+  assert.deepEqual(stream, [11]);
+  vm.recv("'resumed");
+  vm.advance();
+  assert.deepEqual(vm.snapshot()[6], [11, [9, "kept"], [9, "resumed"]]);
 });
 
 test("result returns only status, fault and data without consuming debugger snapshots", async () => {
@@ -62,7 +79,7 @@ test("recvJSON queues one inert literal with the same types as json>", async () 
     source: '" ] %13 %7 ( js fetch frame ) 🐜',
     values: [true, false, null, -8, 0.125, [0, "6", [19, "13"]]],
   });
-  const expected = await evaluate(JSON.stringify(payload) + " json>");
+  const expected = await evaluate(JSON.stringify(payload) + " json>", { browser: true });
   vm.vm.recvJSON(1, "[");
   vm.recv("'before");
   vm.vm.recvJSON(0, payload);
@@ -105,7 +122,7 @@ test("FizzBuzz picks the first matching cond clause and falls back to the number
 
 test("STORK kind predicates classify every kind, including unsigned numbers and symbols", async () => {
   const samples = [
-    ["#7 #n", "tag?"], ["%36", "tag?"], ["#u"], ["#n"], ["#f"],
+    ["#7 #n", "tag?"], ["%49", "tag?"], ["#u"], ["#n"], ["#f"],
     ["word", "container?"], ["'text", "container?"], ["#b 'bytes", "container?"],
     ["[ ]", "container?"], ["{ }", "container?"],
     ...[8, 16, 32, 64].map(bits => [`#u${bits} 1`, "num?", "u?"]),
@@ -121,9 +138,9 @@ test("STORK kind predicates classify every kind, including unsigned numbers and 
 
 test("immediate> removes one tag without executing its contents", async () => {
   assert.deepEqual(await evaluate(`
-    'before literal %36 immediate> [ drop ] >immediate immediate>
+    'before literal %49 immediate> [ drop ] >immediate immediate>
     #7 #8 'nested immediate>
-  `), [[9, "before"], [19, "36"], [11, [8, "drop"]], [0, "8", [9, "nested"]]]);
+  `), [[9, "before"], [19, "49"], [11, [8, "drop"]], [0, "8", [9, "nested"]]]);
 
   const vm = await runtime();
   vm.bootstrap();
@@ -152,14 +169,26 @@ test("become replaces all three stacks, including the remaining stream", async (
 test("a rotated vector becomes a contiguous data stack and survives GC", async () => {
   const vm = await runtime();
   // Build a continuation with the data vector wrapped around its first slot.
-  vm.recv("[ ] [ #u8 3 ] #u8 17 %22 %24 [ ] %24 [ %51 %51 %70 #u8 1 %49 %64 ] %24 %12");
+  vm.recv("[ ] [ #u8 3 ] #u8 17 %22 %24 [ ] %24 [ #u8 1 %47 #u8 1 %47 %70 #u8 1 %49 %64 ] %24 %12");
   vm.advance(9);
   vm.vm.collect();
   vm.advance();
   assert.deepEqual(vm.snapshot()[6], [11, [19, "5"], [19, "7"]]);
 });
 
-test("frequencies handles duplicates at capacity and grows beyond the reservation", async () => {
+test("STORK each and frequencies keep tagged code and symbols as data", async () => {
+  assert.deepEqual(await evaluate(`
+    [ ] [ key %0 key ] [ rpush ] each
+    [ key %0 key ] frequencies [ ] frequencies
+    [ #u8 3 ] [ dup + ] map
+  `), [
+    [11, [8, "key"], [0, "6", [19, "0"]], [8, "key"]],
+    [12, [8, "key"], [16, "2"], [0, "6", [19, "0"]], [16, "1"]], [12],
+    [11, [19, "6"]],
+  ]);
+});
+
+test("frequencies counts repeated keys across map growth", async () => {
   const keys = Array.from({ length: 8192 }, (_, i) => "#u32 " + i);
   const [counts] = await evaluate("[ " + keys.join(" ") + " #u32 0 #u32 8192 #u32 8192 ] frequencies");
   assert.equal(counts.length, 1 + 8193 * 2);
@@ -182,11 +211,33 @@ test("editing a collection preserves aliases and insertion order", async () => {
 
 test("STOR and SAP preserve quoted symbols, tagged code, bytes and UTF-8", async () => {
   const literal = String.raw`[ \'[ #b "\00\ff" #B "YQ" "🐜" ( #n ) { x #u } ]`;
-  const [original, decoded, sap] = await evaluate(literal + " dup >stor stor> dup >sap");
+  const vm = await runtime();
+  vm.bootstrap();
+  let snapshot;
+  bindWords(vm.vm, { inspect: [1, args => { snapshot = args.sap(0); }] });
+  vm.recv(literal + " dup >stor stor> dup inspect");
+  vm.advance();
+  assert.equal(vm.vm.error(), "");
+  const [, original, decoded] = vm.snapshot()[6];
   assert.deepEqual(decoded, original);
-  assert.deepEqual(JSON.parse(sap[1]), original);
+  assert.deepEqual(JSON.parse(snapshot), original);
   assert.deepEqual(await evaluate(literal + " dup >stor stor> ="), [[3, true]]);
-  assert.deepEqual(await evaluate("'[true,null,2] json>"), [[11, [3, true], [2], [32, "2"]]]);
+});
+
+test("json> is a browser binding and SAP stays on the host", async () => {
+  for (const word of ["json>", ">sap"]) {
+    assert.equal((await run(word)).error, "undefined symbol " + word);
+  }
+  assert.equal((await run(">sap", { browser: true })).error, "undefined symbol >sap");
+  for (const page of ["enableFetch", "canvas"]) {
+    const vm = await runtime();
+    vm[page]();
+    vm.recv("'[true,null,-1,0.5] json> #i16 -3 json>");
+    vm.advance();
+    assert.equal(vm.vm.error(), "expected string");
+    assert.deepEqual(vm.snapshot()[6], [11, [11, [3, true], [2], [32, "-1"], [48, "0.5"]], [34, "-3"]]);
+    assert.deepEqual(vm.scripts, []);
+  }
 });
 
 test("STOR and JSON have distinct escapes for control bytes and punctuation", async () => {
@@ -195,22 +246,75 @@ test("STOR and JSON have distinct escapes for control bytes and punctuation", as
     [9, "\b\t\n\v\f\r' \"\\A"], [9, "\b\t\n\v\f\r' \"\\A"],
   ]);
   const json = String.raw`"\b\t\n\f\r\/\"\\\u0041"`;
-  assert.deepEqual(await evaluate(JSON.stringify(json) + " json>"), [[9, "\b\t\n\f\r/\"\\A"]]);
+  assert.deepEqual(await evaluate(JSON.stringify(json) + " json>", { browser: true }), [[9, "\b\t\n\f\r/\"\\A"]]);
   for (const escape of ["v", "'", " ", "41"]) {
-    const vm = await runtime();
-    vm.bootstrap();
-    vm.recv(JSON.stringify('"\\' + escape + '"') + " json>");
-    vm.advance();
-    assert.equal(vm.snapshot()[1][1], "FAULT");
+    const source = JSON.stringify('"\\' + escape + '"') + " json>";
+    assert.equal((await run(source, { browser: true })).status, "FAULT");
   }
 });
 
 test("opcode digits allow trailing separators while quoted symbols bypass STOR syntax", async () => {
-  const source = String.raw`[ %_9 %2_5__5_ %+_1 %-1 %0_0__1 \'%1 \"[ word" ]`;
+  const source = String.raw`[ %_9 %2_5__5_ %+_1 %+255 %0_0__1 \'%1 \"[ word" ]`;
   assert.deepEqual(await evaluate(source), [[11,
     [8, "%_9"], [0, "6", [19, "255"]], [8, "%+_1"], [0, "6", [19, "255"]],
     [0, "6", [19, "1"]], [8, "%1"], [8, "[ word"],
   ]]);
+});
+
+test("decimal opcodes use the U8 reader and preserve quoted spellings", async () => {
+  for (const token of ["%-1", "%-0", "%256", "%25_6", "%429496729600000000001"]) {
+    const vm = await runtime();
+    vm.recv(token);
+    assert.equal(vm.snapshot()[4][1], "invalid integer", token);
+    assert.deepEqual(await evaluate("[ \\'" + token + " ] >stor stor>"), [[11, [8, token]]]);
+  }
+});
+
+test("split-tag inverts tag and exposes the full U64 without evaluating code", async () => {
+  assert.deepEqual(await evaluate(`
+    #18446744073709551615 'v split-tag
+    #42 #17 'x dup split-tag tag =
+    literal %49 tag-number
+    #7 #8 'nested untag tag-number
+  `), [[9, "v"], [16, "18446744073709551615"], [3, true], [16, "6"], [16, "8"]]);
+});
+
+test("cast accepts a runtime kind and backs every STORK conversion", async () => {
+  const kinds = ["U8", "U16", "U32", "U64", "I8", "I16", "I32", "I64", "F16", "F32", "F64", "Str", "Sym", "Bin", "Vec"];
+  const source = kinds.map(k => `'42 dup ${k}Kind cast swap >${k.toLowerCase()} =`).join(" ");
+  assert.deepEqual(await evaluate(source), kinds.map(() => [3, true]));
+  assert.deepEqual(await evaluate("#i8 -1 #u16 2 kind cast [ ] VecKind cast"), [[18, "65535"], [11]]);
+  // Conversion words resolve both the kind and cast in the current scope.
+  assert.deepEqual(await evaluate(`
+    { U8Kind #u8 18 } enter #i8 -1 >u8 leave
+    { cast ( nip ) } enter #i8 -1 >u8 leave #i8 -1 >u8
+  `), [[18, "65535"], [19, "19"], [19, "255"]]);
+  for (const [target, error] of [["#u16 19", "kind mismatch"], ["#f", "kind mismatch"],
+    ["#u8 20", "invalid cast target"], ["#u8 51", "invalid cast target"], ["#u8 255", "invalid cast target"]]) {
+    const vm = await runtime();
+    vm.recv("#u8 42 " + target + " %68");
+    vm.advance();
+    assert.equal(vm.snapshot()[4][1], error, target);
+  }
+  for (let op = 82; op <= 96; op++) {
+    const vm = await runtime();
+    vm.recv("#u8 42 %" + op);
+    vm.advance();
+    assert.equal(vm.snapshot()[4][1], "invalid op %" + op);
+  }
+});
+
+test("removed primitives are unbound and their STORK definitions still work", async () => {
+  for (const op of [1, 10, 13, 26, 27, 28, 36, 37, 38, 40, 41, 50, 51, 57, 58, 69, 73, 76]) {
+    const m = await runtime();
+    m.recv("#u8 1 #u8 2 %" + op);
+    m.advance();
+    assert.equal(m.vm.error(), "invalid op %" + op);
+  }
+  assert.deepEqual(await evaluate(`
+    noop #i8 2 #i8 -1 > #f16 nan #f16 0 >=
+    { pick ( fault ) roll ( fault ) } enter 'a dup over over2 'b swap rot leave`),
+  [[3, true], [3, false], [9, "a"], [9, "a"], [9, "b"], [9, "a"], [9, "a"]]);
 });
 
 test("printing keeps the width of every numeric kind", async () => {
@@ -239,6 +343,104 @@ test("a fault pauses queued work until deFault, including prepended input", asyn
   vm.deFault();
   vm.advance();
   assert.deepEqual(vm.snapshot()[6], [11, [9, "first"], [9, "last"]]);
+});
+
+test("host words preserve integer widths and borrow arguments across GC and growth", async () => {
+  const m = await runtime();
+  const calls = [];
+  const handlers = { record: [9, args => {
+    calls.push([...Array.from({ length: 8 }, (_, i) => args.integer(i)), args.string(8)]);
+    return { json: JSON.stringify(["literal", "%13"]) };
+  }] };
+  assert.throws(() => bindWords(m.vm, { record: [256, () => {}] }), TypeError);
+  assert.equal(bindWords(m.vm, handlers), true);
+  assert.equal(bindWords(m.vm, handlers), false);
+  for (const text of ["ascii", "π🐜", "long ".repeat(20_000)]) {
+    m.recv(`#i8 -128 #u8 255 #i16 -32768 #u16 65535 #i32 -2147483648 #u32 4294967295
+      #i64 -9223372036854775808 #u64 18446744073709551615 "${text}" record`);
+    m.vm.collect();
+    m.advance();
+    assert.deepEqual(calls.pop(), [-128, 255, -32768, 65535, -2147483648, 4294967295,
+      -9223372036854775808n, 18446744073709551615n, text]);
+    assert.deepEqual(m.snapshot()[6].at(-1), [11, [9, "literal"], [9, "%13"]]);
+  }
+});
+
+test("one host word can inspect and return different kinds at runtime", async () => {
+  const m = await runtime();
+  const seen = [];
+  bindWords(m.vm, {
+    echo: [1, args => {
+      const value = args.value(0);
+      seen.push([args.kind(0), value]);
+      return value;
+    }],
+    narrow: [0, () => ({ stor: "#i8 -128" })],
+    original: [2, args => args.keep(0)],
+  });
+  m.recv(`#u echo #n echo #f echo #t echo #i16 -3 echo #f16 0.1 echo #f32 -0 echo #f64 inf echo
+    #u64 18446744073709551615 echo #i64 -9223372036854775808 echo "%0" echo
+    #B '_wA echo #u8 0 %31 narrow #i8 -128 #n original
+    %19 sym echo #18446744073709551615 [ foo %13 ] echo`);
+  m.advance();
+  assert.equal(m.vm.error(), "");
+  assert.deepEqual(seen, [
+    [1, UNDEF], [2, null], [3, false], [3, true], [34, -3], [50, 0.0999755859375],
+    [49, -0], [48, Infinity], [16, 18446744073709551615n], [32, -9223372036854775808n],
+    [9, "%0"], [10, Uint8Array.of(255, 0)], [8, { stor: "sym" }],
+    [0, { stor: "#18446744073709551615 [ foo %13 ]" }],
+  ]);
+  assert.deepEqual(m.snapshot()[6], [11, [1], [2], [3, false], [3, true],
+    [48, "-3.0"], [48, "0.0999755859375"], [48, "-0.0"], [48, "inf"],
+    [16, "18446744073709551615"], [32, "-9223372036854775808"], [9, "%0"],
+    [19, "255"], [35, "-128"], [35, "-128"], [8, "sym"],
+    [0, "18446744073709551615", [11, [8, "foo"], [0, "6", [19, "13"]]]],
+  ]);
+});
+
+test("host words can select an original Form after serializing a large operand", async () => {
+  const m = await runtime();
+  const long = "x".repeat(150_000);
+  bindWords(m.vm, {
+    choose: [2, args => {
+      assert.equal(args.value(0).stor.length, long.length + 5);
+      assert.equal(args.kind(1), 12);
+      return args.keep(1);
+    }],
+    large: [0, () => new Uint8Array(100_000).fill(255)],
+  });
+  m.recv("[ '" + long + " ] { a #f16 -0 } choose large #u32 99999 %31");
+  m.advance();
+  assert.equal(m.vm.error(), "");
+  m.vm.collect();
+  assert.deepEqual(m.snapshot()[6], [11, [12, [8, "a"], [50, "-0.0"]], [19, "255"]]);
+});
+
+test("host word faults retain the arguments and clear on reset", async () => {
+  const m = await runtime();
+  for (const [fn, error] of [
+    [args => args.integer(0), "expected integer"], [args => args.string(1), "invalid argument index"],
+    [() => ({}), "invalid host result"], [() => ({ json: "true false" }), "trailing JSON data"],
+    [() => ({ stor: "#u #u" }), "expected one form"], [() => ({ stor: "#e #u" }), "expected one form"],
+    [() => 1n << 64n, "invalid integer"], [() => -(1n << 63n) - 1n, "invalid integer"],
+    [args => args.keep(-1), "invalid argument index"],
+  ]) {
+    m.vm.init();
+    bindWords(m.vm, { read: [1, fn] });
+    m.recv("'text read");
+    m.advance();
+    assert.equal(m.vm.error(), error);
+    assert.deepEqual(m.snapshot()[6], [11, [9, "text"]]);
+  }
+  m.vm.init();
+  m.canvas();
+  m.event(["click", 1, 2]);
+  m.vm.init();
+  assert.throws(() => m.frame(), /canvas disabled/);
+  m.canvas();
+  m.recv("canvas-event #i8 -1 frame");
+  assert.equal(JSON.parse(m.frame())[0], "YIELDED");
+  assert.deepEqual(m.snapshot()[6], [11, [1]]);
 });
 
 test("host functions pop F64 arguments in order and return numbers, booleans or nothing", async () => {
@@ -282,6 +484,22 @@ test("host argument storage and decimal output survive memory growth, GC and reb
   m.recv("%128");
   m.advance();
   assert.deepEqual(m.snapshot()[6], [11, [48, "1.0"]]);
+});
+
+test("strict bindings check every F64 and preserve the borrowed stack on faults", async () => {
+  const m = await runtime();
+  let called = false;
+  m.vm.bindFunctions({ add: (x, y) => { called = true; return x + y; } });
+  assert.equal(bindWords(m.vm, { add: [2, () => 1] }), false);
+  m.recv("#f64 1 #f16 2 add");
+  m.advance();
+  assert.equal(m.vm.error(), "kind mismatch");
+  assert.deepEqual(m.snapshot()[6], [11, [48, "1.0"], [50, "2.0"]]);
+  assert.equal(called, false);
+  m.deFault();
+  m.recv("%48 #f64 3 add");
+  m.advance();
+  assert.deepEqual(m.snapshot()[6], [11, [48, "4.0"]]);
 });
 
 test("invalid inputs never invoke a callback and host errors become recoverable faults", async () => {
@@ -341,7 +559,7 @@ test("command opcodes require an enabled slot and a vector argument", async () =
   vm.vm.enableFetch();
   vm.canvas();
   for (const [code, error] of [["tone", "stack underflow"], ["#f tone", "kind mismatch"],
-    ["[ ] %129", "unbound op %129"], ["'x %13", "JavaScript"]]) {
+    ["[ ] %129", "unbound op %129"], ["'x %13", "invalid op %13"]]) {
     vm.recv(code);
     vm.advance();
     assert.match(vm.snapshot()[4][1], new RegExp(error));
@@ -367,6 +585,7 @@ test("command opcodes require an enabled slot and a vector argument", async () =
 test("JavaScript and canvas bindings are opt-in and independent", async () => {
   const vm = await runtime();
   vm.bootstrap();
+  vm.enableFetch();
   vm.recv("'hello js");
   vm.advance();
   assert.equal(vm.snapshot()[1][1], "FAULT");
@@ -377,7 +596,7 @@ test("JavaScript and canvas bindings are opt-in and independent", async () => {
   vm.advance();
   assert.deepEqual(vm.scripts, ["hello"]);
   assert.equal(vm.snapshot()[1][1], "FAULT");
-  vm.deFault();
+  vm.vm.init();
   vm.canvas();
   vm.event(["speed", 9]);
   vm.vm.collect();
@@ -507,6 +726,17 @@ test("become invalidates cached words reused in the replacement contexts", async
   `), [[9, "new"]]);
 });
 
+test("dip restores the saved form as data after the quotation runs", async () => {
+  assert.deepEqual(await evaluate(`
+    'a literal %0 [ dup ] dip
+    literal name [ 'b ] dip
+    [ #u8 1 ] [ 'c ] dip
+  `), [
+    [9, "a"], [9, "a"], [0, "6", [19, "0"]],
+    [9, "b"], [8, "name"], [9, "c"], [11, [19, "1"]],
+  ]);
+});
+
 test("map resumes in order after yields and collection with pending code values", async () => {
   const vm = await runtime();
   vm.bootstrap();
@@ -533,11 +763,12 @@ test("map keeps prior results off the caller's stack and returns code as data", 
     [[11, [11], [11, [19, "2"], [19, "3"]]]]);
 });
 
-test("map validates the quotation and the index before scheduling more work", async () => {
+test("map validates input and quotation and requires a result", async () => {
   for (const [source, message] of [
     ["[ 'x ] 'invalid map", "map needs a vector and a quotation"],
-    ["[ 'x ] [ ] #i32 -1 %41", "invalid map index"],
-    ["[ 'x ] [ drop ] map", "stack underflow"],
+    ["'x [ ] map", "map needs a vector and a quotation"],
+    ["{ } [ ] map", "map needs a vector and a quotation"],
+    ["[ 'x ] [ drop ] map", "invalid stack index"],
   ]) {
     const vm = await runtime();
     vm.bootstrap();
@@ -575,29 +806,40 @@ test("copying and growing a wrapped ring preserves both versions", async () => {
     [[11, [9, "h"]], [11, [9, "i"], [9, "h"]]]);
 });
 
-test("stack and branch words handle aliases, numeric conditions and literal code", async () => {
+test("stack and branch words handle aliases, literal code and shadowing", async () => {
   assert.deepEqual(await evaluate("'a 'b 'c rot over over2 dup"),
     ["b", "c", "a", "c", "c", "c"].map(s => [9, s]));
   assert.deepEqual(await evaluate(`
-    #i32 0 [ 'unused ] [ 'no ] if #u16 257 'yes 'unused if
-    #t literal %36 when #f [ fault ] when { if ( 'custom ) } enter if leave
+    #f [ 'unused ] [ 'no ] if #t 'yes 'unused if
+    #u8 0 #t literal %49 when #f [ fault ] when { if ( 'custom ) } enter if leave
   `), ["no", "yes", "yes", "custom"].map(s => [9, s]));
-  const vm = await runtime();
-  vm.bootstrap();
-  vm.recv("#u8 2 [ ] [ ] if");
-  vm.advance();
-  assert.equal(vm.snapshot()[1][1], "FAULT");
-  assert.equal(vm.snapshot()[4][1], "invalid get index");
+});
+
+test("non-boolean tests fault before if or when schedules a branch", async () => {
+  for (const code of ["#u8 0 [ 'yes ] [ 'no ] %39", "#u8 1 [ 'yes ] when"]) {
+    const vm = await runtime();
+    vm.bootstrap();
+    vm.recv(`'before ${code} 'after`);
+    vm.advance();
+    const [, status, , , error, , data, stream] = vm.snapshot();
+    assert.equal(status[1], "FAULT");
+    assert.equal(error[1], "expected boolean condition (#t or #f)");
+    assert.deepEqual(data, [11, [9, "before"]]);
+    assert.deepEqual(stream, [11, [9, "after"]]);
+  }
 });
 
 test("stepping a branch exposes the selected quotation's instructions", async () => {
   const vm = await runtime();
-  vm.recv("#t [ 'yes ] [ 'no ] %39 #f [ 'unused ] %40 'end");
+  vm.bootstrap();
+  vm.recv("#t [ 'yes ] [ 'no ] %39 #f [ 'unused ] when 'end");
   vm.advance(3);
   vm.advance(1);
   assert.deepEqual(vm.snapshot()[7][1], [9, "yes"]);
   vm.vm.collect();
-  vm.advance(4);
+  vm.advance(5);
+  assert.deepEqual(vm.snapshot()[7], [11, [11], [8, "if"], [9, "end"]]);
+  vm.advance(3);
   assert.deepEqual(vm.snapshot()[7], [11, [9, "end"]]);
   vm.advance(1);
   assert.deepEqual(vm.snapshot()[6], [11, [9, "yes"], [9, "end"]]);
@@ -608,6 +850,36 @@ test("reused if, when and eval still expand their operands after a cache hit", a
     { choose ( dup [ 'yes ] [ 'no ] if swap [ 'extra ] when [ 'end ] eval ) } enter
     #t choose #f choose #t choose
   `), ["yes", "extra", "end", "no", "end", "yes", "extra", "end"].map(s => [9, s]));
+});
+
+for (const [op, result] of [[47, "bcda"], [49, "abcda"]]) {
+  test(`a cached literal depth keeps %${op} and its operand visible at step boundaries`, async () => {
+    const arg = [19, "3"], opcode = [0, "6", [19, String(op)]];
+    const stream = [[11, [0, "6", [11, arg, opcode]]], [11, arg, opcode], [11, opcode], [11]];
+    for (const steps of [3, 4, 5, 6]) {
+      const vm = await runtime();
+      vm.recv(`{ fourth ( #u8 3 %${op} ) test ( fourth ) } %8 'a 'b 'c 'd test %11 'a 'b 'c 'd`);
+      vm.advance();
+      vm.recv("test");
+      vm.advance(steps);
+      assert.deepEqual(vm.snapshot()[7], stream[steps - 3]);
+      vm.advance();
+      const [, , count, primitive, , , data] = vm.snapshot();
+      assert.deepEqual(count, [16, "23"]);
+      assert.deepEqual(primitive, [19, String(op)]);
+      assert.deepEqual(data, [11, ...[...result].map(s => [9, s])]);
+    }
+  });
+}
+
+test("roll moves large depths and preserves aliases across collection", async () => {
+  const vm = await runtime();
+  vm.bootstrap();
+  vm.recv("[ ] 'a rpush dup " + "#n ".repeat(512) + "#u16 513 roll 'b rpush");
+  vm.advance();
+  vm.vm.collect();
+  assert.equal(vm.vm.error(), "");
+  assert.deepEqual(vm.snapshot()[6], [11, [11, [9, "a"]], ...Array(512).fill([2]), [11, [9, "a"], [9, "b"]]]);
 });
 
 test("single stepping a warmed word exposes the original quotation and primitive", async () => {

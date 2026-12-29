@@ -1,24 +1,24 @@
 [ turns -6 6 1 ] #f64 2 slider
 [ rings 2 12 1 ] #f64 4 slider
 [ pulse 1 10 1 ] #f64 5 slider
-[ east -0.5 0.5 0.01 ] #f64 0.31 slider
-[ south -0.4 0.4 0.01 ] #f64 0.16 slider
+[ east -0.67 0.67 0.01 ] #f64 0.41 slider
+[ south -0.53 0.53 0.01 ] #f64 0.21 slider
 
-r dup #f64 0.68 < [
+r dup #f64 0.907 < [
   #c "Measure the distance to the closer blip."
-  x east - sq y south - sq +
-  x #f64 0.27 + sq y #f64 0.23 + sq +
+  x east - sq y south + sq +
+  x #f64 0.36 + sq y #f64 0.307 - sq +
   over over > [ swap ] when drop sqrt
-  dup #f64 0.018 <
-  swap t pulse * wave #f64 0.05 * #f64 0.035 + -
-  abs #f64 0.005 < | [
+  dup #f64 0.024 <
+  swap t pulse * wave #f64 0.067 * #f64 0.047 + -
+  abs #f64 0.007 < | [
     drop #f64 1 #f64 0.64 #f64 0.22
   ] [
     #c "Fade the beam behind the sweep."
-    angle t turns * - #f64 6.283185 / fract
+    angle t turns * + #f64 -6.283185 / fract
     sq sq sq sq
-    swap rings * #f64 0.68 / fract #f64 0.035 <
-    x abs #f64 0.003 < y abs #f64 0.003 < | | [
+    swap rings * #f64 0.907 / fract #f64 0.035 <
+    x abs #f64 0.004 < y abs #f64 0.004 < | | [
       #f64 0.28 +
     ] when
     dup #f64 0.24 *
@@ -26,9 +26,9 @@ r dup #f64 0.68 < [
     rot #f64 0.56 * #f64 0.1 +
   ] if
 ] [
-  dup #f64 0.692 <
+  dup #f64 0.923 <
   angle #f64 48 * sin abs #f64 0.16 <
-  rot #f64 0.735 < & | [
+  rot #f64 0.98 < & | [
     #f64 0.24 #f64 0.85 #f64 0.59
   ] [
     #f64 0.01 #f64 0.05 #f64 0.065

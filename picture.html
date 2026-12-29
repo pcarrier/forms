@@ -18,8 +18,8 @@
         <canvas id="image" width="640" height="480" aria-label="Image produced by the pixel program"></canvas>
         <div class="row controls" id="transport">
           <button id="play" disabled>▶ Play</button>
-          <input type="range" id="time" min="0" max="12566" value="0" aria-label="Time in milliseconds" />
-          <output id="clock" for="time"></output>
+          <input type="range" id="time" aria-label="Time in milliseconds" />
+          <label>t <input id="clock" type="number" step="0.001" value="0" aria-label="Time in seconds" /> s</label>
           <button id="tune" aria-controls="panel" aria-expanded="false">Controls</button>
           <button id="fullscreen" title="Toggle fullscreen (F)">Fullscreen</button>
         </div>
@@ -54,19 +54,25 @@
           <i id="swatch"></i><span id="color"></span>
         </div>
         <div class="row engines">
-          <label><input id="gpu" type="checkbox" checked /> Use WebGL when possible</label>
+          <label>Renderer
+            <select id="gpu">
+              <option value="webgl">WebGL 2</option>
+              <option value="webgpu">WebGPU</option>
+              <option value="wasm">WebAssembly</option>
+            </select>
+          </label>
           <output id="engine"></output>
         </div>
         <details class="instructions">
           <summary>Inside the shader</summary>
           <p>STORM expands the picture words into instructions and checks the stack on every path. Each <code>%</code> number is an opcode. Other numbers go directly onto the stack.</p>
           <pre id="ops"></pre>
-          <p>STORM turns stack slots into GLSL variables, inlines quotations for <code>eval</code> and emits branches for <code>if</code> and <code>when</code>. WebGL 2 compiles the result. Sliders update the values in <code>stream</code> without recompiling the shader.</p>
+          <p>STORM turns stack slots into shader variables, inlines quotations for <code>eval</code> and emits branches for <code>if</code> and <code>when</code>. WebGL 2 compiles GLSL and WebGPU compiles WGSL. Sliders update the values in <code>stream</code> without recompiling the shader.</p>
           <details id="generated" hidden>
-            <summary>Generated GLSL</summary>
+            <summary>Generated <span id="language">GLSL</span></summary>
             <pre id="glsl"></pre>
           </details>
-          <p>The compiler accepts up to 160 packed instructions and 16 stack slots. WebGL uses 32-bit precision. Other programs run in WebAssembly. Uncheck WebGL to compare the 64-bit result.</p>
+          <p>The compiler accepts up to 160 packed instructions and 16 stack slots. Both GPU renderers use native 32-bit math in one pass. Invalid operations such as division by zero can produce different colors on different GPUs. If WebGPU is unavailable, the browser tries WebGL 2. Programs outside the GPU subset run in WebAssembly. Choose WebAssembly to compare the 64-bit result.</p>
         </details>
       </section>
       <section id="panel" aria-label="Picture controls">
@@ -86,7 +92,7 @@
       </section>
       <details class="guide">
         <summary>How to color a pixel</summary>
-        <p>STORM compiles your Form program to GLSL when possible. The shader computes a color for each pixel. Leave three <code>#f64</code> values on the stack, in red, green, blue order. A channel at 0 is dark and 1 is full brightness. Try a simple gradient.</p>
+        <p>STORM compiles your Form program to GLSL or WGSL when possible. The shader computes a color for each pixel. Leave three <code>#f64</code> values on the stack, in red, green, blue order. A channel at 0 is dark and 1 is full brightness. Try a simple gradient.</p>
         <pre>x wave   y wave   t wave</pre>
         <p>To add a control, put a declaration at the top. Give it a name, minimum, maximum, step and optional unit. The number after <code>#f64</code> sets the default. Use the name anywhere in the shader.</p>
         <pre>[ rings 1 50 1 ] #f64 12 slider
@@ -98,15 +104,15 @@ r rings * t - prism</pre>
   y t - sea
 ] if</pre>
         <dl>
-          <dt>x y</dt><dd>The center is (0, 0). The vertical axis runs from −0.75 at the top to 0.75 at the bottom. The horizontal axis spans −1 to 1 in the 4∶3 frame and expands with the width. Point at the picture to inspect a pixel.</dd>
-          <dt>t</dt><dd>Time in seconds, looping at 4π. Choose a negative speed to play backwards.</dd>
-          <dt>Resolution</dt><dd>At 100%, each device pixel gets its own sample, even during playback. Pick a smaller percentage for faster frames or a fixed pixel width for the picture and its PNG.</dd>
-          <dt>Fullscreen</dt><dd>Press F or double-click the picture. Auto framing fills the screen. Move the pointer or tap to reveal the toolbar, then choose Controls to switch pictures or tune the shader. Escape exits.</dd>
-          <dt>r angle</dt><dd>Distance and angle from the center. All angles use radians.</dd>
+          <dt>x y</dt><dd>The center is (0, 0). The bottom edge is y = −1 and the top is y = 1. One unit spans half the height on either axis, so x runs from −4/3 to 4/3 in a 4∶3 frame. Point at the picture to inspect a pixel.</dd>
+          <dt>t</dt><dd>Time in seconds. Drag the slider or enter a time to jump to a frame. Playback continues past either end of the slider. Choose a negative speed to run backwards through zero.</dd>
+          <dt class="setting">Resolution</dt><dd>At 100%, each device pixel gets its own sample, even during playback. Pick a smaller percentage for faster frames or a fixed pixel width for the picture and its PNG.</dd>
+          <dt class="setting">Fullscreen</dt><dd>Press F or double-click the picture. Auto framing fills the screen. Move the pointer or tap to reveal the toolbar, then choose Controls to switch pictures or tune the shader. Escape exits.</dd>
+          <dt>r angle</dt><dd>Distance from the center and angle in radians, measured counterclockwise from the positive x-axis.</dd>
           <dt>sin cos wave</dt><dd>Sine, cosine and a cosine scaled to the range 0 to 1.</dd>
           <dt>fract</dt><dd>Subtract the floor to repeat a shape at every integer.</dd>
           <dt>prism dusk sea</dt><dd>Turn a single number into three color channels. Swap the last word of a program to try another palette.</dd>
-          <dt>if when</dt><dd>Use <code>test [ yes ] [ no ] if</code> or <code>test [ yes ] when</code>. For WebGL, both paths must leave the same stack types.</dd>
+          <dt>if when</dt><dd>Use <code>test [ yes ] [ no ] if</code> or <code>test [ yes ] when</code>. The test must produce <code>#t</code> or <code>#f</code>. Try <code>x #f64 0 &gt;</code> to select the right half. On the GPU, both paths must leave the same stack types.</dd>
         </dl>
       </details>
     </main>

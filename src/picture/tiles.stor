@@ -1,8 +1,8 @@
-[ columns 1 40 1 ] #f64 12 slider
-[ rows 1 40 1 ] #f64 12 slider
+[ columns 1 40 1 ] #f64 9 slider
+[ rows 1 40 1 ] #f64 9 slider
 [ drift -6 6 1 ] #f64 1 slider
 [ contrast 0 16 0.1 ] #f64 4 slider
 
 x columns * t drift * + sin
-y rows * t - cos *
+y rows * t + cos *
 contrast * t + dusk

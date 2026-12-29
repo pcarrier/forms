@@ -133,7 +133,7 @@ export default defineConfig(() => {
         Page: ["toy.html", "src/main.tsx", "src/app.tsx", "src/examples.ts", ...shared],
       },
       runtime: {
-        Browser: ["src/toy-worker.ts", "src/script.ts", "src/fetch.ts", ...browser],
+        Browser: ["src/toy-worker.ts", "src/script.ts", "wat/browser.js", "src/fetch.ts", ...browser],
         Inspector: inspector,
         VM: vm,
       },
@@ -151,9 +151,9 @@ export default defineConfig(() => {
         Page: ["life.html", ...shared],
       },
       runtime: {
-        Browser: ["src/stor.ts", "src/canvas-worker.ts", "src/script.ts", ...browser],
+        Browser: ["src/stor.ts", "src/canvas-worker.ts", "src/script.ts", "wat/browser.js", "wat/canvas.js", ...browser],
         Debugger: debuggerFiles,
-        VM: [...vm, "wat/canvas.wat"],
+        VM: vm,
       },
     },
     "/beats.html": {
@@ -200,7 +200,7 @@ export default defineConfig(() => {
         Form: ["/stork.stor", "src/studio.stor", ...(page === "picture" ? ["src/plot/sliders.stor"] : []),
           ...library.filter(name => files.includes(name)).map(name => dir + name)],
         Examples: files.filter(name => !library.includes(name)).map(name => dir + name),
-        ...(page === "picture" ? { WebGL: ["src/picture/gpu.ts", "src/picture/shader.ts"] } : {}),
+        ...(page === "picture" ? { GPU: ["src/picture/gpu.ts", "src/picture/webgpu.ts", "src/picture/shader.ts"] } : {}),
         Page: [page + ".html", "src/studio.html", "src/studio.css", "src/studio.ts", "src/studio-worker.ts", "src/studio-run.ts",
           ...(page === "picture" ? ["src/slider.ts", "src/picture/viewer.ts"] : []),
           "src/beats/editor.ts", "src/editor.css", ...shared],

@@ -3,13 +3,14 @@ import { createController } from "./evaluate";
 import { editor, updateVocabulary } from "./beats/editor";
 import { source } from "./sources";
 import StudioWorker from "./studio-worker.ts?worker";
-import type { Job } from "./studio-run";
+import { type Job, pictureX, pictureY } from "./studio-run";
 import { viewer } from "./picture/viewer";
 import type { Slider } from "./slider";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const canvas = get<HTMLCanvasElement>("image"), time = get<HTMLInputElement>("time"), play = get("play");
-const gpu = get<HTMLInputElement>("gpu");
+const clock = get<HTMLInputElement>("clock");
+const gpu = get<HTMLSelectElement>("gpu");
 const seed = get<HTMLInputElement>("seed"), next = get("next"), back = get("back");
 const code = get<HTMLTextAreaElement>("code"), paint = editor(code);
 const status = get("status"), error = get("error"), share = get("share"), save = get("save");
@@ -97,10 +98,12 @@ function submit(job: Job, done: (result: string | Pixels, width: number) => void
         rebuild = false;
       }
       const { ops } = data;
-      const stream = ops ? program : "";
+      const stream = ops ? (data.wgsl ? "wgsl" : "glsl") + program : "";
       if (inspected !== stream) {
         inspected = stream;
-        get("engine").textContent = ops ? "WebGL 2 · " + ops.length + " ops" : "WebAssembly";
+        const engine = data.wgsl ? "WebGPU" : "WebGL 2";
+        get("engine").textContent = ops ? engine + " · " + ops.length + " ops" : "WebAssembly";
+        get("language").textContent = data.wgsl ? "WGSL" : "GLSL";
         get("ops").textContent = ops ? run<string>("instructions", ops) : "This frame ran in WebAssembly.";
         get("glsl").textContent = data.source ?? "";
         get("generated").hidden = !ops;
@@ -147,9 +150,20 @@ function pause() {
 function frame(now: number) {
   render(run<number>("frame-time", { now }));
 }
+function setTime(value: number) {
+  // Change the visible interval before assigning the frame. Range inputs
+  // silently clamp values outside their bounds.
+  if (!time.min || value < +time.min || value > +time.max) {
+    const [min, max] = run<[number, number]>("scrub-window", { time: value });
+    time.min = String(min);
+    time.max = String(max);
+  }
+  time.valueAsNumber = value;
+  if (document.activeElement !== clock) clock.value = (value / 1000).toFixed(3);
+}
 function render(value: number, after?: () => void) {
   const job: Job = picture ? { program, ...picture.size(), time: value,
-    picture: { setup, library, compiler: gpu.checked ? compiler : undefined } }
+    picture: { setup, library, compiler: gpu.value === "wasm" ? undefined : compiler, webgpu: gpu.value === "webgpu" } }
     : { program: stork + "\n" + program };
   submit(job, (result, renderedWidth) => {
     if (typeof result === "string") {
@@ -165,9 +179,9 @@ function render(value: number, after?: () => void) {
       next.disabled = false;
     } else {
       draw(canvas, result, renderedWidth);
-      time.value = String(value);
-      get("clock").textContent = "t " + (value / 1000).toFixed(2);
-      if (!playing || (canvas.matches(":hover") && !get("viewer").classList.contains("expanded"))) inspect();
+      setTime(value);
+      // Only sample a pixel while paused or in response to pointer movement.
+      if (!playing) inspect();
       play.disabled = false;
       if (playing) animation = requestAnimationFrame(frame);
     }
@@ -191,6 +205,7 @@ function showChange(before: string, after: string) {
 
 function show(event: string, data = {}) {
   cancel();
+  if (playing && (event === "edit" || event === "choose")) run("parameter", { value: time.valueAsNumber });
   const resume = playing && event === "choose";
   pause();
   playing = resume;
@@ -223,7 +238,7 @@ function show(event: string, data = {}) {
       rebuild = true;
       picture.select(key);
     }
-    time.value = String(value);
+    setTime(value);
     if (playing) {
       picture.synchronize(value);
       play.textContent = "Ⅱ Pause";
@@ -246,8 +261,8 @@ function inspect() {
   const x = Math.floor(px * canvas.width), y = Math.floor(py * canvas.height);
   const bytes = canvas.getContext("2d")!.getImageData(x, y, 1, 1).data;
   const hex = "#" + [...bytes.slice(0, 3)].map(v => v.toString(16).padStart(2, "0")).join("");
-  get("point").textContent = "x " + ((2 * x + 1 - canvas.width) * 0.75 / canvas.height).toFixed(3) +
-    "   y " + ((2 * y + 1 - canvas.height) * 0.75 / canvas.height).toFixed(3);
+  get("point").textContent = "x " + pictureX(x, canvas.width, canvas.height).toFixed(3) +
+    "   y " + pictureY(y, canvas.height).toFixed(3);
   get("swatch").style.backgroundColor = get("color").textContent = hex;
 }
 
@@ -268,10 +283,13 @@ async function copy(button: HTMLButtonElement, value: string) {
 
 function navigate() {
   const params = new URLSearchParams(location.hash.slice(1));
-  if (gpu) gpu.checked = params.get("renderer") !== "wasm";
+  if (gpu) {
+    gpu.value = params.get("renderer") ?? "";
+    if (!gpu.value) gpu.value = "webgl";
+  }
   const key = time ? "time" : seed ? "seed" : "generation";
   const n = Number(params.get(key));
-  const value = params.has(key) && Number.isInteger(n) && n >= 0 && n <= (time ? Number(time.max) : 0xffffffff) ? n : undefined;
+  const value = params.has(key) && Number.isSafeInteger(n) && (time || (n >= 0 && n <= 0xffffffff)) ? n : undefined;
   picture?.load(params);
   const values = picture ? Object.fromEntries([...params].filter(([k, v]) => k.startsWith("v.") && Number.isFinite(+v))
     .map(([k, v]) => [k.slice(2), Number(v)])) : undefined;
@@ -337,13 +355,21 @@ if (canvas) {
     refresh();
   };
   time.oninput = () => show("parameter", { value: time.valueAsNumber });
+  clock.onfocus = () => {
+    if (playing) show("parameter", { value: time.valueAsNumber });
+  };
+  clock.oninput = () => {
+    const value = Math.round(clock.valueAsNumber * 1000);
+    if (Number.isSafeInteger(value)) show("parameter", { value });
+  };
+  clock.onchange = () => clock.value = (time.valueAsNumber / 1000).toFixed(3);
   gpu.onchange = refresh;
 }
 share.onclick = () => {
   if (time) run("parameter", { value: time.valueAsNumber });
   const url = new URL(location.href);
   const params = new URLSearchParams(run<string[][]>("share"));
-  if (gpu && !gpu.checked) params.set("renderer", "wasm");
+  if (gpu && gpu.value !== "webgl") params.set("renderer", gpu.value);
   picture?.save(params);
   url.hash = params.toString();
   void copy(share, url.href);
@@ -359,6 +385,7 @@ save.onclick = () => {
   if (!playing) return download();
   cancel();
   pause();
+  run("parameter", { value: time.valueAsNumber });
   play.disabled = save.disabled = true;
   render(time.valueAsNumber, download);
 };

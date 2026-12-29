@@ -6,10 +6,18 @@
 { } swap 'words >sym swap set enter
 
 {
+  require ( ! [ "Unsupported GPU program." fault ] when )
   #c "The accumulator sits below the remaining tokens. Resolve symbols
       against the loaded contexts, inlining immediate definitions only.
       Negative kinds distinguish data from primitive opcodes."
   emit ( rot swap rpush swap )
+  #c "Fold a literal depth and roll or pick into one instruction.
+      The same rule handles STORK's swap, rot, dup, over and over2."
+  depth-op? ( dup literal %47 = swap literal %49 = | )
+  literal-depth (
+    swap lpop dup sym? [ words swap get ] when
+    dup depth-op? require untag
+    [ ] swap rpush rot rpush emit )
   sequence (
     [ ] swap [ dup #u8 0 has ] [
       lpop
@@ -17,6 +25,8 @@
         [ #i8 -48 ] swap rpush emit
       ] [ dup bool? [
         [ #i8 -3 ] swap >u8 rpush emit
+      ] [ dup kind U8Kind = [
+        literal-depth
       ] [ dup vec? [
         #c "Keep the quotation intact. Prefix it with its packed length."
         sequence [ #i8 -11 ] over size rpush lpush
@@ -25,9 +35,12 @@
         words swap get dup kind F64Kind = [
           [ #i8 -48 ] swap rpush emit
         ] [
-          untag dup vec? [ swap + ] [ [ ] swap rpush #u8 0 rpush emit ] if
+          dup depth-op? ! require
+          untag dup vec? [ swap + ] [
+            [ ] swap rpush #u8 0 rpush emit
+          ] if
         ] if
-      ] if ] if ] if
+      ] if ] if ] if ] if
     ] while drop )
   pack ( dup 'vars "{ }" get-or stor> words swap +
          { } swap 'words >sym swap set enter
@@ -43,30 +56,38 @@
   stream-limit #i32 160
   stack-limit #i32 16
   step-limit #i32 512
-  require ( ! [ "Unsupported GPU program." fault ] when )
   store ( >sym <contexts #u8 0 get swap rot set leave enter )
 
   #c "The stack height before each instruction fixes its register names.
-      Only trusted templates and compiler indices contribute GLSL. Read
+      Only trusted templates and compiler indices produce GPU code. Read
       constants from the stream so slider edits reuse the same shader."
   slot ( >str "s" swap + )
   vacant ( sp slot )
   top ( sp #i32 1 - slot )
   second ( sp #i32 2 - slot )
-  third ( sp #i32 3 - slot )
-  line ( glsl null? [ drop ] [ glsl swap + "\n" + 'glsl store ] if )
+  selected ( sp #i32 1 - operand >i32 - )
+  line ( source null? [ drop ] [ source swap + "\n" + 'source store ] if )
   assign ( swap " = " + swap + ";" + line )
-  reject ( "if (" rot + swap + ") return;" + line )
+  wgsl #f
   constant ( vacant "stream[" pc #i32 1 - >str + "].y" + assign )
   infix ( second swap + top + )
   arithmetic ( infix second swap assign )
-  predicate ( infix "float(" swap + ")" + second swap assign )
+  predicate ( infix wgsl [ "f32(" ] [ "float(" ] if swap + ")" + second swap assign )
   math ( "(" + top + ")" + top swap assign )
   pair ( "(" + second + ", " + top + ")" + )
-  angle-of (
-    second top " == 0.0 ? sign(" + second + ") * 1.570796327 : " +
-    "atan" pair + assign )
-
+  #c "Roll has already checked the depth on the abstract stack.
+      Move each higher slot down once, then restore the saved slot on top."
+  shift-slots (
+    dup sp #i32 1 - < [
+      dup #i32 1 + swap slot over slot assign
+      shift-slots
+    ] [ drop ] if )
+  roll-slots (
+    operand #u8 0 = ! [
+      "tmp" selected slot assign
+      selected shift-slots
+      top "tmp" assign
+    ] when )
   need-float ( F64Kind = require )
   need-bool ( BoolKind = require )
   binary ( need-float need-float F64Kind )
@@ -80,18 +101,18 @@
     operand #u8 0 = operand #u8 1 = | require BoolKind )
   quotation (
     operand kind I32Kind = require
-    operand #i32 0 >= operand end pc - <= & require
+    #i32 0 operand <= operand end pc - <= & require
     pc #i32 1 -
     pc operand + 'pc store )
 
   #c "The budget covers all visited paths, including returns. Carry the
-      remaining count out of each frame. Reject recursion past the GLSL
+      remaining count out of each frame. Reject recursion past the shader
       frame limit even if the data stack stays small."
-  finish-frame ( budget glsl leave 'glsl store 'budget store )
+  finish-frame ( budget source leave 'source store 'budget store )
+  #c "The body starts just after the header and spans its operand."
+  body-size ( dup kind I32Kind = require ops swap get #u8 1 get )
   check-call (
-    dup kind I32Kind = require
-    #c "The body starts just after the header and spans its operand."
-    dup ops swap get #u8 1 get
+    dup body-size
     swap #i32 1 + swap over +
     { } swap 'end >sym swap set swap 'pc >sym swap set
         'depth >sym depth #i32 1 + set enter
@@ -99,18 +120,18 @@
     walk finish-frame )
 
   #c "Both arms see the same incoming stack and must leave the same slots.
-      Only scalar kinds and checked addresses are replayed here. The false
-      arm of when leaves the input unchanged."
+      Only scalar kinds and checked addresses are replayed here. Omit
+      an empty else block, as in STORK's definition of when."
   check-branch (
     { } swap 'no >sym swap set swap 'yes >sym swap set enter
-    kind U8Kind = require
+    need-bool
     <data 'before store
-    before size slot dup " >= 2.0" reject
-    "if (" swap + " >= 1.0) {" + line
+    "if (bool(" before size slot + ")) {" + line
     yes check-call
     <data 'after store
     clear-data before eval
-    no #n = ! [ "} else {" line no check-call ] when
+    no body-size #i32 0 = ! [ "} else {" line ] when
+    no check-call
     "}" line
     <data after = require
     finish-frame )
@@ -120,23 +141,18 @@
   effects {
     #i8 -48 [ literal-float constant ] #i8 -3 [ literal-bool constant ]
     #i8 -11 [ quotation ]
-    #u8 1 [ ] #u8 2 [ check-call ]
-    #u8 36 [ dup vacant top assign ]
-    #u8 37 [ over vacant second assign ]
-    #u8 38 [ over2 vacant third assign ]
-    #u8 39 [ check-branch ] #u8 40 [ #n check-branch ]
+    #u8 2 [ check-call ]
+    #u8 39 [ check-branch ]
+    #u8 47 [ operand kind U8Kind = require operand %47 roll-slots ]
     #u8 48 [ drop ]
-    #u8 50 [ rot "tmp" third assign third second assign second top assign top "tmp" assign ]
-    #u8 51 [ swap "tmp" second assign second top assign top "tmp" assign ]
+    #u8 49 [ operand kind U8Kind = require operand %49 vacant selected slot assign ]
     #u8 64 [ binary " + " arithmetic ]
     #u8 65 [ binary " - " arithmetic ]
     #u8 66 [ binary " * " arithmetic ]
-    #u8 67 [ binary top " == 0.0" reject " / " arithmetic ]
+    #u8 67 [ binary " / " arithmetic ]
     #u8 72 [ compare " < " predicate ]
-    #u8 73 [ compare " > " predicate ]
     #u8 74 [ dup kind U8Kind = require = require BoolKind " == " predicate ]
     #u8 75 [ compare " <= " predicate ]
-    #u8 76 [ compare " >= " predicate ]
     #u8 77 [ logic second "min" pair assign ]
     #u8 78 [ logic second "max" pair assign ]
     #u8 79 [ need-bool BoolKind top "1.0 - " top + assign ]
@@ -145,14 +161,14 @@
     #u8 130 [ F64Kind vacant "time" assign ]
     #u8 131 [ unary "sin" math ]
     #u8 132 [ unary "cos" math ]
-    #u8 133 [ binary angle-of ]
-    #u8 134 [ unary top " < 0.0" reject "sqrt" math ]
+    #u8 133 [ binary second wgsl [ "atan2" ] [ "atan" ] if pair assign ]
+    #u8 134 [ unary "sqrt" math ]
     #u8 135 [ unary "abs" math ]
     #u8 136 [ unary "floor" math ]
-    #u8 137 [ unary top " <= 0.0" reject "log" math ]
+    #u8 137 [ unary "log" math ]
   }
   walk (
-    budget #i32 0 > require budget #i32 1 - 'budget store
+    #i32 0 budget < require budget #i32 1 - 'budget store
     pc end < [
       <data size 'sp store
       ops pc get dup #u8 1 get 'operand store
@@ -162,7 +178,7 @@
       walk
     ] when )
   check-program (
-    { } swap 'glsl >sym swap set enter
+    { } swap 'source >sym swap set enter
     dup size stream-limit <= require
     'ops store
     step-limit 'budget store #i32 0 'pc store
@@ -170,8 +186,9 @@
     walk
     need-float need-float need-float
     <data size #i32 0 = require
-    ops glsl leave )
+    ops source leave )
   validate ( #n check-program drop )
   validated-pack ( pack validate )
+  compile-wgsl ( { wgsl #t } enter compile-shader leave )
   compile-shader ( pack "" check-program [ ] rot rpush swap rpush )
 } enter

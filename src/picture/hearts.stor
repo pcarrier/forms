@@ -4,11 +4,11 @@
 [ pulse 0 0.16 0.01 ] #f64 0.07 slider
 [ tempo 1 7 1 ] #f64 3 slider
 
-#c "Offset each column, then snap to a coarse pixel grid."
-x columns * #f64 0.5 * #f64 0.5 +
+#c "Count columns across the 4:3 frame, offset each one, then snap to a coarse pixel grid."
+x columns * #f64 0.375 * #f64 0.5 +
 dup fract #f64 0.5 - pixels * #f64 0.5 + floor pixels / #f64 2 *
 swap floor #f64 1.57 * t + sin bob *
-y columns * #f64 0.5 * + #f64 0.5 + fract
+y columns * #f64 -0.375 * + #f64 0.5 + fract
 #f64 0.5 - pixels * #f64 0.5 + floor pixels / #f64 2 *
 
 #c "Bend the top of a circle into two lobes."

@@ -1,22 +1,22 @@
-[ curve 0 0.5 0.01 ] #f64 0.21 slider
-[ jitter 0 0.5 0.01 ] #f64 0.13 slider
-[ lines 24 580 4 ] #f64 368 slider
+[ curve 0 0.28 0.001 ] #f64 0.118 slider
+[ jitter 0 0.66 0.001 ] #f64 0.173 slider
+[ lines 18 435 3 ] #f64 276 slider
 [ scan 0 0.38 0.01 ] #f64 0.16 slider
 [ roll -3 3 1 ] #f64 0 slider
 
 #c "Bow the edges of the tube."
-x sq y sq + #f64 0.62 - curve * #f64 1 +
+x sq y sq + #f64 1.102 - curve * #f64 1 +
 dup x * swap y *
-over abs #f64 0.94 < over abs #f64 0.69 < & [
+over abs #f64 1.253 < over abs #f64 0.92 < & [
   #c "A loose cable bends a strip of the signal."
-  swap over #f64 132 * t #f64 7 * + sin jitter *
-  over2 t sin #f64 0.45 * + #f64 19 * sq #f64 1 + / +
-  #f64 0.52 * #f64 0.5 + t roll * #f64 6.283185307179586 / +
+  swap over #f64 -99 * t #f64 7 * + sin jitter *
+  over2 t sin #f64 0.6 * - #f64 14.25 * sq #f64 1 + / +
+  #f64 0.39 * #f64 0.5 + t roll * #f64 6.283185307179586 / +
   fract #f64 8 * floor
-  over #f64 0.19 > [ #f64 7 swap - ] when
+  over #f64 -0.253 < [ #f64 7 swap - ] when
 
   swap dup lines * cos scan * #f64 0.8 +
-  swap #f64 0.35 > [
+  swap #f64 -0.467 < [
     * #f64 7 / dup dup
   ] [
     #c "Read three bits from the color bar number."

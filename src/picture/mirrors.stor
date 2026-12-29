@@ -1,11 +1,11 @@
 [ facets 3 18 1 ] #f64 8 slider
-[ zoom 0.5 6 0.1 ] #f64 2.4 slider
-[ twist -4 4 0.1 ] #f64 0 slider
+[ zoom 0.4 4.5 0.05 ] #f64 1.8 slider
+[ twist -3 3 0.05 ] #f64 0 slider
 [ bands 1 12 1 ] #f64 6 slider
 [ hue 0 6 0.1 ] #f64 3.4 slider
 
 #c "Fold every other wedge back on itself."
-r angle over twist * + facets * t +
+r dup twist * angle - facets * t +
 #f64 6.283185307 / fract #f64 0.5 - abs
 #f64 6.283185307 * facets /
 

@@ -31,12 +31,31 @@ test("100% preserves odd physical dimensions and a fixed frame fits inside fulls
   expect(pixels.length).toBe(17 * 13 * 4);
 });
 
-test("playback follows elapsed time across forward and reverse wraps", async () => {
+test("playback crosses the old limit and zero without wrapping", async () => {
   const control = await viewer();
   control("synchronize", { speed: "1", now: 123, time: 12560 });
-  expect(control("frame-time", { now: 133 })).toBe(3);
+  expect(control("frame-time", { now: 133 })).toBe(12570);
   control("synchronize", { speed: "-0.5", now: 300, time: 3 });
-  expect(control("frame-time", { now: 308 })).toBe(12566);
+  expect(control("frame-time", { now: 308 })).toBe(-1);
+  const reversed = control("frame-time", { now: 3600300 });
+  expect(reversed).toBe(-1799997);
+  control("synchronize", { speed: "4", now: 3600300, time: reversed });
+  expect(control("frame-time", { now: 3600300 })).toBe(reversed);
+  expect(control("frame-time", { now: 3601300 })).toBe(reversed + 4000);
+});
+
+test("the scrubber and share links follow signed millisecond timestamps", async () => {
+  const control = await viewer();
+  control("navigate");
+  for (const time of [-90123456, 864000001]) {
+    const [low, high] = control("scrub-window", { time });
+    expect(low).toBeLessThan(time);
+    expect(high).toBeGreaterThan(time);
+    control("parameter", { value: time });
+    const params = Object.fromEntries(control("share"));
+    expect(params.time).toBe(String(time));
+    expect(control("navigate", { value: +params.time })[2]).toBe(time);
+  }
 });
 
 test("shuffle picks declared steps, shares its choices and restores defaults", async () => {
@@ -59,5 +78,6 @@ test("shuffle picks declared steps, shares its choices and restores defaults", a
 test("instruction readout closes nested and empty quotations in the right place", async () => {
   const control = await viewer();
   const ops = [[-11, 3], [-48, 0.3], [-11, 1], [-3, 0], [-11, 0], [39, 0]];
+  expect(control("instructions", [[49, 2], [47, 1], [47, 0]]).trim()).toBe("#u8 2 %49 #u8 1 %47 #u8 0 %47");
   expect(control("instructions", ops).trim()).toBe("[ 0.3 [ #f ] ] [ ] %39");
 });

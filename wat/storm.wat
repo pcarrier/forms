@@ -7,11 +7,8 @@
 (global $primitive (mut i32) (i32.const 0))
 (global $status (mut i32) (i32.const 0))
 (global $faultMsg (mut i32) (i32.const 0))
-(global $allowJS (mut i32) (i32.const 0))
-(global $binding (mut i32) (i32.const 0))
 (global $boundCount (mut i32) (i32.const 0))
 (global $commands (mut i32) (i32.const 0))
-(global $request (mut i32) (i32.const 0))
 
 (func $fault (param $s i32)
   global.get $status i32.const 1 i32.ne if
@@ -30,7 +27,7 @@
     local.get $n call $slot local.get $x i32.store
     global.get $data local.get $n i32.const 1 i32.add call $setLen
   end)
-;; Pick and arithmetic always leave room for their result by popping at
+;; Arithmetic operations leave room for their result by popping at
 ;; least one operand. A fault consumes the operands and pushes nothing.
 (func $pushResult (param $x i32)
   (local $n i32)
@@ -45,12 +42,22 @@
   end
   global.get $data local.get $n i32.const 1 i32.sub local.tee $n call $setLen
   local.get $n call $slot i32.load)
-(func $peek (param $n i32) (result i32)
-  (local $size i32)
+;; Pick copies one reference. Roll moves it, keeping the others in order.
+(func $stackOp (param $op i32) (param $n i32)
+  (local $size i32) (local $p i32) (local $x i32)
   local.get $n global.get $data call $len local.tee $size i32.ge_u if
-    (@fail "invalid stack index") call $undef return
+    (@fail "invalid stack index") return
   end
-  local.get $size i32.const 1 i32.sub local.get $n i32.sub call $slot i32.load)
+  local.get $size i32.const 1 i32.sub local.get $n i32.sub call $slot local.set $p
+  local.get $op i32.const 49 i32.eq if
+    local.get $p i32.load call $duplicate call $push return
+  end
+  local.get $n i32.const 1 i32.eq if
+    local.get $p local.get $p i64.load align=4 i64.const 32 i64.rotl i64.store align=4 return
+  end
+  local.get $p i32.load local.set $x
+  local.get $p local.get $p i32.const 4 i32.add local.get $n i32.const 2 i32.shl memory.copy
+  local.get $size i32.const 1 i32.sub call $slot local.get $x i32.store)
 (func $need (param $n i32) (result i32)
   local.get $n global.get $data call $len i32.gt_u if
     (@fail "stack underflow") i32.const 0 return
@@ -61,12 +68,6 @@
     (@fail "kind mismatch") i32.const 0 return
   end
   i32.const 1)
-(func $opcode (param $op i32) (result i32)
-  i64.const 6 i32.const 19 local.get $op i64.extend_i32_u call $num call $tag)
-;; Share the three immutable opcodes used for map continuations.
-(global $literalOp (mut i32) (i32.const 0))
-(global $lpushOp (mut i32) (i32.const 0))
-(global $mapOp (mut i32) (i32.const 0))
 (func $prepend (param $code i32)
   (local $i i32) (local $head i32) (local $cap i32) (local $stream i32)
   local.get $code call $len local.tee $i i32.eqz if return end
@@ -124,19 +125,32 @@
 (func $invalidate
   i32.const -1 call $bump)
 
-;; Form pointers are 8-byte aligned. In the cache only, use bit 0 to mark
-;; a quotation pointer and bit 1 to mark an opcode shifted left by two.
-;; eval, if and when must stay in $eval to expand the selected Form.
+;; Aligned pointers leave the low two bits free for a cache entry type.
+;; 00 = Form, 01 = quotation, 10 = opcode, 11 = literal depth and opcode.
+;; A fused pair uses bits 2..9 for its opcode, 10..17 for its depth.
+;; eval and if must stay in $eval to expand the selected Form.
 (func $cacheEntry (param $x i32) (result i32)
-  (local $v i32)
+  (local $v i32) (local $depth i32) (local $op i32)
   local.get $x call $kind i32.eqz if
     local.get $x call $tagNumber i64.const 6 i64.eq if
       local.get $x call $child local.tee $v call $kind i32.const 11 i32.eq if
+        ;; Only a literal opcode is safe here. A symbol can be rebound.
+        block $quote
+          local.get $v call $len i32.const 2 i32.ne br_if $quote
+          local.get $v i32.const 0 call $vget local.tee $depth call $kind i32.const 19 i32.ne br_if $quote
+          local.get $v i32.const 1 call $vget local.tee $op call $kind br_if $quote
+          local.get $op call $tagNumber i64.const 6 i64.ne br_if $quote
+          local.get $op call $child local.tee $op call $kind i32.const 19 i32.ne br_if $quote
+          local.get $op i32.load offset=8 local.tee $op i32.const 49 i32.ne
+          local.get $op i32.const 47 i32.ne i32.and br_if $quote
+          local.get $depth i32.load offset=8 i32.const 10 i32.shl
+          local.get $op i32.const 2 i32.shl i32.or i32.const 3 i32.or return
+        end
         local.get $v i32.const 1 i32.or return
       end
       local.get $v call $kind i32.const 19 i32.eq if
         local.get $v i32.load offset=8 local.tee $v i32.const 2 i32.ne
-        local.get $v i32.const 39 i32.sub i32.const 1 i32.gt_u i32.and if
+        local.get $v i32.const 39 i32.ne i32.and if
           local.get $v i32.const 2 i32.shl i32.const 2 i32.or return
         end
       end
@@ -184,73 +198,6 @@
   if i32.const 33 local.get $v call $len i64.extend_i32_u call $num return end
   local.get $k i32.const 16 i32.lt_u if (@fail "kind has no size") call $undef return end
   i32.const 19 i64.const 8 local.get $k i32.const 3 i32.and i64.extend_i32_u i64.shr_u call $num)
-
-;; Key/value iteration expands into ordinary quotation executions. Symbols
-;; and tagged forms need a preceding literal so they arrive as data.
-(func $quote (param $value i32)
-  (local $k i32)
-  global.get $stream local.get $value call $vunshift
-  local.get $value call $kind local.tee $k i32.eqz local.get $k i32.const 8 i32.eq i32.or
-  if global.get $stream global.get $literalOp call $vunshift end)
-(func $eachKV (param $entries i32) (param $body i32)
-  (local $i i32) (local $action i32)
-  i64.const 6 local.get $body call $tag local.set $action
-  local.get $entries call $len local.set $i
-  block $end loop $again
-    local.get $i i32.eqz br_if $end
-    local.get $i i32.const 1 i32.sub local.set $i
-    global.get $stream local.get $action call $vunshift
-    local.get $entries local.get $i call $mval call $quote
-    local.get $entries local.get $i call $mkey call $quote
-    br $again
-  end end)
-;; Map executes one ordinary quotation at a time. Leave its continuation
-;; and earlier results on the stream so yielding, GC and become need no
-;; special state. On return, lpush collects results in the original order.
-;; %41 consumes input, body, index and (after index 0) the previous result
-;; immediately below them. The next call sees only its argument on top.
-(func $mapStep
-  (local $input i32) (local $body i32) (local $i i32)
-  i32.const 3 call $need i32.eqz if return end
-  call $pop local.tee $i i32.const 33 call $is i32.eqz if return end
-  local.get $i i32.load offset=8 local.set $i
-  i32.const 1 call $peek local.tee $input call $kind i32.const 11 i32.ne
-  i32.const 0 call $peek local.tee $body call $kind i32.const 11 i32.ne i32.or
-  if (@fail "map needs a vector and a quotation") return end
-  local.get $i local.get $input call $len i32.gt_u if (@fail "invalid map index") return end
-  call $pop drop call $pop drop
-  local.get $i if
-    i32.const 1 call $need i32.eqz if return end
-    global.get $stream global.get $lpushOp call $vunshift
-    call $pop call $quote
-  end
-  local.get $i local.get $input call $len i32.eq if call $vec call $push return end
-  global.get $stream global.get $mapOp call $vunshift
-  global.get $stream i32.const 33 local.get $i i32.const 1 i32.add i64.extend_i32_u call $num call $vunshift
-  global.get $stream local.get $body call $vunshift
-  global.get $stream local.get $input call $vunshift
-  local.get $input local.get $i call $vget call $push
-  local.get $body call $prepend)
-(func $frequencies (param $v i32)
-  (local $m i32) (local $i i32) (local $n i32) (local $slot i32) (local $count i32)
-  call $map local.set $m
-  ;; Reserve once for the possible distinct keys, capping the initial
-  ;; allocation at two Wasm pages when many elements could be duplicates.
-  local.get $v call $len local.tee $n i32.const 4 i32.gt_u if
-    local.get $m local.get $n i32.const 8192 local.get $n i32.const 8192 i32.lt_u select
-    call $mgrow
-  end
-  block $end loop $again
-    local.get $i local.get $n i32.ge_u br_if $end
-    local.get $m local.get $v local.get $i call $vget call $mslot local.tee $slot i32.load local.tee $count
-    if
-      local.get $count local.get $count call $bits i64.const 1 i64.add i64.store offset=8
-    else
-      local.get $slot i32.const 16 i64.const 1 call $num i32.store
-    end
-    local.get $i i32.const 1 i32.add local.set $i br $again
-  end end
-  local.get $m call $push)
 
 (func $sequenceOp (param $op i32)
   (local $v i32) (local $x i32)
@@ -306,24 +253,9 @@
 
 ;; Fixed kernel operations use exactly the numbers in stork.stor.
 (func $dispatch (param $op i32)
-  (local $a i32) (local $b i32)
-  ;; Fixed-depth picks can duplicate a reference without an index Form.
-  local.get $op i32.const 36 i32.sub local.tee $a i32.const 2 i32.le_u if
-    local.get $a call $peek call $duplicate call $push return
-  end
-  local.get $op i32.const 51 i32.eq if
-    i32.const 2 call $need i32.eqz if return end
-    global.get $data call $len i32.const 2 i32.sub call $slot local.tee $a
-    local.get $a i64.load align=4 i64.const 32 i64.rotl i64.store align=4 return
-  end
-  local.get $op i32.const 50 i32.eq if
-    i32.const 3 call $need i32.eqz if return end
-    global.get $data call $len i32.const 3 i32.sub call $slot local.tee $a i32.load local.set $b
-    local.get $a local.get $a i64.load offset=4 align=4 i64.store align=4
-    local.get $a local.get $b i32.store offset=8 return
-  end
-  local.get $op i32.const 49 i32.eq if
-    call $pop call $integer call $peek call $duplicate call $pushResult return
+  (local $b i32)
+  local.get $op i32.const 47 i32.eq local.get $op i32.const 49 i32.eq i32.or if
+    local.get $op call $pop call $integer call $stackOp return
   end
   local.get $op i32.const 48 i32.eq if
     i32.const 1 call $need if global.get $data global.get $data call $len i32.const 1 i32.sub call $setLen end
@@ -332,7 +264,7 @@
   local.get $op i32.const 31 i32.sub i32.const 1 i32.le_u if
     i32.const 2 call $need if call $pop local.set $b call $pop local.get $b local.get $op call $access end return
   end
-  local.get $op i32.const 64 i32.sub i32.const 32 i32.le_u if
+  local.get $op i32.const 64 i32.sub i32.const 17 i32.le_u if
     local.get $op call $numeric return
   end
   local.get $op call $dispatchOther)
@@ -342,13 +274,7 @@
   (local $a i32) (local $b i32) (local $c i32) (local $n i32)
   ;; Unsigned subtraction also excludes all the kernel opcodes below 128.
   local.get $op i32.const 128 i32.sub local.tee $n global.get $boundCount i32.lt_u if
-    global.get $binding i32.const 1 i32.eq if
-      global.get $data call $len i32.eqz if (@fail "fetch needs a request") return end
-      call $pop call $sap global.set $request
-      i32.const 3 global.set $status return
-    end
-    global.get $binding i32.const 2 i32.eq if local.get $op call $canvas return end
-    global.get $commands i32.eqz if local.get $n call $host return end
+    global.get $commands i32.eqz if local.get $n call $hostWord return end
     ;; Preserve aliases of the argument vector when prefixing its command index.
     call $pop local.tee $a i32.const 11 call $is if
       local.get $a call $edit local.tee $a
@@ -358,14 +284,16 @@
     return
   end
   local.get $op i32.eqz if i32.const 2 global.set $status return end
-  local.get $op i32.const 1 i32.eq if return end
-  ;; %2, %39 and %40 are handled directly by $eval.
+  ;; %2 and %39 are handled directly by $eval.
   local.get $op i32.const 3 i32.eq if
     i32.const 19 call $pop call $kind i64.extend_i32_u call $num call $push return
   end
   local.get $op i32.const 4 i32.eq if call $pop call $size call $push return end
   local.get $op i32.const 5 i32.eq if
-    call $pop local.tee $a i32.const 0 call $is if local.get $a call $child call $push end return
+    call $pop local.tee $a i32.const 0 call $is if
+      local.get $a call $child call $push
+      i32.const 16 local.get $a call $tagNumber call $num call $push
+    end return
   end
   local.get $op i32.const 6 i32.eq if
     i32.const 2 call $need i32.eqz if return end
@@ -384,17 +312,8 @@
     global.get $contexts call $vshift local.tee $a i32.eqz
     if (@fail "no context to leave") else local.get $a call $changed end return
   end
-  local.get $op i32.const 10 i32.eq if global.get $stream i32.const 0 call $setLen return end
   local.get $op i32.const 11 i32.eq if global.get $data i32.const 0 call $setLen return end
   local.get $op i32.const 12 i32.eq if call $pop call $become return end
-  local.get $op i32.const 13 i32.eq if
-    i32.const 0 call $peek call $kind i32.const 9 i32.ne if (@fail "js needs source text") return end
-    global.get $allowJS i32.eqz if (@fail "JavaScript disabled") return end
-    call $pop local.tee $a call $ptr local.get $a call $len call $postScript return
-  end
-  local.get $op i32.const 16 i32.sub i32.const 1 i32.le_u if
-    (@fail "recv/send unsupported") return
-  end
   local.get $op i32.const 19 i32.eq if
     global.get $stream call $vshift local.tee $a i32.eqz
     if (@fail "missing literal") else local.get $a call $push end return
@@ -404,35 +323,11 @@
     if (@fail "invalid read index") else local.get $a call $push end return
   end
   local.get $op i32.const 21 i32.eq if
-    global.get $stream call $len i32.eqz if (@fail "discard on empty stream") return end
     call $pop call $integer local.tee $n global.get $stream call $len i32.gt_u
     if (@fail "invalid discard count") return end
-    block $end loop $more
-      local.get $n i32.eqz br_if $end
-      global.get $stream call $vshift drop
-      local.get $n i32.const 1 i32.sub local.set $n br $more
-    end end return
+    global.get $stream local.get $n call $vskip return
   end
   local.get $op i32.const 22 i32.sub i32.const 3 i32.le_u if local.get $op call $sequenceOp return end
-  local.get $op i32.const 26 i32.eq if
-    i32.const 2 call $need i32.eqz if return end
-    i32.const 1 call $peek call $kind i32.const 12 i32.ne
-    i32.const 0 call $peek call $kind i32.const 11 i32.ne i32.or
-    if (@fail "each-kv needs map and quotation") return end
-    call $pop local.set $b call $pop local.get $b call $eachKV return
-  end
-  local.get $op i32.const 27 i32.eq if
-    i32.const 0 call $peek call $kind i32.const 11 i32.ne
-    if (@fail "frequencies needs a vector") return end
-    call $pop call $frequencies return
-  end
-  local.get $op i32.const 28 i32.eq if
-    i32.const 2 call $need i32.eqz if return end
-    i32.const 1 call $peek call $kind i32.const 12 i32.ne
-    if (@fail "dissoc needs map and key") return end
-    call $pop local.set $b
-    call $map local.tee $c call $pop local.get $b call $mextend local.get $c call $push return
-  end
   local.get $op i32.const 30 i32.eq if
     i32.const 3 call $need if
       call $pop local.set $c call $pop local.set $b call $pop local.get $b local.get $c call $set
@@ -441,7 +336,6 @@
   local.get $op i32.const 33 i32.eq if global.get $data call $vclone call $push return end
   local.get $op i32.const 34 i32.eq if global.get $stream call $vclone call $push return end
   local.get $op i32.const 35 i32.eq if global.get $contexts call $vclone call $push return end
-  local.get $op i32.const 41 i32.eq if call $mapStep return end
   local.get $op i32.const 52 i32.eq if call $pop call $print call $push return end
   local.get $op i32.const 53 i32.eq if
     call $pop local.tee $a i32.const 9 call $is if
@@ -449,35 +343,20 @@
       global.get $status i32.const 1 i32.ne if global.get $data local.get $b call $vextend end
     end return
   end
-  local.get $op i32.const 57 i32.eq if
-    call $pop local.tee $a i32.const 9 call $is if
-      local.get $a call $ptr local.get $a call $len call $json call $push
-    end return
-  end
-  local.get $op i32.const 58 i32.eq if call $pop call $sap call $push return end
-  (@ref "invalid op %") (@ref "unbound op %") local.get $op i32.const 96 i32.le_u select
+  (@ref "invalid op %") (@ref "unbound op %") local.get $op i32.const 128 i32.lt_u select
   call $textLiteral local.tee $a local.get $op call $ioInt
   local.get $a call $fault)
 
-;; Match the Stork condition's >u8 conversion and two-element indexing.
-;; A false when skips evaluation. A true branch can be any Form, just as
-;; for eval, so both dispatch through the normal interpreter below.
-(func $branch (param $op i32) (result i32)
+;; Either arm of if can be any Form, just as for eval.
+(func $branch (result i32)
   (local $yes i32) (local $no i32) (local $test i32)
-  local.get $op i32.const 39 i32.eq if
-    i32.const 3 call $need i32.eqz if i32.const 0 return end
-    call $pop local.set $no
-  else
-    i32.const 2 call $need i32.eqz if i32.const 0 return end
-  end
+  i32.const 3 call $need i32.eqz if i32.const 0 return end
+  call $pop local.set $no
   call $pop local.set $yes
   call $pop local.tee $test call $kind i32.const 3 i32.ne if
-    i32.const 19 local.get $test call $numCast local.set $test
-    global.get $status if i32.const 0 return end
+    (@fail "expected boolean condition (#t or #f)") i32.const 0 return
   end
-  local.get $test i32.load offset=8 local.tee $test i32.const 1 i32.gt_u
-  if (@fail "invalid get index") i32.const 0 return end
-  local.get $yes local.get $no local.get $test select)
+  local.get $yes local.get $no local.get $test i32.load offset=8 select)
 
 (func $tick
   global.get $step i64.const 1 i64.add global.set $step)
@@ -490,14 +369,23 @@
       ;; tagged Form in the stream. Otherwise dispatch a hit directly.
       local.get $v i32.load offset=12 local.tee $k local.get $k call $epochAddr i32.load i32.eq
       global.get $step local.get $stop i64.lt_u i32.and if
-        local.get $v i32.load offset=20 local.tee $v i32.const 2 i32.and if
+        local.get $v i32.load offset=20 local.tee $k i32.const 1 i32.and if
+          call $tick
+          local.get $k i32.const 2 i32.and if
+            ;; Fuse a literal depth with roll or pick only if both steps fit.
+            global.get $step i64.const 2 i64.add local.get $stop i64.le_u if
+              global.get $step i64.const 2 i64.add global.set $step
+              local.get $k i32.const 2 i32.shr_u i32.const 255 i32.and global.set $primitive
+              global.get $primitive local.get $k i32.const 10 i32.shr_u call $stackOp return
+            end
+            local.get $v call $lookup call $child call $prepend return
+          end
+          local.get $k i32.const -2 i32.and call $prepend return
+        end
+        local.get $k local.tee $v i32.const 2 i32.and if
           call $tick
           local.get $v i32.const 2 i32.shr_u global.set $primitive
           global.get $primitive call $dispatch return
-        end
-        local.get $v i32.const 1 i32.and if
-          call $tick
-          local.get $v i32.const -2 i32.and call $prepend return
         end
       else local.get $v call $lookup local.tee $v i32.eqz if return end end
       ;; Leave the result of a lookup visible when single-stepping.
@@ -520,8 +408,8 @@
               i32.const 1 call $need i32.eqz if return end
               call $pop local.set $v br $evaluate
             end
-            global.get $primitive i32.const 39 i32.sub i32.const 1 i32.le_u if
-              global.get $primitive call $branch local.tee $v i32.eqz if return end
+            global.get $primitive i32.const 39 i32.eq if
+              call $branch local.tee $v i32.eqz if return end
               br $evaluate
             end
             global.get $primitive call $dispatch return
@@ -563,57 +451,64 @@
   i32.const 0 global.set $faultMsg
   i32.const 0 global.set $primitive
   i64.const 0 global.set $step
-  i32.const 0 global.set $allowJS
   i32.const 0 global.set $commands
-  i32.const 0 global.set $binding
   i32.const 0 global.set $boundCount
-  i32.const 19 call $opcode global.set $literalOp
-  i32.const 22 call $opcode global.set $lpushOp
-  i32.const 41 call $opcode global.set $mapOp
   call $vec global.set $data
   call $vec global.set $stream
   call $vec global.set $contexts
-  call $invalidate call $resetIO)
+  i32.const 0 global.set $ioContexts
+  call $invalidate)
 (func (export "status") (result i32) global.get $status)
 (func (export "deFault") (param $slot i32)
   local.get $slot i32.eqz if i32.const 0 global.set $status i32.const 0 global.set $faultMsg end)
-(func (export "enableJavaScript") (param $enabled i32)
-  local.get $enabled global.set $allowJS)
-;; Each VM binds one of fetch (1), canvas (2), commands (3) or functions (4).
+;; Each VM binds host words or batched commands.
 ;; The host supplies a STOR map of validated names to consecutive opcodes
 ;; starting at %128. Binding must preserve a pending fault just like recv.
 (func (export "bind") (param $kind i32) (param $p i32) (param $n i32) (result i32)
   (local $ctx i32) (local $previous i32)
-  global.get $binding if i32.const 0 return end
+  global.get $boundCount if i32.const 0 return end
   global.get $status local.set $previous
   i32.const 0 global.set $status
-  local.get $p local.get $n call $parse i32.const 0 call $vget local.set $ctx
+  local.get $p local.get $n call $parseOne local.set $ctx
   global.get $status i32.const 1 i32.eq if i32.const 0 return end
   local.get $previous global.set $status
-  local.get $kind global.set $binding
   local.get $ctx call $len global.set $boundCount
-  local.get $kind i32.const 2 i32.eq if call $setupCanvas end
-  local.get $kind i32.const 3 i32.eq if call $vec global.set $commands end
+  local.get $kind if call $vec global.set $commands end
   global.get $contexts local.get $ctx call $vunshift call $invalidate
   i32.const 1)
-;; The host sets one arity byte per binding at 256..383. Pop into a
-;; reusable array of up to 255 F64s at 4096 in argument order, so even
-;; a many-argument function crosses the Wasm/JS boundary just once.
-;; invoke returns 0 for no result, 1/2 for false/true, 3 for F64 in slot 0.
-(func $host (param $index i32)
-  (local $n i32) (local $v i32)
-  local.get $index i32.load8_u offset=256 local.set $n
-  block $done loop $next
-    local.get $n i32.eqz br_if $done
-    call $pop local.tee $v i32.const 48 call $is i32.eqz if return end
-    local.get $n i32.const 1 i32.sub local.tee $n i32.const 3 i32.shl
-    local.get $v f64.load offset=8 f64.store offset=4096
-    br $next
-  end end
-  local.get $index call $invoke local.tee $v i32.const 3 i32.eq if
-    i32.const 48 i32.const 4096 i64.load call $num call $push return
+
+;; Arity bytes at 256..383 give the number of stack slots to borrow.
+;; Only consume arguments on success. The result is a Form pointer, zero
+;; for no result, -1 to yield, 1/2 for false/true, or 3 for the F64 at 384.
+(func $hostWord (param $index i32)
+  (local $n i32) (local $base i32) (local $result i32)
+  local.get $index i32.load8_u offset=256 local.tee $n call $need i32.eqz if return end
+  local.get $index
+  global.get $data call $len local.get $n i32.sub local.tee $base call $slot
+  call $word local.set $result
+  global.get $status if return end
+  global.get $data local.get $base call $setLen
+  local.get $result i32.eqz if return end
+  local.get $result i32.const -1 i32.eq if i32.const 3 global.set $status return end
+  local.get $result i32.const 3 i32.eq if
+    i32.const 48 i32.const 384 i64.load call $num call $push return
   end
-  local.get $v if local.get $v i32.const 1 i32.sub call $bool call $push end)
+  local.get $result i32.const 3 i32.lt_u if
+    local.get $result i32.const 1 i32.sub call $bool call $push return
+  end
+  local.get $result call $push)
+;; Values returned by a host are data, even if they carry the code tag.
+(func $parseOne (export "parseOne") (param $p i32) (param $n i32) (result i32)
+  (local $v i32)
+  local.get $p local.get $n call $parse local.tee $v call $len i32.const 1 i32.ne
+  global.get $storElided i32.or if (@fail "expected one form") i32.const 0 return end
+  local.get $v i32.const 0 call $vget)
+(export "parseJSON" (func $json))
+(export "print" (func $print))
+(export "real" (func $numReal))
+(export "bytes" (func $bytes))
+(export "empty" (func $empty))
+(func (export "error") (result i32) global.get $faultMsg)
 (func (export "fail") (param $p i32) (param $n i32)
   local.get $p local.get $n call $str call $fault)
 (func (export "takeCommands") (result i32)
@@ -621,11 +516,8 @@
   call $checkHeap
   global.get $commands call $sap
   global.get $commands i32.const 0 call $setLen)
-(func (export "advance") (param $slot i32) (param $steps i32) (result i32)
-  ;; A request is copied by the host immediately on yield, before the next GC.
-  i32.const 0 global.set $request
-  local.get $slot local.get $steps call $advance
-  global.get $request)
+(export "advance" (func $advance))
+(export "sap" (func $sap))
 (func $recv (export "recv") (param $slot i32) (param $mode i32) (param $p i32) (param $n i32)
   (local $forms i32) (local $previous i32)
   local.get $slot if return end
@@ -675,14 +567,3 @@
     global.get $commands i32.const 0 call $setLen return
   end
   global.get $data call $result)
-(func (export "canvasInput") (param $p i32) (param $n i32)
-  (local $input i32)
-  global.get $binding i32.const 2 i32.ne if (@fail "canvas disabled") return end
-  local.get $p local.get $n call $json local.set $input
-  global.get $status i32.const 1 i32.ne if local.get $input call $event end)
-(func (export "stepFrame") (param $count i32) (result i32)
-  local.get $count i32.const 0 i32.le_s if i32.const 0 return end
-  global.get $binding i32.const 2 i32.ne if (@fail "canvas disabled") i32.const 0 return end
-  i32.const 0 local.get $count call $advance
-  global.get $status i32.eqz if i32.const 0 return end
-  call $packet)

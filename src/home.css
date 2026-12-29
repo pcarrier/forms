@@ -39,7 +39,6 @@ main, main * {
 main h2 {
   margin: 1.75em 0 .45em;
   font-size: 1.2em;
-  text-wrap: balance;
 }
 
 main h3 {

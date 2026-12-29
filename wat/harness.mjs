@@ -1,6 +1,8 @@
 // Command-line driver for the same Wasm entry points used by the browser.
 import { readFileSync } from "node:fs";
+import { withBrowser } from "./browser.js";
 import createVM from "./runtime.js";
+import { withCanvas } from "./canvas.js";
 
 const read = name => readFileSync(new URL("../" + name, import.meta.url));
 export const example = name => read("src/examples/" + name + ".stor").toString().trimEnd();
@@ -10,7 +12,7 @@ const binary = read("wasm/storm.wasm");
 
 export async function runtime() {
   const scripts = [];
-  const vm = await createVM(binary, js => scripts.push(js));
+  const vm = withCanvas(withBrowser(await createVM(binary), js => scripts.push(js)));
   return {
     scripts,
     vm,
@@ -34,4 +36,14 @@ export async function runtime() {
       this.advance();
     },
   };
+}
+
+export async function run(source, { browser = false } = {}) {
+  const vm = await runtime();
+  vm.bootstrap();
+  if (browser) vm.vm.bindPage({});
+  vm.recv(source);
+  vm.advance();
+  const [, status, , , error, , data] = vm.snapshot();
+  return { status: status[1], error: error[1], data: data.slice(1) };
 }

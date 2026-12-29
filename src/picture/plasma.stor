@@ -1,6 +1,6 @@
-[ horizontal -24 24 1 ] #f64 6 slider
-[ vertical -24 24 1 ] #f64 7 slider
-[ rings 0 32 1 ] #f64 9 slider
+[ horizontal -24 24 0.5 ] #f64 4.5 slider
+[ vertical -24 24 0.25 ] #f64 -5.25 slider
+[ rings 0 32 0.25 ] #f64 6.75 slider
 [ contrast 0 6 0.1 ] #f64 2 slider
 
 x horizontal * t + sin

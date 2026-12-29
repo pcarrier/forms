@@ -1,5 +1,5 @@
-[ distance 0 1 0.01 ] #f64 0.38 slider
-[ waves 1 80 1 ] #f64 27 slider
+[ distance 0 1.5 0.01 ] #f64 0.51 slider
+[ waves 1 80 0.25 ] #f64 20.25 slider
 [ offset -3.2 3.2 0.1 ] #f64 0 slider
 [ contrast 0.1 6 0.1 ] #f64 1.8 slider
 

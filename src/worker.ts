@@ -1,5 +1,5 @@
 import createVM from "../wat/runtime.js";
-import { createReader, Fault } from "./beats/score";
+import { barStepLimit, createReader, Fault } from "./beats/score";
 import { drawing } from "./plot/drawing";
 import { inspector, type Debug } from "./inspect";
 
@@ -16,7 +16,7 @@ let ready = createVM().then(vm => {
   // Untrusted edits run in their own worker with browser
   // bindings disabled. Reset all stacks, including the stream after a fault.
   let lastProgram = "";
-  let budget = 500000;
+  let budget = barStepLimit;
   let halted = true;
   function load(program: string) {
     vm.init();
@@ -34,7 +34,7 @@ let ready = createVM().then(vm => {
     const { id, program } = data;
     try {
       lastProgram = program;
-      budget = data.mode === "plot" ? 0x7fffffff : 500_000;
+      budget = data.mode === "plot" ? 0x7fffffff : barStepLimit;
       load(program);
       play();
       const result = vm.result(0)!;

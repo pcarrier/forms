@@ -65,5 +65,6 @@ export function SapView({ value, compact, nested }: { value: Sap; compact?: bool
     return <Fold label={text.slice(0, 40) + "…"}><SapView value={value} /></Fold>;
   }
   const name = Type[kind].toLowerCase();
-  return <div className={kind >= Type.U64 ? "num " + name : name}>{text}</div>;
+  if (kind >= Type.U64) return <div className={"num " + name}><span>#{name}</span> {text}</div>;
+  return <div className={name}>{text}</div>;
 }

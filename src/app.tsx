@@ -163,7 +163,7 @@ function App({ worker }: { worker: Worker }) {
           clear-stream
         </button>
       </p>
-      <STORM state={storm} />
+      <div className="snapshot"><STORM state={storm} /></div>
     </>
   );
 }

@@ -11,7 +11,7 @@
     'overdrive [ "Neon grid" "Set bank and sway to zero for a straight run, then reverse speed." ]
     'saturn [ "Saturn" "Narrow the opening, tip the rings and move the light across the planet." ]
     'hearts [ "Hearts" "Set columns to 1 and bob to zero for a single beating pixel heart." ]
-    'lava [ "Lava" "Increase radius to 0.3 to make the drops merge. Turn up heat to give them white-hot centers." ]
+    'lava [ "Lava" "Increase radius to 0.4 to make the drops merge. Turn up heat to give them white-hot centers." ]
     'hyperdrive [ "Warp" "Increase streak to stretch the stars into trails. Negative speed pulls them inward." ]
     'bubbles [ "Bubbles" "Set rows to 1.5 for giant bubbles. Increase film to 16 to reveal more bands of color." ]
     'portal [ "Portal" "Reverse swirl and change the number of petals inside the doorway." ]
@@ -26,7 +26,7 @@
     'ripples [ "Ripples" "Move the sources together. Set offset to 3.1 to see their waves almost cancel out." ]
     'tiles [ "Tiles" "Double the columns and reverse drift to send narrow tiles in the other direction." ]
     'silk [ "Silk" "Two waves fold the fabric. Swap sea for dusk in the program for warmer folds." ]
-    'eclipse [ "Eclipse" "Nested if blocks separate the moon, sun and corona. Set moon to 0.28 to reveal a ring of sunlight." ]
+    'eclipse [ "Eclipse" "Nested if blocks separate the moon, sun and corona. Set moon to 0.37 to reveal a ring of sunlight." ]
     'loom [ "Loom" "The threads swap at alternate crossings. Raise warp and weft to 24 for a tighter weave." ]
   }
   #c "The worker reads this map once per edit, before shading any pixels."

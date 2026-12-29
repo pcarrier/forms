@@ -1,12 +1,12 @@
-[ moon 0 0.7 0.01 ] #f64 0.36 slider
-[ sun 0.05 0.7 0.01 ] #f64 0.35 slider
-[ orbit-x 0 0.8 0.005 ] #f64 0.055 slider
-[ orbit-y 0 0.6 0.005 ] #f64 0.035 slider
+[ moon 0 0.93 0.01 ] #f64 0.48 slider
+[ sun 0.07 0.93 0.005 ] #f64 0.465 slider
+[ orbit-x 0 1.07 0.005 ] #f64 0.075 slider
+[ orbit-y 0 0.8 0.005 ] #f64 0.045 slider
 [ rays 0 0.24 0.01 ] #f64 0.18 slider
-[ falloff 1 24 0.5 ] #f64 8 slider
+[ falloff 1 18 0.5 ] #f64 6 slider
 
 x t cos orbit-x * - sq
-y t sin orbit-y * - sq +
+y t sin orbit-y * + sq +
 moon sq < [
   #f64 0.025 #f64 0.018 #f64 0.065
 ] [
@@ -14,10 +14,10 @@ moon sq < [
     drop #f64 1 #f64 0.97 #f64 0.84
   ] [
     #c "Stretch the corona into rays."
-    angle #f64 9 * t + sin
-    angle #f64 27 * t - sin +
-    angle #f64 64 * r #f64 16 * + t + sin +
-    angle #f64 147 * t #f64 2 * - sin +
+    angle #f64 -9 * t + sin
+    angle #f64 -27 * t - sin +
+    angle #f64 -64 * r #f64 12 * + t + sin +
+    angle #f64 -147 * t #f64 2 * - sin +
     rays * #f64 1 + *
 
     falloff * #f64 1 + sq #f64 1 swap /

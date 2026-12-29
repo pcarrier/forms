@@ -64,10 +64,7 @@
   global.get $contexts call $copy global.set $contexts
   global.get $faultMsg call $copy global.set $faultMsg
   global.get $commands call $copy global.set $commands
-  global.get $literalOp call $copy global.set $literalOp
-  global.get $lpushOp call $copy global.set $lpushOp
-  global.get $mapOp call $copy global.set $mapOp
-  call $ioGC
+  global.get $ioContexts call $copy global.set $ioContexts
   block $end loop $scan
     local.get $p global.get $heap i32.ge_u br_if $end
     local.get $p call $trace

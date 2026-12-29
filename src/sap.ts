@@ -1,3 +1,5 @@
+import { roundHalf } from "../wat/runtime.js";
+
 export enum Type {
   Tag = 0, Undef, Null, Bool,
   Sym = 8, Str, Bin, Vec, Map,
@@ -34,6 +36,15 @@ export function unpack(value: Sap, records = false): unknown {
   if (kind === Type.Str || kind === Type.Bool) return value[1];
   if (kind === Type.Undef) return undefined;
   if (kind === Type.Null) return null;
-  if (kind >= Type.U64) return Number(value[1]);
+  if (kind >= Type.U64) {
+    if (value[1] === "inf") return Infinity;
+    if (value[1] === "-inf") return -Infinity;
+    const n = Number(value[1]);
+    // Narrow floats use the shortest decimal that recovers their original bits.
+    if (kind === Type.F16) return roundHalf(n);
+    if (kind === Type.F32) return Math.fround(n);
+    if ((kind === Type.U64 || kind === Type.I64) && !Number.isSafeInteger(n)) return BigInt(value[1]);
+    return n;
+  }
   throw Error("Unexpected value from STORM.");
 }

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
 import { createWorkspace } from "../src/beats/session";
-import { createReader } from "../src/beats/score";
+import { barStepLimit, createReader } from "../src/beats/score";
 
 const source = name => readFileSync("src/beats/" + name + ".stor", "utf8").trim();
 const parts = name => source(name).split(/\n\n+/);
@@ -31,7 +31,7 @@ async function render() {
     const lines = [...prelude, ...code.split(/\n\n+/), ...extra];
     vm.vm.init();
     vm.recv(ws.call("compile", { lines, bar, inspecting, ...settings }));
-    vm.advance(500000);
+    vm.advance(barStepLimit);
     const result = vm.vm.result(0);
     if (vm.vm.status() !== 2) throw Error(JSON.parse(result)[1][1] || "instruction limit");
     const { score, results, words, controls } = readFrame(result, lines.length, inspecting);
@@ -169,7 +169,7 @@ test("the 64 KiB limit counts the unquoted UTF-8 and a split surrogate cannot br
   expect(Buffer.byteLength(program)).toBeGreaterThan(65536);
   const music = await runtime();
   music.recv(program);
-  music.advance(500000);
+  music.advance(barStepLimit);
   expect(music.vm.status()).toBe(2);
   expect(readFrame(music.vm.result(0), exact.length).score.bpm).toBe(134);
   change(ws, lines.length, exact.at(-1) + "x");
@@ -532,7 +532,7 @@ test("failed edits are isolated from later bars and browser bindings stay off", 
   const run = await render();
   expect(() => run('"" kick')).toThrow("nonempty");
   expect(() => run("zero bpm")).toThrow("bpm");
-  expect(() => run('"bad" js')).toThrow(/JavaScript/);
+  expect(() => run('"bad" js')).toThrow(/undefined symbol js/);
   expect(() => run('"/" fetch')).toThrow(/fetch/);
   expect(() => run("[ #t ] [ ] while")).toThrow("instruction limit");
   expect(() => run("[")).toThrow();

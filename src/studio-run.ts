@@ -4,7 +4,7 @@ import type { Slider } from "./slider";
 
 export type Job = {
   program: string; width?: number; height?: number; time?: number;
-  picture?: { setup: string; library: string; compiler?: string };
+  picture?: { setup: string; library: string; compiler?: string; webgpu?: boolean };
 };
 
 // Evaluate the slider header once. Both renderers see identical bindings,
@@ -19,6 +19,11 @@ export function prepare(vm: VM, setup: string, program: string) {
   return { code, vars, controls, program: source };
 }
 
+// Canvas indices start at the top left. Sample pixel centers with the
+// same upward Y axis and square units as the fragment shader.
+export const pictureX = (column: number, width: number, height: number) => (2 * column + 1 - width) / height;
+export const pictureY = (row: number, height: number) => (height - 2 * row - 1) / height;
+
 // In picture mode the only host functions read coordinates, do math or
 // write to the next pixel of a private buffer. The Form program drives the loop.
 export function run(vm: VM, { program, width = 0, height = width * 3 / 4, time = 0 }: Job) {
@@ -26,8 +31,8 @@ export function run(vm: VM, { program, width = 0, height = width * 3 / 4, time =
   const pixels = new Uint8ClampedArray(width * height * 4);
   let i = 0;
   if (width) vm.bindFunctions({
-    x: () => (2 * (i % width) + 1 - width) * 0.75 / height,
-    y: () => (2 * Math.floor(i / width) + 1 - height) * 0.75 / height,
+    x: () => pictureX(i % width, width, height),
+    y: () => pictureY(Math.floor(i / width), height),
     t: () => time / 1000,
     sin: Math.sin, cos: Math.cos, atan2: Math.atan2, sqrt: Math.sqrt,
     abs: Math.abs, floor: Math.floor, log: Math.log,
@@ -45,7 +50,8 @@ export function run(vm: VM, { program, width = 0, height = width * 3 / 4, time =
     },
   });
   vm.recv(0, 0, program);
-  vm.advance(0, Math.min(0x7fffffff, 500_000 + width * height * 256));
+  // Count full STORK expansions per pixel, including cached roll and pick pairs.
+  vm.advance(0, Math.min(0x7fffffff, 500_000 + width * height * 512));
   const [status, error, stack] = JSON.parse(vm.result(0)!);
   if (status[1] !== "HALT") throw Error(error[1] || "Too many instructions.");
   if (width) {

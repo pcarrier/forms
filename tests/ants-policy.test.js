@@ -64,7 +64,7 @@ test("faults, invalid outputs and runaway decisions reject the whole edit and al
   const vm = await createVM(wasm, script => scripts.push(script));
   expect(() => compile(vm, stork, "carrying? [ left")).toThrow(/unclosed/);
   expect(() => compile(vm, stork, "curious? [ oops ] when forward")).toThrow(/oops/);
-  expect(() => compile(vm, stork, '"x" js')).toThrow(/disabled/);
+  expect(() => compile(vm, stork, '"x" js')).toThrow(/undefined symbol js/);
   expect(scripts).toEqual([]);
   expect(() => compile(vm, stork, "fetch")).toThrow(/undefined symbol/);
   expect(() => compile(vm, stork, "carrying?")).toThrow(/only ant actions/);

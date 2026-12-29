@@ -66,6 +66,7 @@ html.beats { max-width: 62em; padding-inline: 8px; color-scheme: dark; }
 .beats .caption { margin-block: .5em; color: #bdbdbd; }
 .beats b, .beats kbd { color: white; }
 .beats code { color: #a2e8ca; }
+.beats .caption b, .fold[aria-expanded=false], .phrase .result { font-family: var(--mono); }
 .beats .caption span { text-align: left; }
 #status { color: #98e3c2; text-align: left; overflow-wrap: anywhere; }
 #status.pending { color: #ff0; }

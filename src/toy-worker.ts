@@ -1,10 +1,12 @@
+import { withBrowser } from "../wat/browser.js";
 import createVM from "../wat/runtime.js";
 import { fetchForm } from "./fetch";
 import { bootstrap } from "./script";
 
 type Commands = [number, ...[number, number | string][]];
 
-let ready = bootstrap(createVM()).then(vm => {
+let ready = bootstrap(createVM()).then(instance => {
+  const vm = withBrowser(instance);
   vm.enableFetch();
   return vm;
 });

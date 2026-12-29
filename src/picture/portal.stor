@@ -1,21 +1,21 @@
 [ petals 2 18 1 ] #f64 7 slider
-[ swirl -10 10 1 ] #f64 4 slider
-[ waves 2 36 1 ] #f64 17 slider
-[ arches 2 14 1 ] #f64 6 slider
+[ swirl -10 10 1 ] #f64 3 slider
+[ waves 2 36 0.25 ] #f64 12.75 slider
+[ arches 2 14 0.5 ] #f64 4.5 slider
 [ tiles 1 6 0.5 ] #f64 1.5 slider
 
 #c "Round the top of the doorway."
-y #f64 0.42 < [
-  y #f64 0.17 + dup abs - #f64 0.5 *
-  sq x sq + sqrt dup #f64 0.46 < [
+y #f64 -0.56 > [
+  y #f64 0.23 - dup abs + #f64 0.5 *
+  sq x sq + sqrt dup #f64 0.61 < [
     drop
-    r angle petals * over swirl * + t + cos
+    r t angle petals * - over swirl * + cos
     #f64 1.65 * swap waves * + t #f64 3 * - prism
   ] [
-    dup #f64 0.48 < [
+    dup #f64 0.64 < [
       drop #f64 1 #f64 0.9 #f64 1
     ] [
-      #f64 0.48 - arches * t #f64 6.283185 / - fract
+      #f64 0.64 - arches * t #f64 6.283185 / - fract
       #f64 1 swap - sq sq sq
       dup #f64 0.86 * #f64 0.14 +
       over #f64 0.23 * #f64 0.03 +
@@ -24,7 +24,7 @@ y #f64 0.42 < [
   ] if
 ] [
   #c "Project the grid onto the floor."
-  tiles y #f64 0.25 - /
+  tiles #f64 -0.33 y - /
   dup x * fract #f64 0.055 <
   swap t #f64 3.14159 / + fract #f64 0.08 < | [
     #f64 0.34 #f64 0.98 #f64 1

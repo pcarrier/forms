@@ -1,9 +1,9 @@
 [ petals 1 36 1 ] #f64 9 slider
-[ bend -20 20 1 ] #f64 7 slider
+[ bend -20 20 0.25 ] #f64 5.25 slider
 [ reach 0 8 0.1 ] #f64 3 slider
-[ rings 0 48 1 ] #f64 14 slider
+[ rings 0 48 0.5 ] #f64 10.5 slider
 
-angle petals * t + sin
+t angle petals * - sin
 r bend * + sin
 reach * r rings * -
 t + prism

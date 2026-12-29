@@ -4,9 +4,10 @@ import { prepare, run, type Job } from "./studio-run";
 
 // Edited and shared programs never run on the UI thread.
 const ready = createVM();
-let draw: ReturnType<typeof renderer>, unavailable = false;
+type Draw = ReturnType<typeof renderer>;
+let webgl: Draw | null, webgpu: Draw | null;
 let lastRequest: string | undefined, prepared: ReturnType<typeof prepare>;
-let shader: Shader | null | undefined;
+let shader: Shader | null | undefined, wgsl = false;
 onmessage = async ({ data }: MessageEvent<Job>) => {
   try {
     const vm = await ready;
@@ -22,22 +23,38 @@ onmessage = async ({ data }: MessageEvent<Job>) => {
       shader = undefined;
     }
     const { code, vars, controls, program } = prepared;
-    if (compiler && !unavailable && shader !== null) {
-      try {
-        const { compile, renderer } = await import("./picture/gpu");
-        shader ??= compile(vm, compiler, code, vars) ?? null;
-        if (shader) {
-          draw ??= renderer();
-          unavailable = !draw;
-          const result = await draw?.(shader, width, time, height);
-          if (result) {
-            self.postMessage({ result, width, controls, ...shader }, { transfer: [result] });
-            return;
-          }
+    if (compiler && shader !== null) {
+      const { compile, renderer } = await import("./picture/gpu");
+      // A missing device or a failed pipeline falls back to WebGL.
+      if (picture.webgpu && webgpu === undefined) {
+        try {
+          webgpu = await (await import("./picture/webgpu")).renderer() ?? null;
+        } catch (error) {
+          webgpu = null;
+          console.warn("WebGPU unavailable", error);
         }
-      } catch (error) {
-        shader = null;
-        console.warn("Could not render this shader in WebGL", error);
+      }
+      for (let useGPU = !!(picture.webgpu && webgpu); ; useGPU = false) {
+        try {
+          if (wgsl !== useGPU) shader = undefined;
+          wgsl = useGPU;
+          shader ??= compile(vm, compiler, code, vars, wgsl) ?? null;
+          if (!shader) break;
+          if (!wgsl && webgl === undefined) webgl = renderer() ?? null;
+          const draw = wgsl ? webgpu : webgl;
+          const result = await draw?.(shader, width, time, height);
+          if (!result) break;
+          self.postMessage({ result, width, controls, wgsl, ...shader }, { transfer: [result] });
+          return;
+        } catch (error) {
+          if (!wgsl) {
+            shader = null;
+            console.warn("Could not render this shader in WebGL", error);
+            break;
+          }
+          webgpu = null;
+          console.warn("Could not render this shader in WebGPU", error);
+        }
       }
     }
     const result = run(vm, { program: library + "\n" + program, width, height, time });

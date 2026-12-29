@@ -122,7 +122,7 @@
 ;; Opening quotes are consumed by the caller. Only double quotes need a
 ;; closing delimiter. Everything else, even a bracket, ends at whitespace.
 (func $txtToken (param $quoted i32) (param $jsonMode i32) (result i32)
-  (local $out i32) (local $c i32) (local $start i32)
+  (local $out i32) (local $c i32) (local $start i32) (local $size i32)
   (local.set $out (call $buffer))
   (local.set $start (global.get $txtPos))
   (block $done
@@ -135,8 +135,16 @@
       (if (local.get $quoted)
         (then
           (br_if $done (i32.eq (local.get $c) (i32.const 34)))
-          (if (i32.and (local.get $jsonMode) (i32.lt_u (local.get $c) (i32.const 32)))
-            (then (@fail "invalid JSON string") (br $done))))
+          (if (local.get $jsonMode)
+            (then
+              (if (i32.lt_u (local.get $c) (i32.const 32))
+                (then (@fail "invalid JSON string") (br $done)))
+              (if (i32.ge_u (local.get $c) (i32.const 128))
+                (then
+                  (local.set $size (call $ioRuneLen (global.get $txtPos) (global.get $txtEnd)))
+                  (if (i32.eqz (local.get $size)) (then (@fail "invalid JSON string") (br $done)))
+                  (global.set $txtPos (i32.add (global.get $txtPos) (local.get $size)))
+                  (br $next))))))
         (else (br_if $done (call $txtSpace (local.get $c)))))
       (if (i32.eq (local.get $c) (i32.const 92))
         (then
@@ -213,31 +221,29 @@
   (if (i32.eq (local.get $width) (i32.const 0x3631)) (then (return (i32.add (local.get $base) (i32.const 2))))) ;; 16
   (i32.const 0))
 
-;; Return -1 for a symbol like % or %foo, otherwise the U8 in a %opcode.
+;; Recognize decimal opcode syntax without side effects. Quoted symbols
+;; like \'%256 need escaping when printed, even outside the U8 range.
 (func $storOpcode (param $token i32) (result i32)
-  (local $p i32) (local $end i32) (local $c i32) (local $value i32) (local $neg i32)
+  (local $p i32) (local $end i32) (local $c i32)
   (local.set $p (call $ptr (local.get $token)))
   (local.set $end (i32.add (local.get $p) (call $len (local.get $token))))
-  (if (i32.lt_u (call $len (local.get $token)) (i32.const 2)) (then (return (i32.const -1))))
+  (if (i32.lt_u (call $len (local.get $token)) (i32.const 2)) (then (return (i32.const 0))))
   (local.set $p (i32.add (local.get $p) (i32.const 1)))
   (local.set $c (i32.load8_u (local.get $p)))
-  (local.set $neg (i32.eq (local.get $c) (i32.const 45)))
-  (if (i32.or (local.get $neg) (i32.eq (local.get $c) (i32.const 43)))
+  (if (i32.or (i32.eq (local.get $c) (i32.const 45)) (i32.eq (local.get $c) (i32.const 43)))
     (then
       (local.set $p (i32.add (local.get $p) (i32.const 1)))
-      (if (i32.eq (local.get $p) (local.get $end)) (then (return (i32.const -1))))))
+      (if (i32.eq (local.get $p) (local.get $end)) (then (return (i32.const 0))))))
   (loop $digit
     (local.set $c (i32.sub (i32.load8_u (local.get $p)) (i32.const 48)))
-    (if (i32.gt_u (local.get $c) (i32.const 9)) (then (return (i32.const -1))))
-    (local.set $value (i32.add (i32.mul (local.get $value) (i32.const 10)) (local.get $c)))
+    (if (i32.gt_u (local.get $c) (i32.const 9)) (then (return (i32.const 0))))
     (loop $underscores
       (local.set $p (i32.add (local.get $p) (i32.const 1)))
       (if (i32.lt_u (local.get $p) (local.get $end))
         (then
           (br_if $underscores (i32.eq (i32.load8_u (local.get $p)) (i32.const 95)))
           (br $digit)))))
-  (if (local.get $neg) (then (local.set $value (i32.sub (i32.const 0) (local.get $value)))))
-  (i32.and (local.get $value) (i32.const 255)))
+  (i32.const 1))
 
 (func $storPrefix (param $token i32) (param $depth i32) (result i32)
   (local $p i32) (local $n i32) (local $c i32) (local $kind i32)
@@ -285,7 +291,7 @@
 ;; A missing form (zero) ends the current container. A #u value is a real Form.
 ;; close = -1 for the top level, 0 for a required argument, or a delimiter byte.
 (func $storRead (param $depth i32) (param $close i32) (result i32)
-  (local $token i32) (local $first i32) (local $c i32) (local $code i32) (local $escaped i32)
+  (local $token i32) (local $first i32) (local $c i32) (local $escaped i32)
   (if (i32.ge_u (local.get $depth) (i32.const 256))
     (then (@fail "STOR depth limit") (return (i32.const 0))))
   (local.set $depth (i32.add (local.get $depth) (i32.const 1)))
@@ -333,9 +339,11 @@
         (return (call $storPrefix (local.get $token) (local.get $depth)))))
     (if (i32.eq (local.get $first) (i32.const 37))
       (then
-        (local.set $code (call $storOpcode (local.get $token)))
-        (if (i32.ge_s (local.get $code) (i32.const 0))
-          (then (return (call $opcode (local.get $code))))))))
+        (if (call $storOpcode (local.get $token))
+          (then (return (call $tag (i64.const 6)
+            (call $parseNumber (i32.const 19)
+              (i32.add (call $ptr (local.get $token)) (i32.const 1))
+              (i32.sub (call $len (local.get $token)) (i32.const 1))))))))))
   (call $sym (local.get $token)))
 
 (func $storContainer (param $depth i32) (param $close i32) (result i32)
@@ -411,7 +419,7 @@
   (if (i32.eqz (call $len (local.get $f))) (then (return (i32.const 1))))
   (local.set $c (i32.load8_u (call $ptr (local.get $f))))
   (if (i32.eq (local.get $c) (i32.const 37))
-    (then (return (i32.ge_s (call $storOpcode (local.get $f)) (i32.const 0)))))
+    (then (return (call $storOpcode (local.get $f)))))
   (if (call $txtRange (local.get $c) (i32.const 34) (i32.const 35)) (then (return (i32.const 1))))
   (if (call $txtRange (local.get $c) (i32.const 39) (i32.const 41)) (then (return (i32.const 1))))
   (i32.or (i32.eq (i32.or (local.get $c) (i32.const 32)) (i32.const 123))
@@ -510,31 +518,62 @@
   (call $storPrintItem (local.get $out) (local.get $f) (i32.const 0))
   (local.get $out))
 
-;; JSON input is also used for canvas events. Map keys are strings,
-;; integers are I64 whenever possible, and other numbers are F64.
-(func $txtJsonAtom (result i32)
-  (local $p i32) (local $c i32) (local $n i32) (local $atom i32)
-  (local.set $p (global.get $txtPos))
-  (block $done (loop $next
+;; JSON permits only space, tab, LF and CR between tokens.
+(func $txtJsonSkip (result i32)
+  (local $c i32)
+  (loop $next
     (local.set $c (call $txtPeek))
-    (br_if $done (i32.lt_s (local.get $c) (i32.const 0)))
-    (br_if $done (call $txtSpace (local.get $c)))
-    (br_if $done (i32.eq (local.get $c) (i32.const 44)))
-    (br_if $done (i32.eq (i32.or (local.get $c) (i32.const 32)) (i32.const 125)))
+    (if (i32.or (call $txtRange (local.get $c) (i32.const 9) (i32.const 10))
+                (i32.or (i32.eq (local.get $c) (i32.const 13)) (i32.eq (local.get $c) (i32.const 32))))
+      (then (drop (call $txtTake)) (br $next))))
+  (local.get $c))
+
+;; Consume a fixed keyword without allocating a temporary string.
+(func $txtJsonWord (param $ref i32)
+  (local $p i32) (local $end i32)
+  (local.set $p (i32.shr_u (local.get $ref) (i32.const 8)))
+  (local.set $end (i32.add (local.get $p) (i32.and (local.get $ref) (i32.const 255))))
+  (loop $next
+    (if (i32.ne (call $txtTake) (i32.load8_u (local.get $p)))
+      (then (@fail "invalid JSON atom") (return)))
+    (br_if $next (i32.lt_u (local.tee $p (i32.add (local.get $p) (i32.const 1))) (local.get $end)))))
+
+(func $txtJsonDigits
+  (if (i32.eqz (call $txtRange (call $txtPeek) (i32.const 48) (i32.const 57)))
+    (then (@fail "invalid number") (return)))
+  (loop $next
     (drop (call $txtTake))
-    (br $next)))
-  (local.set $n (i32.sub (global.get $txtPos) (local.get $p)))
-  (if (i32.eqz (local.get $n)) (then (@fail "expected JSON value") (return (call $undef))))
-  (local.set $c (i32.load8_u (local.get $p)))
-  (if (i32.or (call $txtRange (local.get $c) (i32.const 48) (i32.const 57))
-              (i32.or (i32.eq (local.get $c) (i32.const 45)) (i32.eq (local.get $c) (i32.const 43))))
-    (then (return (call $parseNumber (i32.const 0) (local.get $p) (local.get $n)))))
-  (local.set $atom (call $str (local.get $p) (local.get $n)))
-  (if (call $eq (local.get $atom) (@text "true")) (then (return (call $bool (i32.const 1)))))
-  (if (call $eq (local.get $atom) (@text "false")) (then (return (call $bool (i32.const 0)))))
-  (if (call $eq (local.get $atom) (@text "null")) (then (return (call $null))))
-  (@fail "invalid JSON atom")
-  (call $undef))
+    (br_if $next (call $txtRange (call $txtPeek) (i32.const 48) (i32.const 57)))))
+
+(func $txtJsonAtom (param $c i32) (result i32)
+  (local $p i32)
+  (if (i32.eq (local.get $c) (i32.const 116))
+    (then (call $txtJsonWord (@ref "true")) (return (call $bool (i32.const 1)))))
+  (if (i32.eq (local.get $c) (i32.const 102))
+    (then (call $txtJsonWord (@ref "false")) (return (call $bool (i32.const 0)))))
+  (if (i32.eq (local.get $c) (i32.const 110))
+    (then (call $txtJsonWord (@ref "null")) (return (call $null))))
+  ;; Scan only the JSON grammar before sharing STOR's numeric conversion.
+  ;; The caller checks the delimiter after a value, including a leading zero.
+  (local.set $p (global.get $txtPos))
+  (if (i32.eq (local.get $c) (i32.const 45))
+    (then (drop (call $txtTake)))
+    (else (if (i32.eqz (call $txtRange (local.get $c) (i32.const 48) (i32.const 57)))
+      (then (@fail "expected JSON value") (return (call $undef))))))
+  (if (i32.eq (call $txtPeek) (i32.const 48))
+    (then (drop (call $txtTake)))
+    (else (call $txtJsonDigits)))
+  (if (i32.eq (call $txtPeek) (i32.const 46))
+    (then (drop (call $txtTake)) (call $txtJsonDigits)))
+  (if (i32.eq (i32.or (call $txtPeek) (i32.const 32)) (i32.const 101))
+    (then
+      (drop (call $txtTake))
+      (local.set $c (call $txtPeek))
+      (if (i32.or (i32.eq (local.get $c) (i32.const 43)) (i32.eq (local.get $c) (i32.const 45)))
+        (then (drop (call $txtTake))))
+      (call $txtJsonDigits)))
+  (if (i32.eq (global.get $status) (i32.const 1)) (then (return (call $undef))))
+  (call $parseNumber (i32.const 0) (local.get $p) (i32.sub (global.get $txtPos) (local.get $p))))
 
 (func $txtJsonItem (param $depth i32) (result i32)
   (local $c i32) (local $key i32) (local $value i32) (local $result i32)
@@ -542,29 +581,30 @@
   (if (i32.ge_u (local.get $depth) (i32.const 256))
     (then (@fail "JSON depth limit") (return (call $undef))))
   (local.set $depth (i32.add (local.get $depth) (i32.const 1)))
-  (local.set $c (call $txtSkip))
+  (local.set $c (call $txtJsonSkip))
   (if (i32.eq (local.get $c) (i32.const 34))
     (then (drop (call $txtTake)) (return (call $txtToken (i32.const 1) (i32.const 1)))))
   (local.set $isMap (i32.eq (local.get $c) (i32.const 123)))
   (if (i32.eqz (i32.or (local.get $isMap) (i32.eq (local.get $c) (i32.const 91))))
-    (then (return (call $txtJsonAtom))))
+    (then (return (call $txtJsonAtom (local.get $c)))))
   (local.set $close (i32.add (call $txtTake) (i32.const 2)))
   (local.set $result (if (result i32) (local.get $isMap) (then (call $map)) (else (call $vec))))
+  (if (i32.eq (call $txtJsonSkip) (local.get $close)) (then (drop (call $txtTake)) (return (local.get $result))))
   (block $done (loop $next
-    (if (i32.eq (call $txtSkip) (local.get $close)) (then (drop (call $txtTake)) (br $done)))
     (if (local.get $isMap)
       (then
+        (drop (call $txtJsonSkip))
         (if (i32.ne (call $txtTake) (i32.const 34)) (then (@fail "expected JSON key") (br $done)))
         (local.set $key (call $txtToken (i32.const 1) (i32.const 1)))
         (br_if $done (i32.eq (global.get $status) (i32.const 1)))
-        (drop (call $txtSkip))
+        (drop (call $txtJsonSkip))
         (if (i32.ne (call $txtTake) (i32.const 58)) (then (@fail "missing JSON colon") (br $done)))))
     (local.set $value (call $txtJsonItem (local.get $depth)))
     (br_if $done (i32.eq (global.get $status) (i32.const 1)))
     (if (local.get $isMap)
       (then (call $mset (local.get $result) (local.get $key) (local.get $value)))
       (else (call $vpush (local.get $result) (local.get $value))))
-    (drop (call $txtSkip))
+    (drop (call $txtJsonSkip))
     (local.set $c (call $txtTake))
     (br_if $done (i32.eq (local.get $c) (local.get $close)))
     (br_if $next (i32.eq (local.get $c) (i32.const 44)))
@@ -577,5 +617,5 @@
   (local.set $f (call $txtJsonItem (i32.const 0)))
   (if (i32.ne (global.get $status) (i32.const 1))
     (then
-      (if (i32.ge_s (call $txtSkip) (i32.const 0)) (then (@fail "trailing JSON data")))))
+      (if (i32.ge_s (call $txtJsonSkip) (i32.const 0)) (then (@fail "trailing JSON data")))))
   (local.get $f))

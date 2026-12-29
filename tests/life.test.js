@@ -115,7 +115,7 @@ test("Life links only to original sources", () => {
   const links = checkLinks(sources(html));
   expect(links).toEqual(expect.arrayContaining([
     "stork.stor", "life.stor", "sources/life.html", "sources/src/canvas-worker.ts", "sources/src/script.ts",
-    "sources/wat/storm.wat", "sources/wat/canvas.wat", "sources/wat/runtime.js",
+    "sources/wat/storm.wat", "sources/wat/canvas.js", "sources/wat/runtime.js",
   ]));
   expect(links.some((path) => path.includes("beats"))).toBe(false);
   expect([...html.matchAll(/<script src="([^"]+)" type="application\/x-stor"/g)]
@@ -220,10 +220,24 @@ test("the canvas worker excludes playground, plot and music code", () => {
   }
 });
 
+test("canvas bindings ship only in the Life worker", () => {
+  for (const [name, file] of files) {
+    if (!name.startsWith("assets/") || name.startsWith("assets/canvas-worker-")) continue;
+    expect(file.code ?? Buffer.from(file.source).toString(), name).not.toContain("canvas-event");
+  }
+  const module = [...files.values()].find(file => file.fileName.endsWith(".wasm"));
+  const wasm = new WebAssembly.Module(module.source);
+  const exports = WebAssembly.Module.exports(wasm).map(item => item.name);
+  expect(WebAssembly.Module.imports(wasm).map(item => item.name)).not.toContain("postScript");
+  expect(exports).not.toContain("enableJavaScript");
+  expect(exports).not.toContain("stepFrame");
+  expect(exports).not.toContain("canvasInput");
+});
+
 test("the browser loads Form files without embedding copies in JavaScript", () => {
   const code = [...files.values()].filter(file => file.fileName.endsWith(".js"))
     .map(file => file.code ?? Buffer.from(file.source).toString()).join("\n");
-  expect(code).not.toContain("halt %0  noop %1");
+  expect(code).not.toContain("split-tag %5  tag %6");
   expect(code).not.toContain("four-on-the-floor (");
   expect(code).not.toContain("init-editor (");
   expect(code).not.toContain("layer-defaults {");

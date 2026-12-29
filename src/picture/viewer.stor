@@ -1,5 +1,5 @@
 #c "The browser supplies physical dimensions and timestamps. All frame
-    calculations use the same units for WebGL, WebAssembly and saved PNGs."
+    calculations use the same units for WebGL, WebGPU, WebAssembly and saved PNGs."
 {
   pixel-count ( #f64 0.5 + >i64 dup #i64 1 < [ drop #i64 1 ] when )
   dimensions (
@@ -20,11 +20,13 @@
       ] [ w h ] if
       swap scale * pixel-count rot swap rpush swap scale * pixel-count rpush
     ] if leave leave )
-  period #i64 12567
+  #c "Measure elapsed time from the last play or speed change. A shader
+      can choose its own period, or run in either direction indefinitely."
   synchronize (
     dup 'speed get >f64 'rate put
-    dup 'time get >f64 swap 'now get >f64 rate * - 'offset put )
-  frame-time ( 'now get >f64 rate * offset + >i64 period % period + period % )
+    dup 'time get 'origin put 'now get >f64 'started put )
+  frame-time ( 'now get >f64 started - rate * >i64 origin + )
+  scrub-window ( 'time get [ ] over #i64 10000 - rpush swap #i64 10000 + rpush )
 
   #c "Walk the declared steps, drawing once per control. Each choice is
       independent of the current slider position."
@@ -52,7 +54,10 @@
         arg #i64 0 = [ "#f " ] [ "#t " ] if
       ] [ op #i64 -48 = [
         arg >str " " +
-      ] [ "%" op >str + " " + ] if ] if ] if
+      ] [
+        op #i64 47 = op #i64 49 = | [ "#u8 " arg >str + " " + ] [ "" ] if
+        "%" + op >str + " " +
+      ] if ] if ] if
       rot swap + swap
       [ dup #u8 0 #u get-or i = ] [ lpop drop swap "] " + swap ] while
       leave

@@ -1,5 +1,5 @@
 { u64-factorial ( #u64 1
-                  [ over #u64 1 > ]
+                  [ #u64 1 over2 < ]
                   [ over * swap #u64 1 - swap ] while
                   swap drop ) }
 enter

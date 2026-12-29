@@ -1,34 +1,34 @@
 [ tilt -0.4 0.4 0.01 ] #f64 0.27 slider
 [ opening 0.08 0.34 0.01 ] #f64 0.21 slider
-[ belts 8 80 1 ] #f64 48 slider
-[ gap 0 0.08 0.002 ] #f64 0.014 slider
+[ belts 6 60 1 ] #f64 36 slider
+[ gap 0 0.1 0.002 ] #f64 0.018 slider
 [ light -1 1 0.05 ] #f64 0.6 slider
 
 #c "Tilt and flatten the rings."
-y x tilt * + dup opening / sq x sq + sqrt
-dup #f64 0.53 > over #f64 0.92 < &
-over #f64 0.76 - abs gap > &
+x tilt * y - dup opening / sq x sq + sqrt
+#f64 0.71 over < over #f64 1.23 < &
+over #f64 1.01 - abs gap > &
 #c "Only the near half crosses the planet."
-over2 #f64 0 > r #f64 0.415 > | & [
+over2 #f64 0 > #f64 0.553 r < | & [
   swap drop
-  dup #f64 163 * cos #f64 0.08 *
-  swap #f64 31 * cos #f64 0.11 * + #f64 0.74 +
+  dup #f64 122.25 * cos #f64 0.08 *
+  swap #f64 23.25 * cos #f64 0.11 * + #f64 0.74 +
   dup #f64 0.8 * over #f64 0.96 * rot
 ] [
-  drop r dup #f64 0.415 < [
+  drop r dup #f64 0.553 < [
     #c "Recover the height of the sphere."
-    sq #f64 0.415 sq swap - sqrt
-    swap belts * x #f64 8 * t + sin + sin
-    #f64 0.075 * #f64 1 +
-    swap x light * - y #f64 0.75 * -
-    #f64 0.54 + sq *
+    sq #f64 0.553 sq swap - sqrt
+    swap belts * x #f64 6 * t + sin + sin
+    #f64 0.042 * #f64 0.5625 +
+    swap x light * - y #f64 0.75 * +
+    #f64 0.72 + sq *
     dup #f64 0.1 +
     over #f64 0.66 * #f64 0.07 +
     rot #f64 0.26 * #f64 0.19 +
   ] [
     drop drop
-    x #f64 472 * sin y #f64 349 * sin *
-    #f64 0.998 > [
+    #f64 0.998 x #f64 354 * sin y #f64 -261.75 * sin * <
+    [
       #f64 0.86 #f64 0.82 #f64 1
     ] [
       #f64 0.04 #f64 0.03 #f64 0.12

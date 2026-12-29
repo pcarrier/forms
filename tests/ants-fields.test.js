@@ -34,7 +34,7 @@ test("fields are opt-in, mutually exclusive with other bindings and reset on ini
   }
   machine.recv("'hello %13");
   machine.advance();
-  assert.equal(machine.snapshot()[4][1], "JavaScript disabled");
+  assert.equal(machine.snapshot()[4][1], "invalid op %13");
   assert.deepEqual(machine.scripts, []);
   vm.init();
   machine.recv("#f64 0 %129");

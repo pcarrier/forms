@@ -1,13 +1,13 @@
-[ panes 2 18 1 ] #f64 5 slider
+[ panes 1.5 13.5 0.75 ] #f64 3.75 slider
 [ bend 0 1.5 0.05 ] #f64 0.45 slider
 [ joints 0 0.15 0.01 ] #f64 0.05 slider
 [ tint 0 6 0.1 ] #f64 1.4 slider
 
 #c "Bend a triangular lattice."
-x y #f64 0.577 * + panes *
-y #f64 5 * t + sin bend * +
-y panes * #f64 1.155 *
-x #f64 4 * t - cos bend * +
+x y #f64 0.577 * - panes *
+t y #f64 3.75 * - sin bend * +
+y panes * #f64 -1.155 *
+x #f64 3 * t - cos bend * +
 
 #c "Give each window a color."
 over floor #f64 10.1 * over floor #f64 4.7 * + sin

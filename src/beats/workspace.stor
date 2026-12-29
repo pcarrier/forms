@@ -821,7 +821,7 @@
     ] each-index leave )
   meter-chart (
     [ 'svg [ 'viewBox "0 0 430 110" 'preserveAspectRatio 'none 'role 'img
-             'font-size "11" 'font-family 'monospace 'text-anchor 'middle 'fill "#fff" ]
+             'font-size "11" 'text-anchor 'middle 'fill "#fff" ]
       [ 'title [ ] "Spectrum from 70 Hz to 12 kHz" ]
       [ 'path [ 'stroke "#2b2b30" 'd "M33 9V91M108 9V91M165 9V91M222 9V91M279 9V91M354 9V91M411 9V91" ] ]
       [ 'g [ 'fill "#aaa" 'transform "translate(0 106)" ]

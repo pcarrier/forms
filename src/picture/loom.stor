@@ -1,11 +1,11 @@
-[ warp 2 50 1 ] #f64 14 slider
-[ weft 2 50 1 ] #f64 14 slider
-[ bend -10 10 0.5 ] #f64 3 slider
+[ warp 1.5 37.5 0.75 ] #f64 10.5 slider
+[ weft 1.5 37.5 0.75 ] #f64 10.5 slider
+[ bend -7.5 7.5 0.25 ] #f64 2.25 slider
 [ gap 0 0.95 0.01 ] #f64 0.55 slider
 [ shadow 0 1 0.01 ] #f64 0.45 slider
 
-x warp * y bend * t + sin + sin
-y weft * x bend * t - sin + sin
+x warp * t y bend * - sin + sin
+x bend * t - sin y weft * - sin
 
 over abs gap < over abs gap < & [
   drop drop #f64 0.04 #f64 0.03 #f64 0.08

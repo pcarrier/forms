@@ -12,6 +12,28 @@ async function evaluate(source) {
   return stack;
 }
 
+test.each([
+  "test [ 'yes ] [ 'no ] if",
+  "test [ 'yes ] when",
+  "[ [ test ] [ 'yes ] [ 'no ] ] cond",
+  "[ test ] [ 'yes ] while",
+  "[ test ] do-while",
+])("%s rejects non-boolean conditions", async program => {
+  const vm = await runtime();
+  for (const value of [
+    "#u8 0", "#u8 1", "#u8 2", "#u16 257", "#i64 -1", "#f64 0.25", "#f32 -0", "#f64 nan",
+    "#n", "#u", "'0", "'1", '""', "#b 'a", "[ ]", "{ }", "literal unbound", "literal %7", "#0 #f",
+  ]) {
+    vm.vm.init();
+    vm.bootstrap();
+    vm.recv(program.replace("test", value));
+    vm.advance(500);
+    const [, status, , , error] = vm.snapshot();
+    expect(status[1], value).toBe("FAULT");
+    expect(error[1], value).toBe("expected boolean condition (#t or #f)");
+  }
+});
+
 test("cond runs tests in order and stops at the first true result", async () => {
   expect(await evaluate(`
     #i32 0 [

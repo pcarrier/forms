@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const parts = ["form", "heap", "numeric", "stor", "snapshot", "canvas", "storm"];
+const parts = ["form", "heap", "numeric", "stor", "snapshot", "storm"];
 const source = parts.map(name => readFileSync(new URL("./" + name + ".wat", import.meta.url), "utf8")).join("\n");
 
 // Keep one UTF-8 pool above I/O scratch and the symbol epochs.
@@ -14,7 +14,7 @@ const pool = literals.filter(value =>
   !literals.some(other => other !== value && other.includes(value))
 ).join("");
 const bytes = Buffer.from(pool);
-if (base + bytes.length > 4096) throw Error("WAT literals overlap the host arguments");
+if (base + bytes.length > 6144) throw Error("WAT literals overlap the program buffer");
 
 const code = source.replace(macro, (_, op, literal) => {
   const value = JSON.parse(literal);
@@ -28,10 +28,9 @@ const code = source.replace(macro, (_, op, literal) => {
 });
 const wat = [
   "(module",
-  '(import "host" "postScript" (func $postScript (param i32 i32)))',
   '(import "host" "pow" (func $pow (param f64 f64) (result f64)))',
-  '(import "host" "invoke" (func $invoke (param i32) (result i32)))',
-  '(import "host" "parseFloat" (func $parseFloat (param i32 i32) (result f64)))',
+  '(import "host" "word" (func $word (param i32 i32) (result i32)))',
+  '(import "host" "parseFloat" (func $parseFloat (param i32 i32 i32) (result f64)))',
   '(import "host" "formatFloat" (func $formatFloat (param f64 i32 i32) (result i32)))',
   code,
   '(data (i32.const ' + base + ') "' + bytes.toString("hex").replace(/../g, "\\$&") + '")',

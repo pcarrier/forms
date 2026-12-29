@@ -1,5 +1,4 @@
 * {
-  font-family: ui-monospace, monospace;
   text-align: center;
 }
 
@@ -12,9 +11,14 @@ a:visited {
 html {
   margin: 0.5em auto 0.5em auto;
   max-width: 60em;
-  font-size: 10pt;
+  --mono: ui-monospace, monospace;
+  font-family: system-ui;
   color: #ccc;
   background-color: #222;
+}
+
+h1, h2, #app form p {
+  text-wrap: balance;
 }
 
 h1 > span {
@@ -28,7 +32,17 @@ textarea {
   color: #fff;
   background-color: #111;
   border: 1px solid #ccc;
+  font-family: inherit;
   font-size: 100%;
+}
+
+pre, code, kbd, samp, tt, textarea, input[type=number],
+dt, .source-group summary, .snapshot td {
+  font-family: var(--mono);
+}
+
+output {
+  font-variant-numeric: tabular-nums;
 }
 
 input[type=number] {
@@ -64,6 +78,10 @@ table {
   margin: 0 auto 0 auto;
 }
 
+#app pre {
+  overflow-wrap: anywhere;
+}
+
 th,
 td {
   border: 1px solid #ccc;
@@ -96,41 +114,8 @@ th, td {
   content: '()';
 }
 
-.num::before {
-  color: #666;
-}
-.u64::before {
-  content: '#u64 ';
-}
-.u32::before {
-  content: '#u32 ';
-}
-.u16::before {
-  content: '#u16 ';
-}
-.u8::before {
-  content: '#u8 ';
-}
-.i64::before {
-  content: '#i64 ';
-}
-.i32::before {
-  content: '#i32 ';
-}
-.i16::before {
-  content: '#i16 ';
-}
-.i8::before {
-  content: '#i8 ';
-}
-.f64::before {
-  content: '#f64 ';
-}
-.f32::before {
-  content: '#f32 ';
-}
-.f16::before {
-  content: '#f16 ';
+.num span {
+  color: #aaa;
 }
 
 .bool-true {
@@ -303,11 +288,14 @@ th, td {
   cursor: default;
 }
 
+.snapshot {
+  overflow: auto;
+}
+
 .debugger .snapshot {
   margin-top: .75em;
   padding: .5em;
   max-height: 65vh;
-  overflow: auto;
   background: #151515;
 }
 
@@ -401,7 +389,7 @@ input[type=range] {
   accent-color: #ff0;
 }
 
-label:has(input[type=range]), .transport {
+.life label:has(input[type=range]), .life .transport {
   display: inline-block;
   white-space: nowrap;
 }

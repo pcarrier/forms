@@ -66,6 +66,12 @@ test("Form yourself compares generations and restores the actual previous progra
   expect(controller("back")).toEqual(tick);
 });
 
+test("the WebAssembly renderer completes a 160 px frame with repeated rotations", async () => {
+  const { controller, render } = await studio("picture");
+  const mirrors = controller("navigate", { preset: "mirrors" });
+  expect(render(mirrors, { width: 160, height: 120 })).toHaveLength(160 * 120 * 4);
+});
+
 test("HypnoToad matches the original GLSL at pixel centers across times and aspect ratios", async () => {
   const { controller, render } = await studio("picture");
   const first = controller("navigate");
@@ -200,6 +206,9 @@ test("a worker resets between bad drafts and valid pictures", async () => {
     "\ndef shade ( " + code + " ) raster", width: 4 });
   expect(() => draw("x x y t")).toThrow(/three/);
   expect(() => draw("x y #f64 0 #f64 0 /")).toThrow();
-  expect([...draw("x abs y abs t").slice(0, 4)]).toEqual([191, 128, 0, 255]);
+  // Pixel centers span ±1 horizontally and ±2/3 vertically at 4 × 3.
+  const pixels = draw("x y t");
+  expect([...pixels.slice(12, 16)]).toEqual([255, 170, 0, 255]);
+  expect([...pixels.slice(-4)]).toEqual([255, 0, 0, 255]);
   expect(() => run(vm, { program: stork + '\n"a" "b"' })).toThrow(/one string/);
 });

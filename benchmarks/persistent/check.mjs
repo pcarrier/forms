@@ -25,7 +25,7 @@ export async function check(bytes, createVM, stork) {
     run(`clear-data ${literal} dup #u32 32 #u32 555 set`, original, changed);
     run("dup #u32 32 get", original, changed, u32(555));
     // Leave enough contiguous space in the stream for fast quotation expansion.
-    run("%1 ".repeat(n) + "drop dup eval", original, changed, ...changed.slice(1));
+    run("noop ".repeat(n) + "drop dup eval", original, changed, ...changed.slice(1));
 
     const rotated = [...items.slice(65), ...items.slice(0, 65)];
     const ring = [11, ...rotated];

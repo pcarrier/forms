@@ -1,19 +1,19 @@
-[ grooves 12 360 2 ] #f64 214 slider
+[ grooves 9 270 1.5 ] #f64 160.5 slider
 [ beams 1 12 1 ] #f64 3 slider
 [ depth 0 12 0.1 ] #f64 4 slider
 [ bend 0 6 0.1 ] #f64 1.4 slider
 [ hue 0 6 0.1 ] #f64 3.1 slider
 
 #c "Light sweeps across concentric grooves."
-angle beams * t +
-r #f64 4 * t - sin bend * +
+t angle beams * -
+r #f64 3 * t - sin bend * +
 dup wave sq
 
 r grooves * t #f64 2 * - wave
 #f64 0.225 * #f64 0.34 + *
 #f64 0.075 + swap
 
-sin depth * r #f64 5 * + hue +
+sin depth * r #f64 3.75 * + hue +
 dup cos #f64 1 + over2 * rot rot
 dup #f64 2.094 - cos #f64 1 + over2 * rot rot
 #f64 2.094 + cos #f64 1 + *

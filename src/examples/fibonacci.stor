@@ -1,4 +1,4 @@
-def u64-fib ( dup #u64 1 >
+def u64-fib ( #u64 1 over <
               [ dup
                 #u64 1 - u64-fib
                 swap

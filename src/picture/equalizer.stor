@@ -5,17 +5,17 @@
 [ hue 0 6.3 0.1 ] #f64 3.3 slider
 
 #c "Separate the lamps and fold a reflection below the baseline."
-x #f64 1 + #f64 0.5 * bands *
-#f64 0.32 y - dup abs rows *
+x #f64 0.375 * #f64 0.5 + bands *
+y #f64 0.75 * #f64 0.32 + dup abs rows *
 over2 fract #f64 0.86 > over fract #f64 0.79 > | [
   drop drop drop #f64 0.016 #f64 0.022 #f64 0.046
 ] [
   #c "Each band samples three overlapping oscillators."
   floor rot floor
-  dup #f64 1.65 * t tempo * #f64 3 * + wave
-  over #f64 0.79 * t tempo * #f64 4 * - wave +
-  swap #f64 3.26 * t tempo * + wave +
-  #f64 0.29 * gain * #f64 0.08 + rows * floor over -
+  dup #f64 1.65 * t tempo * #f64 3 * + cos
+  over #f64 0.79 * t tempo * #f64 4 * - cos +
+  swap #f64 3.26 * t tempo * + cos +
+  #f64 3 + #f64 0.145 * gain * #f64 0.08 + rows * floor over -
 
   dup #f64 -1 = [ drop #f64 1.35 ] [
     #f64 0 > [ #f64 1 ] [ #f64 0.075 ] if

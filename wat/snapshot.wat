@@ -8,7 +8,7 @@
   (if (i32.eq (global.get $status) (i32.const 2)) (then (return (@text "HALT"))))
   (@text "YIELDED"))
 
-;; I/O scratch occupies 128..255. Canvas appends fields backwards.
+;; I/O scratch occupies 128..255.
 ;; Integer digits end at 192 and floating-point digits start there.
 (func $ioPrependInt (param $end i32) (param $n i32) (result i32)
   (call $prependDecimal (local.get $end) (i64.extend_i32_s (local.get $n)) (i32.const 1)))

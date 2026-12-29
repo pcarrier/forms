@@ -1,8 +1,11 @@
+import { withBrowser } from "../wat/browser.js";
 import createVM from "../wat/runtime.js";
+import { withCanvas } from "../wat/canvas.js";
 import { inspector } from "./inspect";
 import { bootstrap } from "./script";
 
-const ready = bootstrap(createVM()).then(vm => {
+const ready = bootstrap(createVM()).then(instance => {
+  const vm = withCanvas(withBrowser(instance));
   vm.enableJavaScript(1);
   vm.enableCanvas();
   let continuing = false;
@@ -10,7 +13,7 @@ const ready = bootstrap(createVM()).then(vm => {
 
   function run(count?: number) {
     const packet = count === undefined ? vm.nextFrame() : vm.stepFrame(count);
-    // Keep partial drawings in the VM until the next complete frame.
+    // Keep partial drawings in the worker until the next complete frame.
     continuing = !packet && count === undefined;
     if (continuing) return void setTimeout(run, 0);
     if (packet) self.postMessage(packet);

@@ -1,4 +1,4 @@
-[ arms -24 24 1 ] #f64 6 slider
+[ arms -24 24 1 ] #f64 -6 slider
 [ twist -24 24 1 ] #f64 12 slider
 [ spin -8 8 1 ] #f64 3 slider
 [ depth -18 18 1 ] #f64 7 slider

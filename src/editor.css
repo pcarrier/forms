@@ -1,6 +1,6 @@
 .editor { position: relative; background: #151515; min-width: 0; }
 .editor textarea, .editor pre {
-  font: inherit;
+  font-size: inherit;
   font-variant-ligatures: none;
   box-sizing: border-box;
   line-height: 1.45;

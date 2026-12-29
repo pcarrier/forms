@@ -5,15 +5,15 @@
 [ sharpness 2 24 1 ] #f64 10 slider
 
 #c "Both planes recede toward a tilted horizon."
-y x bank * +
-density over abs #f64 0.006 + /
+x bank * y -
+density over abs #f64 0.008 + /
 dup x * t sin sway * + #f64 3.14159 * sin
-swap #f64 2.4 * t speed * + sin *
+swap #f64 3.2 * t speed * + sin *
 
 #c "The sign picks the square. Zero marks a glowing edge."
 dup #f64 0 > [ #f64 0.26 ] [ #f64 0.015 ] if
 swap sharpness * sq #f64 1 + #f64 1 swap / +
-over sq dup #f64 0.09 + / *
+over sq dup #f64 0.16 + / *
 
 over #f64 0 > [
   swap drop

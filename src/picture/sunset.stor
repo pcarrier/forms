@@ -1,32 +1,32 @@
-[ lift 0.02 0.32 0.01 ] #f64 0.15 slider
-[ radius 0.2 0.47 0.01 ] #f64 0.39 slider
-[ bands 2 24 1 ] #f64 12 slider
+[ lift 0.03 0.43 0.01 ] #f64 0.2 slider
+[ radius 0.27 0.63 0.01 ] #f64 0.52 slider
+[ bands 1 18 1 ] #f64 9 slider
 [ glow 0 1 0.05 ] #f64 0.5 slider
-[ surf 0 0.35 0.01 ] #f64 0.13 slider
-[ ripples 3 28 1 ] #f64 12 slider
+[ surf 0 0.47 0.005 ] #f64 0.175 slider
+[ ripples 4 38 1 ] #f64 16 slider
 
 #c "Widen the dark bands near the horizon."
-y #f64 0.12 < [
-  x sq y lift + sq + radius sq <
-  y lift + dup bands * fract swap #f64 1.6 * > & [
+y #f64 -0.16 > [
+  x sq y lift - sq + radius sq <
+  lift y - dup bands * fract swap #f64 1.2 * > & [
     #f64 1
-    y #f64 -1.45 * #f64 0.34 +
-    y #f64 0.43 * #f64 0.35 +
+    y #f64 1.09 * #f64 0.34 +
+    y #f64 -0.32 * #f64 0.35 +
   ] [
-    y #f64 0.75 + sq
-    glow x sq y lift + sq + #f64 5 * #f64 1 + / +
+    y #f64 1 - sq #f64 0.56 *
+    glow x sq y lift - sq + #f64 2.8 * #f64 1 + / +
     dup #f64 0.78 * #f64 0.13 +
     swap #f64 0.07 * #f64 0.03 +
     #f64 0.46
   ] if
 ] [
   #c "Crowd the distant wave crests together."
-  ripples y #f64 0.02 + / t #f64 2 * +
-  x #f64 13 * t - sin + cos
-  x y #f64 213 * t + sin surf * + abs
-  y #f64 -0.27 * radius + <
-  over y #f64 1.8 * #f64 0.75 - > & [
-    drop #f64 1 y #f64 0.45 * #f64 0.18 + #f64 0.45
+  ripples #f64 0.02667 y - / t #f64 2 * +
+  x #f64 9.75 * t - sin + cos
+  x y #f64 -159.75 * t + sin surf * + abs
+  y #f64 0.27 * radius + <
+  over y #f64 -1.35 * #f64 0.75 - > & [
+    drop #f64 1 y #f64 -0.34 * #f64 0.18 + #f64 0.45
   ] [
     #f64 1 + #f64 0.5 *
     dup #f64 0.27 * #f64 0.06 +

@@ -41,7 +41,7 @@ test("Rule 90 and Rule 30 fetch and evaluate programs in the playground", async 
       vm.recv(await fetchForm(request), 1);
     }
     const state = vm.snapshot();
-    expect(state[1][1]).toBe("HALT");
+    expect(state[1][1], state[4][1]).toBe("HALT");
     expect(state[7]).toEqual([11]);
     data.push([9, picture(rule)]);
     expect(state[6]).toEqual(data);

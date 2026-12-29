@@ -103,6 +103,7 @@ html.ants {
   border-bottom: 1px solid var(--line);
 }
 .ants .stats label { margin-left: auto; color: var(--mint); cursor: pointer; }
+.ants .stats b { font-variant-numeric: tabular-nums; }
 #trails { accent-color: var(--mint); margin: 0; cursor: pointer; }
 #tick { color: white; }
 #hint { font-size: .95em; margin-top: .8em; }
@@ -146,6 +147,7 @@ html.ants {
 #senses { display: flex; flex-wrap: wrap; gap: 1em; margin-top: 1em; }
 #senses i { color: var(--soft); font-style: normal; }
 #senses b, #decision { color: var(--mint); }
+#senses, #decision { font-family: var(--mono); }
 #machine { min-height: 20em; }
 #machine p { text-align: center; }
 @media (max-width: 1030px) {

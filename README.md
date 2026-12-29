@@ -56,7 +56,7 @@ The homepage links to nine independent pages.
   In [Vortex](src/plot/vortex.stor), change the angle from 91° to 90°
   to unwind the pinwheel into a square spiral. Press **Trace** to watch
   the pen or drag the timeline to see any stroke.
-- `/picture` compiles Form to a GLSL fragment shader. Change `dusk` to `sea` in
+- `/picture` compiles Form to GLSL or WGSL. Change `dusk` to `sea` in
   [Plasma](src/picture/plasma.stor), press **Play** and adjust the rings.
 - `/text` runs nine editable generators. Follow the calls in
   [Night shift](src/text/night.stor), solve [Alibi](src/text/alibi.stor) or
@@ -91,9 +91,13 @@ on the data stack beside the pen's position and heading.
 
 Each pixel program leaves three `#f64` values on the stack in red, green,
 blue order. A channel at 0 is dark and 1 is full brightness. The origin is
-in the center. `y` runs from −0.75 at the top to 0.75 at the bottom. In a
-4∶3 frame `x` runs from −1 to 1. Wider frames show more on either side.
-`t` counts seconds and loops at 4π. Negative speeds play backwards.
+in the center. The bottom edge is `y = −1` and the top edge is `y = 1`.
+Both axes use half the frame height as one unit. At 4∶3 the horizontal
+edges are `x = ±4/3`. Samples sit at pixel centers. `angle` increases
+counterclockwise from the positive x-axis.
+The clock `t` counts seconds continuously in either direction. A shader
+can define its own loop. Enter a signed time directly or drag the
+20-second scrubber, which follows playback. Links store signed milliseconds.
 
 Declare a [slider](src/picture/controls.stor) at the top of the program.
 Give it a name, minimum, maximum, step, optional unit and a default of type `#f64`.
@@ -107,22 +111,28 @@ In a worker, STORM runs a [compiler written in Form](src/picture/pack.stor).
 It resolves words against [STORK](src/stork.stor), the
 [picture library](src/picture/library.stor) and the slider bindings.
 It expands immediate definitions, inlines quotations for `eval` and emits
-GLSL branches for `if` and `when`. Both paths must leave the same stack
+native branches for `if` and `when`. Both paths must leave the same stack
 types. Try [Eclipse](src/picture/eclipse.stor) for nested branches or
 [Loom](src/picture/loom.stor) to see `when` alternate the threads.
 
-Open **Inside the shader** to see the packed instructions. Expand
-**Generated GLSL** to see the [fragment shader](src/picture/shader.ts) that
-[WebGL 2 compiles](src/picture/gpu.ts). Stack slots become variables.
-In [`x dup y`](https://formic.id/picture#code=x+dup+y), `dup` becomes
-`s1 = s0;`. Slider values travel as uniforms, so dragging a slider reuses
-the compiled shader.
+Choose a renderer and open **Inside the shader** to see the packed
+instructions and the [generated shader](src/picture/shader.ts).
+[WebGL 2](src/picture/gpu.ts) uses GLSL by default. [WebGPU](src/picture/webgpu.ts)
+uses WGSL and falls back to WebGL 2 if the device or pipeline is unavailable.
+The active renderer appears beside the selector. Each stack slot becomes
+a local variable. The compiler checks literal U8 depths for `pick` and
+`roll` and emits assignments between those variables. In [`x dup y`](https://formic.id/picture#code=x+dup+y),
+`dup` becomes `s1 = s0;`. Slider values travel as uniforms, so moving a
+slider reuses the pipeline.
 
-The compiler allows 160 packed instructions, 16 stack slots, 16 nested
-calls and 512 steps across the paths it checks. WebGL uses 32-bit floats.
-Programs that exceed these limits or need unsupported operations run in
-the WebAssembly VM. Uncheck **Use WebGL when possible** to compare the
-64-bit result.
+Both GPU renderers draw one triangle in a single pass using native 32-bit math.
+They skip per-pixel domain checks and error readbacks. Division by zero,
+a negative square root or a nonpositive logarithm can produce different
+colors on different GPUs. Select **WebAssembly** for the 64-bit VM.
+It also runs programs outside the GPU subset. The WebAssembly renderer
+allows 500,000 steps plus 512 per pixel, capped at 2³¹ − 1 per frame.
+The GPU compiler allows 160 packed instructions, 16 stack slots, 16
+nested calls and 512 steps across all the paths it checks.
 
 Press **F** for fullscreen. **Auto** framing fills the screen.
 **Resolution** defaults to 100%, one sample per device pixel. Pick a
@@ -253,17 +263,23 @@ the display refreshes. The worker keeps at most one snapshot in flight.
 <script type="module" src="/src/stor.ts"></script>
 ```
 
-The [STORM kernel](wat/storm.wat) implements `js` as primitive `%13`.
-[stork.stor](src/stork.stor) gives it its name. It consumes one string and
-passes it to the VM’s JavaScript evaluator for side effects. A VM without
-an evaluator faults. On `/toy`, check **allow page JavaScript** to enable it.
+The [browser adapter](wat/browser.js) binds `js` in Life and the interactive VM.
+The word consumes one source string and posts it to the page for execution.
+On `/toy`, check **allow page JavaScript** to enable it. Calling it while
+disabled faults. Workers without this adapter have no `js` binding.
 
-The embedded worker enables JavaScript and the optional [canvas words](wat/canvas.wat)
+The embedded worker enables JavaScript and the optional [canvas words](wat/canvas.js)
 separately. The first `js` instruction in [life.stor](public/life.stor) installs
 the canvas and input handlers once through the [STOR runner](src/stor.ts).
 The worker queues scripts, frames and snapshots in order and continues
 without waiting for a script result. Only embed trusted programs or enable
 JavaScript for trusted input, since scripts run with the page’s privileges.
+
+The worker calls `withCanvas(withBrowser(vm))` to add the canvas adapter. It validates
+drawing commands and keeps the input queue, dimensions and unfinished frame
+outside Wasm. Each `canvas-event` reads one event as a JSON value. A `frame`
+yields and delivers the rectangles and labels in a single packet. Partial
+drawings survive debugger steps and garbage collection.
 
 | Word | Stack effect | Behavior |
 | --- | --- | --- |
@@ -273,7 +289,7 @@ JavaScript for trusted input, since scripts run with the page’s privileges.
 | `canvas-label` | `name text →` | Update a matching `data-stor-label` element. |
 | `canvas-event` | `→ event` | Read a click or a `data-stor-event` control as a vector, or `#u` if empty. |
 | `frame` | `milliseconds →` | Present the batch. Zero resumes immediately and −1 waits for input. |
-| `js` | `source →` | Send source text to the VM’s JavaScript evaluator. |
+| `js` | `source →` | Send source text to the page for execution. |
 
 ### Fetching programs in the playground
 
@@ -286,8 +302,9 @@ fault the VM. The body limit is 32 KiB, or 48 KiB after STOR escaping.
 
 The [rule30 example](src/examples/rule30.stor) defines a small `cbor>` decoder
 for arrays of unsigned integers and tag-6 instructions. The bytes
-`85 18 1e c6 18 33 c6 18 51 01 c6 18 4d` encode
-`[ #u64 30 swap >> #u64 1 & ]`. The renderer runs this quotation for
+`86 18 1e 01 c6 18 2f c6 18 51 01 c6 18 4d` encode
+`[ #u64 30 #u64 1 %47 %81 #u64 1 %77 ]`. Here `#u64 1 %47` swaps the
+rule number and the shift count. The renderer runs this quotation for
 each three-cell neighborhood to select one bit of the rule.
 
 ### Form beats
@@ -296,8 +313,9 @@ Playback starts on demand at 100% volume. Press **play**, edit a block,
 then press Ctrl or Command + Enter to run it.
 Select an expression first to inspect its value without changing the loop.
 Escape returns to the live result. Add Shift to run the whole program.
-Successful edits take effect on the next bar. A failed edit leaves the
-last good loop playing. **Copy link** stores edits in the URL fragment.
+Successful edits take effect on the next bar. Beats allows one million
+STORM steps per bar. If an edit fails or exceeds that budget, the last
+good loop keeps playing. **Copy link** stores edits in the URL fragment.
 
 Choose a piece to edit its tempo, scale, progression and sections. Each
 pattern has its own playhead. The instrument blocks show the layers that
@@ -521,29 +539,94 @@ an isolated live cell from an empty cell surrounded by eight neighbors.
 Survivors reuse their lists. The same pass draws the three colors and
 builds the next board. The rules and rendering decisions are in [life.stor](public/life.stor).
 
-The kernel provides these general operations for [stork](src/stork.stor).
+The [STORM kernel](wat/storm.wat) provides these operations for [STORK](src/stork.stor).
 
 | Word | Stack effect | Behavior |
 | --- | --- | --- |
+| `cast` | `value kind → value′` | Convert to a destination given by its U8 kind number. Casting to the current kind leaves the value unchanged. |
+| `tag` | `value number → tagged` | Wrap the value in a U64 tag. |
+| `split-tag` | `tagged → value number` | Undo one layer of tagging. STORK's `untag` keeps the value and `tag-number` keeps the number. |
 | `literal` | `→ form` | Read the next form from the instruction stream as data. |
-| `each-kv` | `map quotation → …` | Push each key and value in insertion order, then run the quotation for that pair. |
-| `frequencies` | `vector → map` | Count occurrences of each distinct form as unsigned 64-bit integers. |
-| `dissoc` | `map key → map` | Return the map without the key. Missing keys leave the map unchanged. |
-| `dup`, `over`, `over2` | `… → … value` | Copy the first, second or third value from the top of the stack. |
-| `rot` | `a b c → b c a` | Rotate the top three values. |
-| `if` | `test yes no → …` | Convert the test to a byte and evaluate `yes` for 1 or `no` for 0. |
-| `when` | `test yes → …` | Like `if` with an empty false branch. |
+| `pick` | `… depth → … value` | Copy the value at an integer depth. Zero is the top after removing the depth. |
+| `roll` | `… depth → … value` | Move the value at that depth to the top. The other values keep their relative order. |
+| `if` | `test yes no → …` | Evaluate `yes` for `#t` or `no` for `#f`. |
 
-These stack and branch words are Stork bindings to single primitives. You can
-redefine them in a context. When stepping, the VM shows the resolved primitive
-and then the selected instructions. It no longer steps through intermediate
-stack operations from the old Stork definitions.
+STORK defines `when` as `( [ ] if )`. It supplies an empty false branch.
+Use `when` in place of `%40`.
 
-Stork's `map` takes a vector and a quotation. It runs the quotation on each
-element from left to right and collects the top result of each call into
-a new vector. Primitive `%41` keeps the next index and pending results on
-the instruction stream. This lets a callback yield and resume without
-copying the input or the growing result at every step.
+`if`, `when`, `cond`, `while` and `do-while` require a boolean condition.
+Only `#t` and `#f` are valid. Every other value, including `#u8 0` and
+`#u8 1`, raises a type error. Use an explicit comparison such as
+`dup #u32 0 >` to stop a countdown at zero.
+
+STORK uses `pick` (`%49`) to copy values and `roll` (`%47`) to move them.
+Both count from zero after popping the depth. For example,
+`'A 'B 'C 'D #u8 3 roll` leaves `'B 'C 'D 'A`. With `pick` the same
+input leaves `'A 'B 'C 'D 'A`.
+
+```stor
+dup   ( #u8 0 %49 )
+over  ( #u8 1 %49 )
+over2 ( #u8 2 %49 )
+swap  ( #u8 1 %47 )
+rot   ( #u8 2 %47 )
+```
+
+Use `swap` in place of `%51` and `rot` in place of `%50`.
+These definitions use literal opcodes so that a local name like the
+`roll` slider in Test Card cannot redirect them. The lookup cache can
+skip pushing a constant U8 depth when both instructions fit the remaining
+budget. Single-stepping still shows the quotation, depth and opcode.
+
+`%` keeps the integer remainder with `/% nip`. Use it in place of `%69`.
+`noop` runs an empty quotation. `>` and `>=` swap the operands before
+calling `<` and `<=`. Use these names in place of the old `%1`, `%73` and
+`%76`, and the three stack words in place of `%36` through `%38`.
+
+Use `clear-stream` in place of `%10`. STORK defines it as
+`( <stream ( lpop drop size discard-stream ) )`. The snapshot starts
+with the inner quotation itself. Removing that leaves exactly the pending
+instructions, even when there are none. Taking the snapshot copies one
+reference per instruction. `discard-stream` then advances the stream
+by that count in constant time.
+
+The [browser bindings](wat/browser.js) for the interactive VM and Life
+provide `js` and `json>` in place of `%13` and `%57`. Use the names, as
+their opcodes depend on the host. `json>` reads one JSON value without
+enabling page JavaScript. It uses the same reader as `recvJSON`, preserving
+signed 64-bit integers. Form no longer exposes `>sap` (`%58`). Host
+callbacks can read the inspector’s SAP representation with `args.sap(i)`.
+
+The conversion words all use `cast` (`%68`). For example, `>u8` expands
+to `U8Kind cast`. Both names use ordinary STORK lookup.
+A program can also compute the destination at runtime with `kind`.
+For programs using raw opcodes, replace `%82` through `%96` with the
+corresponding words in [STORK](src/stork.stor). The old `%5` is now
+`%5 %48` (`split-tag drop`). The spelling `untag` still works.
+
+STORK defines `dip`, `map`, `each` and `frequencies` in Form.
+`dip` sets one value aside while a quotation runs. It appends a literal
+instruction and the saved value to the quotation, so even a symbol or
+an opcode comes back as data. For example, `#u8 3 'saved [ dup + ] dip`
+leaves `#u8 6 'saved`.
+
+`map` runs a quotation on each vector element from left to right.
+It uses `dip` to hide the index during each call and to save the top
+result while processing the remaining elements. As the calls return,
+`lpush` builds the result in order. In `[ #u8 3 #u8 5 ] [ dup + ] map`,
+the quotation sees 5 on its second call while 6 waits on the instruction
+stream. The final result is `[ #u8 6 #u8 10 ]`.
+
+`each` builds a sequence of literal values and calls, then runs the
+sequence in the caller’s scope. Each call sees what the last one left
+on the stack. `each-kv` converts a map to a vector of pairs and uses
+`each` to visit them in insertion order. `dissoc` copies all entries
+except the requested key, returning the original map if the key is absent.
+`frequencies` counts occurrences in a map with U64 values.
+
+For programs that used raw opcodes, replace `%26`, `%27` and `%28` with
+`each-kv`, `frequencies` and `dissoc` respectively. Use `map` for a full
+traversal. Its former internal step `%41` is retired.
 
 ### Building and testing STORM
 
@@ -559,7 +642,7 @@ share one Wasm module and that it stays under 8 KiB with Brotli.
 Each worker owns a VM with a [moving heap](wat/heap.wat), [Form values](wat/form.wat), the
 [STOR and JSON readers](wat/stor.wat), [numeric primitives](wat/numeric.wat)
 and [SAP snapshots](wat/snapshot.wat). The [JavaScript host](wat/runtime.js)
-transfers UTF-8 data, forwards script requests, and provides floating-point
+transfers data, binds host words and provides floating-point
 parsing, formatting and exponentiation.
 
 The [workspace controllers](src/evaluate.ts) use
@@ -576,12 +659,46 @@ remaining stream intact. Press **run** or **step** to resume or use
 `clear-stream` to discard it.
 
 Each instance can bind one host vocabulary until `init()` resets it.
-Fetch, canvas, batched commands and synchronous functions all use
+The optional `bindWords(vm, handlers)` helper accepts names mapped to
+`[arity, callback]` pairs. Each word takes 0–255 arguments in stack order.
+The callback can inspect the kind and value of each argument at runtime.
+For example, this word uppercases strings and preserves every other Form.
+
+```js
+import { bindWords } from "./wat/runtime.js";
+
+bindWords(vm, {
+  uppercase: [1, args => args.kind(0) === 9 ? args.string(0).toUpperCase() : args.keep(0)],
+});
+```
+
+`args.kind(i)` returns the same code as STORK's `kind`. `args.value(i)`
+reads a JavaScript value. `args.integer(i)` and `args.string(i)` check the
+kind first. `args.sap(i)` gives the SAP representation. Use these readers
+only during the synchronous call. Return `args.keep(i)` to preserve an
+input exactly, including narrow integer and float widths.
+
+| JavaScript value | Input from Form | Result pushed onto the stack |
+| --- | --- | --- |
+| `UNDEF`, `null`, boolean | `#u`, `#n`, `#t` or `#f` | Same kind |
+| Number | Floats and integers up to 32 bits | F64 |
+| BigInt | I64 or U64 | I64 if negative, U64 otherwise. Out-of-range values fault. |
+| String | Str | Str, even for text like `"%0"` |
+| Uint8Array | Copy of Bin | Bin |
+| `{ stor: text }` | Symbol, tag, vector or map | One STOR form of any kind, pushed as data |
+| `{ json: text }` | — | One JSON literal |
+| `{ json: args.keep(i) }` | — | Parse a Str argument as JSON directly from its original bytes |
+
+Return `YIELD` to suspend the VM, or return nothing to consume the arguments
+without pushing a result. An exception or malformed result faults the VM
+and leaves the arguments on the stack.
+
+Fetch, host words, batched commands and synchronous functions all use
 consecutive opcodes starting at `%128`. For example,
 `vm.bindFunctions({ atan2: Math.atan2 })` makes `#f64 1 #f64 0 atan2`
 push π/2. Functions take one F64 per declared parameter in stack order.
-The VM checks up to 255 arguments and passes them in one call through
-a reusable buffer. The kernel assigns no permanent opcodes to these words.
+Both binding styles borrow up to 255 stack slots in a single call.
+The numeric adapter checks each F64 before calling the function. The kernel assigns no permanent opcodes to these words.
 A number pushes an F64, a boolean pushes a Bool, and returning nothing
 leaves no result. Type errors and thrown exceptions fault the VM.
 
@@ -594,6 +711,10 @@ a cache generation, so collisions can trigger extra lookups.
 
 Run `pnpm test run` for the site and `pnpm test:wat` for the VM.
 Both commands rebuild the Wasm module before running the tests.
+The [STORK suite](wat/test-stork.mjs) runs each example in a fresh VM
+and checks its typed stack or fault. It checks the cases against the
+loaded dictionary, so a new binding needs a test. It also checks all 256
+opcode numbers, including unused numbers and unbound host slots.
 
 ### Benchmarking STORM
 
@@ -684,7 +805,7 @@ between elements, keys and values.
 | `#b "\00\FF"` | Binary containing the two bytes of the string. |
 | `#B "AP8="` | The same bytes encoded in base64url. |
 | `#42 form` | Wrap one form with a CBOR-style tag. The tag is an unsigned 64-bit decimal integer. |
-| `%36` | STORM primitive, short for `#6 #u8 36`. In general, `%i` uses the low byte of the decimal integer `i`. |
+| `%48` | STORM primitive, short for `#6 #u8 48`. The decimal opcode must fit a U8 (0 through 255). |
 
 A comment can cover a string, a typed number or an entire nested structure.
 For example, `[ a #c [ b c ] d ]` reads as `[ a d ]`. Everything after the
@@ -695,10 +816,23 @@ Underscores can follow digits, including in an exponent.
 
 - Unsigned integers use `#u8`, `#u16`, `#u32` or `#u64`, as in `#u64 0`.
 - Signed integers use `#i8`, `#i16`, `#i32` or `#i64`, as in `#i32 +299_792_458`.
-  The VM reads 8- and 16-bit integers at 32 bits and keeps the low bits.
 - Floats use `#f16`, `#f32` or `#f64`, as in `#f32 +3.14` or `#f64 6.626068e-34`.
-  They also accept `+inf`, `-inf` and `nan`. The current VM uses binary32
-  precision for both `#f16` and `#f32` while keeping their kinds distinct.
+  They use binary16, binary32 and binary64 precision respectively and
+  also accept `+inf`, `-inf` and `nan`. For example, `#f16 2049` rounds
+  to 2048, the even choice between two adjacent binary16 values.
+
+Integer literals and decimal string conversions must fit the destination.
+Both `#i8 128` and `'128 >i8` fault. Integer arithmetic and integer casts
+wrap at the result width, so `#u8 128 >i8` gives `#i8 -128`. Widening a
+negative integer sign-extends it. Float-to-integer casts truncate toward
+zero and clamp to the destination range. NaN converts to zero.
+For example, `#f64 128 >i8` gives `#i8 127`.
+
+Indices, stack depths, stream counts and shift counts take integers of any
+width. A negative or oversized index is out of bounds. `has` returns `#f`
+and `get` faults, even if the low 32 bits would name an existing element.
+Maps accept any Form as a key. Shift counts reduce modulo the width of
+the left operand. Signed right shifts extend the sign bit.
 
 ## Binary Equal Alternative to Structured Text (BEAST)
 

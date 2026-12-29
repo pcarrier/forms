@@ -117,6 +117,7 @@ h3 { text-transform: uppercase; font-size: .86em; letter-spacing: .1em; color: v
 #play[aria-pressed=true] path:first-child, #play:not([aria-pressed=true]) path:last-child { display: none; }
 
 #words { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6em; }
+#words b, #tape button { font-family: var(--mono); }
 #words button { display: grid; place-items: center; gap: .45em; line-height: 1.2; padding: .6em .2em; border-color: var(--line); }
 #words button:enabled:hover { border-color: var(--mint); }
 #words b { color: var(--mint); font-size: 1.15em; }
