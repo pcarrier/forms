@@ -163,6 +163,21 @@
     (br $check)))
   (i32.const 1))
 
+(func $ioFault (result i32)
+  (if (result i32) (i32.eq (global.get $status) (i32.const 1))
+    (then (global.get $faultMsg)) (else (call $undef))))
+
+;; A host evaluating a word only needs [status, error, data]. Leave the
+;; debugger's saved context identities alone, even when scopes changed.
+(func $result (result i32)
+  (local $out i32)
+  (call $byte (local.tee $out (call $buffer)) (i32.const 91))
+  (call $ioSap (local.get $out) (call $ioStatus))
+  (call $ioSapItem (local.get $out) (call $ioFault))
+  (call $ioSapItem (local.get $out) (global.get $data))
+  (call $byte (local.get $out) (i32.const 93))
+  (local.get $out))
+
 (func $snapshot (result i32)
   (local $out i32)
   (local.set $out (call $buffer))
@@ -170,9 +185,7 @@
   (call $ioSapItem (local.get $out) (call $ioStatus))
   (call $ioSapItem (local.get $out) (call $num (i32.const 16) (global.get $step)))
   (call $ioSapItem (local.get $out) (call $num (i32.const 19) (i64.extend_i32_u (global.get $primitive))))
-  (call $ioSapItem (local.get $out)
-    (if (result i32) (i32.eq (global.get $status) (i32.const 1))
-      (then (global.get $faultMsg)) (else (call $undef))))
+  (call $ioSapItem (local.get $out) (call $ioFault))
   (if (call $ioSameContexts)
     (then (call $writeLiteral (local.get $out) (@ref ",null")))
     (else

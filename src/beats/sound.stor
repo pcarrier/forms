@@ -118,6 +118,18 @@
 
 #c "Route each layer from its source to the speakers and the room."
 {
+  #c "Name each stage, its Web Audio node and the control it follows.
+      Try 'pitch on the filter to make its cutoff follow the oscillator.
+      A fourth field sends a copy to a bus and leaves the direct path intact."
+  layer-nodes [
+    [ 'tone   'oscillator 'pitch ]
+    [ 'noise  'buffer     'offset ]
+    [ 'filter 'biquad     'cutoff ]
+    [ 'gain   'gain       'gain ]
+    [ 'pan    'stereo     'pan ]
+    [ 'room   'gain       'room 'reverb ]
+    [ 'out    'connect    'clip ]
+  ]
   #c "Process in order. Send to the room before panning the direct sound."
   signal-path (
     [ ] source-layer 'filter get 'none = ! [ 'filter rpush ] when
@@ -194,6 +206,13 @@
 
 #c "Master effects · soft clipping and the decay of the stereo room."
 {
+  #c "Each bus names its effect and where it goes. Try sending clip
+      to reverb and reverb to speakers to put the entire mix in the room."
+  master-nodes [
+    [ 'clip   'shaper    'speakers ]
+    [ 'reverb 'convolver 'clip ]
+  ]
+  audio-graph ( master-nodes layer-nodes + )
   #c "Leave the middle of the waveform unchanged. Round peaks above 0.75."
   soften ( dup #f64 0.75 > [
              #f64 0.75 - #f64 8 * #f64 2.718281828459045 swap ^

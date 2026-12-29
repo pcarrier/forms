@@ -1,7 +1,10 @@
 import createVM from "../wat/runtime.js";
+import { createReader, Fault } from "./beats/score";
 import { fetchForm } from "./fetch";
 
 type Debug = { debug: "open" | "close" | "refresh" | "step" | "run"; count?: number };
+type Program = { id: number; program: string; mode: "plot" } |
+  { id: number; program: string; mode: "beats"; count: number; inspecting: boolean };
 type Commands = [number, ...[number, number | string][]];
 
 let ready = createVM().then((vm) => {
@@ -102,29 +105,43 @@ let ready = createVM().then((vm) => {
 
   function play(count = budget) {
     vm.advance(0, count);
-    const state = readState();
-    halted = state[1][1] === "HALT";
-    return state;
+    const [status, error, stack] = JSON.parse(vm.result(0)!);
+    halted = status[1] === "HALT";
+    if (debugging) readState();
+    return { error, stack };
   }
 
-  function evaluate(id: number, program: string) {
-    lastProgram = program;
-    load(program);
-    const [, , , , error, , stack] = play();
-    self.postMessage({ id, stack, error: halted ? undefined : error[1] || "Too many instructions." });
+  let reader: ReturnType<typeof createReader>;
+  function evaluate(data: Program) {
+    const { id, program } = data;
+    try {
+      lastProgram = program;
+      budget = data.mode === "plot" ? 2000000 : 500000;
+      load(program);
+      const { error, stack } = play();
+      if (data.mode === "plot") {
+        self.postMessage({ id, stack, error: halted ? undefined : error[1] || "Too many instructions." });
+        return;
+      }
+      if (!halted) {
+        const index = Array.isArray(stack[1]) ? Math.min(stack[1].length + 1, data.count - 1) : 0;
+        throw new Fault(index, error[1] || "Too many instructions.");
+      }
+      self.postMessage({ id, frame: reader(stack, data.count, data.inspecting) });
+    } catch (error) {
+      self.postMessage({ id, index: error instanceof Fault ? error.index : 0, error: (error as Error).message });
+    }
   }
 
   let started = false;
-  return async (data: Commands | Debug | { sources: string[] } | { id: number; program: string; mode: "beats" | "plot" }) => {
+  return async (data: Commands | Debug | { sources: string[] } | Program | { reader: [string, string] }) => {
     if ("debug" in data) return debug(data, count => {
       // The result stays inspectable until a step replays its exact input.
       if (halted && lastProgram) load(lastProgram);
       play(count);
     });
-    if ("program" in data) {
-      budget = data.mode === "plot" ? 2000000 : 500000;
-      return evaluate(data.id, data.program);
-    }
+    if ("reader" in data) { reader = createReader(await createVM(), ...data.reader); return; }
+    if ("program" in data) return evaluate(data);
     // Beats and Plotter supply Stork with the program. Life and the
     // playground use the same plain source linked on the site.
     if (!started) {

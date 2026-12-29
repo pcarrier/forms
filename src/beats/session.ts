@@ -1,29 +1,34 @@
-import { createController, createEvaluator } from "../evaluate";
+import { createController, createEvaluator, unpack } from "../evaluate";
 import type { VM } from "../../wat/runtime.js";
-import { Fault, readFrame, type Frame } from "./score";
+import type { Frame } from "./score";
+
+const audioWords = ["audio-node", "audio-connect", "audio-ramp", "audio-start", "audio-stop"];
 
 export function createWorkspace(vm: VM, workspace: string, setup: string[], pieces: Record<string, string[]>) {
+  vm.bindCommands(audioWords);
   const run = createController(vm, setup[0], workspace);
   run("init-editor", { setup, pieces });
+  const call = <T>(word: string, input: object = {}): T => run("editor-input " + word + " leave", input);
   return {
+    call,
     event<T>(event: string, input: object = {}): T {
       return run("handle", { event, ...input });
     },
-    call<T>(word: "compile" | "spectrogram-cursor" | "schedule" | "player-settings" | "shortcut", input: object = {}): T {
-      return run("editor-input " + word + " leave", input);
+    audio<T>(word: string, input: object): T {
+      call(word, input);
+      return unpack(JSON.parse(vm.takeCommands()!)) as T;
     },
   };
 }
 
-const evaluate = createEvaluator("beats");
-
-export async function render(id: number, source: string, count: number, inspecting: boolean): Promise<Frame> {
-  const { stack, error } = await evaluate(id, source);
-  if (error || !stack) {
-    // The evaluator leaves one entry per completed block under the score.
-    const outputs = stack?.[1];
-    const index = Array.isArray(outputs) ? outputs.length + 1 : 0;
-    throw new Fault(Math.min(index, count - 1), error || "Missing result.");
-  }
-  return readFrame(stack, count, inspecting);
+export function musicSession(stork: string, reader: string,
+    dispatch: (event: string, data: object, frame?: Frame) => void) {
+  const evaluate = createEvaluator("beats", [stork, reader]);
+  return async (id: number, count: number, inspecting: boolean, program: string) => {
+    const { frame, error: message, index = 0 } = await evaluate(id, program, count, inspecting);
+    if (!frame) return dispatch("rejected", { id, index, message });
+    const { next, clock, master } = frame.score;
+    const info = { ...frame.controls, next, clock, master, rows: frame.results.length };
+    dispatch("resolved", { id, info }, frame);
+  };
 }

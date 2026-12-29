@@ -92,10 +92,10 @@ test("Beats and Plotter publish their STOR files once", () => {
   const buttons = [...presets.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(match => match[1]);
   expect(buttons).toEqual(["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "blank"]);
   expect([...html.matchAll(/href="([^"]+\.stor)"/g)].map(match => match[1]))
-    .toEqual(["/sources/src/beats/workspace.stor"]);
+    .toEqual(["/sources/src/beats/workspace.stor", "/sources/src/beats/score.stor"]);
   expect(html).not.toContain("definition-links");
 
-  const programs = ["workspace", "notebook", "library", "sound", "perform", "plots", ...buttons]
+  const programs = ["workspace", "score", "notebook", "library", "sound", "perform", "plots", ...buttons]
     .map(name => `src/beats/${name}.stor`);
   expect([...files.keys()].filter(file => file.endsWith(".stor")).sort())
     .toEqual([...programs, ...plotPrograms].map(path => `sources/${path}`).sort());
@@ -109,11 +109,11 @@ test("Beats shows the page, editor and audio sources and folds the runtime", () 
   const section = sources(files.get("beats.html").source);
   const runtime = section.match(/<details class="runtime">\s*<summary>Runtime<\/summary>.*<\/details>/s)[0];
   const visible = checkLinks(section.replace(runtime, ""));
-  expect(visible).toHaveLength(12);
+  expect(visible).toHaveLength(13);
   expect(visible.sort()).toEqual([
     ...readdirSync("src/beats").filter(file => file.endsWith(".ts")).map(file => `sources/src/beats/${file}`),
     "sources/beats.html", "sources/src/beats.css", "sources/src/editor.css", "sources/src/style.css",
-    "sources/src/beats.ts", "sources/src/beats/workspace.stor", "sources/src/synth.ts",
+    "sources/src/beats.ts", "sources/src/beats/workspace.stor", "sources/src/beats/score.stor", "sources/src/synth.ts",
   ].sort());
   expect(checkLinks(runtime)).toEqual([
     "sources/src/evaluate.ts", "sources/src/sap.ts", "sources/src/worker.ts", "sources/wat/runtime.js",

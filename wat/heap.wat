@@ -63,6 +63,7 @@
   global.get $stream call $copy global.set $stream
   global.get $contexts call $copy global.set $contexts
   global.get $faultMsg call $copy global.set $faultMsg
+  global.get $commands call $copy global.set $commands
   call $ioGC
   block $end loop $scan
     local.get $p global.get $heap i32.ge_u br_if $end

@@ -325,23 +325,35 @@ and a target value. A `'set` holds the previous value until that time.
 The seed also determines the noise in the drums and the stereo reverb.
 Try `noise #f64 0.25 noise-at` to start a layer a quarter of the way
 through the noise buffer. STORM generates the sample tables, envelopes
-and master transfer curve. The browser validates the plan and expands
-the tables at the audio device’s sample rate. Edit `spectrum-rows`,
+and master transfer curve. The browser expands the tables at the audio
+device’s sample rate. Edit `spectrum-rows`,
 `low-hz` or `palette` to change the spectrogram.
 
-A separate VM runs the [workspace](src/beats/workspace.stor). It handles
-shortcuts, shared links, drafts, selections and playback. It treats drafts
+A separate VM runs the [workspace](src/beats/workspace.stor). It builds
+the block and preview views, handles shortcuts and shared links, tracks
+selections and schedules playback. It treats drafts
 as text so you can still share a program with a syntax error. The 64 KiB
 limit counts the UTF-8 bytes in the blocks before the workspace quotes them.
 
-The music worker evaluates each edit with JavaScript, canvas and fetch
-bindings disabled. The debugger shows this VM. During playback the
-workspace schedules notes against the Web Audio clock and switches to a
-successful edit at the next bar. If the edit fails, the last good program
+The music worker evaluates each edit with browser bindings disabled.
+The debugger shows this VM. In the same worker, a second VM runs the
+[score reader](src/beats/score.stor) to check the timing, previews and
+audio graph. It receives the score as data. The workspace switches to a
+successful edit at the next bar. If an edit fails, the last good program
 keeps playing.
 
+Edit `master-nodes` in [sound.stor](src/beats/sound.stor) to change the
+mix. For example, send `'clip` to `'reverb` and `'reverb` to `'speakers`
+to hear the whole mix through the room. Only the workspace VM binds
+`audio-node`, `audio-connect`, `audio-ramp`, `audio-start` and `audio-stop`.
+The [session](src/beats/session.ts) assigns these words consecutive
+opcodes starting at `%128` with `bindCommands`. Each takes a vector of
+arguments. The [Web Audio adapter](src/synth.ts) drains the batch with
+`takeCommands` and schedules it against the audio clock.
+
 Expand the blocks below the instruments to edit the words used by the music.
-These definitions run first. The editor highlights words the program defines,
+These definitions run first. A folded block shows its first line of code.
+The editor highlights words the program defines,
 including your own. **Sources** shows the page, editor and audio code.
 Expand **Runtime** for the worker and VM.
 

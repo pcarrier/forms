@@ -1,17 +1,16 @@
 import createVM from "../wat/runtime.js";
-import { Player } from "./beats/player";
+import { player as createPlayer } from "./beats/player";
 import { updateVocabulary } from "./beats/editor";
-import { createWorkspace, render } from "./beats/session";
-import type { Frame, Score } from "./beats/score";
-import { addPhrase, clearNotebook, display, highlight, rows, displayError, source } from "./beats/notebook";
+import { createWorkspace, musicSession } from "./beats/session";
+import type { Frame } from "./beats/score";
+import { notebook as notebookView, clearNotebook, highlight, rows, displayError, source } from "./beats/notebook";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
-const play = get("play");
 const status = get<HTMLOutputElement>("status");
 const buttons = [...document.querySelectorAll<HTMLButtonElement>("#presets button")];
 const music = (name: string) => source("/sources/src/beats/" + name + ".stor");
-const [vm, controller, stork, notebook, library, sound, perform, plots, ...examples] = await Promise.all([
-  createVM(), music("workspace"), source("/stork.stor"), music("notebook"), music("library"), music("sound"),
+const [vm, controller, reader, stork, notebook, library, sound, perform, plots, ...examples] = await Promise.all([
+  createVM(), music("workspace"), music("score"), source("/stork.stor"), music("notebook"), music("library"), music("sound"),
   music("perform"), music("plots"), ...buttons.map(button => music(button.textContent!)),
 ]).catch(error => {
   status.value = error.message;
@@ -21,21 +20,21 @@ const [vm, controller, stork, notebook, library, sound, perform, plots, ...examp
 
 const blocks = (text: string) => text.trim().split(/\n\n+/);
 const setup = [
-  '#c "Stork · primitives and control flow"\n' + stork.trim(),
+  stork.trim(),
   notebook.trim(), ...blocks(library), ...blocks(sound), perform.trim(), ...blocks(plots),
 ];
 const pieces = Object.fromEntries(examples.map((text, i) => [buttons[i].textContent!, blocks(text)]));
 const workspace = createWorkspace(vm, controller, setup, pieces);
-const player = new Player(input => workspace.call("schedule", input), workspace.call("player-settings"));
-const cursor = (input: object) => workspace.call<[string, number]>("spectrogram-cursor", input);
-const lines = () => rows.map(row => row.input.value);
+const render = musicSession(stork, reader, dispatch);
+const player = createPlayer(workspace.audio, now => dispatch("tick", { now }), highlight, workspace.call("player-settings"));
+const { addPhrase, display } = notebookView(workspace.call, workspace.audio);
 
 type Row = [index: number, name: string, text: string, folded: boolean];
 type Command =
   | ["page", string, Row[]] | ["add", number, string] | ["changed", number, boolean] | ["dirty", ...boolean[]]
-  | ["status", string, string] | ["controls", string, boolean, boolean, boolean, boolean, string, string]
-  | ["render", number, number, boolean, string] | ["present"] | ["queue"] | ["advance"]
-  | ["paint", number?, number?] | ["inspect", number] | ["error", number, string]
+  | ["status", string, string] | ["text", string, string] | ["enabled", string, boolean] | ["playing", boolean]
+  | ["render", number, number, boolean, string] | ["present"] | ["queue"] | ["advance", boolean] | ["hits", [number, number][]]
+  | ["paint", ...number[]] | ["inspect", number] | ["error", number, string]
   | ["start"] | ["stop"] | ["volume", number] | ["share", [string, string][]];
 
 function append(index: number, name: string, text = "", folded = false) {
@@ -47,7 +46,7 @@ function append(index: number, name: string, text = "", folded = false) {
 function runBlock(index: number) {
   const input = rows[index].input;
   const selection = input.value.slice(input.selectionStart, input.selectionEnd).trim();
-  dispatch("block", { index, selection, lines: lines() });
+  dispatch("block", { index, selection });
 }
 
 async function share(edits: [string, string][]) {
@@ -66,8 +65,7 @@ async function share(edits: [string, string][]) {
 // which render to present now, hold for the next bar, inspect or discard.
 let current: Frame | undefined;
 let queued: Frame | undefined;
-function dispatch(event: string, input: object = {}, frame?: Frame): Score | undefined {
-  let next: Score | undefined;
+function dispatch(event: string, input: object = {}, frame?: Frame): void {
   for (const cmd of workspace.event<Command[]>(event, input)) {
     switch (cmd[0]) {
       case "page":
@@ -82,69 +80,55 @@ function dispatch(event: string, input: object = {}, frame?: Frame): Score | und
         status.value = cmd[1];
         status.className = cmd[2];
         break;
-      case "controls":
-        play.textContent = cmd[1];
-        play.classList.toggle("playing", player.playing);
-        play.disabled = !cmd[2];
-        get("prev").disabled = !cmd[3];
-        get("next").disabled = !cmd[4];
-        get("add").disabled = !cmd[5];
-        get("bar").textContent = cmd[6];
-        get("tempo").textContent = cmd[7];
-        break;
-      case "render": {
-        const [, id, count, inspecting, program] = cmd;
-        void render(id, program, count, inspecting).then(result => {
-          const info = { ...result.controls, next: result.score.next };
-          dispatch("resolved", { id, info, lines: lines() }, result);
-        }, error => dispatch("rejected", { id, index: error.index ?? 0, message: error.message }));
-        break;
-      }
+      case "text": get(cmd[1]).textContent = cmd[2]; break;
+      case "enabled": get(cmd[1]).disabled = !cmd[2]; break;
+      case "playing": get("play").classList.toggle("playing", cmd[1]); break;
+      case "render": render(cmd[1], cmd[2], cmd[3], cmd[4]); break;
       case "present": current = frame; break;
       case "queue": queued = frame; break;
       case "advance":
         current = queued;
         queued = undefined;
-        next = current!.score;
+        if (cmd[1]) player.connect(current!.score.master);
+        break;
+      case "hits":
+        for (const [step, at] of cmd[1]) player.hit(current!.score.steps[step], step, at);
         break;
       case "paint": {
         const { words, results, score } = current!;
         if (updateVocabulary(words)) rows.forEach(row => row.repaint());
-        results.forEach((result, index) => {
-          if (rows[index] && index !== cmd[1] && index !== cmd[2]) display(index, result, score.master, cursor);
-        });
+        const [, ...rowsToPaint] = cmd;
+        for (const index of rowsToPaint) display(index, results[index], score.master);
         break;
       }
-      case "inspect": display(cmd[1], frame!.results[cmd[1]], frame!.score.master, cursor); break;
+      case "inspect": display(cmd[1], frame!.results[cmd[1]], frame!.score.master); break;
       case "error": displayError(cmd[1], cmd[2]); break;
       case "start":
         try {
-          player.play(current!.score, () => dispatch("boundary"), highlight);
+          player.play(current!.score.master);
         } catch {
           return dispatch("audio-error");
         }
         break;
       case "stop":
         player.stop();
-        highlight(-1);
         queued = undefined;
         break;
       case "share": void share(cmd[1]); break;
       case "volume": player.setVolume(cmd[1]); break;
     }
   }
-  return next;
 }
 
-for (const button of buttons) button.onclick = () => dispatch("select", { requested: button.textContent, lines: lines() });
+for (const button of buttons) button.onclick = () => dispatch("select", { requested: button.textContent });
 for (const id of ["run", "play", "prev", "next", "share", "reset", "add"]) {
-  get(id).onclick = () => dispatch(id, { lines: lines() });
+  get(id).onclick = () => dispatch(id);
 }
 const volume = get<HTMLInputElement>("volume");
 const syncVolume = () => dispatch("volume", { level: volume.valueAsNumber });
 volume.oninput = syncVolume;
 syncVolume();
-window.addEventListener("pagehide", () => dispatch("stop", { lines: lines() }));
+window.addEventListener("pagehide", () => dispatch("stop"));
 document.addEventListener("keydown", event => {
   if (event.target instanceof Element && event.target.closest(".debugger")) return;
   const index = rows.findIndex(row => row.input === event.target);
@@ -154,13 +138,13 @@ document.addEventListener("keydown", event => {
   if (!action) return;
   event.preventDefault();
   if (action === "block") runBlock(index);
-  else dispatch(action, { lines: lines() });
+  else dispatch(action);
 });
 
 function navigate() {
   const params = new URLSearchParams(location.hash.slice(1));
   dispatch("navigate", {
-    requested: params.get("preset") ?? "", params: Object.fromEntries(params), hash: location.hash, lines: lines(),
+    requested: params.get("preset") ?? "", params: Object.fromEntries(params), hash: location.hash,
   });
 }
 window.addEventListener("hashchange", navigate);

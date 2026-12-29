@@ -42,7 +42,7 @@
           key original compile rpush rpush leave
     ] each-kv )
   init (
-    json> dup 'stork get "\n" + over 'sliders get + "\n" + over 'pen get + "\n" +
+    dup 'stork get "\n" + over 'sliders get + "\n" + over 'pen get + "\n" +
     { } swap 'prelude >sym swap set swap 'files >sym swap set enter
     { serial #i64 0 busy #f preset "" drafts { } playing #f
       visible #i64 0 total #i64 0 } enter gallery )
@@ -51,7 +51,7 @@
   arg ( input swap get )
   field ( draft swap get )
   update ( draft rot rot set 'draft put )
-  handle ( json> 'input put [ ] handlers 'event arg get eval )
+  handle ( 'input put [ ] handlers 'event arg get eval )
 } enter
 
 {
@@ -153,7 +153,7 @@
 {
   larger ( over over < [ nip ] [ drop ] if )
   fit (
-    json> { } swap 'box >sym swap set enter
+    { } swap 'box >sym swap set enter
     { } 'w >sym box 'width get >f64 set 'h >sym box 'height get >f64 set
         'small >sym box 'small get set enter
     { } 'cx >sym box 'x get >f64 w #f64 2 / + set

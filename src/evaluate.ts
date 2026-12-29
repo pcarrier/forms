@@ -1,20 +1,13 @@
 import type { VM } from "../wat/runtime.js";
 import { attachDebugger } from "./debug";
-import { Type, type Sap } from "./sap";
+import type { Frame } from "./beats/score";
+import { unpack, type Sap } from "./sap";
 import ProgramWorker from "./worker.ts?worker";
 
-// Browser commands contain only vectors and primitive values.
-export function unpack([kind, ...items]: Sap): unknown {
-  if (kind === Type.Vec) return (items as Sap[]).map(unpack);
-  if (kind === Type.Str || kind === Type.Bool) return items[0];
-  if (kind === Type.Undef) return undefined;
-  if (kind === Type.Null) return null;
-  if (kind >= Type.U64) return Number(items[0]);
-  throw Error("Expected a vector or a primitive value.");
-}
+export { unpack };
 
-// Only shipped code runs on the main thread. Quote the entire JSON payload,
-// including any code received in a URL or typed in the editor.
+// Only shipped code runs on the main thread. Send drafts and URL inputs
+// to the VM as inert JSON, separate from the word that handles them.
 export function createController(vm: VM, stork: string, workspace: string) {
   vm.recv(0, 0, stork);
   vm.recv(0, 0, workspace);
@@ -22,18 +15,20 @@ export function createController(vm: VM, stork: string, workspace: string) {
     // A textarea selection can split a surrogate pair. Replace just the
     // unpaired halves before sending a UTF-8 string to the JSON reader.
     const json = JSON.stringify(data, (_, v) => typeof v === "string" ? v.replace(/[\uD800-\uDFFF]/gu, "�") : v);
-    vm.recv(0, 0, "clear-data " + JSON.stringify(json) + " " + word);
+    vm.recv(0, 0, "clear-data");
+    vm.recvJSON(0, json);
+    vm.recv(0, 0, word);
     vm.advance(0, 500000);
-    const [, status, , , error, , stack] = JSON.parse(vm.displayVM(0)!);
+    const [status, error, stack] = JSON.parse(vm.result(0)!);
     if (status[1] !== "HALT") throw Error(error[1] || "Workspace instruction limit.");
     return (stack[1] && unpack(stack[1])) as T;
   };
 }
 
-type Reply = { id: number; stack?: Sap; error?: string };
+type Reply = { id: number; stack?: Sap; frame?: Frame; index?: number; error?: string };
 
 // Each page evaluates edits in its own worker, keeping the VM for inspection.
-export function createEvaluator(mode: "beats" | "plot") {
+export function createEvaluator(mode: "beats" | "plot", reader?: [string, string]) {
   let worker: Worker | undefined;
   let detach: (() => void) | undefined;
   const pending = new Map<number, (reply: Reply) => void>();
@@ -47,11 +42,12 @@ export function createEvaluator(mode: "beats" | "plot") {
     }
   }
 
-  return function evaluate(id: number, program: string) {
+  return function evaluate(id: number, program: string, count?: number, inspecting?: boolean) {
     if (!worker) {
       worker = new ProgramWorker();
       worker.onmessage = ({ data }: MessageEvent<Reply>) => pending.get(data.id)?.(data);
       worker.onerror = restart;
+      if (reader) worker.postMessage({ reader });
       detach = attachDebugger(worker, mode);
     }
     return new Promise<Reply>(resolve => {
@@ -61,7 +57,7 @@ export function createEvaluator(mode: "beats" | "plot") {
         pending.delete(id);
         resolve(reply);
       });
-      worker!.postMessage({ id, program, mode });
+      worker!.postMessage({ id, program, mode, count, inspecting });
     });
   };
 }

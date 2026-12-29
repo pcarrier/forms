@@ -16,6 +16,7 @@ export type Patch = {
   cutoff: Curve;
 }[];
 export type Master = {
+  graph: string[][];
   transfer: number[]; seconds: number; reflections: number[];
   noise: { seconds: number; offsets: number[]; tables: number[][] };
 };
@@ -44,90 +45,57 @@ function buffers(context: BaseAudioContext, master: Master) {
   return { noise, impulse };
 }
 
-export function createSynth(context: BaseAudioContext, destination: AudioNode, master: Master) {
-  const mix = context.createWaveShaper();
-  mix.curve = Float32Array.from(master.transfer);
-  mix.connect(destination);
+type Ramp = "setValueAtTime" | "linearRampToValueAtTime" | "exponentialRampToValueAtTime";
+type AudioCommand =
+  | [0, string, "shaper" | "convolver" | "buffer"]
+  | [0, string, "oscillator", OscillatorType] | [0, string, "biquad", BiquadFilterType, number]
+  | [0, string, "stereo" | "gain", number] | [1, string, string]
+  | [2, string, "frequency" | "gain", Ramp, number, number]
+  | [3, string, number, number?] | [4, string, number];
+export type AudioCommands = (word: string, input: object) => AudioCommand[];
+
+export function createSynth(context: BaseAudioContext, destination: AudioNode, master: Master, audio: AudioCommands) {
   const { noise, impulse } = buffers(context, master);
-  const room = context.createConvolver();
-  room.buffer = impulse;
-  room.connect(mix);
-
-  const frequency = (hz: number) => Math.min(context.sampleRate * 0.49, Math.max(1, hz));
-
-  function automate(param: AudioParam, curve: Curve, start: number, hz = false) {
-    for (const { mode, seconds, value } of curve) {
-      const t = start + seconds;
-      const v = hz ? frequency(value) : value;
-      if (mode === "set") param.setValueAtTime(v, t);
-      else if (mode === "linear") param.linearRampToValueAtTime(v, t);
-      else param.exponentialRampToValueAtTime(v, t);
-    }
-  }
-
-  // Inserts replace the current signal. Sends tap it at this point in the route.
-  function connect(signal: AudioNode, layer: Patch[number], time: number) {
-    for (const stage of layer.route) {
-      switch (stage) {
-        case "filter": {
-          const filter = context.createBiquadFilter();
-          filter.type = layer.filter as BiquadFilterType;
-          automate(filter.frequency, layer.cutoff, time, true);
-          filter.Q.value = layer.resonance;
-          signal = signal.connect(filter);
+  const nodes: Record<string, AudioNode> = { speakers: destination };
+  const graph = master.graph;
+  // The trusted workspace emits commands in binding order. Node names can
+  // be reused once each source has been connected and scheduled.
+  function apply(commands: AudioCommand[], at: number) {
+    for (const cmd of commands) {
+      const id = cmd[1];
+      switch (cmd[0]) {
+        case 0:
+          switch (cmd[2]) {
+            case "shaper": nodes[id] = new WaveShaperNode(context, { curve: master.transfer }); break;
+            case "convolver": nodes[id] = new ConvolverNode(context, { buffer: impulse }); break;
+            case "buffer": nodes[id] = new AudioBufferSourceNode(context, { buffer: noise, loop: true }); break;
+            case "oscillator": nodes[id] = new OscillatorNode(context, { type: cmd[3] }); break;
+            case "biquad": nodes[id] = new BiquadFilterNode(context, { type: cmd[3], Q: cmd[4] }); break;
+            case "stereo": nodes[id] = new StereoPannerNode(context, { pan: cmd[3] }); break;
+            case "gain": nodes[id] = new GainNode(context, { gain: cmd[3] }); break;
+          }
           break;
-        }
-        case "gain": {
-          const gain = context.createGain();
-          automate(gain.gain, layer.gain, time);
-          signal = signal.connect(gain);
-          break;
-        }
-        case "pan": {
-          const stereo = context.createStereoPanner();
-          stereo.pan.value = layer.pan;
-          signal = signal.connect(stereo);
-          break;
-        }
-        case "room": {
-          const send = context.createGain();
-          send.gain.value = layer.room;
-          signal.connect(send).connect(room);
-          break;
-        }
-        case "out":
-          signal.connect(mix);
+        case 1: nodes[id].connect(nodes[cmd[2]]); break;
+        case 2: (nodes[id] as GainNode & OscillatorNode)[cmd[2]][cmd[3]](cmd[4], at + cmd[5]); break;
+        case 3: (nodes[id] as AudioBufferSourceNode | OscillatorNode).start(at + cmd[2], cmd[3]); break;
+        case 4: (nodes[id] as AudioScheduledSourceNode).stop(at + cmd[2]); break;
       }
     }
   }
-
-  return (patch: Patch, onset: number) => {
-    for (const layer of patch) {
-      if (!layer.route.length) continue;
-      const time = onset + layer.delay;
-      const end = time + layer.duration;
-      if (layer.wave === "noise") {
-        const source = context.createBufferSource();
-        source.buffer = noise;
-        source.loop = true;
-        connect(source, layer, time);
-        source.start(time, layer.offset * noise.duration);
-        source.stop(end);
-      } else {
-        const osc = context.createOscillator();
-        osc.type = layer.wave;
-        automate(osc.frequency, layer.pitch, time, true);
-        connect(osc, layer, time);
-        osc.start(time);
-        osc.stop(end);
-      }
+  apply(audio("audio-buses", { graph }), 0);
+  return (step: Patch[], onset: number) => {
+    // Limit a batch to 48 layers even for custom scores with all 16 voices.
+    for (let i = 0; i < step.length; i += 8) {
+      apply(audio("audio-step", {
+        graph, patches: step.slice(i, i + 8), rate: context.sampleRate, "tape-seconds": noise.duration,
+      }), onset);
     }
   };
 }
 
 // Render the same instrument and master chain as playback, with no audio output.
 // Read the browser's FFT at render-quantum boundaries, centered on the note.
-export async function spectrogram(plot: Plot, master: Master, color: string) {
+export async function spectrogram(plot: Plot, master: Master, color: string, audio: AudioCommands) {
   const { low, high, rate, size, bins, bands } = plot.spectrum;
   const { frames, width, start, stride } = plot.scan;
   const height = bands.length - 1;
@@ -139,7 +107,7 @@ export async function spectrogram(plot: Plot, master: Master, color: string) {
   analyser.maxDecibels = high;
   analyser.minDecibels = low;
   analyser.connect(context.destination);
-  createSynth(context, analyser, master)(plot.patch, 0);
+  createSynth(context, analyser, master, audio)([plot.patch], 0);
 
   const palette = document.createElement("canvas").getContext("2d")!;
   const gradient = palette.createLinearGradient(0, 0, 256, 0);

@@ -1,0 +1,295 @@
+#c "Read the music VM's data stack in an independent VM. Only this file
+    and Stork execute here. The incoming SAP arrays are inert JSON values."
+{
+  vector ( lpop #i64 11 = ! [ "Invalid vector." fault ] when )
+  list ( swap vector swap over size < [ "Vector too long." fault ] when )
+  text ( dup #u8 0 get #i64 9 = ! [ "Expected a string." fault ] when #u8 1 get )
+  number (
+    dup #u8 0 get #i64 16 < [ "Expected a number." fault ] when
+    #u8 1 get >f64 )
+  #c "Use positive comparisons so NaN fails the bounds check too."
+  range (
+    over2 over2 >f64 >= #u8 3 pick over2 >f64 <= & [ drop drop ] [
+      swap >str "Expected a number from " swap + " to " + swap >str + "." + fault
+    ] if )
+  integer ( range dup >u32 swap over >f64 = ! [ "Expected an integer." fault ] when )
+  unit ( number #i32 0 #i32 1 range )
+  choice (
+    swap text over over has [ nip ] [ drop "Expected one of " swap >vec >stor + fault ] if )
+  collect (
+    { } swap 'read-one >sym swap set swap 'items >sym swap set enter
+    [ ] #i32 0 [ dup items size < ] [
+      swap items over2 get read-one eval rpush swap #i32 1 +
+    ] while drop leave )
+  fields ( { } swap 'v >sym swap set enter )
+  at ( v swap get )
+  nonempty ( dup size #i32 0 = [ "Expected a nonempty vector." fault ] when )
+} enter
+
+#c "An envelope starts with a set. Every subsequent point advances time."
+{
+  modes { 'set #t 'linear #t 'exponential #t }
+  point (
+    #i32 3 list fields
+    { } 'mode >sym #u8 0 at modes choice set
+        'time >sym #u8 1 at number #i32 0 duration-limit range set
+        'level >sym #u8 2 at number #i32 0 level-limit range set enter
+    volume? ! level #f64 0 = & [ "Use positive frequencies." fault ] when
+    dup size #i32 0 = [
+      mode "set" = time #f64 0 = & volume? ! level #f64 0 = | & !
+        [ "Set the initial value at time zero. Gain must start at zero." fault ] when
+    ] [
+      dup rpop nip
+      dup 'seconds get time >= [ "Use increasing ramp times." fault ] when
+      'value get #f64 0 = level #f64 0 = | mode "exponential" = &
+        [ "Exponential ramps need positive values." fault ] when
+    ] if
+    { } 'mode mode set 'seconds time set 'value level set rpush leave leave )
+  curve (
+    { } swap 'duration-limit >sym swap set swap 'volume? >sym swap set enter
+    { } 'level-limit >sym volume? [ #f64 0.5 ] [ #f64 1.7976931348623157e308 ] if set enter
+    #i32 9 list fields
+    [ ] v size >u32 [ i at point ] each-index
+    dup size volume? >i32 <= [ "Incomplete automation." fault ] when leave leave leave )
+
+  waves { 'sine #t 'triangle #t 'square #t 'sawtooth #t 'noise #t }
+  filters { 'none #t 'lowpass #t 'highpass #t 'bandpass #t }
+  stages { 'filter #t 'gain #t 'room #t 'pan #t 'out #t }
+  route (
+    #i32 5 list [ stages choice ] collect
+    dup size #i32 0 > [
+      dup frequencies dup size over2 size = ! [ "Use each stage at most once." fault ] when
+      'filter has filter "none" = & [ "Choose a filter for this route." fault ] when
+      dup rpop nip dup "out" = swap "room" = | !
+        [ "End the route with room or out." fault ] when
+      dup fields #f v size >u32 [
+        i at "gain" = |
+        i at "room" = i at "out" = | over ! &
+          [ "Route through gain before sending to room or out." fault ] when
+      ] each-index drop leave
+    ] when )
+  layer (
+    #i32 12 list fields
+    { } 'filter >sym #u8 1 at filters choice set
+        'length >sym #u8 9 at number #i32 0 #i32 4 range set enter
+    length #f64 0 = [ "Source duration must be positive." fault ] when
+    { } 'wave #u8 0 at waves choice set 'filter filter set
+        'pan #u8 2 at number #i32 -1 #i32 1 range set
+        'room #u8 3 at unit set 'delay #u8 4 at number #i32 0 #i32 3 range set
+        'resonance #u8 5 at number #i32 0 #i32 20 range set
+        'gain gains #u8 6 at get set 'pitch pitches #u8 7 at get set
+        'cutoff cutoffs #u8 8 at get set 'duration length set
+        'route #u8 10 at route set 'offset v #u8 11 has [ #u8 11 at unit ] [ #f64 0 ] if set
+    leave leave )
+  #c "Remember which block previews each layer. Sounds with no preview
+      belong to the final score. Equal layers share one validation."
+  remember-first (
+    over2 over2 has [ over2 over2 get over < [ drop drop ] [ set ] if ] [ set ] if )
+  layer-keys (
+    [ ] inspecting ! [
+      plan #u8 2 get #i32 64 list fields
+      v size >u32 [ i at #i32 16 list fields
+        v size >u32 [ i at #i32 6 list + ] each-index leave
+      ] each-index leave
+    ] when
+    frequencies { } swap [ drop count #i32 1 - set ] each-kv
+    outputs size >u32 [
+      nip i >i32 #i32 2 + swap
+      outputs i get #u8 3 get dup #u8 5 has [
+        #u8 5 get #i32 6 list frequencies [ drop i >i32 #i32 2 + remember-first ] each-kv
+      ] [ drop ] if
+    ] each-index )
+  #c "The same envelope occurs in many layers, even as the pitches change.
+      Keep each kind separate because it has different limits."
+  curves (
+    { } swap 'column >sym swap set enter
+    { } raw-layers [ swap column get swap remember-first ] each-kv leave )
+  #c "On a cache miss, replace the block number below the working map
+      before checking the value. The reader reports that number on a fault."
+  checked (
+    { } swap 'check >sym swap set swap 'old >sym swap set enter
+    { } swap [
+      old over2 has [ drop dup old swap get set ] [
+        swap fields rot drop swap v v check eval set leave
+      ] if
+    ] each-kv leave )
+  patch ( #i32 6 list [ layers swap get ] collect )
+} enter
+
+#c "The score can change routing and automation, within an acyclic graph."
+{
+  graph-layout [
+    [ [ 'clip ] [ 'shaper ] [ 'speakers 'reverb ] ]
+    [ [ 'reverb ] [ 'convolver ] [ 'speakers 'clip ] ]
+    [ [ 'tone ] [ 'oscillator ] [ 'pitch 'cutoff ] ]
+    [ [ 'noise ] [ 'buffer ] [ 'offset ] ]
+    [ [ 'filter ] [ 'biquad ] [ 'pitch 'cutoff ] ]
+    [ [ 'gain ] [ 'gain ] [ 'gain ] ]
+    [ [ 'pan ] [ 'stereo ] [ 'pan ] ]
+    [ [ 'room ] [ 'gain ] [ 'room ] [ 'reverb 'clip 'speakers ] ]
+    [ [ 'out ] [ 'connect ] [ 'clip 'reverb 'speakers ] ]
+  ]
+  graph-row (
+    #i32 4 list fields
+    { } 'layout >sym graph-layout i get set enter
+    v size layout size = ! [ "Invalid audio node." fault ] when
+    [ ] v size >u32 [ i at layout i get frequencies choice rpush ] each-index leave leave )
+  graph (
+    #i32 9 list dup size graph-layout size = ! [ "Incomplete audio graph." fault ] when
+    fields [ ] v size >u32 [ i at graph-row rpush ] each-index leave
+    dup #u8 0 get #u8 2 get "reverb" = over #u8 1 get #u8 2 get "clip" = &
+      [ "Audio graph contains a cycle." fault ] when )
+  samples (
+    #i32 2048 list dup size #i32 2 < [ "Expected at least two samples." fault ] when
+    [ number #i32 -1 #i32 1 range ] collect )
+  duration ( number #f64 0.01 #i32 4 range )
+  noise-table (
+    #i32 256 list nonempty [ number #i32 -32768 #i32 32767 range
+      dup >i32 swap over >f64 = ! [ "Expected integral samples." fault ] when ] collect )
+  noise (
+    #i32 3 list fields
+    { } 'seconds #u8 0 at duration set 'offsets #u8 1 at #i32 3 list
+      dup size #i32 3 = ! [ "Provide three noise offsets." fault ] when
+      [ number #i32 0 #u32 4294967295 integer ] collect set
+      'tables #u8 2 at #i32 8 list nonempty [ noise-table ] collect set leave )
+  master (
+    #i32 5 list fields
+    { } 'transfer #u8 0 at samples set 'seconds #u8 1 at duration set
+        'reflections #u8 2 at samples set 'noise #u8 3 at noise set 'graph #u8 4 at graph set leave )
+} enter
+
+#c "Check the shared frequency scale once. Keep large FFT buffers out of the VM."
+{
+  band (
+    #i32 3 list fields
+    { } 'k #u8 0 at number #i32 0 half-fft integer set
+        'mix #u8 1 at unit set 'label #u8 2 at text set leave )
+  stop-color (
+    #i32 2 list fields [ ] #u8 0 at unit rpush #u8 1 at text rpush leave )
+  spectrum (
+    #i32 6 list fields
+    { } 'low-db >sym #u8 0 at number #i32 -160 #i32 0 range set
+        'high-db >sym #u8 1 at number #i32 -160 #i32 0 range set
+        'fft >sym #u8 4 at number #i32 256 #i32 8192 integer set enter
+    fft fft #u32 1 - & #u32 0 = ! [ "Use a power of two for the FFT size." fault ] when
+    { } 'half-fft >sym fft #u32 2 / set enter
+    { } 'bands >sym #u8 2 at #i32 257 list [ band ] collect set enter
+    low-db high-db >= bands size #i32 2 < | [ "Use increasing decibel limits and frequency bins." fault ] when
+    [ ] bands size >u32 [
+      bands i get dup 'k get >f64 swap 'mix get +
+      dup half-fft >f64 > over2 i #u32 1 - #f64 -1 get-or over2 >= |
+        [ "Use increasing frequency bins below Nyquist." fault ] when rpush
+    ] each-index
+    { } swap 'bins swap set 'bands bands set 'low low-db set 'high high-db set
+        'rate #u8 3 at number #i32 8000 #i32 96000 integer set 'size fft set
+        'palette #u8 5 at #i32 16 list [ stop-color ] collect set leave leave leave leave )
+  scan (
+    #i32 4 list fields
+    { } 'rate >sym scale 'rate get set enter
+    { } 'frames >sym #u8 0 at number #u32 1 rate #u32 7 * scale 'size get + integer set
+        'width >sym #u8 1 at number #i32 1 #i32 512 integer set
+        'start >sym #u8 2 at unit set
+        'stride >sym #u8 3 at number #f64 128 rate >f64 / #i32 8 range set enter
+    start width #u32 1 - >f64 stride * + frames >f64 rate >f64 / >=
+      [ "FFT outside the preview." fault ] when
+    { } 'frames frames set 'width width set 'start start set 'stride stride set leave leave leave )
+  plot (
+    #i32 7 list dup size #i32 0 = [ drop #u ] [
+      fields
+      { } 'voice #u8 0 at text set 'viewBox #u8 1 at text set 'title #u8 2 at text set
+          'lines #u8 3 at #i32 6 list [ text ] collect set 'patch #u8 4 at patch set
+          'duration #u8 5 at number #i32 0 #i32 7 range set 'scan #u8 6 at scan set leave
+    ] if )
+  styles { "" #t "on" #t "on soft" #t "beat" #t "beat on" #t "beat on soft" #t }
+  cell ( #i32 2 list fields [ ] #u8 0 at text rpush #u8 1 at styles choice rpush leave )
+  pattern (
+    #i32 6 list fields
+    { } 'live >sym #u8 2 at [ #i64 3 #t ] = set 'notes >sym #u8 1 at text set
+        'cells >sym #u8 5 at #i32 64 list nonempty set enter
+    cells size notes size = ! live cells size lengths size = ! & |
+      [ "The pattern and playhead lengths disagree." fault ] when
+    { } 'voice #u8 0 at text set 'notes notes set 'live live set
+        'title #u8 3 at text set 'label #u8 4 at text set 'cells cells [ cell ] collect set leave leave )
+  block (
+    #i32 3 list fields
+    { } 'text #u8 0 at text set 'patterns #u8 1 at #i32 16 list [ pattern ] collect set
+        'plot #u8 2 at plot set leave )
+} enter
+
+#c "Read the clock before the previews, so strips and playback agree on length."
+{
+  timeline (
+    #i32 4 list fields
+    { } 'offsets >sym #u8 0 at #i32 65 list [ number #i32 0 #i32 64 range ] collect set
+        'ahead >sym #u8 2 at number #f64 0.03 #f64 0.25 range set enter
+    offsets size #i32 2 < [ "Expected a complete bar." fault ] when
+    [ ] offsets size >u32 #u32 1 - [
+      offsets i #u32 1 + get offsets i get -
+      dup #f64 0.029999999999 < over #f64 1.000000000001 > |
+        [ "Allow 0.03 to 1 second per step." fault ] when rpush
+    ] each-index
+    offsets #u8 0 get #f64 0 = ! [ "Start at zero." fault ] when
+    { } 'offsets offsets set 'ahead ahead set 'start #u8 1 at number #i32 0 ahead range set
+        'repeat #u8 3 at number #f64 0.025 ahead range set leave leave )
+  transport (
+    #i32 3 list fields
+    { } 'prev #u8 0 at number #i32 0 #u32 4294967295 integer set
+        'bar #u8 1 at text set 'tempo #u8 2 at text set leave )
+  performance (
+    inspecting [
+      { "bpm" #u32 0 "seconds" [ ] "steps" [ ] "next" #u32 0
+        "clock" { "offsets" [ #u32 0 ] "start" #u32 0 "ahead" #u32 0 "repeat" #u32 0 }
+        "master" { "graph" [ ] "transfer" [ ] "seconds" #u32 0 "reflections" [ ]
+                   "noise" { "seconds" #u32 0 "offsets" [ ] "tables" [ ] } } }
+    ] [
+      plan fields
+      #u8 3 at #u8 0 get #i64 17 = ! [ "Expected a bar number." fault ] when
+      { } 'bpm #u8 0 at number #i32 1 #i32 500 range set 'next #u8 3 at number >u32 set
+          'seconds lengths set 'clock clock set 'master last-master #u8 1 get set
+          'steps #u8 2 at #i32 64 list dup size lengths size = !
+          [ "Expected a complete bar." fault ] when [ #i32 16 list [ patch ] collect ] collect set leave
+    ] if )
+  #c "Reuse a checked value only when its entire input is unchanged.
+      Keep one bar of answers, replacing that scope only on success."
+  reuse (
+    { } swap 'check >sym swap set swap 'old >sym swap set enter
+    dup old #u8 0 get = [ drop old ] [
+      dup check eval [ ] swap lpush swap lpush
+    ] if leave )
+  keep ( >sym <contexts #u8 0 get swap rot set leave enter )
+  answers (
+    inspecting [ last-scale ] [ plan #u8 5 get last-scale [ spectrum ] reuse ] if
+    swap layer-keys { } swap 'raw-layers >sym swap set enter swap
+    { } swap 'last-scale >sym swap set
+        'last-master >sym inspecting [ last-master ] [ plan #u8 4 get last-master [ master ] reuse ] if set
+        'last-words >sym stack #u8 2 get last-words [ #i32 8192 list [ text ] collect ] reuse set enter
+    #u8 7 curves gains [ #t #i32 4 curve ] checked 'gains keep
+    #u8 8 curves pitches [ #f #i32 2 curve ] checked 'pitches keep
+    #u8 9 curves cutoffs [ #f #i32 4 curve ] checked 'cutoffs keep
+    raw-layers layers [ layer ] checked 'layers keep
+    <contexts #u8 0 get leave leave )
+  scale ( inspecting [ #u ] [ last-scale #u8 1 get ] if )
+  #c "The bottom stack entry identifies the block to highlight on a fault."
+  read-frame (
+    fields
+    #i32 1
+    { } 'stack >sym 'stack at #i32 3 list set 'count >sym 'count at >i32 set
+        'inspecting >sym 'inspecting at set enter
+    { } 'outputs >sym stack #u8 0 get #i32 62 list set
+        'plan >sym stack #u8 1 get #i32 7 list set enter
+    outputs size #i32 2 + count = ! [ "Incomplete notebook result." fault ] when
+    inspecting [ [ ] #u ] [ plan #u8 1 get timeline ] if
+    { } swap 'clock >sym swap set swap 'lengths >sym swap set enter
+    answers enter
+    [ { 'text "" 'patterns [ ] } { 'text "" 'patterns [ ] } ]
+    outputs size >u32 [
+      nip i >i32 #i32 2 + swap outputs i get block rpush
+    ] each-index
+    { } swap 'results swap set 'score performance set
+        'words last-words #u8 1 get set
+        'spectrum scale set
+        'controls inspecting [ #u ] [ plan #u8 6 get transport ] if set nip
+    <contexts #u8 0 get leave leave leave leave leave leave enter )
+} enter
+{ last-scale [ #u #u ] last-master [ #u #u ] last-words [ #u #u ]
+  gains { } pitches { } cutoffs { } layers { } } enter
