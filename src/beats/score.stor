@@ -97,8 +97,35 @@
         'lyric #u8 5 at text set 'bands #u8 6 at bank set 'phones #u8 7 at phones set
         'vibrato v #u8 8 has [ #u8 8 at number #i32 0 #i32 100 range ] [ #f64 0 ] if set
         'clarity v #u8 9 has [ #u8 9 at unit ] [ #f64 0 ] if set leave )
+  #c "Later controls can leave an earlier optional field undefined."
+  supplied? ( dup v swap has [ at #u8 0 get #i64 1 = ! ] [ drop #f ] if )
+  #c "Depth limits use the unit of the destination. A modulation route
+      can only address nodes present on this particular layer."
+  depths { 'pitch #f64 1200 'frequency #f64 96000 'gain #f64 1 'pan #f64 1
+           'room #f64 1 'cutoff #f64 96000 'resonance #f64 20 'index #f64 32 }
+  destination (
+    depths choice
+    dup 'frequency = instrument 'wave get 'noise = &
+      [ "Use a pitched oscillator for frequency modulation." fault ] when
+    dup 'index = instrument 'fm has ! & [ "Use fm to modulate its index." fault ] when
+    instrument 'route get size #i32 0 > [
+      { 'cutoff 'filter 'resonance 'filter 'pan 'pan 'room 'room } over #u get-or
+      dup undef? [ drop ] [
+        dup instrument 'route get frequencies swap has !
+          [ "Include " swap + " in the route to modulate it." + fault ] when drop
+      ] if
+    ] when )
+  modulation (
+    #i32 4 list fields
+    { } 'target >sym #u8 0 at destination set enter
+    { } 'target target set 'wave #u8 1 at waves choice
+          dup 'noise = [ "Use a pitched oscillator to modulate a parameter." fault ] when set
+        'hz #u8 2 at number dup #f64 0 > over #f64 inf < & !
+          [ "Use a positive finite oscillator frequency in Hz." fault ] when set
+        'amount #u8 3 at number #f64 0 depths target get - depths target get range set
+    leave leave )
   layer (
-    #i32 14 list fields
+    #i32 16 list fields
     { } 'filter >sym #u8 1 at filters choice set
         'length >sym #u8 9 at number #i32 0 #i32 4 range set enter
     length #f64 0 = [ "Source duration must be positive." fault ] when
@@ -109,15 +136,22 @@
         'gain gains #u8 6 at get set 'pitch pitches #u8 7 at get set
         'cutoff cutoffs #u8 8 at get set 'duration length set
         'route #u8 10 at route set 'offset v #u8 11 has [ #u8 11 at unit ] [ #f64 0 ] if set
-    v #u8 13 has [
-      dup 'wave get "noise" = [ "Use a pitched oscillator for unison." fault ] when
-      'unison #u8 13 at number #i32 0 #i32 100 range set
+    #u8 12 supplied? [
+      dup 'wave get "noise" = [ "Use a pitched carrier for a voice." fault ] when
+      'voice #u8 12 at voice-plan set
     ] when
-    v #u8 12 has [
-      #u8 12 at #u8 0 get #i64 1 = ! [
-        dup 'wave get "noise" = [ "Use a pitched carrier for a voice." fault ] when
-        'voice #u8 12 at voice-plan set
+    #u8 13 supplied? #u8 14 supplied? | [
+      dup 'wave get "noise" = [ "Use a pitched oscillator for unison or fm." fault ] when
+      #u8 13 supplied? [ 'unison #u8 13 at number #i32 0 #i32 100 range set ] when
+      #u8 14 supplied? [
+        #u8 14 at #i32 2 list fields
+        'fm { } 'ratio #u8 0 at number #f64 0.01 #i32 64 range set
+                'index #u8 1 at number #i32 0 #i32 32 range set set leave
       ] when
+    ] when
+    #u8 15 supplied? [
+      dup { } swap 'instrument >sym swap set enter
+      'mods #u8 15 at #i32 8 list [ modulation ] collect set leave
     ] when
     leave leave )
   #c "Remember which block previews each layer. Sounds with no preview
@@ -281,6 +315,7 @@
   decision (
     #i32 2 list fields [ ] #u8 0 at text rpush #u8 1 at
     dup #u8 0 get #i64 11 = [ rearrangement ] [ number ] if rpush leave )
+  writer ( number #i32 2 count #i32 1 - integer )
   pattern (
     #i32 8 list fields
     { } 'live >sym #u8 2 at [ #i64 3 #t ] = set 'notes >sym #u8 1 at text set
@@ -289,12 +324,17 @@
       [ "The pattern and playhead lengths disagree." fault ] when
     { } 'voice #u8 0 at text set 'notes notes set 'live live set
         'title #u8 3 at text set 'label #u8 4 at text set 'cells cells [ cell ] collect set
+    #u8 2 at #u8 0 get #i64 3 = ! [ 'writer #u8 2 at writer set ] when
     v #u8 6 has [ 'markers #u8 6 at #i32 64 list [ marker ] collect set ] when
     v #u8 7 has [ 'decisions #u8 7 at #i32 128 list [ decision ] collect set ] when leave leave )
   block (
     #i32 4 list fields
     { } 'text #u8 0 at text set 'patterns #u8 1 at #i32 16 list [ pattern ] collect set
-        'plot #u8 2 at plot set leave )
+    #c "A sound preview is either a plot or a link to [voice, final writer]."
+    #u8 2 at dup size #i32 3 = [
+      #i32 2 list fields
+      'soundLink { } 'voice #u8 0 at text set 'writer #u8 1 at writer set set leave
+    ] [ 'plot swap plot set ] if leave )
   slider-row (
     #i32 7 list fields
     { } 'low >sym #u8 1 at number #f64 -1e15 #f64 1e15 range set

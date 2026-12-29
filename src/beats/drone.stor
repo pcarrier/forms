@@ -1,0 +1,93 @@
+#c "Drone · a dive under the ice in D Phrygian"
+[ tempo 40 240 1 bpm ] #u32 64 slider
+[ seed 0 999 1 ] #u32 621 slider
+two four meter tempo bpm D phrygian
+
+#c "Pressure · stretch the harmonics until the ice cracks."
+[ pressure 0 6 0.05 ] #f64 2.45 slider
+[ ratio 0.25 6 0.005 ] #f64 2.015 slider
+[ drift 0 100 1 cents ] #f64 28 slider
+[ grains 0 36 1 ] #u32 21 slider
+
+#c "Four depths · let seven swells drift across sixteen bars."
+{ depth ( bar four / four % )
+  tide ( [ #f64 0.25 #f64 0.46 #f64 0.81 #f64 1
+           #f64 0.78 #f64 0.62 #f64 0.37 ] cycle )
+  strain ( [ #f64 0.46 #f64 0.85 #f64 1.7 #f64 0.23 ] depth get
+           tide * pressure * )
+  crack ( #f64 320 strain #f64 630 * + )
+} enter
+[ "Blue ice" "Whale song" "Pressure ridge" "Open water" ] depth get say
+
+#c "Bass · keep the fundamental steady under a bending octave."
+[ 1 ] seq bass
+
+#c "Chord · a second swell starts halfway through the first."
+[ "5" "6" "2" "4" ] depth get seq four shift chord
+
+#c "Pluck · a sonar call splits into echoes."
+[ [ 8 ] [ . 5 ] [ 8 . [ 4 5 ] ] [ . ]
+  [ 3 2 ] [ . [ 2 1 ] ] [ 5 . 8 ] [ . ] ] alt pluck
+
+#c "Air · scatter grains inside each bar, independent of the grid."
+{ spray (
+    [ grains [
+        origin >u64 i draw >f64 #f64 4294967296 /
+        i >f64 + grains >f64 / origin +
+        dup in-window? [
+          [ ] swap rpush dup zero get #f64 0.022 + rpush "x" rpush rpush
+        ] [ drop ] if
+    ] each-index ] across-bars )
+} enter
+[ spray ] pattern air
+
+#c "Bass · the second oscillator growls as pressure rises."
+layers
+  sine #f64 0.137 gain
+    #u32 180 #u32 400 #f64 0.82 #u32 720 adsr mix
+  sine #f64 1.997 pitch ratio strain fm
+    sine #f64 0.31 osc drift 'pitch mod
+    triangle #f64 0.63 osc strain #f64 0.44 * 'index mod
+    #f64 0.113 gain #f64 -0.47 pan
+    #u32 560 #u32 380 #f64 0.8 #u32 950 adsr #f64 0.22 room mix
+'bass patch!
+
+#c "Chord · glide five saws through a resonant filter."
+layers
+  supersaw #f64 0.5 pitch #f64 0.988 bend #u32 1600 sweep
+    sine #f64 0.43 osc drift 'pitch mod
+    triangle #f64 0.52 osc #f64 195 'cutoff mod
+    #f64 0.31 #f64 0.74 autopan
+    #u32 230 lowpass crack toward #u32 1720 glide #u32 5 resonance
+    #f64 0.12 gain #u32 810 #u32 540 #f64 0.74 #u32 930 adsr
+    #f64 0.58 room mix
+  sine #f64 0.501 pitch #f64 1.4142 strain fm
+    #f64 0.078 gain #f64 0.68 pan #f64 0.52 room
+    #u32 680 #u32 380 #f64 0.62 #u32 960 adsr mix
+'chord patch!
+
+#c "Pluck · detune the bell and throw it across the stereo field."
+layers
+  sine #f64 0.5 pitch #f64 3.005 strain fm
+    sine #f64 4.7 osc drift 'pitch mod #f64 0.054 gain
+    #u32 60 #u32 410 #f64 0.24 #u32 880 adsr #f64 0.72 gate
+    [ #f64 -0.71 #f64 0.23 #f64 0.8 ] per-hit pan
+    #f64 0.85 room mix
+  #c "The second call bends up or dives, depending on depth."
+  sine #f64 0.22 pitch
+    [ #f64 0.51 #f64 2.6 #f64 0.32 #f64 1.91 ] depth get bend
+    #u32 1640 sweep sine #f64 0.78 osc drift #f64 5 * 'pitch mod
+    #f64 5.3 #f64 0.36 tremolo
+    #f64 0.48 strain fm #f64 0.07 gain
+    #u32 430 #u32 490 #f64 0.7 #u32 940 adsr
+    [ #f64 0.82 #f64 -0.79 ] cycle pan #f64 0.86 room mix
+'pluck patch!
+
+#c "Air · cut tiny windows out of the noise tape."
+{ scatter ( { } swap 'salt >sym swap set enter
+    [ ] eight [ bar i salt + draw >f64 #f64 4294967296 / rpush ] each-index leave )
+} enter
+grain #u32 100 scatter per-hit noise-at
+  #u32 200 scatter [ #f64 2 * #f64 1 - ] map per-hit pan
+  [ #u32 820 #u32 4900 #u32 1900 #u32 3100 #u32 6100 ] per-hit bandpass
+'air patch!

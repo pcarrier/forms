@@ -184,13 +184,13 @@ test("Form beats and Form shapes publish their STOR files once", () => {
   const presets = html.match(/<select id="presets"[^>]*>(.*?)<\/select>/s)[1];
   expect(presets).toContain("Load example…");
   const examples = [...presets.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
-  expect(examples).toEqual(["blank", "jam", "voices", "techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit"]);
+  expect(examples).toEqual(["blank", "jam", "voices", "drone", "techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit"]);
   expect(files.get("concert.html").source).toContain(presets);
   expect([...html.matchAll(/href="([^"]+\.stor)"/g)].map(match => match[1]))
     .toEqual(["/sources/src/beats/workspace.stor", "/sources/src/beats/score.stor"]);
   expect(html).not.toContain("definition-links");
 
-  const programs = ["workspace", "score", "notebook", "library", "sound", "perform", "plots", "lyrics", "blocks", ...examples]
+  const programs = ["workspace", "score", "notebook", "library", "sound", "perform", "plots", "lyrics", "blocks", "reference", ...examples]
     .map(name => `src/beats/${name}.stor`);
   expect([...files.keys()].filter(file => /^sources\/src\/(beats|plot)\/.*\.stor$/.test(file)).sort())
     .toEqual([...programs, ...plotPrograms].map(path => `sources/${path}`).sort());

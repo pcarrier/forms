@@ -76,7 +76,7 @@ solo? [
 ] section get eval pluck
 
 #c "Kick · damped skin and the knock of the beater"
-'kick-sound layers
+layers
   sine #u32 61 pitch #f64 2.45 bend #u32 34 sweep
        #f64 0.275 gain one attack #u32 18 hold
        #u32 252 ms mix
@@ -84,10 +84,10 @@ solo? [
            #f64 0.072 gain #u32 106 ms mix
   noise #u32 1480 bandpass #f64 0.11 gain
         #u32 35 ms mix
-set 'patch 'kick set
+'kick patch!
 
 #c "Snare · loose wires just behind the beat"
-'snare-sound layers
+layers
   sine #u32 196 pitch #f64 1.3 bend #u32 27 sweep
        #f64 0.125 gain #u32 160 ms
        #f64 0.05 behind mix
@@ -98,19 +98,19 @@ set 'patch 'kick set
         #f64 0.07 behind #f64 0.16 room mix
   noise #u32 5500 highpass #f64 0.076 gain
         #u32 84 ms #f64 0.09 behind mix
-set 'patch 'snare set
+'snare patch!
 
 #c "Hat · pedal opens on the accents"
-'hat-sound layers
+layers
   noise #u32 6400 highpass #f64 0.084 gain
         #u32 72 ms #u32 110 accent #f64 0.32 pan mix
   square #u32 4791 pitch #u32 8700 highpass
          #f64 0.021 gain #u32 55 ms #u32 85 accent
          #f64 0.18 pan mix
-set 'patch 'hat set
+'hat patch!
 
 #c "Air · a pair of hand drums off to the left"
-'air-sound layers
+layers
   sine #u32 248 pitch #f64 1.26 bend #u32 28 sweep
        #f64 0.093 gain #u32 170 ms #u32 145 accent
        #f64 -0.46 pan #f64 0.23 room mix
@@ -118,10 +118,10 @@ set 'patch 'hat set
        #f64 -0.24 pan mix
   noise #u32 1250 bandpass #f64 0.092 gain
         #u32 45 ms #f64 -0.35 pan mix
-set 'patch 'air set
+'air patch!
 
 #c "Bass · thumb, popping string and fret click"
-'bass-sound layers
+layers
   triangle #f64 1.038 bend #u32 23 sweep
            #f64 0.192 gain #f64 0.59 sustain
            #u32 223 ms mix
@@ -131,10 +131,10 @@ set 'patch 'air set
       #f64 0.065 gain #u32 153 ms mix
   noise #u32 2150 bandpass #f64 0.059 gain
         #u32 27 ms mix
-set 'patch 'bass set
+'bass patch!
 
 #c "Chords · five bars of wah on clipped ninths."
-'chord-sound layers
+layers
   saw two above #u32 640 bandpass
       [ #u32 2650 #u32 1840 #u32 2250 #u32 3200 #u32 1500 ] cycle toward
       #u32 79 glide #f64 2.3 resonance #f64 0.079 gain
@@ -145,10 +145,10 @@ set 'patch 'bass set
   saw eight above #u32 2210 lowpass #u32 880 toward
       #f64 0.035 gain #u32 35 hold #u32 124 ms
       #f64 -0.44 pan #f64 0.16 room mix
-set 'patch 'chord set
+'chord patch!
 
 #c "Horns · scoop into unison, split into thirds."
-'pluck-sound layers
+layers
   saw #f64 0.5 pitch #f64 0.928 bend #u32 41 sweep
       #u32 820 lowpass #u32 2570 toward #u32 69 glide
       #f64 0.086 gain #u32 14 attack #u32 95 hold
@@ -160,4 +160,4 @@ set 'patch 'chord set
          #f64 0.39 pan #f64 0.2 room mix
   triangle #f64 0.042 gain #u32 18 attack
            #u32 74 hold #u32 198 ms mix
-set 'patch 'pluck set
+'pluck patch!

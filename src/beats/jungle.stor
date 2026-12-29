@@ -74,7 +74,7 @@ two every [
 ] if harmony pluck
 
 #c "Kick · tight skin and a clipped beater"
-'kick-sound layers
+layers
   sine #u32 61 pitch #f64 3.2 bend #u32 31 sweep
     one attack #u32 22 hold #f64 0.3 gain
     #u32 225 ms mix
@@ -82,10 +82,10 @@ two every [
     #f64 0.075 gain #u32 96 ms mix
   noise #u32 2400 bandpass #f64 0.11 gain
     #u32 33 ms mix
-set 'patch 'kick set
+'kick patch!
 
 #c "Snare · crack, wire and a late slap"
-'snare-sound layers
+layers
   triangle #u32 205 pitch #f64 1.5 bend
     #u32 25 sweep #f64 0.13 gain two attack
     #u32 104 ms #u32 92 accent mix
@@ -95,28 +95,28 @@ set 'patch 'kick set
   noise #u32 3800 highpass #f64 0.16 behind
     #f64 0.14 gain #u32 80 ms #u32 150 accent
     #f64 0.16 room #f64 -0.2 pan mix
-set 'patch 'snare set
+'snare patch!
 
 #c "Hat · loose steel with a short open accent"
-'hat-sound layers
+layers
   noise #u32 6800 highpass #f64 0.095 gain
     #f64 0.055 behind #u32 79 ms #u32 104 accent
     #f64 0.3 pan mix
   square #u32 5671 pitch #u32 5900 bandpass
     #f64 0.011 gain #u32 44 ms #f64 -0.24 pan mix
-set 'patch 'hat set
+'hat patch!
 
 #c "Air · a cymbal that swells into the bar line"
-'air-sound layers
+layers
   noise #u32 970 bandpass #u32 8500 toward
     #u32 355 glide #f64 0.095 gain #u32 348 attack
     #u32 620 ms #f64 0.44 room wander mix
   noise #u32 7300 highpass #f64 0.067 gain
     #u32 550 ms #u32 840 accent #f64 0.34 room mix
-set 'patch 'air set
+'air patch!
 
 #c "Bass · opposing filters on twin Reese saws."
-'bass-sound layers
+layers
   sine #f64 0.15 gain eight attack
     #f64 1.65 sustain #u32 320 ms mix
   saw #f64 1.976 pitch
@@ -128,10 +128,10 @@ set 'patch 'air set
     [ #u32 760 #u32 430 #u32 920 #u32 1390 #u32 580 ] cycle toward
     #u32 245 glide #f64 0.052 gain
     #f64 1.25 sustain #u32 370 ms #f64 0.32 pan mix
-set 'patch 'bass set
+'bass patch!
 
 #c "Chord · a seventh opening from the edges in"
-'chord-sound layers
+layers
   saw #u32 390 lowpass #u32 1600 toward
     #u32 620 glide #f64 0.042 gain bloom
     #f64 -0.58 pan mix
@@ -141,14 +141,14 @@ set 'patch 'bass set
     #u32 730 glide #f64 0.031 gain bloom
     #f64 0.62 pan mix
   sine six above #f64 0.034 gain bloom mix
-set 'patch 'chord set
+'chord patch!
 
 #c "Pluck · a scooped whistle with dotted echoes"
-'pluck-sound layers
+layers
   sine #f64 0.81 bend #u32 32 sweep
     #f64 0.081 gain ten attack #u32 44 hold
     #u32 440 ms #f64 0.32 room echoes
   square #f64 0.5 pitch #u32 2000 lowpass
     #u32 430 toward #u32 92 glide #f64 0.037 gain
     #u32 250 ms wander mix
-set 'patch 'pluck set
+'pluck patch!

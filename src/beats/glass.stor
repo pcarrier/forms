@@ -56,31 +56,30 @@ section two = [ "....3...7...5..." #u32 40 #u32 42 lace ] when
 harmony pluck
 
 #c "Kick · soft mallet"
-'kick-sound layers
+layers
   sine #u32 65 pitch #f64 1.65 bend #u32 88 sweep
     #f64 0.18 gain #u32 11 attack #u32 470 ms mix
   triangle #u32 262 pitch #f64 0.05 gain #u32 96 ms
     #f64 0.35 room mix
-set 'patch 'kick set
+'kick patch!
 
 #c "Snare · a wash of brushes"
-'snare-sound layers
-  noise #u32 1900 bandpass #u32 6400 toward
-    #u32 240 glide #f64 0.108 gain #u32 28 attack
-    #u32 530 ms #f64 0.55 room wander mix
-set 'patch 'snare set
+noise #u32 1900 bandpass #u32 6400 toward
+  #u32 240 glide #f64 0.108 gain #u32 28 attack
+  #u32 530 ms #f64 0.55 room wander
+'snare patch!
 
 #c "Hat · high glass tine"
-'hat-sound layers
+layers
   sine [ #u32 3136 #u32 3520 #u32 2637 ] seven choose pitch
     #f64 0.019 gain #u32 320 ms
     #f64 0.55 room wander mix
   noise #u32 7600 highpass #f64 0.048 gain #u32 145 ms
     #f64 0.36 room mix
-set 'patch 'hat set
+'hat patch!
 
 #c "Air · a breath of filtered noise"
-'air-sound layers
+layers
   noise #u32 510 bandpass light two * toward
     #u32 1900 glide #f64 2 resonance #f64 0.079 gain
     #u32 720 attack #u32 2730 ms #f64 0.66 room
@@ -88,10 +87,10 @@ set 'patch 'hat set
   noise #u32 5500 bandpass #u32 780 toward
     #u32 1490 glide #f64 0.037 gain #u32 490 attack
     #u32 2130 ms #f64 0.48 room #f64 -0.54 pan mix
-set 'patch 'air set
+'air patch!
 
 #c "Bass · bowed fifth"
-'bass-sound layers
+layers
   triangle #f64 0.12 gain #u32 65 attack #u32 340 hold
     #u32 1720 ms mix
   sine four above #f64 0.036 gain bloom
@@ -99,22 +98,22 @@ set 'patch 'air set
   saw #f64 2.002 pitch #u32 180 lowpass
     #u32 680 toward #u32 910 glide #f64 0.033 gain
     bloom #f64 0.28 pan mix
-set 'patch 'bass set
+'bass patch!
 
 #c "Chord · slowly opening pad"
 { halo ( saw #u32 380 lowpass light toward
          #u32 1240 glide #f64 0.028 gain bloom
          #u32 460 attack #u32 2840 ms ) } enter
-'chord-sound layers
+layers
   halo #f64 -0.54 pan mix
   halo two above #f64 0.54 pan mix
   halo four above #f64 1.003 pitch mix
   sine nine above #f64 0.028 gain bloom
     #f64 0.68 pan mix
-set 'patch 'chord set
+'chord patch!
 
 #c "Pluck · inharmonic bell"
-'pluck-sound layers
+layers
   sine #f64 0.079 gain #u32 1650 ms wander
     #f64 0.42 room mix
   sine #f64 1.003 pitch #f64 0.032 gain #u32 1360 ms
@@ -127,4 +126,4 @@ set 'patch 'chord set
     density #u32 35 * ms mix
   noise #u32 3800 bandpass #f64 0.052 gain
     #u32 28 ms mix
-set 'patch 'pluck set
+'pluck patch!

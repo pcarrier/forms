@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
 import { createWorkspace } from "../src/beats/session";
+import { barStepLimit, createReader } from "../src/beats/score";
 import { createSynth } from "../src/synth";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -26,16 +27,18 @@ async function play(edit = "", step, tap) {
   for (const kind of ["WaveShaper", "Convolver", "Oscillator", "BiquadFilter", "Gain", "StereoPanner", "AudioBufferSource"]) {
     vi.stubGlobal(kind + "Node", class {
       kind = kind;
-      frequency = { setValueAtTime(value) { controls[kind] = value; }, exponentialRampToValueAtTime() {} };
-      gain = { kind: "gain parameter", setValueAtTime() {}, linearRampToValueAtTime() {} };
+      frequency = { kind: "frequency parameter", setValueAtTime(value) { controls[kind] = value; }, exponentialRampToValueAtTime() {} };
+      gain = { kind: "gain parameter", setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} };
       detune = { kind: "detune parameter" };
+      pan = { kind: "pan parameter" };
+      Q = { kind: "Q parameter" };
       connect(target) { wires.push([kind, target.kind]); }
       start(time) { starts.push(time); }
       stop() {}
     });
   }
   const ctx = {
-    sampleRate: 44100, createBuffer: () => ({ getChannelData: () => new Float32Array(1) }),
+    sampleRate: 44100, createBuffer: () => ({ duration: 1, getChannelData: () => new Float32Array(1) }),
   };
   const sound = createSynth(ctx, { kind: "speakers" }, {
     graph, transfer: [-1, 1], seconds: 1, reflections: [1, 0],
@@ -193,9 +196,155 @@ test("the same connect command targets the vocoder gain and delayed vibrato dept
   const cmds = audio("audio-step", { graph, rate: 48000, patches: step });
   expect(cmds).toContainEqual([2, "depth", "gain", "setValueAtTime", 0, 0.225]);
   expect(cmds).toContainEqual([2, "depth", "gain", "linearRampToValueAtTime", 21, 0.445]);
-  expect(cmds).toContainEqual([4, "lfo", 1.125]);
+  expect(cmds).toContainEqual([4, "osc", 1.125]);
   step[0][0].duration = 0.09;
-  expect(audio("audio-step", { graph, rate: 48000, patches: step }).some(c => c[1] === "lfo")).toBe(false);
+  expect(audio("audio-step", { graph, rate: 48000, patches: step }).some(c => c[1] === "osc")).toBe(false);
+});
+
+async function layerCompiler() {
+  const { call } = await graphAndAudio();
+  const vm = await runtime();
+  const source = name => readFileSync("src/beats/" + name + ".stor", "utf8");
+  const read = createReader((await runtime()).vm, stork, source("score"));
+  return layer => {
+    const lines = [stork, source("../plot/sliders") + "\n" + source("notebook"),
+      ...["library", "sound", "perform", "plots", "lyrics"].map(source),
+      `A minor "1.......5......." pluck
+        layers ${layer} #f64 0.1 gain #u32 250 ms mix 'pluck patch!`];
+    vm.vm.init();
+    vm.recv(call("compile", { lines, bar: 0, inspecting: false }));
+    vm.advance(barStepLimit);
+    if (vm.vm.status() !== 2) throw Error(JSON.parse(vm.vm.result(0))[1][1]);
+    return read(vm.vm.result(0), lines.length).score.steps.flat().map(patch => patch[0]);
+  };
+}
+
+test("osc fixes carrier Hz and independent modulation routes follow their own controls", async () => {
+  const compile = await layerCompiler();
+  const [a, b] = compile(`sine #u32 444 osc #f64 2.01 [ #f64 1.5 #f64 0 ] per-hit fm
+      triangle [ #f64 0.3 #f64 1 #f64 880 ] per-step osc [ #f64 9 #f64 -15 ] per-hit 'pitch mod
+      square #f64 0.01 osc #i32 -5 'pitch mod`);
+  expect([a.pitch[0].value, b.pitch[0].value]).toEqual([444, 444]);
+  expect(a.fm).toEqual({ ratio: 2.01, index: 1.5 });
+  expect(a.unison).toBeUndefined();
+  expect(b.fm.index).toBe(0);
+  const pulse = { wave: "square", hz: 0.01, amount: -5, target: "pitch" };
+  expect(a.mods).toEqual([{ wave: "triangle", hz: 0.3, amount: 9, target: "pitch" }, pulse]);
+  expect(b.mods).toEqual([{ wave: "triangle", hz: 880, amount: -15, target: "pitch" }, pulse]);
+  const { graph, audio } = await graphAndAudio();
+  const commands = audio("audio-step", { graph, rate: 48000, patches: [[b]] });
+  expect(commands.filter(c => c[0] === 0 && c[1] === "depth").map(c => c[3])).toEqual([-15, -5]);
+  expect(commands.filter(c => c[0] === 1 && c[1] === "depth"))
+    .toEqual(Array(2).fill([1, "depth", "source", "detune"]));
+  expect(compile("supersaw sine #f64 0.01 osc zero 'pitch mod")[0].unison).toBe(16);
+  expect(compile("sine #f64 64 #f64 32 fm")[0].mods).toBeUndefined();
+  expect(compile("triangle five #f64 0.25 tremolo two #f64 -0.5 autopan")[0].mods)
+    .toEqual(compile("triangle sine five osc #f64 0.25 'gain mod sine two osc #f64 -0.5 'pan mod")[0].mods);
+});
+
+test("the score rejects unsupported oscillators, targets, missing stages and excessive depth", async () => {
+  const compile = await layerCompiler();
+  expect(() => compile("noise one one fm")).toThrow("pitched oscillator");
+  expect(() => compile("sine #f64 0 #f64 1 fm")).toThrow("0.01");
+  expect(() => compile("sine #f64 1 #f64 33 fm")).toThrow("0 to 32");
+  expect(() => compile("sine zero osc")).toThrow("positive finite");
+  expect(() => compile("noise one osc")).toThrow("pitched oscillator");
+  expect(() => compile("sine saw one 'pitch mod")).toThrow("oscillator");
+  expect(() => compile("sine saw #f64 inf osc one 'pitch mod")).toThrow("positive finite");
+  expect(() => compile("sine saw one osc one 'bogus mod")).toThrow(/target|one of/);
+  expect(() => compile("noise saw one osc one 'frequency mod")).toThrow(/frequency|pitched/);
+  expect(() => compile("saw sine one osc one 'cutoff mod")).toThrow("filter");
+  expect(() => compile("saw #u32 800 lowpass sine one osc one 'resonance mod [ 'gain 'out ] route")).toThrow("filter");
+  expect(() => compile("saw sine one osc one 'index mod")).toThrow("fm");
+  expect(() => compile("saw" + " sine one osc one 'pitch mod".repeat(9))).toThrow("8 modulations");
+  const limits = { pitch: 1200, frequency: 96000, cutoff: 96000, resonance: 20, pan: 1, room: 1, gain: 1, index: 32 };
+  const withDepth = (target, amount) =>
+    `saw one one fm #u32 800 lowpass sine one osc #f64 ${amount} '${target} mod`;
+  for (const [target, limit] of Object.entries(limits)) {
+    expect(() => compile(withDepth(target, -limit - 1))).toThrow(String(limit));
+    expect(() => compile(withDepth(target, limit + 1))).toThrow(String(limit));
+  }
+});
+
+test("all eight modulation targets reach the correct audio parameters without bypassing the envelope", async () => {
+  const compile = await layerCompiler();
+  const [layer] = compile(`saw #u32 900 lowpass two zero fm
+    sine #f64 0.2 osc #u32 700 'cutoff mod
+    triangle #f64 1.5 osc #i32 -2 'resonance mod
+    square #u32 12 osc #f64 0.25 'room mod
+    saw #f64 0.5 osc #f64 -0.75 'pan mod
+    sine #u32 7 osc #f64 0.8 'gain mod
+    sine #u32 440 osc #i32 -10 'frequency mod
+    triangle #u32 6 osc #u32 12 'pitch mod
+    square #u32 11 osc #f64 1.5 'index mod`);
+  expect(layer.route).toEqual(expect.arrayContaining(["filter", "pan", "room", "gain"]));
+  const { graph, audio } = await graphAndAudio();
+  const commands = audio("audio-step", { graph, rate: 48000, patches: [[layer]] });
+  expect(commands.filter(c => c[0] === 0 && c[1] === "osc").map(c => c[3]))
+    .toEqual(["sine", "triangle", "square", "sawtooth", "sine", "sine", "triangle", "square"]);
+  expect(commands.filter(c => c[0] === 1 && c[1] === "depth").map(c => c.slice(2))).toEqual([
+    ["filter", "frequency"], ["filter", "Q"], ["room", "gain"], ["pan", "pan"],
+    ["tremolo", "gain"], ["source", "frequency"], ["source", "detune"], ["source-fm", "detune"],
+    ["source-index", "gain"],
+  ]);
+  expect(commands).toContainEqual([0, "source-index", "gain", 0]);
+  expect(commands).toContainEqual([1, "source-fm", "source-index"]);
+  expect(commands).toContainEqual([1, "source-index", "deviation"]);
+  expect(commands).toContainEqual([2, "deviation", "gain", "setValueAtTime", 880, 0]);
+  expect(commands).toContainEqual([0, "tremolo", "gain", 1]);
+  expect(commands).toContainEqual([1, "filter", "tremolo"]);
+  expect(commands).toContainEqual([1, "tremolo", "gain"]);
+  expect(commands).not.toContainEqual([1, "filter", "gain"]);
+  expect(commands.filter(c => c[0] === 4 && c[1] === "osc")).toEqual(Array(8).fill([4, "osc", 0.25]));
+  const { wires } = await play("", [[layer]]);
+  expect(wires).toContainEqual(["Gain", "Q parameter"]);
+  expect(wires).toContainEqual(["Gain", "pan parameter"]);
+});
+
+test("pitch modulation detunes the noise tape", async () => {
+  const compile = await layerCompiler();
+  const [layer] = compile("noise triangle #f64 1.5 osc #i32 -320 'pitch mod");
+  const { wires } = await play("", [[layer]]);
+  expect(wires).toContainEqual(["Gain", "detune parameter"]);
+});
+
+test("FM follows the pitch bend in Hz and the pitch oscillator bends both oscillators in cents", async () => {
+  const { graph, audio } = await graphAndAudio();
+  const layer = {
+    wave: "sine", delay: 0.125, duration: 0.5, gain: [], route: ["gain", "out"],
+    pitch: [{ mode: "set", seconds: 0, value: 440 }, { mode: "exponential", seconds: 0.25, value: 220 }],
+    fm: { ratio: 2, index: 1.5 }, mods: [{ wave: "sine", hz: 0.3, amount: 9, target: "pitch" }],
+  };
+  const commands = audio("audio-step", { graph, rate: 48000, patches: [[layer]] });
+  for (const [mode, hz, time] of [["setValueAtTime", 880, 0.125], ["exponentialRampToValueAtTime", 440, 0.375]]) {
+    expect(commands).toContainEqual([2, "source-fm", "frequency", mode, hz, time]);
+    expect(commands).toContainEqual([2, "deviation", "gain", mode, 1.5 * hz, time]);
+  }
+  expect(commands).toContainEqual([1, "source-fm", "deviation"]);
+  expect(commands).toContainEqual([1, "deviation", "source", "frequency"]);
+  expect(commands).toContainEqual([2, "osc", "frequency", "setValueAtTime", 0.3, 0.125]);
+  expect(commands).toContainEqual([0, "depth", "gain", 9]);
+  for (const [hz, scheduled] of [[0.003, 0.003], [880, 880], [32000, 23520]]) {
+    const modulated = { ...layer, mods: [{ ...layer.mods[0], hz, amount: 30 }] };
+    expect(audio("audio-step", { graph, rate: 48000, patches: [[modulated]] }))
+      .toContainEqual([2, "osc", "frequency", "setValueAtTime", scheduled, 0.125]);
+  }
+  for (const id of ["source", "source-fm"]) expect(commands).toContainEqual([1, "depth", id, "detune"]);
+  for (const id of ["source", "source-fm", "osc"]) {
+    expect(commands).toContainEqual([3, id, 0.125]);
+    expect(commands).toContainEqual([4, id, 0.625]);
+  }
+  const { wires } = await play("", [[layer]]);
+  expect(wires).toContainEqual(["Gain", "frequency parameter"]);
+  const bank = audio("audio-step", { graph, rate: 48000, patches: [[{ ...layer, unison: 16 }]] });
+  for (const id of ["left-far", "left-near", "centre", "right-near", "right-far"]) {
+    const rates = name => bank.filter(c => c[0] === 2 && c[1] === name).map(c => c[4]);
+    expect(rates(id + "-fm")).toEqual(rates(id).map(hz => hz * 2));
+    expect(bank).toContainEqual([1, "deviation", id, "frequency"]);
+  }
+  Object.assign(layer, { fm: { ratio: 2, index: 0 }, mods: [{ ...layer.mods[0], amount: 0 }] });
+  expect(audio("audio-step", { graph, rate: 48000, patches: [[layer]] }).filter(c => c[0] === 3))
+    .toEqual([[3, "source", 0.125]]);
 });
 
 test("a full step fits the workspace instruction budget and shares one onset across batches", async () => {
@@ -207,21 +356,36 @@ test("a full step fits the workspace instruction budget and shares one onset acr
   };
   const { starts, controls } = await play("", Array(16).fill(Array(6).fill(layer)));
   expect(starts).toEqual(Array(96).fill(2.25));
-  expect(controls).toEqual({ Oscillator: 1, BiquadFilter: 44100 * 0.49 });
+  expect(controls).toEqual({ Oscillator: 0.1, BiquadFilter: 44100 * 0.49 });
   const { graph, audio } = await graphAndAudio();
   const longest = { ...voice, clarity: 0.5, vibrato: 25, lyric: "strengths", phones: ["s", "t", "r", "V", "ng", "k", "th", "s"] };
   const patches = Array.from({ length: 8 }, (_, i) => [i < 6 ? { ...layer, voice: longest } : layer, ...Array(5).fill(layer)]);
   const batch = audio("audio-step", { graph, patches, rate: 44100 });
   expect(batch.filter(c => c[0] === 1 && c[3] === "gain")).toHaveLength(120);
 
-  // Keep the six filter banks together in one patch, alongside 90 more unison layers.
-  const unison = { ...layer, unison: 16 };
-  const step = Array(16).fill(Array(6).fill(unison));
-  step[0] = Array(6).fill({ ...unison, voice: longest });
-  const tap = vi.fn();
-  const { wires } = await play("", step, tap);
-  expect(wires.filter(([from, to]) => from === "StereoPanner" && to === "Gain")).toHaveLength(96 * 5);
-  expect(tap).toHaveBeenCalledTimes(6);
+  // Keep the six filter banks together in one patch, alongside 90 more layers.
+  for (const [oscillators, fm, routes] of [
+    [1, true, 0], [5, false, 0], [5, true, 0],
+    [1, true, 8], [5, false, 8], [5, true, 8],
+  ]) {
+    // Each pitch route addresses every carrier and its FM oscillator.
+    const modulated = { ...layer };
+    if (routes) modulated.mods = Array.from({ length: routes }, (_, i) =>
+      ({ wave: "sine", hz: i + 1, amount: 15, target: "pitch" }));
+    if (fm) modulated.fm = { ratio: 2, index: 1 };
+    if (oscillators === 5) modulated.unison = 16;
+    const step = Array(16).fill(Array(6).fill(modulated));
+    step[0] = Array(6).fill({ ...modulated, voice: longest });
+    const tap = vi.fn();
+    const { wires } = await play("", step, tap);
+    if (oscillators === 5) {
+      expect(wires.filter(([from, to]) => from === "StereoPanner" && to === "Gain")).toHaveLength(96 * 5);
+    }
+    expect(wires.filter(([, to]) => to === "frequency parameter")).toHaveLength(fm ? 96 * oscillators : 0);
+    expect(wires.filter(([, to]) => to === "detune parameter"))
+      .toHaveLength((96 * routes + 6) * (fm ? 2 : 1) * oscillators);
+    expect(tap).toHaveBeenCalledTimes(6);
+  }
 });
 
 test("the entire unison bank feeds a single vocoder with no dry path", async () => {

@@ -1,4 +1,4 @@
-import { createSynth, type AudioCommands, type Master, type Tap } from "../synth";
+import { createSynth, type AudioCommands, type Master, type Patch, type Tap } from "../synth";
 import { tickKey } from "./pulse";
 import type { Score } from "./score";
 
@@ -32,9 +32,25 @@ export function player(audio: AudioCommands, tick: (now: number) => void, highli
   let ctx: AudioContext, master: GainNode, bus: GainNode | undefined;
   let timer = 0, volume = 1;
   let sound: ReturnType<typeof createSynth>;
+  let endAudition: (() => void) | undefined;
   const clock = () => tick(ctx.currentTime);
   function connect(plan: Master) {
     sound = createSynth(ctx, bus!, plan, audio, tap);
+  }
+  function openBus() {
+    if (!ctx) {
+      ctx = new AudioContext();
+      master = new GainNode(ctx, { gain: volume });
+      master.connect(ctx.destination);
+    }
+    void ctx.resume();
+    const output = ctx.createGain();
+    output.connect(master);
+    return output;
+  }
+  function fadeOut(output: GainNode) {
+    output.gain.setTargetAtTime(0, ctx.currentTime, fade);
+    window.setTimeout(() => output.disconnect(), release);
   }
   return {
     connect, display,
@@ -42,15 +58,32 @@ export function player(audio: AudioCommands, tick: (now: number) => void, highli
       volume = level;
       master?.gain.setTargetAtTime(level, ctx.currentTime, smooth);
     },
-    play(plan: Master) {
-      if (!ctx) {
-        ctx = new AudioContext();
-        master = new GainNode(ctx, { gain: volume });
-        master.connect(ctx.destination);
+    // Auditions share the volume control, but bypass the transport and live meters.
+    audition(plan: Master, patch: Patch, ended: () => void) {
+      endAudition?.();
+      const output = openBus();
+      try {
+        createSynth(ctx, output, plan, audio)([patch], ctx.currentTime + smooth);
+      } catch (error) {
+        output.disconnect();
+        throw error;
       }
-      void ctx.resume();
-      bus = ctx.createGain();
-      bus.connect(master);
+      const duration = Math.max(...patch.map(layer => layer.delay + layer.duration +
+        (layer.route.includes("room") ? plan.seconds : 0)));
+      const timeout = window.setTimeout(stop, (smooth + duration) * 1000);
+      function stop() {
+        if (endAudition !== stop) return;
+        endAudition = undefined;
+        clearTimeout(timeout);
+        fadeOut(output);
+        ended();
+      }
+      endAudition = stop;
+      return stop;
+    },
+    stopAudition() { endAudition?.(); },
+    play(plan: Master) {
+      bus = openBus();
       connect(plan);
       clock();
       timer = window.setInterval(clock, poll);
@@ -83,8 +116,7 @@ export function player(audio: AudioCommands, tick: (now: number) => void, highli
       const old = bus;
       bus = undefined;
       if (!old) return;
-      old.gain.setTargetAtTime(0, ctx.currentTime, fade);
-      window.setTimeout(() => old.disconnect(), release);
+      fadeOut(old);
       highlight(-1);
     },
   };

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
 import { sourceSteps } from "../src/beats/pulse";
-import { createWorkspace } from "../src/beats/session";
+import { assignSlots, createWorkspace } from "../src/beats/session";
 import { barStepLimit, createReader } from "../src/beats/score";
 
 const source = name => readFileSync("src/beats/" + name + ".stor", "utf8").trim();
@@ -377,7 +377,7 @@ test.each(arrangements)("%s varies its parts and reproduces them after a seek", 
 
 test("every preset plays at both tempo limits, including Jam and Blank", async () => {
   const run = await render();
-  for (const name of [...arrangements.map(([name]) => name), "voices", "jam", "blank"]) {
+  for (const name of [...arrangements.map(([name]) => name), "voices", "jam", "drone", "blank"]) {
     for (const tempo of [40, 240]) {
       const { score, controls } = run(source(name), 0, [], false, { "slider-values": { tempo } });
       expect(controls.sliders[0][1][0].slice(0, 6), name).toEqual(["tempo", 40, 240, 1, "bpm", tempo]);
@@ -393,7 +393,7 @@ test("tempo and seed controls are visible on the first block and preserve the or
   const run = await render();
   for (const [name, tempo, seed] of [
     ["techno", 134, 303], ["voices", 86, 909], ["dub", 82, 808], ["glass", 106, 73],
-    ["jungle", 168, 94], ["bossa", 94, 61], ["funk", 106, 76], ["chiptune", 160, 89], ["orbit", 112, 211],
+    ["jungle", 168, 94], ["bossa", 94, 61], ["funk", 106, 76], ["chiptune", 160, 89], ["orbit", 112, 211], ["drone", 64, 621],
   ]) {
     const code = source(name);
     const [index, controls] = run(code).controls.sliders[0];
@@ -405,6 +405,80 @@ test("tempo and seed controls are visible on the first block and preserve the or
     fixed[0] += " #u32 541 seed!";
     expect(adjusted.score.steps).toEqual(run(fixed.join("\n\n"), 1, [], false, { "slider-values": { tempo: 128 } }).score.steps);
   }
+});
+
+test("patch! replaces an instrument and layer! adds to it without changing the melody", async () => {
+  const run = await render(), song = 'A minor "358" three seven euclid-in pluck';
+  const base = "fm-bell 'pluck patch!", extra = "drift-pad four above 'pluck layer!";
+  const { score, plots, results } = run(song, 0, [base, extra]);
+  expect(results.at(-2).soundLink).toEqual({ voice: "pluck", writer: results.length - 1 });
+  expect(results.at(-2).plot).toBeUndefined();
+  const hits = score.steps.flat();
+  expect(hits).toHaveLength(3);
+  expect(hits[0]).toHaveLength(2);
+  expect(hits[0][0].fm.ratio).toBe(2.01);
+  expect(hits[0][1].unison).toBe(16);
+  expect(score.cues.flat().map(([name]) => name)).toEqual(["pluck", "pluck", "pluck"]);
+  expect(score.steps[6][0][0].delay + score.clock.offsets[6]).toBeCloseTo(6 / 7);
+  expect(plots.pluck.patch).toHaveLength(2);
+  const combined = run(song, 0, ["layers fm-bell mix drift-pad four above mix 'pluck patch!"]);
+  expect(score).toEqual(combined.score);
+  expect(run(song, 0, [extra, base]).score).toEqual(run(song, 0, [base]).score);
+  expect(() => run(song, 0, ["fm-bell 'pluckz patch!"])).toThrow("Choose kick");
+  expect(() => run(song.replace("seven", "zero"), 0, [base])).toThrow("divisions");
+});
+
+test("bare waves are playable, stackable and work with echoes", async () => {
+  const run = await render(), play = layer =>
+    run('A minor "1..." pluck', 0, [layer + " 'pluck patch!"]).score.steps[0][0];
+  const [tone] = play("sine");
+  expect(tone.duration).toBe(0.32);
+  expect(tone.gain[1].value).toBe(0.08);
+  expect(play("layers sine mix triangle mix square mix saw mix supersaw mix noise mix")).toHaveLength(6);
+  expect(play("layers sine echoes")).toEqual(play("layers sine #f64 0.08 gain #u32 320 ms echoes"));
+});
+
+test("ms switches an ADSR preset to a one-shot and adsr switches back", async () => {
+  const run = await render(), play = layer =>
+    run('A minor [ x . ] seq air', 0, [layer + " 'air patch!"]).score.steps[0][0][0];
+  const fixed = "grain #f64 0.1 gate #u32 80 ms";
+  const hit = play(fixed);
+  expect(hit.duration).toBe(0.08);
+  expect(hit.gain[1].seconds).toBe(0.014);
+  expect(hit.gain.at(-1).mode).toBe("exponential");
+  const held = play(fixed + " #u32 14 #u32 26 #f64 0.44 #u32 48 adsr");
+  expect(held).toEqual(play("grain"));
+  expect(held.duration).toBe(1.048);
+  expect(play("fm-bell bloom").duration).toBe(2.15);
+});
+
+test("Drone overlaps the pedal and shifted chord, with independent seeded grains", async () => {
+  const run = await render(), drone = source("drone");
+  const frame = (bar, values = {}) => run(drone, bar, [], false, { "slider-values": values });
+  const grains = score => score.steps.flat(2).filter(layer => layer.wave === "noise");
+  const chapters = new Set();
+  for (let bar = 0; bar < 16; bar++) {
+    const { score, results, bass, chord } = frame(bar);
+    chapters.add(results[prelude.length + 2].text);
+    expect(bass).toBe("1.......");
+    expect(chord).toMatch(/^\.{4}[1-8]\.{3}$/);
+    const pedal = score.steps[0].find(patch => patch[1]?.fm);
+    expect(pedal[0].duration).toBeGreaterThan(score.clock.offsets.at(-1));
+    expect(pedal[1]).toMatchObject({ fm: { ratio: 2.015 }, mods: [ { wave: "sine", hz: 0.31, target: "pitch", amount: 28 }, { target: "index" } ] });
+    expect(score.steps[4].flat().find(layer => layer.unison).duration).toBeGreaterThan(score.clock.offsets.at(-1));
+    const cloud = grains(score);
+    expect(cloud).toHaveLength(21);
+    expect(new Set(cloud.map(g => g.offset)).size).toBe(8);
+    expect(cloud.every(g => g.duration < 0.1 && g.gain.at(-1).value === 0)).toBe(true);
+  }
+  expect(chapters.size).toBe(4);
+  const reprise = frame(5).score;
+  expect(grains(frame(5, { seed: 125 }).score)).not.toEqual(grains(reprise));
+  expect(frame(5).score).toEqual(reprise);
+  expect(grains(frame(5, { grains: 0 }).score)).toHaveLength(0);
+  const max = frame(10, { pressure: 6, ratio: 6, drift: 100, grains: 36, tempo: 240 }).score;
+  expect(grains(max)).toHaveLength(36);
+  expect(max.steps.flat(2).some(layer => layer.fm?.ratio === 6 && layer.mods?.[0].amount === 100)).toBe(true);
 });
 
 test("techno keeps its downbeats, fills and breakdown across 48 bars", async () => {
@@ -612,6 +686,7 @@ test("the notebook computes loops, active tracks, standalone strips and envelope
   expect(hats[0].cells).toContainEqual(["x", "on soft"]);
   expect(hats[1].cells[1]).toEqual(["", ""]);
   expect(bar.results.at(-1).patterns[0]).toMatchObject({ voice: "pattern", live: false });
+  expect(bar.results.at(-1).patterns[0].writer).toBeUndefined();
   const { title, lines } = bar.plots.kick;
   expect(title).toBe("kick · sine + triangle + noise · 340 ms");
   expect(lines).toHaveLength(3);
@@ -1029,7 +1104,7 @@ test("the vocoder meter displays one bar per band, including when a preview has 
 });
 
 test("every preset, library and premade block starts with a complete comment", () => {
-  const builtins = ["techno", "voices", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "jam", "blank", "blocks"];
+  const builtins = ["techno", "voices", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "jam", "drone", "blank", "blocks"];
   for (const text of [...prelude, ...builtins.flatMap(parts)]) {
     expect(text.split("\n")[0]).toMatch(/^#c "[^"]+"$/);
   }
@@ -1049,6 +1124,22 @@ test("Jam plays six patterned voices, flipping the fourth bass bar", async () =>
   // Reverse the durations of the nested subdivisions along with the notes.
   expect(bars[3].bass).toBe("..5.3.6...51..1.");
 });
+
+test("every word reference example runs as a block in Blank", async () => {
+  const entries = cursorVM.call("entries stor>", { entries: source("reference") });
+  const run = await render(), starter = source("blank"), names = new Set();
+  for (const [word, category, signature, description, code] of entries) {
+    expect(names.has(word), word).toBe(false);
+    names.add(word);
+    expect(category && signature && description && code, word).toBeTruthy();
+    const example = '#c "' + category + " · " + word + '"\n' + code;
+    const frame = run(starter, 0, [example]);
+    expect(frame.score.steps.flat().length, word).toBeGreaterThan(0);
+  }
+  for (const word of ["adsr", "osc", "mod", "fm", "gate", "patch!", "layer!", "euclid-in"]) {
+    expect(names.has(word), word).toBe(true);
+  }
+}, 20000);
 
 test("each premade block can start a blank score", async () => {
   const run = await render();
@@ -1194,6 +1285,53 @@ test("removing a dependency silences the queued bar and reports the surviving bl
   expect(command(failed, "start")).toBeUndefined();
   expect(command(ws.event("play"), "start")).toBeUndefined();
   expect(ws.event("tick", { now: 1 })).toEqual([]);
+});
+
+test("pattern and sound links follow stable slots across inserts, upcoming bars and removal", async () => {
+  const first = prelude.length;
+  const ws = createWorkspace((await runtime()).vm, source("workspace"), prelude, {
+    blank: [
+      "four-on-the-floor sine #f64 0.1 gain #u32 100 ms 'kick patch!",
+      'bar one = [ "x..." kick triangle #f64 0.1 gain #u32 200 ms \'kick patch! ] when',
+      '"X..."',
+    ],
+  });
+  const renderBatch = async batch => {
+    const [id, count, inspecting, program, slots] = command(batch, "render");
+    const music = await runtime();
+    music.recv(program);
+    music.advance(barStepLimit);
+    const frame = readFrame(music.vm.result(0), count, inspecting);
+    assignSlots(frame, slots);
+    const next = ws.event("resolved", { id, info: { ...info, ...frame.controls, rows: frame.results.length } });
+    return { results: frame.results, next };
+  };
+  const checkLink = (row, slot, block) => {
+    const [pattern] = row.patterns;
+    expect(pattern).toMatchObject({ voice: "kick", live: false, writer: slot });
+    const strip = ws.call("strip-view", { ...pattern, step: -1 });
+    expect(strip[2][1]).toContain("strip kick preview");
+    expect(strip[3][1]).toContain(String(slot));
+    expect(strip[3][3][2]).toBe(block);
+    expect(row.plot).toBeUndefined();
+    expect(row.soundLink).toEqual({ voice: "kick", writer: slot });
+    expect(ws.call("sound-link", row.soundLink)[3][2]).toBe(block);
+  };
+  await renderBatch(navigate(ws, "blank"));
+  const added = ws.event("add", { before: first + 1, text: "rest kick square #f64 0.1 gain #u32 150 ms 'kick patch!" });
+  const inserted = command(added, "add")[0][0];
+  const current = await renderBatch(added);
+  checkLink(current.results[first], inserted, "Block 2");
+  expect(current.results[inserted].patterns[0].live).toBe(true);
+  const upcoming = await renderBatch(current.next);
+  checkLink(upcoming.results[first], first + 1, "Block 3");
+  checkLink(upcoming.results[inserted], first + 1, "Block 3");
+  const restored = await renderBatch(ws.event("remove", { index: inserted }));
+  expect(restored.results[first].patterns[0].live).toBe(true);
+  expect(restored.results[first].patterns[0].writer).toBeUndefined();
+  expect(restored.results[first].plot.voice).toBe("kick");
+  expect(restored.results[first].soundLink).toBeUndefined();
+  checkLink((await renderBatch(restored.next)).results[first], first + 1, "Block 2");
 });
 
 test("removing the final kick override restores earlier hits and drops its slider", async () => {
@@ -1482,7 +1620,7 @@ test("every line of every vocal block has one syllable per note", async () => {
       const { score } = run(source("blank"), 0, [meter, block]);
       return score.steps.flat().filter(patch => patch.some(layer => layer.voice)).length;
     });
-    const lines = [...block.split("'chord-sound")[1].matchAll(/"([^"]+)"/g)];
+    const lines = [...block.split(/\bchord\n/)[1].matchAll(/"([^"]+)"/g)];
     expect(lines.length).toBeGreaterThan(0);
     for (const [line] of lines) {
       const count = Number(run(line + " lyric-words size >str say").results.at(-1).text);
@@ -1649,6 +1787,25 @@ test("Orbit's groups move identical phrases with their written positions in 7/8"
     expect(steps).toHaveLength(14);
     for (let i = 0; i < 8; i++) {
       expect(steps[(bar === 4 ? 6 : 0) + i]).toEqual([[(i < 4 ? left : right) + i % 4, 1]]);
+    }
+  }
+});
+
+test("euclid-in pulses written notes and rests and marks generated rests on the fitted grid", async () => {
+  const run = await render();
+  for (const [phrase, expected] of [
+    ['"358" three seven euclid-in', "3--5-8-"],
+    ['"35." five seven euclid-in two fast', "3-5.-353-5.-35"],
+  ]) {
+    const code = phrase + " pluck", route = [];
+    const { patterns } = run("A minor\n\n" + code, 2, starter).results[prelude.length + 1];
+    const steps = sourceSteps(code, patterns, 2, route);
+    const rest = [code.indexOf("euclid-in"), "euclid-in".length];
+    expect(route).toContainEqual(rest);
+    expect(Object.keys(steps)).toHaveLength(expected.length);
+    for (const [i, glyph] of [...expected].entries()) {
+      const step = Math.round(i * 16e6 / expected.length) / 1e6;
+      expect(steps[step]).toEqual([glyph === "-" ? rest : [code.indexOf(glyph), 1]]);
     }
   }
 });

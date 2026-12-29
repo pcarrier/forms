@@ -5,26 +5,24 @@ tempo bpm C dorian #u32 54 swing
 
 #c "Call · chant the lyrics through a vocoder."
 [ diction 0 1 0.01 ] #f64 0.58 slider
-'chord-sound layers
-  saw #f64 0.5 pitch #f64 0.94 bend #u32 82 sweep
-    "Wake me up, call my name,
-     send a spark, sing it back" chant
-    diction clarity #u32 115 mod-hz
-    #u32 9 vibrato #f64 0.94 legato
-    #f64 0.38 gain #u32 12 attack #u32 424 hold
-    #u32 488 ms #f64 0.12 room #f64 -0.14 pan mix
-set 'patch 'chord set
+saw #f64 0.5 pitch #f64 0.94 bend #u32 82 sweep
+  "Wake me up, call my name,
+   send a spark, sing it back" chant
+  diction clarity #u32 115 mod-hz
+  #u32 9 vibrato #f64 0.94 legato
+  #f64 0.38 gain #u32 12 attack #u32 424 hold
+  #u32 488 ms #f64 0.12 room #f64 -0.14 pan
+'chord patch!
 
 #c "Answer · sing with three moving formants."
 [ depth 0 60 1 cents ] #u32 26 slider
-'pluck-sound layers
-  saw #f64 0.25 pitch #f64 0.97 bend #u32 105 sweep
-    "I am here, loud and clear,
-     through the dark, heart to heart" sing
-    depth vibrato #f64 0.98 legato
-    #f64 0.25 gain #u32 17 attack #u32 475 hold
-    #u32 555 ms #f64 0.17 room #f64 0.14 pan mix
-set 'patch 'pluck set
+saw #f64 0.25 pitch #f64 0.97 bend #u32 105 sweep
+  "I am here, loud and clear,
+   through the dark, heart to heart" sing
+  depth vibrato #f64 0.98 legato
+  #f64 0.25 gain #u32 17 attack #u32 475 hold
+  #u32 555 ms #f64 0.17 room #f64 0.14 pan
+'pluck patch!
 
 #c "Roll from Cm9 through F13 into B♭maj9."
 [ "14731425" "14753251" "14251473" ] eight one held progression
@@ -83,25 +81,24 @@ break? [ "1.......5......." ] [
 ] if harmony bass
 
 #c "Kick · damped skin with a short beater click."
-'kick-sound layers
+layers
   sine #u32 56 pitch #f64 2.8 bend #u32 42 sweep
     #f64 0.2 gain #u32 19 hold #u32 290 ms mix
   noise #u32 1580 bandpass #f64 0.064 gain #u32 49 ms mix
-set 'patch 'kick set
+'kick patch!
 
 #c "Clap · two hands, just apart."
-'snare-sound layers
+layers
   triangle #u32 206 pitch #f64 0.073 gain #u32 164 ms mix
   noise #u32 1730 bandpass #f64 0.088 gain #u32 171 ms mix
   noise #u32 2510 bandpass #f64 0.071 gain #u32 304 ms
     #f64 0.09 behind #f64 0.29 room mix
-set 'patch 'snare set
+'snare patch!
 
 #c "Hat · brushed metal."
-'hat-sound layers
-  noise #u32 6600 highpass #f64 0.029 gain
-    #u32 68 ms #u32 145 accent #f64 -0.32 pan mix
-set 'patch 'hat set
+noise #u32 6600 highpass #f64 0.029 gain
+  #u32 68 ms #u32 145 accent #f64 -0.32 pan
+'hat patch!
 
 #c "Keys · lift the top note an octave."
 [ warmth 300 2400 50 Hz ] #u32 1100 slider
@@ -112,19 +109,19 @@ set 'patch 'hat set
          break? [ two sustain ] when #f64 0.21 room mix )
   roll-time ( >f64 break? [ #f64 0.58 ] [ #f64 0.062 ] if * behind )
 } enter
-'air-sound layers
+layers
   triangle zero key-hz pitch #f64 0.048 gain #f64 -0.38 pan tine
   saw one key-hz pitch one roll-time #f64 0.041 gain #f64 0.32 pan tine
   triangle two key-hz pitch two roll-time #f64 0.04 gain #f64 -0.25 pan tine
   sine three key-hz root two = ! [ #f64 2 * ] when pitch
     three roll-time #f64 0.034 gain #f64 0.42 pan tine
-set 'patch 'air set
+'air patch!
 
 #c "Bass · thumb, bouncing octave and fret buzz."
-'bass-sound layers
+layers
   triangle #f64 1.032 bend #u32 30 sweep #f64 0.138 gain
     #u32 7 attack #u32 103 hold #u32 322 ms mix
   sine two pitch #f64 0.032 gain #u32 236 ms mix
   saw #u32 1030 lowpass #u32 160 toward #u32 95 glide
     #f64 0.04 gain #u32 262 ms mix
-set 'patch 'bass set
+'bass patch!

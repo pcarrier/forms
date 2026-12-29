@@ -40,22 +40,21 @@ set
 set
 
 #c "Bass tone · let the filter move on a five-step cycle"
-'bass-sound layers
+layers
   saw [ #u32 320 #u32 1100 #u32 480 #u32 750 #u32 2100 ] per-step lowpass
     #f64 1.8 resonance #f64 0.17 gain #u32 255 ms mix
   sine #f64 0.15 gain #u32 310 ms mix
-set 'patch 'bass set
+'bass patch!
 
 #c "Pluck tone · pan each note and vary its length"
-'pluck-sound layers
-  triangle [ #f64 -0.65 #f64 0.65 #f64 0 ] per-hit pan
-    [ #u32 210 #u32 390 #u32 550 ] per-hit ms
-    #f64 0.14 gain #f64 0.35 room mix
-set 'patch 'pluck set
+triangle [ #f64 -0.65 #f64 0.65 #f64 0 ] per-hit pan
+  [ #u32 210 #u32 390 #u32 550 ] per-hit ms
+  #f64 0.14 gain #f64 0.35 room
+'pluck patch!
 
 #c "Chords · soft thirds and fifths"
-'chord-sound layers
+layers
   sine #f64 0.09 gain #u32 660 ms #f64 0.32 room mix
   sine two above #f64 0.075 gain #u32 590 ms mix
   sine four above #f64 0.06 gain #u32 700 ms mix
-set 'patch 'chord set
+'chord patch!

@@ -443,17 +443,27 @@ pick **Groove · Night drive**, then press **play**. Playback starts at
 100% volume.
 
 Use **+** above any music block to insert there. **+ block** appends
-at the end of the music. Type to filter the [75 premade blocks](src/beats/blocks.stor)
+at the end of the music. Type to filter the [81 premade blocks](src/beats/blocks.stor)
 by title or code. Try `hat swing` or `supersaw`. Use ↑ and ↓ to choose
 a match and Enter to insert and run it, or pick **Write your own**
 to open an empty editor.
 When several blocks set the same instrument, the last pattern plays.
-The others stay visible as dimmed previews.
+The others stay visible as dimmed previews. Follow the link on a dimmed
+pattern or instrument to find the block that took over.
+
+Open **words…** to search the [music reference](src/beats/reference.stor)
+by name, category or example. Each entry shows its stack signature and
+a playable block for **Blank**. Use **+ block** on an example to run it
+in your piece. For help in the editor, tap a word and choose **?** or
+press F1 with the cursor on it. Ctrl + Space suggests completions and
+shows the selected word’s signature. Tab accepts the suggestion.
 
 Each block starts folded to its first line. The supplied blocks start
 with a `#c` comment. Click the title to expand the code, edit it and
 press Ctrl or Command + Enter to run it. To follow a word into a folded
-block, tap it and choose **Definition**, or put the cursor on it and press F12.
+block, tap it and choose **Definition**, press F12 or Ctrl/Command-click it.
+Keep following definitions, then use **Back** or Shift + F12 to retrace
+your steps.
 Select an expression first to inspect its value without changing the loop.
 Escape returns to the live result. Add Shift to run the whole program.
 Successful edits take effect on the next bar. Beats allows one million
@@ -479,7 +489,8 @@ The browser renders a sample of each instrument offline, so you can see
 how its frequencies change over time even with playback stopped. Move the
 pointer over a spectrogram to read the time in milliseconds and frequency
 in hertz. The logarithmic scale runs from 20 Hz at the bottom to 16 kHz
-at the top.
+at the top. Tap the graph or its play button to audition the instrument.
+This works during playback too and leaves the bar counter alone.
 
 #### Patterns that fit the bar
 
@@ -530,12 +541,83 @@ advances only when the voice plays and starts over each bar. Try this
 after the pluck pattern above.
 
 ```stor
-'pluck-sound layers
-  saw [ #u32 1200 #u32 900 #u32 3100 ] per-step lowpass
-    [ #f64 -0.65 #f64 0.65 ] per-hit pan
-    #f64 0.12 gain #u32 230 ms mix
-set 'patch 'pluck set
+saw [ #u32 1200 #u32 900 #u32 3100 ] per-step lowpass
+  [ #f64 -0.65 #f64 0.65 ] per-hit pan
+  #f64 0.12 gain #u32 230 ms
+'pluck patch!
 ```
+
+#### Build a synth
+
+Try this in a new block in **Blank**. Three bells ring across seven
+equal divisions of the bar. A second voice plays a fifth above each bell
+and moves across the stereo field.
+
+```stor
+"358" three seven euclid-in pluck
+fm-bell 'pluck patch!
+drift-pad four above
+  sine #f64 0.3 osc #f64 0.4 'gain mod
+'pluck layer!
+```
+
+`patch!` replaces an instrument’s sound and leaves the notes in place.
+`layer!` adds to the sound already there. Both take a single layer or
+a vector such as `layers fm-bell mix drift-pad four above mix`. An
+instrument can use six layers with a combined peak gain of up to 0.5.
+For a separate instrument preview per block, put each `patch!` in its
+own block. The last assignment in a block supplies its preview.
+
+Open the [sound definitions](src/beats/sound.stor) to see how the bell,
+pad and `grain` are made. Here’s a patch built from a sine wave. Change
+the ratio from 2.01 to 2 for a more harmonic sound, then try changing
+the modulation depth from 1.5 to 5.
+
+```stor
+[ 1 [ 5 8 ] 3 2 ] seq pluck
+sine #f64 2.01 #f64 1.5 fm
+  triangle #f64 0.6 osc #f64 0.9 'index mod
+  #f64 0.14 gain #u32 8 #u32 240 #f64 0.4 #u32 460 adsr
+  #f64 0.8 gate #f64 0.35 room
+'pluck patch!
+```
+
+- A bare wave such as `sine 'pluck patch!` plays for 320 ms at 0.08
+  gain. Use `gain` to set the peak level.
+- Pitched waves follow the note. `sine #u32 220 osc` fixes the frequency
+  at 220 Hz. Use the same `osc` for a slow sweep or an audio-rate signal.
+  `fm` adds a sine modulator at the carrier frequency times the ratio
+  (0.01–64). The index (0–32) multiplies the modulator frequency to give
+  the peak frequency deviation in hertz.
+- `adsr` takes attack and decay in milliseconds, a sustain level from
+  0 to 1 and release in milliseconds. `gate` holds the key for a fraction
+  of the written note (above 0 through 1, default 1). In the example the
+  nested 5 and 8 each last half as long as the 1. Swing changes their
+  timing too. A short note releases from the level it reached. The gate
+  plus release can last up to four seconds. For fixed one-shots use
+  `attack`, `hold` and `ms`. The last of `ms` and `adsr` selects the envelope.
+- `mod` takes the layer, an oscillator, a signed amount and a destination.
+  Add up to eight routes to one layer. Each starts with the note. Use
+  `per-hit` or `per-step` on a rate or depth to change it between notes.
+  `#f64 5.2 #f64 0.3 tremolo` and `#f64 0.4 #f64 0.7 autopan` are shortcuts
+  for sine modulation of gain and pan.
+
+| Destination | What the amount controls | Maximum magnitude |
+| --- | --- | ---: |
+| `'pitch` | Detune in cents, including the FM pair | 1200 |
+| `'frequency` | Carrier offset in Hz, pitched waves only | 96000 |
+| `'index` | FM index offset, requires `fm` | 32 |
+| `'cutoff` | Filter frequency offset in Hz | 96000 |
+| `'resonance` | Filter Q offset | 20 |
+| `'gain` | Variation around unity before the envelope | 1 |
+| `'pan` | Stereo position offset | 1 |
+| `'room` | Reverb send offset | 1 |
+
+Try [Drone](https://formic.id/beats#preset=drone) to hear the parts
+together. Raise **pressure** for more overtones, sweep **ratio** slowly
+through 2, then turn **drift** up to pull the pitches apart. **grains**
+sets how many short slices of seeded noise play in each bar. Open **Air**
+to see how the patch scatters their start times, pan and filter frequency.
 
 #### Live controls
 
@@ -571,11 +653,10 @@ the same line through the vocoder.
 
 ```stor
 "1...3...5...3..." chord
-'chord-sound layers
-  saw #f64 0.5 pitch "we are the sound" sing
-    #u32 24 vibrato #f64 0.94 legato
-    #f64 0.22 gain #u32 290 hold #u32 390 ms mix
-set 'patch 'chord set
+saw #f64 0.5 pitch "we are the sound" sing
+  #u32 24 vibrato #f64 0.94 legato
+  #f64 0.22 gain #u32 290 hold #u32 390 ms
+'chord patch!
 ```
 
 `vibrato` sets the pitch variation in cents. It fades in after the
@@ -605,11 +686,10 @@ To pick new lyrics each bar, give `choose` a vector and a decision number,
 as in `[ "I can hear the sea" "Way up in the sky" ] seven choose chant`.
 
 For two independent singers, insert **Voice · Two vocoders in harmony**.
-Each layer has its own lyrics, modulator and meter. Start with
-`'chord-sound layers`, end each oscillator with `mix`, then `set` once.
-A second assignment to `'chord-sound` replaces the whole patch. To give
-the singers different rhythms, put one on `chord` and the other on
-`pluck` with its own `'pluck-sound`. Up to six vocal layers can start
+Each layer has its own lyrics, modulator and meter. Assign the first
+singer with `'chord patch!` and add the second with `'chord layer!`.
+To give the singers different rhythms, put one on `chord` and the other
+on `pluck` with `'pluck patch!`. Up to six vocal layers can start
 in one step across all instruments.
 
 #### Patterns and instruments
@@ -678,6 +758,8 @@ bars here. `lace` fills gaps in the kick with a 40% chance of each pickup.
 `walk` starts on degree three and picks intervals until it has five notes,
 reflecting at the scale boundaries. `euclid` spaces them across the bar.
 
+- [Drone](src/beats/drone.stor) layers FM bass, filtered saws, sliding
+  calls and noise grains. Seven swells drift through four sections in D Phrygian.
 - [Techno](src/beats/techno.stor) walks from a new chord tone every four
   bars, rotating the lead against a snare roll that builds into the drop.
 - [Voices](src/beats/voices.stor) trades a vocoded call with a sung answer

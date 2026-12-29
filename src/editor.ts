@@ -138,6 +138,18 @@ function reveal({ block, start, end }: Location) {
   positionMenu();
 }
 
+function remember(input: Input) {
+  trail.push({ block: input, start: input.selectionStart, end: input.selectionEnd });
+}
+
+export function jumpToBlock(input: Input, origin?: Input) {
+  const block = document.activeElement;
+  if (origin) remember(origin);
+  else if (block instanceof HTMLTextAreaElement && editors.has(block)) remember(block);
+  const start = input.value.startsWith("#c ") ? input.value.indexOf("\n") + 1 : 0;
+  reveal({ block: input, start, end: start });
+}
+
 function back() {
   const origin = trail.pop();
   if (origin) reveal(origin);
@@ -161,7 +173,7 @@ function positionMenu() {
   }
 }
 
-function navigation(next?: { word: string; jump: () => void }) {
+function navigation(next?: { word: string; jump: () => void; help?: () => void }) {
   menu?.remove();
   menu = undefined;
   window.visualViewport?.removeEventListener("resize", positionMenu);
@@ -182,6 +194,10 @@ function navigation(next?: { word: string; jump: () => void }) {
   if (trail.length) action("← Back", back, "Previous location (Shift+F12)").setAttribute("aria-keyshortcuts", "Shift+F12");
   if (next) action("Definition ↗ " + next.word, next.jump, "Go to definition of " + next.word).className = "jump";
 
+  if (next?.help) {
+    const help = action("?", next.help, "Help for " + next.word);
+    help.setAttribute("aria-label", help.title);
+  }
   if (trail.length) {
     const clear = action("×", () => { trail.length = 0; navigation(); }, "Clear jump history");
     clear.setAttribute("aria-label", clear.title);
@@ -208,12 +224,14 @@ export function destroyEditor(input: Input) {
   forget(input);
 }
 
-export function editor(input: Input, blocks = (): Iterable<Input> => [input], scope?: Map<string, string>) {
+export type Guide = ReadonlyMap<string, { signature: string; show(): void }>;
+
+export function editor(input: Input, blocks = (): Iterable<Input> => [input], scope?: Map<string, string>, guide?: Guide) {
   const layer = document.createElement("pre");
   layer.setAttribute("aria-hidden", "true");
   input.before(layer);
   input.setAttribute("aria-autocomplete", "list");
-  input.setAttribute("aria-keyshortcuts", "Control+Space F12 Shift+F12");
+  input.setAttribute("aria-keyshortcuts", "Control+Space F12 Shift+F12" + (guide ? " F1" : ""));
   input.title ||= "Ctrl+Space for suggestions · Tab to complete · Esc to dismiss · F12 or Ctrl/⌘-click for definition · Shift+F12 to go back";
 
   const list = document.createElement("div");
@@ -282,11 +300,21 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
       const info = document.createElement("small");
       info.textContent = info.title = label;
       option.append(word, info);
+      const entry = guide?.get(name);
+      if (entry) {
+        const signature = document.createElement("code");
+        signature.textContent = entry.signature;
+        option.append(signature);
+      }
       option.onclick = () => accept?.(i);
       return option;
     }));
     const rect = caret(layer, cursor);
     document.body.append(list);
+    list.scrollTop = 0;
+    input.setAttribute("aria-controls", list.id);
+    // The selected word’s signature contributes to the menu height.
+    select(0);
     const top = rect.bottom + 5;
     const view = window.visualViewport;
     const x = view?.offsetLeft ?? 0, y = view?.offsetTop ?? 0;
@@ -294,25 +322,22 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
     const above = top + list.offsetHeight > bottom && rect.top - y > bottom - top;
     list.style.top = Math.max(y + 4, above ? rect.top - list.offsetHeight - 5 : top) + "px";
     list.style.left = Math.max(x + 4, Math.min(rect.left, right - list.offsetWidth - 4)) + "px";
-    list.scrollTop = 0;
-    input.setAttribute("aria-controls", list.id);
     navigated = explicit;
-    select(0);
     window.addEventListener("resize", close);
     window.addEventListener("scroll", scroll, true);
   }
 
   function jump(offer = false) {
-    const start = input.selectionStart, end = input.selectionEnd;
+    const start = input.selectionStart;
     const target = definitionAt(input, blocks(), start);
     if (!target || (target.block === input && target.at <= start && start <= target.at + target.word.length)) return false;
     const { block, at, word } = target;
     function follow() {
       close();
-      trail.push({ block: input, start, end });
+      remember(input);
       reveal({ block, start: at, end: at + word.length });
     }
-    if (offer) navigation({ word, jump: follow });
+    if (offer) navigation({ word, jump: follow, help: guide?.get(word)?.show });
     else follow();
     return true;
   }
@@ -321,7 +346,13 @@ export function editor(input: Input, blocks = (): Iterable<Input> => [input], sc
     const { key, ctrlKey, metaKey, altKey, shiftKey } = event;
     dismiss();
     if (event.isComposing) return;
-    if (key === "F12" && !ctrlKey && !metaKey && !altKey) {
+    if (key === "F1" && guide && !ctrlKey && !metaKey && !shiftKey && !altKey) {
+      const match = completionRange(input.value, input.selectionStart);
+      const entry = match && guide.get(input.value.slice(match.start, match.end));
+      if (!entry) return;
+      close();
+      entry.show();
+    } else if (key === "F12" && !ctrlKey && !metaKey && !altKey) {
       if (shiftKey && trail.length) { close(); back(); }
       else if (shiftKey || !jump()) return;
     } else if (ctrlKey && key === " " && !altKey && !metaKey) suggest(true);

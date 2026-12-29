@@ -76,7 +76,7 @@ if harmony bass
 five euclid bar shift harmony pluck
 
 #c "Kick · warehouse thump"
-'kick-sound layers
+layers
   sine #u32 52 pitch #f64 3.8 bend #u32 45 sweep
     #f64 0.32 gain one attack #u32 25 hold
     #u32 340 ms mix
@@ -84,10 +84,10 @@ five euclid bar shift harmony pluck
     #f64 0.062 gain #u32 95 ms mix
   noise #u32 1950 bandpass #f64 0.085 gain
     #u32 28 ms mix
-set 'patch 'kick set
+'kick patch!
 
 #c "Snare · staggered clap"
-'snare-sound layers
+layers
   sine #u32 178 pitch #f64 1.35 bend #f64 0.115 gain
     #u32 175 ms mix
   noise #u32 1460 bandpass #f64 0.15 gain #u32 56 ms
@@ -96,28 +96,28 @@ set 'patch 'kick set
     #f64 0.1 behind #f64 0.24 pan mix
   noise #u32 3200 bandpass #f64 0.14 gain #u32 320 ms
     #f64 0.21 behind #f64 0.3 room mix
-set 'patch 'snare set
+'snare patch!
 
 #c "Hat · metallic ticks"
-'hat-sound layers
+layers
   noise #u32 7200 highpass #f64 0.105 gain #u32 105 ms
     #u32 115 accent #f64 0.22 pan mix
   square #u32 4187 pitch #u32 6200 highpass
     #f64 0.018 gain #u32 64 ms #f64 -0.25 pan mix
-set 'patch 'hat set
+'hat patch!
 
 #c "Air · sweeping cymbal"
-'air-sound layers
+layers
   noise #u32 630 highpass #u32 12800 toward
     #u32 1040 glide #f64 0.102 gain #u32 12 attack
     #u32 1250 ms #f64 0.4 room wander mix
   noise #u32 4100 bandpass #u32 850 toward
     #u32 760 glide #f64 4 resonance #f64 0.056 gain
     #u32 138 attack #u32 1450 ms #f64 0.48 room mix
-set 'patch 'air set
+'air patch!
 
 #c "Bass · moving resonant saw"
-'bass-sound layers
+layers
   sine #f64 0.145 gain six attack #f64 0.56 sustain
     #u32 154 ms mix
   saw acid lowpass #u32 128 toward #u32 112 glide
@@ -125,26 +125,26 @@ set 'patch 'air set
     #f64 0.26 sustain #u32 245 ms mix
   square #f64 2.003 pitch #u32 460 lowpass
     #f64 0.024 gain #u32 148 ms mix
-set 'patch 'bass set
+'bass patch!
 
 #c "Chord · filtered stabs"
 { stab ( saw acid lowpass #u32 520 toward
          #f64 2.3 resonance #f64 0.034 gain
          #u32 368 ms #f64 0.3 room ) } enter
-'chord-sound layers
+layers
   stab #f64 -0.32 pan mix
   stab two above mix
   stab four above #f64 0.36 pan mix
   triangle seven above #f64 0.031 gain #u32 330 ms
     #f64 0.26 room echoes
-set 'patch 'chord set
+'chord patch!
 
 #c "Pluck · acid pulse"
-'pluck-sound layers
+layers
   saw #f64 0.5 pitch acid lowpass
     [ #u32 350 #u32 720 #u32 1450 ] two ten held toward
     #u32 88 glide #f64 3.7 resonance #f64 0.067 gain
     #u32 302 ms #f64 0.23 room wander mix
   triangle #f64 1.004 pitch #f64 0.05 gain #u32 235 ms
     #f64 0.17 room echoes
-set 'patch 'pluck set
+'pluck patch!

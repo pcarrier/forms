@@ -4,6 +4,8 @@ export type Curve = { mode: "set" | "linear" | "exponential"; seconds: number; v
 export type Patch = {
   wave: OscillatorType | "noise";
   unison?: number;
+  fm?: { ratio: number; index: number };
+  mods?: { wave: OscillatorType; hz: number; amount: number; target: string }[];
   voice?: { meter: string; mode: "formant" | "vocoder" };
   offset: number;
   filter: BiquadFilterType | "none";
@@ -48,11 +50,12 @@ function buffers(context: BaseAudioContext, master: Master) {
 }
 
 type Ramp = "setValueAtTime" | "linearRampToValueAtTime" | "exponentialRampToValueAtTime";
+type Parameter = "gain" | "detune" | "frequency" | "pan" | "Q";
 type AudioCommand =
   | [0, string, "shaper" | "convolver" | "buffer"] | [0, string, "curve", number[]]
   | [0, string, "oscillator", OscillatorType] | [0, string, "biquad", BiquadFilterType, number, number?]
   | [0, string, "stereo" | "gain", number] | [0, string, "tap", string, number, number, number, number]
-  | [1, string, string, ("gain" | "detune")?]
+  | [1, string, string, Parameter?]
   | [2, string, "frequency" | "gain", Ramp, number, number]
   | [3, string, number, number?] | [4, string, number];
 export type Tap = (id: string, node: AudioNode, options: AnalyserOptions) => void;
@@ -85,7 +88,7 @@ export function createSynth(context: BaseAudioContext, destination: AudioNode, m
           break;
         case 1: {
           const target = nodes[cmd[2]];
-          if (cmd[3]) nodes[id].connect((target as GainNode & OscillatorNode)[cmd[3]]);
+          if (cmd[3]) nodes[id].connect((target as AudioNode & Record<Parameter, AudioParam>)[cmd[3]]);
           else nodes[id].connect(target);
           break;
         }
@@ -99,7 +102,10 @@ export function createSynth(context: BaseAudioContext, destination: AudioNode, m
   return (step: Patch[], onset: number) => {
     // Unison schedules five pitch curves per layer. Leave room in the VM
     // instruction budget for six simultaneous vocoders in the same patch.
-    const batchSize = step.some(patch => patch.some(layer => layer.unison !== undefined)) ? 2 : 8;
+    let batchSize = step.some(patch => patch.some(layer => layer.unison !== undefined)) ? 2 : 8;
+    // Each of eight routes can drive the full bank and all its FM operators.
+    if (step.some(patch => patch.some(layer => layer.mods?.length))) batchSize = 1;
+    else if (step.some(patch => patch.some(layer => layer.fm))) batchSize /= 2;
     for (let i = 0; i < step.length; i += batchSize) {
       apply(audio("audio-step", {
         graph, patches: step.slice(i, i + batchSize), rate: context.sampleRate, "tape-seconds": noise.duration,

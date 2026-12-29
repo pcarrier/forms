@@ -1,12 +1,13 @@
 import { spectrogram, type AudioCommands, type Master, type Tap } from "../synth";
 import { pulse, tickKey } from "./pulse";
 import type { Frame, Result, Pattern, Plot } from "./score";
-import { destroyEditor, editor } from "../editor";
+import { destroyEditor, editor, jumpToBlock } from "../editor";
 
 const program = document.querySelector(".beats main > section")!;
 type Row = { input: HTMLTextAreaElement; result: HTMLOutputElement; box: HTMLElement; repaint: () => void;
-  stamp?: string; spectrum?: string; patterns?: Pattern[]; waiting?: boolean };
+  stamp?: string; spectrum?: string; patterns?: Pattern[]; soundLink?: Result["soundLink"]; waiting?: boolean };
 export const rows: Row[] = [];
+export const guide = new Map<string, { signature: string; show(): void }>();
 let step = -1, bar = 0;
 export function setBar(position: number) { bar = position; }
 
@@ -78,7 +79,8 @@ export function highlight(position: number) {
 }
 
 export function notebook(call: <T>(word: string, data?: object) => T, audio: AudioCommands,
-    onSlider: (key: string, value: number) => void) {
+    onSlider: (key: string, value: number) => void,
+    audition: (plan: Master, patch: Plot["patch"], ended: () => void) => (() => void) | undefined) {
   const view = (word: string, fields: object) => element(call<View>(word, fields)) as HTMLElement;
   const firstLine = (s: string) => s.split(/\r?\n/, 1)[0];
 
@@ -97,9 +99,16 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
     function repaint() {
       if (container.hidden) return;
       if (paint) paint();
-      else paint = editor(input, executionOrder);
+      else paint = editor(input, executionOrder, undefined, guide);
     }
-    rows[index] = { input, result: box.querySelector("output")!, box, repaint };
+    const result = box.querySelector("output")!;
+    rows[index] = { input, result, box, repaint };
+    result.addEventListener("click", event => {
+      const link = (event.target as Element).closest<HTMLElement>("button[data-writer]");
+      if (!link) return;
+      const target = rows[Number(link.dataset.writer)];
+      if (target) jumpToBlock(target.input, input);
+    });
     const show = () => { repaint(); resize(input); highlightCode(rows[index]); };
     fold.onclick = () => {
       const open = !!container.hidden;
@@ -206,9 +215,27 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
 
   const [limit, fallback, unavailable] = call<[number, string, string]>("preview-settings");
   const spectra = new Map<string, { image: Promise<ImageData>; peaks: Map<string, Uint8Array> }>();
-  function signal(plot: Plot, master: Master, key: string, upcoming: boolean) {
+  let listening: { index: number; upcoming: boolean; button: HTMLButtonElement; stop: () => void } | undefined;
+  function signal(index: number, plot: Plot, master: Master, key: string, upcoming: boolean) {
     const { voice, title, viewBox, lines } = plot;
     const panel = view("signal-view", { voice, title, viewBox, lines });
+    const button = panel.querySelector("button")!;
+    // Keep the stop control when a new bar redraws the plot under it.
+    if (listening?.index === index && (listening.upcoming === upcoming || (advancing && !upcoming))) {
+      listening = { ...listening, button, upcoming };
+      button.setAttribute("aria-pressed", "true");
+    }
+    panel.onclick = () => {
+      if (listening?.button === button) return listening.stop();
+      const stop = audition(master, plot.patch, () => {
+        listening?.button.setAttribute("aria-pressed", "false");
+        listening = undefined;
+      });
+      if (stop) {
+        listening = { index, upcoming, button, stop };
+        button.setAttribute("aria-pressed", "true");
+      }
+    };
     const canvas = panel.querySelector("canvas")!;
     canvas.onpointermove = event => {
       const { left, top, width, height } = canvas.getBoundingClientRect();
@@ -253,7 +280,7 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
     meters();
     sliders([]);
     rows.forEach(row => {
-      row.stamp = row.spectrum = row.patterns = undefined;
+      row.stamp = row.spectrum = row.patterns = row.soundLink = undefined;
       row.result.replaceChildren();
       row.result.classList.remove("error");
       row.repaint();
@@ -283,9 +310,8 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
         if (row.waiting) highlightCode(row);
         const result = frame.results[index];
         if (!result || row.result.classList.contains("error")) return;
-        // Normal playback previews rhythms only. Show a changed caption
-        // or spectrogram when a submitted edit will replace it.
-        if (edits || result.patterns.length || row.patterns?.length) {
+        // Include sound changes when a different block will own the next bar.
+        if (edits || result.patterns.length || row.patterns?.length || result.soundLink || row.soundLink) {
           display(index, result, frame.score.master, label);
         }
       });
@@ -300,15 +326,15 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
   function display(index: number, data: Result, master: Master, upcoming?: string) {
     const row = rows[index];
     if (!row || !data) return;
-    const { text, patterns, plot } = data;
+    const { text, patterns, plot, soundLink } = data;
     const spectrum = plot?.lines.length ? JSON.stringify([plot, master]) : undefined;
-    const stamp = JSON.stringify([text, patterns]);
+    const stamp = JSON.stringify([text, patterns, soundLink]);
     const same = row.stamp === stamp && row.spectrum === spectrum;
     if (same && !(patterns.length && (upcoming || advancing))) return;
     const following = row.result.querySelector(".upcoming");
     let panel: HTMLElement = row.result;
     if (upcoming) {
-      if (!text && !patterns.length && !plot && !row.result.childElementCount && !row.result.textContent) return;
+      if (!text && !patterns.length && !plot && !soundLink && !row.result.childElementCount && !row.result.textContent) return;
       panel = view("upcoming-view", { label: upcoming });
       row.result.append(panel);
     } else {
@@ -316,25 +342,31 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
       row.spectrum = spectrum;
       if (row.patterns?.length && !patterns.length) pulse(row.input, row.patterns, bar, -1);
       row.patterns = patterns;
+      row.soundLink = soundLink;
       row.result.classList.remove("error");
       row.result.replaceChildren();
     }
     if (text && !(same && upcoming)) panel.append(text);
     for (const p of patterns) {
-      const strip = view("strip-view", { ...p, step: upcoming ? -1 : step });
-      if (advancing) strip.classList.add("arriving");
+      // One link serves both bars when the same block wins both.
+      const shared = upcoming && row.patterns?.some(prev => prev.voice === p.voice && prev.writer === p.writer);
+      const strip = view("strip-view", { ...p, writer: shared ? undefined : p.writer, step: upcoming ? -1 : step });
+      if (advancing) (strip.querySelector(".strip") ?? strip).classList.add("arriving");
       panel.append(strip);
     }
-    if (plot && spectrum && !(upcoming && row.spectrum === spectrum)) panel.append(signal(plot, master, spectrum, !!upcoming));
+    if (soundLink && !(upcoming && row.soundLink?.writer === soundLink.writer && row.soundLink.voice === soundLink.voice)) {
+      panel.append(view("sound-link", soundLink));
+    }
+    if (plot && spectrum && !(upcoming && row.spectrum === spectrum)) panel.append(signal(index, plot, master, spectrum, !!upcoming));
     if (!upcoming && following) panel.append(following);
-    if (upcoming && !text && !patterns.length && !plot) panel.append("—");
+    if (upcoming && !text && !patterns.length && !plot && !soundLink) panel.append("—");
     // Both columns share a caption row, one row per instrument, and a
     // final row for the spectrogram. Edits can reorder or add instruments.
     const tracks = new Map<string, number>();
     for (const strip of row.result.querySelectorAll<HTMLElement>(".strip")) {
       const voice = strip.dataset.voice!;
       if (!tracks.has(voice)) tracks.set(voice, tracks.size + 2);
-      strip.style.gridRow = String(tracks.get(voice));
+      (strip.closest<HTMLElement>(".overridden") ?? strip).style.gridRow = String(tracks.get(voice));
     }
     row.result.style.setProperty("--voices", String(Math.max(1, tracks.size)));
     // Results can reclaim the right column after a removal or edit.
@@ -347,7 +379,7 @@ export function displayError(index: number, message: string) {
   const row = rows[index];
   if (!row) return;
   if (row.patterns) pulse(row.input, row.patterns, bar, -1);
-  row.stamp = row.spectrum = row.patterns = undefined;
+  row.stamp = row.spectrum = row.patterns = row.soundLink = undefined;
   row.result.classList.add("error");
   row.result.textContent = message;
   const group = row.box.closest("details");

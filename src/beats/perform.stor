@@ -10,20 +10,27 @@
   patch-controls (
     [ ] patch size >u32 [
       patch i get >vec [
-        dup one get map? [ dup one get 'per-step has ] [ #f ] if
-          [ i lpush rpush ] [ drop ] if
+        dup zero get 'mods = [ #t ] [
+          dup one get map? [ dup one get 'per-step has ] [ #f ] if
+        ] if [ i lpush rpush ] [ drop ] if
       ] each
     ] each-index )
-  timed? ( singing controls size #i32 0 > | )
+  gated? ( #f patch [ 'release has | ] each )
+  timed? ( singing gated | controls size #i32 0 > | )
   #c "Equal notes with equal settings share a strike. Only sung notes need
-      the syllable number. Rests advance the grid but skip the hit counter."
+      the syllable number. ADSR layers also need the written duration."
+  setting-at (
+    dup map? [ dup 'values get swap 'per-step get
+      [ bar bar-steps * tick + ] [ ordinal ] if at ] when )
   hit-code (
     { } swap 'tick >sym swap set swap 'ordinal >sym swap set enter
     [ ] swap rpush singing [ ordinal ] [ zero ] if rpush
     [ ] controls [
-      two get dup 'values get swap 'per-step get
-      [ bar bar-steps * tick + ] [ ordinal ] if at rpush
-    ] each rpush leave )
+      two get dup vec? [
+        #c "Modulation rates and depths may each follow their own pattern."
+        [ two over two get setting-at set three over three get setting-at set ] map
+      ] [ setting-at ] if rpush
+    ] each rpush gated [ written-length rpush ] when leave )
   #c "Each hit carries its containing step and its exact offset in seconds.
       Interpolate within the step so fractional events follow swing too."
   #c "Snap exact step boundaries after subtracting the bar number.
@@ -37,6 +44,19 @@
     { } 'tick >sym pos >u32 set enter
     [ ] tick rpush times tick one + get times tick get - pos tick >f64 - * rpush
     leave leave )
+  onset ( dup zero get times swap get swap one get + )
+  #c "Use the clock of the attack for the whole note. Count complete bars,
+      then interpolate the endpoint on that same swung grid."
+  end-time (
+    dup >u64 >f64 dup bar >f64 - times bar-steps get *
+    { } swap 'elapsed >sym swap set swap 'bar >sym swap set enter
+    step-position at-time onset elapsed + leave )
+  written-length (
+    phrase map? notes ordinal has & [
+      phrase 'events get ordinal get one get end-time notes ordinal get onset -
+    ] [
+      times tick one + get times tick get -
+    ] if )
   phrase-hits (
     [ ] phrase map? [
       phrase 'events get [
@@ -57,7 +77,7 @@
   #c "Measure sung notes to the next onset or bar line, including swing.
       For simultaneous notes, find the next distinct onset."
   note-lengths (
-    notes [ dup zero get times swap get swap one get + ] map times bar-steps get rpush
+    notes [ onset ] map times bar-steps get rpush
     { } swap 'onsets >sym swap set enter
     [ ] syllables [
       i one + [ onsets over get onsets i get = ] [ one + ] while
@@ -69,10 +89,15 @@
       #c "Stack holds patch, layer index, field and value."
       #u8 3 pick #u8 3 pick get rot rot set set
     ] each-index )
-  hit-key ( preview-key timed? [ zero zero hit-code ] when )
+  #c "Preview the first written duration and its controls, even after rests."
+  hit-key (
+    gated hits zero has & [ hits zero get zero preview-key set ]
+      [ preview-key timed? [ zero zero hit-code ] when ] if )
   make-hit (
-    timed? [ lpop swap lpop swap zero get ] [ zero [ ] ] if
-    { } swap 'settings >sym swap set swap 'syllable >sym swap set enter
+    timed? [ lpop swap lpop swap dup zero get swap one step-seconds get-or ]
+           [ zero [ ] step-seconds ] if
+    { } swap 'note-seconds >sym swap set
+        swap 'settings >sym swap set swap 'syllable >sym swap set enter
     hit-patch over drum? [ drop #f64 1 ] [ pitch-ratio base-hz * ] if
     rot chars swap get step-seconds strike leave )
   #c "Compile each distinct hit once, including a preview for a silent voice."
@@ -84,7 +109,8 @@
     [ ] voice rpush notes i get one get rpush rpush
     swap sounds hits i get get rpush [ ] swap lpush swap rpush set leave )
   play-pattern (
-    { } 'singing >sym sung? set 'controls >sym patch-controls set 'notes >sym phrase-hits set enter
+    { } 'singing >sym sung? set 'gated >sym gated? set
+        'controls >sym patch-controls set 'notes >sym phrase-hits set enter
     { } 'syllables >sym notes size >u32 set 'hits >sym hit-keys set enter
     { } 'spans >sym singing [ note-lengths ] [ [ ] ] if set enter
     { } 'sounds >sym strikes set enter

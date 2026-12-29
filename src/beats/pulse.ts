@@ -3,7 +3,7 @@ import type { Decision, Pattern } from "./score";
 
 // A written character, or the word that generated a rest.
 type Origin = number | Mark;
-type Part = { start: number; end: number; text: string; items?: Part[]; offsets?: Origin[]; via?: Part[] };
+type Part = { start: number; end: number; text: string; items?: Part[]; offsets?: Origin[]; via?: Part[]; fitted?: boolean };
 const counts = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen".split(" ");
 
 // Keep the offsets from BEST, including quotes and comments before a pattern.
@@ -78,7 +78,8 @@ function selected(input: Part[], decisions: Decision[], route: Mark[]) {
       }
       return [token.start, token.text.length];
     });
-    out.splice(begin, out.length - begin, { ...out[begin], offsets: result, via });
+    // euclid-in applies seq, fitting all gathered steps into one bar.
+    out.splice(begin, out.length - begin, { ...out[begin], offsets: result, via, fitted: token.text === "euclid-in" });
     return true;
   }
   function follow(items: Part[]) {
@@ -180,7 +181,7 @@ export const tickKey = (step: number) => Math.round(step * 1e6) / 1e6;
 function positions(part: Part | undefined, op: string, size: number, bar: number, factor: number, reverse: boolean) {
   const events: [number, Origin][] = [];
   if (!part || factor < 1) return events;
-  if (!op) {
+  if (!op && !part.fitted) {
     const phrase = offsets(part);
     if (phrase) for (let i = 0; i < size; i++) {
       events.push([i, phrase[(bar * size + i) % phrase.length]]);
@@ -194,14 +195,14 @@ function positions(part: Part | undefined, op: string, size: number, bar: number
       const n = node.items.length;
       node.items.forEach((item, i) => visit(item, numerator * n + i, denominator * n));
     } else {
-      const leaf = literal(node) ?? node;
-      if (!/^[.xX1-8]+$/.test(leaf.text)) return;
-      const n = leaf.text.length;
+      const leaf = offsets(node);
+      if (!leaf && !/^[.xX1-8]+$/.test(node.text)) return;
+      const n = leaf?.length ?? node.text.length;
       for (let i = 0; i < n; i++) {
         const duration = length / (denominator * n);
         const step = (numerator * n + i) * duration - first;
         if (step < 0 || step >= size) continue;
-        events.push([tickKey(reverse ? Math.max(0, size - step - duration) : step), leaf.start + i]);
+        events.push([tickKey(reverse ? Math.max(0, size - step - duration) : step), leaf?.[i] ?? node.start + i]);
       }
     }
   }

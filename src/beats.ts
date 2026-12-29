@@ -3,18 +3,19 @@ import { player as createPlayer } from "./beats/player";
 import { setPrelude, updateVocabulary } from "./editor";
 import { createWorkspace, musicSession } from "./beats/session";
 import type { Frame } from "./beats/score";
-import { notebook as notebookView, clearNotebook, setBar, highlight, rows, displayError, type View } from "./beats/notebook";
+import { notebook as notebookView, clearNotebook, guide, setBar, highlight, rows, displayError, type View } from "./beats/notebook";
 import { source } from "./sources";
+import { highlightForm } from "./syntax";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const status = get<HTMLOutputElement>("status");
 const presets = get<HTMLSelectElement>("presets");
 const names = [...presets.options].map(option => option.value).filter(Boolean);
 const music = (name: string) => source("/sources/src/beats/" + name + ".stor");
-const [vm, controller, reader, stork, controls, notebook, library, sound, perform, plots, lyrics, templates, ...examples] = await Promise.all([
+const [vm, controller, reader, stork, controls, notebook, library, sound, perform, plots, lyrics, templates, reference, ...examples] = await Promise.all([
   createVM(), music("workspace"), music("score"), source("/stork.stor"), source("/sources/src/plot/sliders.stor"),
   music("notebook"), music("library"), music("sound"),
-  music("perform"), music("plots"), music("lyrics"), music("blocks"), ...names.map(music),
+  music("perform"), music("plots"), music("lyrics"), music("blocks"), music("reference"), ...names.map(music),
 ]).catch(error => {
   status.value = error.message;
   status.className = "error";
@@ -32,7 +33,14 @@ setPrelude(stork);
 const workspace = createWorkspace(vm, controller, setup, pieces);
 const render = musicSession(stork, reader, dispatch);
 const { addPhrase, removePhrase, present, preview, display, meters, tap, stopMeters, sliders } = notebookView(workspace.call, workspace.audio,
-  (key, value) => dispatch("slider", { key, value }));
+  (key, value) => dispatch("slider", { key, value }),
+  (plan, patch, ended): (() => void) | undefined => {
+    try { return player.audition(plan, patch, ended); }
+    catch {
+      status.value = "Unable to audition this sound.";
+      status.className = "error";
+    }
+  });
 const player = createPlayer(workspace.audio, now => dispatch("tick", { now }), highlight, workspace.call("player-settings"), tap);
 
 type Row = [index: number, text: string, block: View, group: string];
@@ -73,16 +81,33 @@ new MutationObserver(foldLabel).observe(score, { subtree: true, attributeFilter:
 
 const picker = get<HTMLDialogElement>("picker");
 const filter = get<HTMLInputElement>("filter"), choices = get("choices");
+const category = get<HTMLSelectElement>("category");
+const switchCatalog = get("switch-catalog");
 let before = 0;
 
-function choose(slot: number) {
+function choose(slot: number, words = false, word = "") {
   before = slot;
-  filter.value = "";
+  picker.classList.toggle("reference", words);
+  category.hidden = !words;
+  category.value = "";
+  get("empty").hidden = words;
+  get("picker-title").textContent = words ? "Word reference" : "Insert block";
+  get("picker-hint").textContent = words ? "Examples use the blank kit. Insert one to run it here."
+    : "Blocks play on insertion. The last pattern for each instrument wins.";
+  switchCatalog.hidden = slot < 0;
+  switchCatalog.textContent = words ? "Blocks" : "Words";
+  filter.placeholder = words ? "Find a word or sound…" : "Search blocks and code…";
+  filter.setAttribute("aria-label", filter.placeholder);
+  filter.value = word;
   search();
-  picker.showModal();
-  choices.scrollTop = 0;
-  filter.focus();
+  if (!picker.open) picker.showModal();
+  if (word) switchCatalog.focus();
+  else filter.focus();
 }
+
+get("words").onclick = () => choose(0, true);
+switchCatalog.onclick = () => choose(before, !!category.hidden);
+category.onchange = () => search();
 
 function insert(text: string) {
   picker.close();
@@ -100,24 +125,51 @@ const catalog = blocks(templates).map(text => {
   code.textContent = line;
   button.append(title, code);
   button.onclick = () => insert(text);
-  return { button, title: title.toLowerCase(), source: text.toLowerCase() };
+  return { view: button, title: title.toLowerCase(), source: text.toLowerCase(), group: "" };
+});
+
+type Entry = [word: string, category: string, signature: string, description: string, example: string];
+const entries = workspace.call<Entry[]>("entries stor>", { entries: reference });
+for (const group of [...new Set(entries.map(row => row[1]))].sort()) category.add(new Option(group));
+const words = entries.map(([name, group, signature, description, example]) => {
+  guide.set(name, { signature, show: () => choose(0, true, name) });
+  const view = document.createElement("article");
+  const heading = document.createElement("h3");
+  const info = document.createElement("span");
+  info.textContent = group;
+  const add = document.createElement("button");
+  add.textContent = "+ block";
+  add.setAttribute("aria-label", "Insert " + name + " example");
+  add.onclick = () => insert('#c "' + group + " · " + name + '"\n' + example);
+  heading.append(name, info, add);
+  const stack = document.createElement("code");
+  stack.textContent = signature;
+  const note = document.createElement("p");
+  note.textContent = description;
+  const code = document.createElement("pre");
+  code.append(highlightForm(example));
+  view.append(heading, stack, note, code);
+  return { view, group, title: name.toLowerCase(), source: [name, group, signature, description, example].join(" ").toLowerCase() };
 });
 
 function search() {
   choices.querySelector(".suggested")?.classList.remove("suggested");
-  const terms = filter.value.toLowerCase().trim().split(/\s+/);
-  const matches = catalog.filter(({ source }) => terms.every(term => source.includes(term)));
-  const rank = (title: string) => terms.filter(term => title.includes(term)).length;
+  const query = filter.value.toLowerCase().trim();
+  const terms = query.split(/\s+/);
+  const blocks = category.hidden;
+  const matches = (blocks ? catalog : words).filter(({ source, group }) =>
+    (!category.value || group === category.value) && terms.every(term => source.includes(term)));
+  const rank = (title: string) => title === query ? Infinity : terms.filter(term => title.includes(term)).length;
   matches.sort((a, b) => rank(b.title) - rank(a.title));
-  choices.replaceChildren(...matches.map(match => match.button));
+  choices.replaceChildren(...matches.map(match => match.view));
   choices.scrollTop = 0;
-  get("found").textContent = matches.length === 1 ? "1 block" : matches.length + " blocks";
+  get("found").textContent = matches.length + (blocks ? " block" : " word") + (matches.length === 1 ? "" : "s");
   if (!matches.length) choices.textContent = "No matches. Try a voice like hat or a word like swing.";
-  else if (filter.value.trim()) matches[0].button.classList.add("suggested");
+  else if (blocks && query) matches[0].view.classList.add("suggested");
 }
 filter.oninput = search;
 filter.onkeydown = event => {
-  if (event.isComposing || !choices.firstElementChild) return;
+  if (event.isComposing || !category.hidden || !choices.firstElementChild) return;
   const current = choices.querySelector<HTMLButtonElement>(".suggested");
   if (event.key === "Enter") {
     event.preventDefault();
@@ -159,6 +211,10 @@ function renumber() {
     box.querySelector(".insert")?.setAttribute("aria-label", "Insert before " + name);
     box.querySelector(".remove")?.setAttribute("aria-label", "Remove " + name);
   });
+  // Inserting an empty block changes display numbers without rerunning the score.
+  for (const link of document.querySelectorAll<HTMLElement>(".phrase button[data-writer]")) {
+    link.lastElementChild!.textContent = rows[Number(link.dataset.writer)].input.getAttribute("aria-label");
+  }
 }
 
 function runBlock(index: number) {
@@ -189,6 +245,7 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
   for (const cmd of workspace.event<Command[]>(event, input)) {
     switch (cmd[0]) {
       case "page": {
+        player.stopAudition();
         player.display.cancel();
         presets.value = cmd[1] === "blank" ? "" : cmd[1];
         presets.disabled = false;
@@ -213,6 +270,7 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
         break;
       }
       case "remove": {
+        player.stopAudition();
         const box = rows[cmd[1]].box;
         const next = box.nextElementSibling?.querySelector<HTMLButtonElement>(".fold")
           ?? get(box.parentElement!.id === "score" ? "add" : "add-definition");
@@ -322,7 +380,10 @@ const volume = get<HTMLInputElement>("volume");
 const syncVolume = () => dispatch("volume", { level: volume.valueAsNumber });
 volume.oninput = syncVolume;
 syncVolume();
-window.addEventListener("pagehide", () => dispatch("stop"));
+window.addEventListener("pagehide", () => {
+  player.stopAudition();
+  dispatch("stop");
+});
 document.addEventListener("keydown", event => {
   if (picker.open || event.target instanceof Element && event.target.closest(".debugger")) return;
   if (event.target === get("code") && event.key === "Enter" && !event.altKey) return;
@@ -332,6 +393,7 @@ document.addEventListener("keydown", event => {
   });
   if (!action) return;
   event.preventDefault();
+  if (action === "stop") player.stopAudition();
   if (action === "block") runBlock(index);
   else dispatch(action);
 });

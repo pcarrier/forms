@@ -2,6 +2,13 @@
 {
   layers [ ]
   mix ( rpush )
+  #c "Install one source or a whole patch. Append to a voice with layer!."
+  as-layers ( dup vec? ! [ [ ] swap rpush ] when )
+  patch! ( { 'kick #t 'snare #t 'hat #t 'air #t 'bass #t 'chord #t 'pluck #t } over has !
+             [ "Choose kick, snare, hat, air, bass, chord or pluck." fault ] when
+           swap as-layers swap dup "-sound" + swap [ swap set ] dip 'patch swap set )
+  layer! ( { } swap 'part >sym swap set enter
+           as-layers over part "-sound" + layers get-or swap + part patch! leave )
   tone ( { 'attack #u32 3 } swap 'wave swap set )
   sine     ( 'sine tone )
   triangle ( 'triangle tone )
@@ -40,6 +47,21 @@
 {
   pitch ( over vec? [ "Start a new oscillator after mix. Use supersaw to vocode all five saws." fault ] when
           'pitch swap set )
+  #c "fm follows the note. osc fixes the rate in Hz for sound or modulation."
+  fm  ( { } swap 'fm-index swap set swap 'fm-ratio swap set + )
+  osc ( over 'wave get 'noise = [ "Use a pitched oscillator with osc." fault ] when
+        'hz swap set )
+  #c "Layer, oscillator, signed amount, destination. Each route is independent."
+  mod (
+    { } swap 'dest >sym swap set swap 'amount >sym swap set swap 'driver >sym swap set enter
+    driver 'hz has ! [ "Give mod an oscillator, e.g. sine four osc." fault ] when
+    dup 'mods [ ] get-or
+    dup size #i32 8 >= [ "Use up to 8 modulations per layer." fault ] when
+    [ ] dest rpush driver 'wave get rpush driver 'hz get rpush amount rpush rpush
+    'mods swap set leave )
+  #c "Shortcuts take a rate in Hz and a depth."
+  tremolo ( swap sine swap osc swap 'gain mod )
+  autopan ( swap sine swap osc swap 'pan mod )
   #c "Glide from a pitch multiplier back to the note over the sweep in ms."
   bend  ( 'bend swap set )
   sweep ( 'sweep swap set )
@@ -68,7 +90,15 @@
   gain   ( 'level swap set )
   attack ( 'attack swap set )
   hold   ( 'hold swap set )
-  ms     ( 'duration swap set )
+  #c "The last of ms and adsr selects the envelope, including on presets."
+  ms ( 'duration swap set dup 'release has [
+         'release dissoc 'decay dissoc 'sustain-level dissoc 'gate dissoc
+       ] when )
+  #c "Give attack and decay in ms, a sustain fraction, then release in ms.
+      Gate holds the key down for a fraction of the written note."
+  adsr ( { } swap 'release swap set swap 'sustain-level swap set
+             swap 'decay swap set swap 'attack swap set + )
+  gate ( 'gate swap set )
   #c "Extend accented hits by N ms. Sustain adds N steps to the hold."
   accent  ( 'accent swap set )
   sustain ( 'sustain swap set )
@@ -78,14 +108,19 @@
 
 #c "Fill missing layer settings and turn milliseconds into seconds."
 {
+  #c "A bare wave plays a short note. Six default layers fit the gain budget."
   layer-defaults {
+    'level #f64 0.08 'duration #f64 320
     'filter 'none 'cutoff #f64 1000 'pitch #f64 1 'bend #f64 1 'sweep #f64 45
     'pan #f64 0 'room #f64 0 'delay #f64 0 'glide #f64 160 'q #f64 0.7
     'attack #f64 3 'hold #f64 0 'sustain #f64 0 'tail #f64 0 'accent #f64 0
   }
   layer-number ( source-layer swap get >f64 )
   layer-seconds ( layer-number #f64 1000 / )
-  layer-hz ( strike-hz 'pitch layer-number *
+  layer-hz ( source-layer 'hz strike-hz get-or >f64
+             dup #f64 0 > over #f64 inf < & !
+               [ "Use a positive finite oscillator frequency in Hz." fault ] when
+             'pitch layer-number *
              source-layer 'degree has [ source-layer 'degree get interval * ] when )
   layer-gain ( 'level layer-number strike-note "x" = [ #f64 0.74 * ] when
                source-layer 'lyrics has [ word-weight * ] when )
@@ -132,12 +167,47 @@
       'linear hold-end scale-time * peak #f64 0.82 * ramp
     ] when
     'linear length #f64 0 ramp leave leave )
+  #c "A standalone strike has one step. The sequencer supplies the actual span."
+  note-seconds ( strike-step )
+  adsr-time (
+    layer-seconds dup #f64 0 >= over #f64 inf < & !
+      [ "Use nonnegative finite ADSR times in milliseconds." fault ] when
+    #c "Keep a short ramp even for an instant change."
+    #f64 0.001 longer )
+  adsr-gain (
+    { } 'attack-end >sym 'attack adsr-time set
+        'decay-length >sym 'decay adsr-time set
+        'level >sym 'sustain-level layer-number set
+        'fraction >sym source-layer 'gate #f64 1 get-or >f64 set enter
+    level #f64 0 >= level #f64 1 <= & !
+      [ "Use an ADSR sustain level from 0 to 1." fault ] when
+    fraction #f64 0 > fraction #f64 1 <= & !
+      [ "Use a gate fraction above 0 and up to 1." fault ] when
+    { } 'gate-end >sym note-seconds fraction * set
+        'decay-end >sym attack-end decay-length + set
+        'steady >sym peak level * set enter
+    #c "If the key lifts mid-ramp, release from the level reached so far."
+    gate-end attack-end <= [
+      'linear gate-end peak gate-end attack-end / * ramp
+    ] [
+      'linear attack-end peak ramp
+      gate-end decay-end < [
+        'linear gate-end peak steady peak - gate-end attack-end - decay-length / * + ramp
+      ] [
+        'linear decay-end steady ramp
+        gate-end decay-end > [ 'set gate-end steady ramp ] when
+      ] if
+    ] if
+    'linear gate-end 'release adsr-time +
+    dup #f64 4.000000000001 > [ "Keep the gated note plus release within 4 seconds." fault ] when
+    #f64 4 shorter #f64 0 ramp leave leave )
   gain-curve (
     { } 'peak >sym layer-gain set
         'attack-end >sym 'attack layer-seconds set
         'hold-end >sym 'attack layer-seconds total-hold + set enter
     #f64 0 begin-curve
-    [ [ peak #f64 0.0001 <= ] [ 'set layer-length #f64 0 ramp ]
+    [ [ source-layer 'release has ] [ adsr-gain ]
+      [ peak #f64 0.0001 <= ] [ 'set layer-length #f64 0 ramp ]
       [ source-layer 'lyrics has ] [ sung-gain ]
       [ 'linear attack-end peak ramp
         hold-end attack-end > [ 'set hold-end peak ramp ] when
@@ -160,11 +230,12 @@
     [ 'out    'connect    'clip ]
   ]
   #c "Process in order. Send to the room before panning the direct sound."
+  modulated? ( #f source-layer 'mods [ ] get-or [ zero get over2 = | ] each nip )
   signal-path (
     [ ] source-layer 'filter get 'none = ! [ 'filter rpush ] when
     'gain rpush
-    'room layer-number #f64 0 = ! [ 'room rpush ] when
-    'pan layer-number #f64 0 = ! [ 'pan rpush ] when
+    'room layer-number #f64 0 = ! 'room modulated? | [ 'room rpush ] when
+    'pan layer-number #f64 0 = ! 'pan modulated? | [ 'pan rpush ] when
     'out rpush )
   #c "Keep silent envelopes in the plot without starting a source."
   silent? (
@@ -189,8 +260,11 @@
     dup #f64 0 >= over #f64 0.5 <= & !
       [ "Use 0 to 0.5 for level." fault ] when
     + dup #f64 0.5 > [ "Keep combined gain at or below 0.5." fault ] when
-    'attack layer-seconds 'hold layer-seconds + 'duration layer-seconds >=
-      [ "Duration must exceed attack plus hold." fault ] when
+    source-layer 'release has ! [
+      source-layer 'gate has [ "Use adsr with gate to follow the written note length." fault ] when
+      'attack layer-seconds 'hold layer-seconds + 'duration layer-seconds >=
+        [ "Duration must exceed attack plus hold." fault ] when
+    ] when
     { } 'envelope >sym gain-curve set enter
     [ ] source-layer 'wave get rpush source-layer 'filter get rpush
         'pan layer-number rpush 'room layer-number rpush
@@ -200,10 +274,15 @@
         [ [ source-layer 'vocal has ] [ #f64 0 rpush voice-plan rpush ]
           [ source-layer 'wave get 'noise = ] [ over2 size >u32 noise-offset rpush ]
         ] cond
-        source-layer 'unison has [
-          source-layer 'wave get 'noise = [ "Use a pitched oscillator for unison." fault ] when
-          source-layer 'vocal has ! [ #f64 0 rpush #u rpush ] when
-          'unison layer-number rpush
+        source-layer 'unison has source-layer 'fm-index has | source-layer 'mods has | [
+          #c "Reserve optional columns up to the last one used."
+          dup size #i32 11 = [ #f64 0 rpush ] when
+          dup size #i32 12 = [ #u rpush ] when
+          source-layer 'unison #u get-or rpush
+          source-layer 'fm-index has [
+            [ ] 'fm-ratio layer-number rpush 'fm-index layer-number rpush rpush
+          ] [ source-layer 'mods has [ #u rpush ] when ] if
+          source-layer 'mods has [ source-layer 'mods get rpush ] when
         ] when
     leave leave )
 } enter
@@ -233,7 +312,7 @@
   wander ( [ #f64 -0.48 #f64 0.18 #f64 0.48 #f64 -0.18 ] cycle pan )
   echo-gain (
     { } swap 'ratio >sym swap set enter
-    dup 'level get dup map? [
+    dup 'level layer-defaults 'level get get-or dup map? [
       dup 'values get [ >f64 ratio * ] map 'values swap set
     ] [ >f64 ratio * ] if gain leave )
   #c "Echo a single layer, darkening the repeats as they cross the stereo field."
@@ -243,6 +322,15 @@
            #f64 0.48 echo-gain six behind #f64 0.62 pan
            #u32 920 lowpass mix )
   bloom ( #f64 0.42 room #u32 110 attack #u32 360 hold #u32 2150 ms )
+  #c "Ready to play. Each instrument returns one layer you can still edit."
+  fm-bell ( sine #f64 2.01 #f64 1.5 fm #f64 0.1 gain #f64 0.42 room
+            #u32 8 #u32 280 #f64 0.28 #u32 510 adsr )
+  drift-pad ( supersaw #u32 850 lowpass #u32 4 resonance
+              triangle #f64 0.39 osc #u32 690 'cutoff mod
+              #f64 0.27 #f64 0.68 autopan #f64 0.12 gain #f64 0.48 room
+              #u32 270 #u32 410 #f64 0.73 #u32 850 adsr )
+  grain ( noise #u32 2100 bandpass #u32 12 resonance #f64 0.14 gain #f64 0.6 room
+          #u32 14 #u32 26 #f64 0.44 #u32 48 adsr )
 } enter
 
 #c "Master effects · soft clipping and the decay of the stereo room."

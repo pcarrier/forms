@@ -327,15 +327,21 @@
   shift ( over pattern-value? [
             bar-steps % >f64 bar-steps >f64 / [ rotate-pattern ] swap lpush swap lpush pattern
           ] [ 'shift ~rotate~ ] if )
+  #c "Gather in the caller's scope so the notebook sees both kinds of grid."
+  ~spread~ (
+    { } swap 'operation >sym swap set swap 'divisions >sym swap set enter
+    dup divisions > [ drop divisions ] when
+    { } swap 'pulses >sym swap set swap check-phrase 'notes >sym swap set enter
+    [ ] notes rpush [ ] divisions [
+      i pulses * dup divisions % pulses <
+        [ divisions / notes size >u32 % ] [ drop #i32 -1 ] if rpush
+    ] each-index leave operation leave gather )
   #c "Spread N pulses evenly over the bar, cycling through the notes."
-  euclid ( dup bar-steps > [ drop bar-steps ] when
-           swap check-phrase swap
-           { } swap 'pulses >sym swap set
-               swap 'notes >sym swap set enter
-           [ ] notes rpush [ ] bar-steps [
-             i pulses * dup bar-steps % pulses <
-               [ bar-steps / notes size >u32 % ] [ drop #i32 -1 ] if rpush
-           ] each-index leave 'euclid gather )
+  euclid ( bar-steps 'euclid ~spread~ )
+  #c "Fit a Euclidean rhythm to any number of divisions of the same bar."
+  euclid-in ( dup zero = over #u32 64 > |
+                [ "Use 1 to 64 divisions." fault ] when
+              'euclid-in ~spread~ seq )
   #c "Keep playing a phrase across bar lines, even at odd lengths."
   continuous ( dup pattern-value? ! [
     dup size >u32 bar-steps = ! [ bar bar-steps * 'continuous ~rotate~ ] when

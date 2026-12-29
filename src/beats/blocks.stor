@@ -43,31 +43,28 @@ five euclid harmony pluck
 
 #c "Voice · Sing a line"
 "1.3.5...8...5..." seq chord
-'chord-sound layers
-  saw "we are made of sound" sing
-  #f64 0.18 gain #u32 100 hold #u32 350 ms mix
-set 'patch 'chord set
+saw "we are made of sound" sing
+#f64 0.18 gain #u32 100 hold #u32 350 ms
+'chord patch!
 
 #c "Voice · Vocoder"
 "5...3.1.5...8..." seq chord
-'chord-sound layers
-  saw "make it move right now" chant
-  #f64 0.18 gain #u32 100 hold #u32 350 ms mix
-set 'patch 'chord set
+saw "make it move right now" chant
+#f64 0.18 gain #u32 100 hold #u32 350 ms
+'chord patch!
 
 #c "Voice · Choose a line one octave down"
 "5...3.1.5...8..." seq harmony chord
-'chord-sound layers
-  saw #f64 0.5 pitch [
-    "Sing the night a-way"
-    "We can make it rain"
-    "Feel the ground be-low" ] seven choose chant
-  #f64 0.18 gain #u32 100 hold #u32 350 ms mix
-set 'patch 'chord set
+saw #f64 0.5 pitch [
+  "Sing the night a-way"
+  "We can make it rain"
+  "Feel the ground be-low" ] seven choose chant
+#f64 0.18 gain #u32 100 hold #u32 350 ms
+'chord patch!
 
 #c "Pluck · Three notes against five"
 [ [ 1 3 5 ] [ 8 6 5 3 2 ] ] stack harmony pluck
-'pluck-sound layers sine #f64 0.1 gain #u32 390 ms mix set 'patch 'pluck set
+sine #f64 0.1 gain #u32 390 ms 'pluck patch!
 
 #c "Hat · A quotation that plays twice as fast on alternate bars"
 [ [ X x x ] seq from >u32 two % one = [ two fast ] when
@@ -76,16 +73,15 @@ set 'patch 'chord set
 #c "Sound · Bass with a filter slider"
 four roots
 [ cutoff 100 3000 10 Hz ] #u32 820 slider
-'bass-sound layers
-  saw cutoff lowpass #f64 2 resonance
-  #f64 0.14 gain #u32 320 ms mix
-set 'patch 'bass set
+saw cutoff lowpass #f64 2 resonance
+#f64 0.14 gain #u32 320 ms
+'bass patch!
 
 #c "Sound · Echoing bells"
 "1..3..5.8..." bells
-'pluck-sound layers
+layers
   sine #f64 0.14 gain #u32 380 ms echoes
-set 'patch 'pluck set
+'pluck patch!
 
 #c "Harmony · Four-bar progression"
 "1645" progression
@@ -111,18 +107,15 @@ shuffle swing
 
 #c "Sound · Ping-pong filter"
 [ 1 5 3 8 ] two fast pluck
-'pluck-sound layers
-  saw [ #f64 -0.65 #f64 0.65 ] per-hit pan
-    [ #u32 1200 #u32 900 #u32 3100 ] per-step lowpass
-    #f64 0.12 gain #u32 230 ms mix
-set 'patch 'pluck set
+saw [ #f64 -0.65 #f64 0.65 ] per-hit pan
+  [ #u32 1200 #u32 900 #u32 3100 ] per-step lowpass
+  #f64 0.12 gain #u32 230 ms
+'pluck patch!
 
 #c "Sound · Wide supersaw"
 [ spread 0 50 1 cents ] #u32 16 slider
 "5...3.1.5...8..." harmony chord
-'chord-sound layers
-  saw spread unison #f64 0.19 gain #u32 410 ms mix
-set 'patch 'chord set
+saw spread unison #f64 0.19 gain #u32 410 ms 'chord patch!
 
 #c "Groove · Half-time stomp"
 "X.....x...X..x.." kick
@@ -182,27 +175,26 @@ four every [ drop [ X . [ X x ] [ X x x x ] ] seq ] when kick
 #c "Kick · Tune the drum"
 [ drum-hz 36 96 1 Hz ] #u32 49 slider
 "X...X..xX...X..." kick
-'kick-sound layers
+layers
   sine drum-hz pitch #f64 4 bend #u32 65 sweep
     #f64 0.32 gain #u32 405 ms mix
   noise #u32 2900 lowpass #f64 0.09 gain #u32 24 ms mix
-set 'patch 'kick set
+'kick patch!
 
 #c "Kick · Heel and toe"
 [ X x . X . x X . ] seq kick
-'kick-sound layers
-  sine [ #u32 51 #u32 76 ] per-hit pitch
-    #f64 2 bend #u32 40 sweep #f64 0.32 gain #u32 250 ms mix
-set 'patch 'kick set
+sine [ #u32 51 #u32 76 ] per-hit pitch
+  #f64 2 bend #u32 40 sweep #f64 0.32 gain #u32 250 ms
+'kick patch!
 
 #c "Snare · Adjustable flam"
 [ flam-gap 0 0.5 0.01 steps ] #f64 0.16 slider
 "....X.......X..." snare
-'snare-sound layers
+layers
   noise #u32 2400 highpass #f64 0.08 gain #u32 92 ms mix
   triangle #u32 205 pitch flam-gap behind #f64 0.11 gain #u32 190 ms mix
   noise #u32 1400 bandpass flam-gap behind #f64 0.23 gain #u32 255 ms mix
-set 'patch 'snare set
+'snare patch!
 
 #c "Snare · Ghost notes"
 [ ghosts 0 100 1 % ] #u32 35 slider
@@ -210,20 +202,19 @@ set 'patch 'snare set
 
 #c "Snare · Three handclaps"
 [ . X . X ] seq snare
-'snare-sound layers
+layers
   noise #u32 1600 bandpass #f64 0.13 gain #u32 80 ms mix
   noise #u32 1200 bandpass #f64 0.1 behind #f64 0.14 gain #u32 90 ms mix
   noise #u32 1800 bandpass #f64 0.2 behind #f64 0.18 gain
     #u32 315 ms #f64 0.45 room mix
-set 'patch 'snare set
+'snare patch!
 
 #c "Snare · Eight strokes getting louder"
 [ . [ x x x x x x x X ] ] seq snare
-'snare-sound layers
-  noise #u32 1900 bandpass #u32 170 ms
-    [ #f64 0.04 #f64 0.06 #f64 0.08 #f64 0.11
-      #f64 0.14 #f64 0.18 #f64 0.23 #f64 0.3 ] per-hit gain mix
-set 'patch 'snare set
+noise #u32 1900 bandpass #u32 170 ms
+  [ #f64 0.04 #f64 0.06 #f64 0.08 #f64 0.11
+    #f64 0.14 #f64 0.18 #f64 0.23 #f64 0.3 ] per-hit gain
+'snare patch!
 
 #c "Hat · Ratchets per beat"
 [ ratchets 1 8 1 ] #u32 3 slider
@@ -232,51 +223,47 @@ set 'patch 'snare set
 #c "Hat · Open on the accent"
 [ open-hat 0 600 10 ms ] #u32 260 slider
 "x.xXx.x.X.xx..X." hat
-'hat-sound layers
-  noise #u32 6100 highpass #u32 72 ms open-hat accent
-    #f64 0.11 gain mix
-set 'patch 'hat set
+noise #u32 6100 highpass #u32 72 ms open-hat accent
+  #f64 0.11 gain
+'hat patch!
 
 #c "Hat · A seven-step shaker"
 "X.xx.xx" continuous hat
-'hat-sound layers
-  noise #u32 8100 bandpass #u32 18 attack #u32 125 ms
-    [ #f64 -0.5 #f64 0.5 ] per-hit pan #f64 0.11 gain mix
-set 'patch 'hat set
+noise #u32 8100 bandpass #u32 18 attack #u32 125 ms
+  [ #f64 -0.5 #f64 0.5 ] per-hit pan #f64 0.11 gain
+'hat patch!
 
 #c "Cymbal · Swell into the downbeat"
 [ . . . X ] seq air
-'air-sound layers
-  noise #u32 800 highpass #u32 7600 toward #u32 460 glide
-    #u32 460 attack #u32 645 ms #f64 0.13 gain #f64 0.45 room mix
-set 'patch 'air set
+noise #u32 800 highpass #u32 7600 toward #u32 460 glide
+  #u32 460 attack #u32 645 ms #f64 0.13 gain #f64 0.45 room
+'air patch!
 
 #c "Cymbal · Ride from left to right"
 [ X x [ . x x ] X ] seq air
-'air-sound layers
+layers
   noise [ #f64 -0.7 #f64 -0.35 #f64 0 #f64 0.35 #f64 0.7 ] per-hit pan
     #u32 5400 highpass #f64 0.065 gain #u32 370 ms #u32 485 accent mix
   sine #u32 1780 pitch #f64 0.024 gain #u32 280 ms mix
-set 'patch 'air set
+'air patch!
 
 #c "Bass · Octave hops"
 [ 1 . 8 1 [ . 5 ] 8 . [ 3 5 ] ] seq harmony bass
 
 #c "Bass · Rubber strings"
 [ 1 1 . 5 1 [ 1 3 ] . 6 ] seq harmony bass
-'bass-sound layers
+layers
   triangle #f64 1.65 bend #u32 135 sweep #f64 0.23 gain #u32 280 ms mix
   square #u32 720 lowpass #u32 160 toward #u32 225 glide
     #f64 0.06 gain #u32 260 ms mix
-set 'patch 'bass set
+'bass patch!
 
 #c "Bass · Acid sweep"
 [ squelch 0.5 8 0.5 ] #f64 3.5 slider
 "1.183..5.13.8.5." harmony bass
-'bass-sound layers
-  saw acid lowpass #u32 190 toward #u32 165 glide
-    squelch resonance #f64 0.14 gain #u32 245 ms mix
-set 'patch 'bass set
+saw acid lowpass #u32 190 toward #u32 165 glide
+  squelch resonance #f64 0.14 gain #u32 245 ms
+'bass patch!
 
 #c "Bass · Long question and answer"
 [ 1 . . 5 . 1 8 . 6 . 3 . 5 [ 4 3 ] 2 . ] two slow harmony bass
@@ -284,49 +271,45 @@ set 'patch 'bass set
 #c "Bass · Sub drop"
 [ drop-time 50 850 10 ms ] #u32 410 slider
 [ 5 . . . 1 . . . ] seq bass
-'bass-sound layers
-  sine #f64 2 bend drop-time sweep #f64 0.29 gain #u32 1250 ms mix
-set 'patch 'bass set
+sine #f64 2 bend drop-time sweep #f64 0.29 gain #u32 1250 ms 'bass patch!
 
 #c "Chords · Floating sevenths"
 [ 1 6 4 5 ] four slow chord
-'chord-sound layers
+layers
   sine #f64 0.085 gain bloom mix
   triangle two above #f64 0.05 gain #f64 -0.6 pan bloom mix
   triangle four above #f64 0.05 gain #f64 0.6 pan bloom mix
   sine six above #f64 0.06 gain bloom mix
-set 'patch 'chord set
+'chord patch!
 
 #c "Chords · Suspended fourths"
 [ . 1 . [ 3 5 ] 4 . 1 . ] seq harmony chord
-'chord-sound layers
+layers
   triangle #f64 0.095 gain #u32 405 ms mix
   triangle three above #f64 0.07 gain #u32 365 ms mix
   triangle four above #f64 0.07 gain #u32 325 ms mix
-set 'patch 'chord set
+'chord patch!
 
 #c "Chords · Strum speed"
 [ strum 0 1 0.05 steps ] #f64 0.25 slider
 [ 1 . 6 5 ] seq harmony chord
-'chord-sound layers
+layers
   triangle #f64 0.09 gain #u32 610 ms mix
   triangle two above strum behind #f64 0.08 gain #u32 540 ms mix
   triangle four above strum #f64 2 * behind #f64 0.07 gain #u32 460 ms mix
-set 'patch 'chord set
+'chord patch!
 
 #c "Chords · Dotted echoes"
 [ 1 . . . . 5 . . ] seq harmony chord
-'chord-sound layers
+layers
   saw #u32 820 lowpass #f64 0.07 gain #u32 290 ms echoes
   saw two above #u32 980 lowpass #f64 0.06 gain #u32 255 ms echoes
-set 'patch 'chord set
+'chord patch!
 
 #c "Pluck · A round in two parts"
 [ 8 5 . 3 [ 1 2 ] 3 5 . ] seq
 [ ] swap rpush dup zero get twelve shift rpush stack harmony pluck
-'pluck-sound layers
-  sine #f64 0.1 gain #u32 480 ms #f64 0.22 room mix
-set 'patch 'pluck set
+sine #f64 0.1 gain #u32 480 ms #f64 0.22 room 'pluck patch!
 
 #c "Pluck · Broken octaves"
 [ 1 [ 8 5 ] [ 1 8 5 ] 3 ] two fast harmony pluck
@@ -334,18 +317,18 @@ set 'patch 'pluck set
 #c "Pluck · Wind chimes"
 [ chime-gaps 0 85 5 % ] #u32 40 slider
 [ 8 5 6 3 8 2 5 ] seq four chime-gaps degrade pluck
-'pluck-sound layers
+layers
   sine #f64 0.1 gain #u32 925 ms #f64 0.6 room wander mix
   sine #f64 2.71 pitch #f64 0.027 gain #u32 230 ms mix
-set 'patch 'pluck set
+'pluck patch!
 
 #c "Pluck · Detuned twins"
 [ drift 0 0.02 0.001 ] #f64 0.005 slider
 [ 1 . 2 3 . [ 5 6 ] 5 . ] seq harmony pluck
-'pluck-sound layers
+layers
   triangle #f64 1 drift - pitch #f64 -0.7 pan #f64 0.075 gain #u32 365 ms mix
   triangle #f64 1 drift + pitch #f64 0.7 pan #f64 0.075 gain #u32 365 ms mix
-set 'patch 'pluck set
+'pluck patch!
 
 #c "Pluck · Repeat the second degree"
 [ [ 1 3 5 8 ] seq from until query
@@ -355,38 +338,33 @@ set 'patch 'pluck set
 #c "Pluck · Staircase in fifths"
 [ [ 1 2 3 4 ] [ 5 6 7 8 ] ] stack
 two every [ rev ] when pluck
-'pluck-sound layers
-  triangle [ #f64 -0.5 #f64 0.5 ] per-hit pan
-    #f64 0.085 gain #u32 480 ms mix
-set 'patch 'pluck set
+triangle [ #f64 -0.5 #f64 0.5 ] per-hit pan
+  #f64 0.085 gain #u32 480 ms
+'pluck patch!
 
 #c "Sound · Laser bursts"
 [ X [ . x x ] . [ X . x ] ] seq snare
-'snare-sound layers
-  square #u32 145 pitch #f64 9 bend #u32 82 sweep
-    #u32 2200 lowpass #f64 0.085 gain #u32 160 ms wander mix
-set 'patch 'snare set
+square #u32 145 pitch #f64 9 bend #u32 82 sweep
+  #u32 2200 lowpass #f64 0.085 gain #u32 160 ms wander
+'snare patch!
 
 #c "Sound · Bird call"
 [ [ x X ] . . [ x X x ] . ] seq air
-'air-sound layers
-  sine [ #u32 1430 #u32 2140 ] per-hit pitch #f64 0.68 bend
-    #u32 92 sweep #u32 26 attack #u32 175 ms #f64 0.07 gain #f64 0.5 room mix
-set 'patch 'air set
+sine [ #u32 1430 #u32 2140 ] per-hit pitch #f64 0.68 bend
+  #u32 92 sweep #u32 26 attack #u32 175 ms #f64 0.07 gain #f64 0.5 room
+'air patch!
 
 #c "Sound · A gust of wind"
 [ X . . ] seq air
-'air-sound layers
-  noise #u32 230 bandpass #u32 1540 toward #u32 1350 glide
-    #u32 750 attack #u32 2150 ms #f64 0.14 gain #f64 0.65 room wander mix
-set 'patch 'air set
+noise #u32 230 bandpass #u32 1540 toward #u32 1350 glide
+  #u32 750 attack #u32 2150 ms #f64 0.14 gain #f64 0.65 room wander
+'air patch!
 
 #c "Sound · Underwater pulse"
 [ 1 . 3 5 ] seq harmony bass
-'bass-sound layers
-  square #u32 135 lowpass #u32 1250 toward #u32 240 glide
-    #f64 3 resonance #f64 0.13 gain #u32 375 ms #f64 0.3 room mix
-set 'patch 'bass set
+square #u32 135 lowpass #u32 1250 toward #u32 240 glide
+  #f64 3 resonance #f64 0.13 gain #u32 375 ms #f64 0.3 room
+'bass patch!
 
 #c "Harmony · Bright and dark"
 bar two % zero = [ D major ] [ D minor ] if
@@ -400,45 +378,80 @@ D dorian "1425" progression
 
 #c "Voice · Supersaw vocoder"
 "5...3.1.5...8..." seq harmony chord
-'chord-sound layers
-  supersaw #f64 0.5 pitch [
-    "I can hear the sea"
-    "Way up in the sky"
-    "Take my hand and fly" ] seven choose chant
-  #f64 0 clarity
-  #f64 0.25 gain #u32 100 hold #u32 350 ms mix
-set 'patch 'chord set
+supersaw #f64 0.5 pitch [
+  "I can hear the sea"
+  "Way up in the sky"
+  "Take my hand and fly" ] seven choose chant
+#f64 0 clarity
+#f64 0.25 gain #u32 100 hold #u32 350 ms
+'chord patch!
 
 #c "Voice · Choir in fifths"
 "1...5...3...8..." seq harmony chord
-'chord-sound layers
+layers
   triangle #u32 10 unison "let it ring out" sing
   #f64 0.16 gain #f64 0.35 room #u32 380 ms mix
   sine four above #f64 0.05 gain #u32 480 ms mix
-set 'patch 'chord set
+'chord patch!
 
 #c "Voice · A whisper in the hall"
 "8.5.3...5...1..." seq harmony chord
-'chord-sound layers
-  saw #f64 0.5 pitch "come back to me now" sing
-  #u32 8 vibrato #f64 0.17 gain #f64 0.65 room #u32 300 ms mix
-set 'patch 'chord set
+saw #f64 0.5 pitch "come back to me now" sing
+#u32 8 vibrato #f64 0.17 gain #f64 0.65 room #u32 300 ms
+'chord patch!
 
 #c "Voice · Robot with a pitch slider"
 [ robot 70 240 1 Hz ] #u32 110 slider
 "1..1.3..5..6.5.." seq harmony chord
-'chord-sound layers
-  square "we are made of pure sound" chant robot mod-hz
-  #f64 0.2 clarity #f64 0.2 gain #u32 230 ms mix
-set 'patch 'chord set
+square "we are made of pure sound" chant robot mod-hz
+#f64 0.2 clarity #f64 0.2 gain #u32 230 ms
+'chord patch!
 
 #c "Voice · Two vocoders in harmony"
 "5...3.1.5...8..." seq harmony chord
-'chord-sound layers
+layers
   supersaw #f64 0.5 pitch "come and sing with me" chant
   #f64 0 clarity #u32 115 mod-hz #f64 -0.5 pan
   #f64 0.2 gain #u32 100 hold #u32 350 ms mix
   saw #f64 0.5 pitch four above "we can shake the sky" chant
   #f64 0 clarity #u32 170 mod-hz #f64 0.5 pan
   #f64 0.16 gain #u32 100 hold #u32 350 ms mix
-set 'patch 'chord set
+'chord patch!
+
+#c "Synth · FM bells with short and long gates"
+[ 1 [ 5 3 ] 8 . ] seq harmony pluck
+fm-bell [ #f64 0.9 #f64 0.4 ] per-hit gate 'pluck patch!
+
+#c "Synth · Three in seven against a swinging pad"
+"358" three seven euclid-in pluck
+fm-bell 'pluck patch!
+[ 1 5 ] seq chord
+drift-pad #f64 0.5 pitch 'chord patch!
+
+#c "Synth · Add a glass harmonic to the bass"
+[ 1 . 5 1 ] seq bass
+fm-bell four above #f64 0.06 gain 'bass layer!
+
+#c "Synth · Audio-rate modulation of a filter"
+[ 1 . [ 8 5 ] 3 ] seq harmony pluck
+saw #u32 1200 lowpass #u32 8 resonance
+  sine #u32 290 osc #u32 970 'cutoff mod
+  #f64 0.11 gain #u32 35 #u32 170 #f64 0.42 #u32 280 adsr
+'pluck patch!
+
+#c "Synth · Drone with a slow pitch oscillator"
+[ 1 1 ] seq bass
+layers
+  sine #f64 0.12 gain
+    #u32 180 #u32 280 #f64 0.76 #u32 730 adsr mix
+  triangle #f64 1.502 pitch sine #f64 0.49 osc #f64 27 'pitch mod
+    #f64 0.098 gain #f64 0.44 room
+    #u32 360 #u32 420 #f64 0.82 #u32 940 adsr mix
+'bass patch!
+
+#c "Synth · Stereo grains from the noise tape"
+[ x x X ] nine fast air
+grain [ #f64 0.12 #f64 0.84 #f64 0.48 ] per-hit noise-at
+  [ #f64 -0.75 #f64 0.75 ] per-hit pan
+  [ #u32 710 #u32 2200 #u32 840 #u32 4300 ] per-hit bandpass
+  #f64 0.66 gate 'air patch!

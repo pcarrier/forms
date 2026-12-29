@@ -256,10 +256,10 @@ th, td {
   white-space: pre;
 }
 
-:where(.editor, .sources, #logs) pre .comment { color: #a2a2a2; }
-:where(.editor, .sources, #logs) pre .literal { color: #a2e8ca; }
-:where(.editor, .sources, #logs) pre .number { color: #ffbd84; }
-:where(.editor, .sources, #logs) pre .word { color: #ffed50; }
+:where(.editor, .sources, #logs, #choices) pre .comment { color: #a2a2a2; }
+:where(.editor, .sources, #logs, #choices) pre .literal { color: #a2e8ca; }
+:where(.editor, .sources, #logs, #choices) pre .number { color: #ffbd84; }
+:where(.editor, .sources, #logs, #choices) pre .word { color: #ffed50; }
 .sources pre .type { color: #96caff; }
 
 @media (max-width: 720px) {

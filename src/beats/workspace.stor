@@ -333,7 +333,8 @@
     [ "meters" ] rpush
     all-on mix-view
     [ "hidden" "seed-tip" #t ] rpush
-    [ "hidden" "tip" ] preset "voices" = preset "blank" = | preset "jam" = | rpush rpush
+    [ "hidden" "tip" ] preset "voices" = preset "blank" = | preset "jam" = | preset "drone" = | rpush rpush
+    [ "hidden" "drone-tip" ] preset "drone" = ! rpush rpush
     [ "hidden" "jam-tip" ] preset "jam" = ! rpush rpush
     [ "hidden" "blank-tip" ] preset "blank" = ! rpush rpush
     [ "hidden" "sing-tip" ] preset "voices" = ! rpush rpush
@@ -618,6 +619,14 @@
   #c "The playhead follows only strips that still own an instrument."
   upcoming-view (
     [ "div" ] [ "class" "upcoming" "role" "group" "aria-label" ] label rpush rpush )
+  #c "Keep the stable slot on the button and show its current display number."
+  writer #i64 -1
+  writer-view (
+    [ "button" ] [ "type" "button" "class" "writer" "data-writer" ]
+        writer >str rpush rpush
+    swap [ "Final " voice + " sound → " + ] [ "Active " voice + " → " + ] if rpush
+    [ "span" [ ] ] writer >u32 display-index block-name rpush rpush )
+  sound-link ( #t writer-view )
   #c "Keep the grid as a moving ruler. Stack simultaneous glyphs at
       their shared onset and stop each column before the next one."
   markers [ ]
@@ -651,6 +660,9 @@
     event-strip? [
       { } 'groups >sym columns set enter
       groups size >u32 [ column-view rpush ] each-index leave
+    ] when
+    writer #i64 0 >= [
+      [ "span" [ "class" "overridden" ] ] swap rpush #f writer-view rpush
     ] when )
 
   #c "Maximum cached spectrograms, fallback color and offline rendering error."
@@ -658,6 +670,8 @@
   #c "Draw the envelope above the time-aligned spectrogram."
   signal-view (
     [ "span" ] [ "class" ] "signal " voice + rpush rpush
+    [ "button" ] [ "type" "button" "class" "audition" "aria-pressed" "false" "aria-label" ]
+        "Audition " voice + rpush "title" rpush "Play or stop " title + rpush rpush rpush
     [ "svg" ] [ "role" "img" "preserveAspectRatio" "none" "viewBox" ]
         viewBox rpush "class" rpush "shape " voice + rpush rpush
         [ "title" [ ] ] title rpush rpush
@@ -681,9 +695,7 @@
     'linear 'linearRampToValueAtTime
     'exponential 'exponentialRampToValueAtTime
   }
-  audible (
-    dup #f64 1 < [ drop #f64 1 ] when
-    dup upper-hz > [ drop upper-hz ] when )
+  audible ( dup upper-hz > [ drop upper-hz ] when )
   #c "Give automate a node, its parameter and the curve to follow.
       All times in a batch are relative to the same step."
   automate (
@@ -706,7 +718,11 @@
           layer 'filter get rpush layer 'resonance get rpush audio-node
           stage 'frequency layer control get automate ]
         [ control 'gain = ] [
-          #f64 1 rpush audio-node stage 'gain layer control get automate ]
+          #f64 1 rpush audio-node stage 'gain layer control get automate
+          #c "Scale the signal before its envelope. A silent layer stays silent."
+          destinations 'gain has [
+            [ 'tremolo 'gain #f64 1 ] audio-node 'tremolo wire 'tremolo
+          ] when ]
         [ layer control get rpush audio-node ]
       ] cond
       dup stage wire
@@ -898,28 +914,54 @@
     bands size >u32 [
       { } 'centre >sym bands i get >f64 audible set enter channel leave
     ] each-index leave leave )
-  #c "Let the singer find the note before the vibrato comes in. Modulating
-      detune in cents keeps the interval independent of pitch and bend."
-  vibrato (
-    { } 'depth >sym voice 'vibrato #f64 0 get-or >f64 set
-        'length >sym layer 'duration get >f64 set enter
-    depth #f64 0 > length #f64 0.12 > & [
-      [ 'lfo 'oscillator 'sine ] audio-node
-      [ 'lfo 'frequency 'setValueAtTime ] voice 'mode get 'vocoder =
-        [ #f64 4.8 ] [ #f64 5.4 ] if rpush delay rpush audio-ramp
-      [ 'depth 'gain #f64 0 ] audio-node
-      [ 'depth 'gain 'setValueAtTime #f64 0 ] delay #f64 0.1 + rpush audio-ramp
-      [ 'depth 'gain 'linearRampToValueAtTime ] depth rpush delay #f64 0.32 + rpush audio-ramp
-      'lfo 'depth wire
-      layer 'unison has [
-        bank [ #u8 0 get [ 'depth ] swap rpush 'detune rpush audio-connect ] each
-      ] [ [ 'depth 'source 'detune ] audio-connect ] if
-      [ 'lfo ] delay rpush audio-start
-      [ 'lfo ] delay length + rpush audio-stop
+  #c "Only active routes need extra stages. Several oscillators can drive
+      the same parameter, and Web Audio sums their signals."
+  mod-targets (
+    { } layer 'mods has [
+      layer 'mods get [
+        dup 'amount get >f64 #f64 0 = [ drop ] [ 'target get #t set ] if
+      ] each
+    ] when )
+  fm? ( layer 'fm has [
+    layer 'fm get 'index get >f64 #f64 0 > destinations 'index has |
+  ] [ #f ] if )
+  each-carrier (
+    layer 'unison has [ bank [ #u8 0 get over eval ] each drop ] [ 'source swap eval ] if )
+  parameter ( [ 'depth ] rot rpush swap rpush audio-connect )
+  #c "Pitch in cents follows both oscillators. An offset in Hz drives only the carrier."
+  mod-routes {
+    'pitch [ [ dup 'detune parameter fm? [ "-fm" + 'detune parameter ] [ drop ] if ] each-carrier ]
+    'frequency [ [ 'frequency parameter ] each-carrier ]
+    'index [ [ "-index" + 'gain parameter ] each-carrier ]
+    'gain [ 'tremolo 'gain parameter ]
+    'cutoff [ 'filter 'frequency parameter ]
+    'resonance [ 'filter 'Q parameter ]
+    'pan [ 'pan 'pan parameter ]
+    'room [ 'room 'gain parameter ]
+  }
+  modulate (
+    { } swap 'route >sym swap set enter
+    route 'amount get >f64 #f64 0 = ! [
+      [ 'osc 'oscillator ] route 'wave get rpush audio-node
+      [ 'osc 'frequency 'setValueAtTime ] route 'hz get >f64 upper-hz smaller rpush delay rpush audio-ramp
+      route 'fade #f get-or [
+        [ 'depth 'gain #f64 0 ] audio-node
+        [ 'depth 'gain 'setValueAtTime #f64 0 ] delay #f64 0.1 + rpush audio-ramp
+        [ 'depth 'gain 'linearRampToValueAtTime ] route 'amount get rpush delay #f64 0.32 + rpush audio-ramp
+      ] [ [ 'depth 'gain ] route 'amount get rpush audio-node ] if
+      'osc 'depth wire
+      mod-routes route 'target get get eval
+      [ 'osc ] delay rpush audio-start
+      [ 'osc ] delay layer 'duration get >f64 + rpush audio-stop
     ] when leave )
   articulate (
     { } 'voice >sym layer 'voice get set enter
-    vibrato
+    #c "Let the singer find the note before the vibrato comes in."
+    layer 'duration get >f64 #f64 0.12 > [
+      { 'wave 'sine 'target 'pitch 'fade #t }
+      'hz voice 'mode get 'vocoder = [ #f64 4.8 ] [ #f64 5.4 ] if set
+      'amount voice 'vibrato #f64 0 get-or set modulate
+    ] when
     voice 'mode get 'vocoder = [ vocoder ] [ 'source 'spoken vowels ] if
     leave 'spoken )
   #c "Detune, pan and sum before the common filter or vocal tract.
@@ -931,17 +973,47 @@
     [ 'right-near #f64  0.4375 #f64  0.38 #f64 0.21 ]
     [ 'right-far  #f64  1      #f64  0.85 #f64 0.16 ]
   ]
+  #c "A sine modulates frequency in Hz. Follow the actual carrier curve,
+      including bends and unison, so deviation stays proportional to rate."
+  ramp-point (
+    swap ramp-methods point 'mode get get rpush swap rpush
+    delay point 'seconds get >f64 + rpush audio-ramp )
+  frequency-modulate (
+    { } swap 'curve >sym swap set swap 'carrier >sym swap set enter
+    { } 'operator >sym carrier "-fm" + set
+        'ratio >sym layer 'fm get 'ratio get >f64 set
+        'index >sym destinations 'index has [ #f64 1 ] [ layer 'fm get 'index get >f64 ] if set enter
+    [ ] operator rpush 'oscillator rpush 'sine rpush audio-node
+    [ 'deviation 'gain #f64 0 ] audio-node
+    curve [
+      { } swap 'point >sym swap set enter
+      point 'value get >f64 audible ratio * upper-hz smaller
+      [ ] operator rpush 'frequency rpush over ramp-point
+      [ 'deviation 'gain ] swap index * ramp-point leave
+    ] each
+    #c "With index modulation, apply the changing index before multiplying
+        by the frequency curve. This also works when the base index is zero."
+    operator destinations 'index has [
+      carrier "-index" +
+      [ ] over rpush 'gain rpush layer 'fm get 'index get rpush audio-node
+      swap over wire
+    ] when 'deviation wire
+    [ 'deviation ] carrier rpush 'frequency rpush audio-connect
+    [ ] operator rpush delay rpush audio-start
+    [ ] operator rpush delay layer 'duration get >f64 + rpush audio-stop
+    leave leave )
   oscillator (
-    [ ] swap rpush nodes 'tone get #u8 0 get rpush wave rpush audio-node )
+    [ ] over2 rpush nodes 'tone get #u8 0 get rpush wave rpush audio-node
+    fm? [ over over frequency-modulate ] when
+    'frequency swap automate )
   pitch-curve ( layer nodes 'tone get #u8 1 get get )
   detuned (
     { } swap 'row >sym swap set enter
     { } 'id >sym row #u8 0 get set
         'ratio >sym #f64 2 layer 'unison get >f64 row #u8 1 get * #f64 1200 / ^ set enter
-    id oscillator
-    id 'frequency pitch-curve [
+    id pitch-curve [
       dup 'value get >f64 ratio * 'value swap set
-    ] map automate
+    ] map oscillator
     [ 'weight 'gain ] row #u8 3 get rpush audio-node
     [ 'width 'stereo ] row #u8 2 get rpush audio-node
     id 'weight wire 'weight 'width wire 'width 'source wire
@@ -951,14 +1023,16 @@
   audio-layer (
     { } swap 'layer >sym swap set enter
     layer 'route get size #i32 0 > [
-      { } 'wave >sym layer 'wave get set 'delay >sym layer 'delay get >f64 set enter
+      { } 'wave >sym layer 'wave get set 'delay >sym layer 'delay get >f64 set
+          'destinations >sym mod-targets set enter
       [ [ wave 'noise = ] [ [ 'source ] nodes 'noise get #u8 0 get rpush audio-node ]
         [ layer 'unison has ] [
           [ 'source 'gain #f64 1 ] audio-node bank [ detuned ] each ]
-        [ 'source oscillator 'source 'frequency pitch-curve automate ]
+        [ 'source pitch-curve oscillator ]
       ] cond
       layer 'voice has [ articulate ] [ 'source ] if layer 'route get
       [ dup size #i32 0 > ] [ lpop rot swap audio-stage swap ] while drop drop
+      layer 'mods has [ layer 'mods get [ modulate ] each ] when
       layer 'voice has [
         [ 'gain 'tap ] layer 'voice get dup 'mode get 'meter swap get-or rpush
           [ #u32 2048 #f64 -85 #f64 -15 #f64 0.57 ] + audio-node

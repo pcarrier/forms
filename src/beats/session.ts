@@ -20,18 +20,27 @@ export function createWorkspace(vm: VM, workspace: string, setup: string[], piec
   };
 }
 
+// Replies use execution order. Resolve every reference with the slots of
+// the original request, even if a block was inserted while it was running.
+export function assignSlots(frame: Frame, slots: number[]) {
+  const results = frame.results;
+  frame.results = [];
+  slots.forEach((slot, i) => {
+    const result = results[i];
+    for (const p of result.patterns) if (p.writer !== undefined) p.writer = slots[p.writer];
+    if (result.soundLink) result.soundLink.writer = slots[result.soundLink.writer];
+    frame.results[slot] = result;
+  });
+  for (const group of frame.controls?.sliders ?? []) group[0] = slots[group[0]];
+}
+
 export function musicSession(stork: string, reader: string,
     dispatch: (event: string, data: object, frame?: Frame) => void) {
   const evaluate = createEvaluator("beats", [stork, reader]);
   return async (id: number, count: number, inspecting: boolean, program: string, slots: number[]) => {
     const { frame, error: message, index = 0 } = await evaluate(id, program, count, inspecting);
     if (!frame) return dispatch("rejected", { id, index: slots[index] ?? 0, message });
-    // Replies use execution order. Each request carries the stable row IDs
-    // it ran, including when a new block arrived while the worker was busy.
-    const results = frame.results;
-    frame.results = [];
-    slots.forEach((slot, i) => { frame.results[slot] = results[i]; });
-    for (const group of frame.controls?.sliders ?? []) group[0] = slots[group[0]];
+    assignSlots(frame, slots);
     const { next, clock, master } = frame.score;
     const info = { ...frame.controls, next, clock, master, rows: frame.results.length };
     dispatch("resolved", { id, info }, frame);

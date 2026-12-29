@@ -79,6 +79,17 @@
   cursor: pointer;
   border-radius: 3px;
 }
+.completions [role=option]:has(code) { flex-wrap: wrap; row-gap: 0; }
+.completions [role=option] code { display: none; }
+.completions [aria-selected=true] code {
+  display: block;
+  flex-basis: 100%;
+  color: #baeacf;
+  font-size: .9em;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .completions :is(span, small) { overflow: hidden; white-space: pre; text-overflow: ellipsis; }
 .completions small { max-width: min(17em, 39vw); color: #ccc; font: 12px system-ui; }
 .completions b { color: #ffed50; }

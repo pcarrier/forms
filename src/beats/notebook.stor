@@ -18,12 +18,14 @@
         one over one get dup "" = [ drop "beat" ] [ "beat " swap + ] if set
       ] when rpush
     ] while )
+  #c "The third field is true for the active pattern, false for a standalone
+      preview, or the execution index of the block that replaced this pattern."
   strip (
-    { } swap 'live >sym swap set
+    { } swap 'state >sym swap set
         swap 'notes >sym swap set
         swap 'voice >sym swap set enter
-    [ ] voice rpush notes rpush live rpush
-        voice " · " + notes + live ! [ " · preview" + ] when rpush
+    [ ] voice rpush notes rpush state rpush
+        voice " · " + notes + state #t = ! [ " · preview" + ] when rpush
         voice " " + notes + rpush cells rpush leave )
   #c "Highlight the words entered by the blocks, including new definitions."
   vocabulary (
@@ -143,18 +145,23 @@
       blocks over2 size get stor> ~observe~ eval
       ~decisions~ vec? [ #u ~recording~ ] when record next-block
     ] when )
-  #c "Resolve the last writer of each instrument to drive the playhead."
+  #c "Patterns and sounds have independent writers. A sound may be built
+      in several blocks, and only its final block can preview the result."
   find-owners (
     { } #i32 0 [ dup views size < ] [
       { } swap 'row >sym swap set enter
       views row get #u8 1 get [ drop row set ] each-kv
+      views row get #u8 2 get dup "" = [ drop ] [ "-sound" + row set ] if
       row #i32 1 + leave
     ] while drop )
-  #c "Put the instrument plot next to the block that requested it."
+  #c "Execution starts with two bootstrap blocks that have no inline results."
+  writer ( owners swap get dup row = [ drop #t ] [ #i32 2 + ] if )
   instrument-plot (
     inspecting over "" = | [ drop [ ] ] [
       { } swap 'instrument >sym swap set enter
-      instruments instrument [ ] get-or plot instrument lpush leave
+      instrument "-sound" + writer dup #t = [
+        drop instruments instrument [ ] get-or plot instrument lpush
+      ] [ [ ] instrument rpush swap rpush ] if leave
     ] if )
   #c "Bindings persist across blocks. Show only the controls added by this row."
   row-sliders (
@@ -171,7 +178,7 @@
         dup 'decisions get { } swap '~path~ >sym swap set enter 'phrase get
       ] [ { ~path~ [ ] } enter ] if
       dup map? [ dup 'events get rot rot 'line get ] [ [ ] rot rot continuous ] if
-      over 'pattern = inspecting | [ #f ] [ owners over2 get row = ] if
+      over 'pattern = inspecting | [ #f ] [ over writer ] if
       strip swap [ lpop swap one get swap bar >f64 - [ ] swap lpush swap rpush ] map rpush
       ~path~ size #i32 0 > [ ~path~ rpush ] when rpush leave
     ] each-kv rpush

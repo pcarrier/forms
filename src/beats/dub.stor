@@ -67,67 +67,66 @@ space? [ drop rest ] [
 ] if harmony pluck
 
 #c "Kick · deep dub drum"
-'kick-sound layers
+layers
   sine #u32 59 pitch #f64 2.2 bend #u32 65 sweep
     #f64 0.29 gain #u32 440 ms mix
   triangle #u32 120 pitch #f64 0.068 gain #u32 160 ms
     #f64 0.12 room mix
   noise #u32 820 bandpass #f64 0.105 gain
     #u32 56 ms mix
-set 'patch 'kick set
+'kick patch!
 
 #c "Snare · rimshot with two echoes"
-'snare-sound layers
+layers
   triangle #u32 394 pitch #f64 0.128 gain #u32 170 ms
     #f64 0.24 room echoes
   sine #u32 805 pitch #f64 0.072 gain #u32 110 ms mix
   noise #u32 2100 bandpass #f64 0.18 gain #u32 310 ms
     #f64 0.4 room mix
-set 'patch 'snare set
+'snare patch!
 
 #c "Hat · loose shakers"
-'hat-sound layers
-  noise #u32 5300 highpass #f64 0.09 gain #u32 145 ms
-    #u32 110 accent #f64 0.075 behind #f64 -0.38 pan
-    #f64 0.22 room mix
-set 'patch 'hat set
+noise #u32 5300 highpass #f64 0.09 gain #u32 145 ms
+  #u32 110 accent #f64 0.075 behind #f64 -0.38 pan
+  #f64 0.22 room
+'hat patch!
 
 #c "Air · bouncing spring"
-'air-sound layers
+layers
   sine [ #u32 505 #u32 758 #u32 1010 ] four fourteen held pitch
     #f64 2.1 bend #u32 75 sweep
     #f64 0.043 gain #u32 310 ms #f64 0.66 room echoes
   noise #u32 2100 bandpass #f64 7 resonance
     #f64 0.11 gain #u32 138 ms echoes
-set 'patch 'air set
+'air patch!
 
 #c "Bass · rounded sub"
-'bass-sound layers
+layers
   sine #f64 0.204 gain eight attack #f64 1.24 sustain
     #u32 425 ms mix
   triangle #f64 2.005 pitch #f64 0.071 gain
     #u32 12 attack #u32 440 ms mix
   saw #u32 670 lowpass #u32 100 toward #u32 180 glide
     #f64 0.037 gain #u32 375 ms mix
-set 'patch 'bass set
+'bass patch!
 
 #c "Chord · organ sevenths"
 { organ ( triangle #u32 2300 lowpass #u32 880 toward
           #f64 0.057 gain #u32 45 hold
           #u32 300 ms #f64 0.28 room ) } enter
-'chord-sound layers
+layers
   organ #f64 -0.26 pan mix
   organ two above mix
   organ four above #f64 0.27 pan mix
   organ six above #f64 0.034 gain echoes
-set 'patch 'chord set
+'chord patch!
 
 #c "Pluck · tape echoes"
-'pluck-sound layers
+layers
   square #f64 0.5 pitch
     [ #u32 960 #u32 1580 #u32 2250 ] two fifteen held lowpass
     #u32 520 toward #f64 0.052 gain #u32 450 ms
     #f64 0.26 room echoes
   sine #f64 1.001 pitch #f64 0.055 gain #u32 580 ms
     #f64 0.38 room echoes
-set 'patch 'pluck set
+'pluck patch!

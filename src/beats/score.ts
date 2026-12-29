@@ -13,6 +13,7 @@ export type Plot = {
 };
 export type Decision = [string, number | [sizes: number[], picks: number[]]];
 export type Pattern = {
+  writer?: number;
   markers?: [number, string][];
   decisions?: Decision[];
   voice: string; notes: string; live: boolean; title: string; label: string; cells: [string, string][];
@@ -26,7 +27,7 @@ export type Score = {
   next: number;
   master: Master;
 };
-export type Result = { text: string; patterns: Pattern[]; plot?: Plot };
+export type Result = { text: string; patterns: Pattern[]; plot?: Plot; soundLink?: { voice: string; writer: number } };
 export type Frame = {
   score: Score; results: Result[]; words: string[];
   controls?: { prev: number; bar: string; tempo: string; sliders?: [number, unknown[]][] };

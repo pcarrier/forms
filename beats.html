@@ -13,19 +13,23 @@
     <h1>Form beats</h1>
     <main>
       <div class="transport">
-        <select id="presets" aria-label="Load example" title="Load example…" disabled>
-          <option value="" selected disabled>Load example…</option>
-          <!-- beats presets -->
-        </select>
-        <button id="play" disabled title="Play or stop">play</button>
-        <div class="counter">
-          <button id="prev" aria-label="Previous bar" disabled>‹</button>
-          <output id="bar">bar 0</output>
-          <button id="next" aria-label="Next bar">›</button>
+        <div class="playback">
+          <select id="presets" aria-label="Load example" title="Load example…" disabled>
+            <option value="" selected disabled>Load example…</option>
+            <!-- beats presets -->
+          </select>
+          <button id="play" disabled title="Play or stop">play</button>
+          <div class="counter">
+            <button id="prev" aria-label="Previous bar" disabled>‹</button>
+            <output id="bar">bar 0</output>
+            <button id="next" aria-label="Next bar">›</button>
+          </div>
         </div>
-        <output id="tempo"></output>
-        <label>volume <input id="volume" type="range" min="0" max="100" value="100" /></label>
-        <button id="share">copy link</button>
+        <div class="levels">
+          <output id="tempo"></output>
+          <label>volume <input id="volume" type="range" min="0" max="100" value="100" /></label>
+          <button id="share">copy link</button>
+        </div>
       </div>
       <div id="mix" role="group" aria-label="Monitor mix">
         <span>Mute · <kbd>Shift to </kbd><button id="solo" aria-pressed="false" title="Toggle solo mode">solo</button></span>
@@ -33,15 +37,15 @@
       <section>
         <div class="heading">
           <!-- concert link -->
+          <button id="words" aria-haspopup="dialog">words…</button>
           <button id="expand" aria-controls="score">expand</button>
           <button id="reset">reset</button>
           <button id="run">run all</button>
         </div>
         <p>
           Open a block to edit it. Use <b>+</b> to insert.
-          <span class="touch-help">Tap a word, then <b>Definition</b>. Use <b>Back</b> to retrace your steps.
-            Tap <b>▶</b> beside a block to run it or inspect selected code.</span>
-          <span class="keyboard-help"><kbd>Ctrl Space</kbd> suggests words and <kbd>Tab</kbd> completes one.
+          <span class="touch-help">Tap a word for <b>?</b> or <b>Definition</b>. Tap a graph to hear it.</span>
+          <span class="keyboard-help"><kbd>F1</kbd> shows a word’s example. <kbd>Ctrl Space</kbd> suggests words and <kbd>Tab</kbd> completes one.
             Press <kbd>F12</kbd> or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>-click a word to jump to its definition.
             <kbd>Shift F12</kbd> goes back. <kbd>Ctrl ↵</kbd> or <kbd>⌘ ↵</kbd> runs the block or inspects a selection.
             Add <kbd>Shift</kbd> to run all. <kbd>Ctrl .</kbd> stops.</span>
@@ -49,6 +53,7 @@
         <div class="caption">
           <span id="tip"><span id="seed-tip" hidden>Move the <b>seed</b> slider for a new take. </span>Try <code>seven rotating-arp</code> in a new block.</span>
           <span id="jam-tip" hidden>Press <b>play</b> and <b>expand</b>. Split a kick into <code>[ x x ]</code> or change the pluck’s pan pattern.</span>
+          <span id="drone-tip" hidden>Press <b>play</b>. Raise <b>pressure</b> for metallic overtones. Move <b>ratio</b> slowly through 2 to hear them beat.</span>
           <span id="blank-tip" hidden>Use <b>+ block</b> to add a groove or <b>Load example…</b> for a full piece. Press <b>play</b>.</span>
           <span id="sing-tip" hidden>Edit the words before <code>chant</code> or <code>sing</code>. Use hyphens to split syllables across notes.</span>
           <output id="status" role="status">loading…</output>
@@ -70,14 +75,16 @@
       <dialog id="picker" aria-labelledby="picker-title">
         <form method="dialog">
           <h2 id="picker-title">Insert block</h2>
-          <button>cancel</button>
+          <button id="switch-catalog" type="button">Words</button>
+          <button class="close" aria-label="Close">×</button>
         </form>
         <div class="find">
           <input id="filter" type="search" placeholder="Search blocks and code…" aria-label="Search blocks and code"
             aria-controls="choices" autofocus spellcheck="false" autocapitalize="off" autocomplete="off" />
+          <select id="category" aria-label="Word category" hidden><option value="">All categories</option></select>
           <button id="empty">Write your own</button>
         </div>
-        <p><output id="found" aria-live="polite"></output> · Blocks play on insertion. The last pattern for each instrument wins.</p>
+        <p><output id="found" aria-live="polite"></output> · <span id="picker-hint"></span></p>
         <div id="choices"></div>
       </dialog>
       <!-- sources -->

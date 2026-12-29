@@ -2,9 +2,11 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
 import { unpack } from "../src/sap";
-import { barStepLimit } from "../src/beats/score";
+import { barStepLimit, createReader } from "../src/beats/score";
+import { createWorkspace } from "../src/beats/session";
 
-const library = readFileSync("src/beats/library.stor", "utf8");
+const source = name => readFileSync("src/beats/" + name + ".stor", "utf8");
+const library = source("library");
 const vm = await runtime();
 function run(code, bar = 0) {
   vm.vm.init();
@@ -89,4 +91,77 @@ test("invalid events, wrong voices, excessive density and reversed windows fault
   expect(() => run("{ } [ [ x ] [ 1 ] ] stack bass")).toThrow("notes 1–8");
   expect(() => run("{ } [ x x ] #u32 64 fast kick")).toThrow("64 hits");
   expect(() => query("[ x ] seq", 1, 0)).toThrow("ordered");
+});
+
+const setup = [stork, source("notebook"), library, source("sound"), source("perform"), source("plots")];
+const workspace = createWorkspace((await runtime()).vm, source("workspace"), setup, {});
+const read = createReader((await runtime()).vm, stork, source("score"));
+const adsr = "#u32 200 #u32 400 #f64 0.6 #u32 800 adsr";
+function play(pattern, envelope = adsr, bar = 0) {
+  const lines = [...setup, `A minor ${pattern} pluck
+    'pluck-sound layers sine #f64 0.2 gain ${envelope} mix set 'patch 'pluck set`];
+  vm.vm.init();
+  vm.recv(workspace.call("compile", { lines, bar, inspecting: false }));
+  vm.advance(barStepLimit);
+  if (vm.vm.status() !== 2) throw Error(vm.vm.error() || "instruction limit");
+  const { score, results } = read(vm.vm.result(0), lines.length);
+  return { hits: score.steps.flat(2), preview: results.at(-1).plot.patch };
+}
+
+test("ADSR sustains through the gated span, then releases to zero in the plot and score", () => {
+  const { hits, preview } = play("[ 1 1 ] seq", adsr + " #f64 0.9 gate");
+  expect(hits[0].gain).toEqual([
+    { mode: "set", seconds: 0, value: 0 },
+    { mode: "linear", seconds: 0.2, value: 0.2 },
+    { mode: "linear", seconds: expect.closeTo(0.6), value: 0.12 },
+    { mode: "set", seconds: 0.9, value: 0.12 },
+    { mode: "linear", seconds: expect.closeTo(1.7), value: 0 },
+  ]);
+  expect(hits[0].duration).toBe(hits[0].gain.at(-1).seconds);
+  expect(preview).toEqual([hits[0]]);
+});
+
+test("simultaneous copies of a note can release during attack, decay or sustain independently", () => {
+  const { hits } = play("[ [ 1 ] [ 1 . . . ] [ 1 . . . . . . . . . . . . . . . ] ] stack");
+  expect(hits.map(hit => hit.gain.at(-2).seconds)).toEqual([2, 0.5, 0.125]);
+  expect(hits.map(hit => hit.gain.at(-2).value)).toEqual([0.12, expect.closeTo(0.14), 0.125]);
+  expect(hits.map(hit => hit.gain.length)).toEqual([5, 4, 3]);
+});
+
+test("strings use one swung step per hit and a second one-shot layer keeps its own duration", () => {
+  const { hits, preview } = play('#u32 60 swing ".11............."',
+    adsr + " mix triangle #f64 0.1 gain #u32 320 ms");
+  expect(hits.map(hit => hit.duration)).toEqual([0.9, 0.32, expect.closeTo(0.95), 0.32]);
+  expect(preview).toEqual(hits.slice(0, 2));
+});
+
+test("instant settings keep a short ramp and exact gate boundaries have no duplicate points", () => {
+  const instant = play('"1"', "zero zero #f64 0.5 zero adsr").hits[0];
+  expect(instant.gain.map(point => point.seconds)).toEqual([0, 0.001, 0.002, 0.125, 0.126]);
+  const exact = "#u32 125 #u32 125 #f64 0.5 #u32 125 adsr";
+  expect(play('"1"', exact).hits[0].gain.map(point => point.seconds)).toEqual([0, 0.125, 0.25]);
+  expect(play("[ 1 ] eight fast", exact).hits[0].gain.map(point => point.seconds))
+    .toEqual([0, 0.125, 0.25, 0.375]);
+});
+
+test("a slow note interpolates both sides of an odd swung bar and only strikes once", () => {
+  const pattern = "five sixteen meter #u32 60 swing [ 1 1 ] three slow";
+  // The bar lasts 625 ms. Its halfway point lands halfway through the 150 ms third step.
+  const first = play(pattern), second = play(pattern, adsr, 1), third = play(pattern, adsr, 2);
+  expect(first.hits[0].duration).toBeCloseTo(0.625 + 0.325 + 0.8);
+  expect(second.hits[0].delay).toBeCloseTo(0.075);
+  expect(second.hits[0].duration).toBeCloseTo(0.625 * 2 - 0.325 + 0.8);
+  expect(third.hits).toEqual([]);
+  expect(third.preview[0].duration).toBeCloseTo(0.15 + 0.8);
+});
+
+test("ADSR accepts per-hit gates and enforces the four-second source limit including release", () => {
+  const { hits } = play("[ 1 1 ] seq", adsr + " [ #f64 0.5 #f64 1 ] per-hit gate");
+  expect(hits.map(hit => hit.duration)).toEqual([1.3, 1.8]);
+  expect(play("[ 1 ] two slow", adsr + " #f64 0.8 gate").hits[0].duration).toBe(4);
+  expect(() => play("[ 1 ] two slow")).toThrow("within 4 seconds");
+  expect(() => play('"1"', "#u32 250 ms one gate")).toThrow("Use adsr with gate");
+  expect(() => play('"1"', adsr + " zero gate")).toThrow("gate fraction");
+  expect(() => play('"1"', adsr.replace("0.6", "1.1"))).toThrow("sustain level");
+  expect(() => play('"1"', adsr.replace("#u32 400", "#i32 -1"))).toThrow("ADSR times");
 });
