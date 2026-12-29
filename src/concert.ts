@@ -170,7 +170,6 @@ export async function concert(stork: string, sliders: string) {
     start(bus: GainNode) {
       analyser = new AnalyserNode(bus.context, { fftSize: bins.length * 2, smoothingTimeConstant: 0.62, maxDecibels: -12 });
       bus.connect(analyser);
-      get("stage-play").textContent = "stop";
       screen.classList.add("running");
       wake();
     },
@@ -182,7 +181,6 @@ export async function concert(stork: string, sliders: string) {
     stop() {
       history.length = 0;
       epoch = analyser = undefined;
-      get("stage-play").textContent = "play";
       screen.classList.remove("running");
       refresh();
     },
@@ -199,23 +197,26 @@ function bindScreen() {
     clearTimeout(idle);
     idle = window.setTimeout(() => screen.classList.add("idle"), 1900);
   }
-  async function toggle() {
-    if (document.fullscreenElement === screen) await document.exitFullscreen();
-    else if (isFull()) screen.classList.remove("cover");
-    else {
-      try {
-        await screen.requestFullscreen();
-      } catch {
-        screen.classList.add("cover");
-      }
-    }
+  // Keep the same buttons and editable bar in fullscreen.
+  function layout() {
+    const transport = get("transport");
+    if (isFull()) full.before(transport);
+    else get("presets").after(transport);
     show();
+  }
+  async function toggle() {
+    if (document.fullscreenElement === screen) return document.exitFullscreen();
+    if (!isFull()) {
+      try { return await screen.requestFullscreen(); }
+      catch { /* Fall back to covering the viewport. */ }
+    }
+    screen.classList.toggle("cover");
+    layout();
   }
   full.onclick = toggle;
   screen.ondblclick = e => { if (e.target === canvas) void toggle(); };
   screen.onpointermove = screen.onpointerdown = show;
-  get("stage-play").onclick = () => get("play").click();
-  document.addEventListener("fullscreenchange", show);
+  document.addEventListener("fullscreenchange", layout);
   document.addEventListener("keydown", event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.repeat ||
         (event.target as HTMLElement).closest("textarea,input,select,dialog,.debugger")) return;

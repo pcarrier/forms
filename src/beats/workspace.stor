@@ -5,6 +5,7 @@
   #c "Keep definitions first for evaluation. Put the music first on the page."
   max-blocks #u32 64
   supplied { }
+  shown { }
   slider-values { } slider-bindings { }
   channels [ "kick" "snare" "hat" "air" "bass" "chord" "pluck" ]
   muted { } solo ""
@@ -151,22 +152,23 @@
     editor-input
     { preset "" link #u pages { } drafts { } lines [ ] position #n
       active [ ] active-order [ ] sounding [ ] owner "" candidate [ ] cursor #i64 0
-      playing #f resuming #f current { } queued #u serial #i64 0
+      playing #f resuming #f seeking #u current { } queued #u serial #i64 0
       slider-groups [ ]
       writing #u preparing #u watching #u focus #u problem #u
       slider-values { } slider-bindings { } adjusting #f moved #f }
     'budget >sym setup program-size #i32 65536 + set enter )
   selected? ( owner preset = )
   ready? ( current size #i32 0 > )
-  target ( playing [ current 'next get ] [ cursor ] if )
+  target ( seeking undef? [ playing [ current 'next get ] [ cursor ] if ] [ seeking ] if )
+  play-state (
+    [ "text" "play" ] playing resuming | [ "pause" ] [ "play" ] if rpush rpush
+    [ "playing" ] playing resuming | rpush rpush
+    [ "enabled" "play" ] playing resuming | ready? selected? & | rpush rpush )
   controls (
-    [ "text" "play" ] playing [ "stop" ] [ "play" ] if rpush rpush
-    [ "playing" ] playing rpush rpush
-    [ "enabled" "play" ] playing ready? selected? & | rpush rpush
-    [ "enabled" "prev" ] playing ! current 'prev cursor get-or cursor = ! & rpush rpush
-    [ "enabled" "next" ] playing ! ready? & rpush rpush
+    play-state
+    [ "counter" ] cursor rpush current 'prev cursor get-or rpush current 'next cursor get-or rpush
+      current 'bar "bar 0" get-or rpush ready? rpush rpush
     [ "enabled" "add" ] row-count max-blocks < rpush rpush
-    [ "text" "bar" ] current 'bar "" get-or rpush rpush
     [ "text" "tempo" ] current 'tempo "" get-or rpush rpush )
   status ( [ ] swap lpush swap lpush "status" lpush rpush )
   normal ( problem undef? focus undef? & [
@@ -216,6 +218,9 @@
     'candidate put clear-view next-id 'writing put
     target 'destination put candidate execution destination #f request )
   replay ( selected? [ active ] [ lines ] if submit )
+  #c "Keep playing the old score until the requested bar validates. Keep
+      submitted edits, but never run text that is still being typed."
+  seek ( 'seeking put submitted submit )
   #c "The following strips always come from the next validated score, including
       while stopped. Follow the score's own next-bar rule across loops."
   prepare ( next-id 'preparing put active active-order current 'next get #f request )
@@ -257,6 +262,10 @@
     ] if )
   accept (
     destination target = ! moved | [ candidate submit ] [
+      seeking undef? ! [
+        playing [ #t 'resuming put silence ] when
+        destination 'cursor put #u 'seeking put
+      ] when
       candidate 'active put execution 'active-order put preset 'owner put [ ] 'candidate put
       #u 'writing put #u 'preparing put #u 'problem put dirty
       accept-sliders
@@ -289,7 +298,8 @@
   rejected (
     id writing = [
       moved [ adjusting [ adjust-now ] [ candidate submit ] if ] [
-        #u 'writing put #f 'adjusting put #f 'resuming put [ ] 'candidate put fail
+        #u 'writing put #f 'adjusting put #u 'seeking put [ ] 'candidate put
+        resuming [ #f 'resuming put play-state ] when fail
       ] if
     ] when
     id preparing = [
@@ -323,7 +333,7 @@
   #c "Each shared URL has independent drafts, including code never submitted."
   remember ( drafts preset edits 'values slider-values set 'bindings slider-bindings set set 'drafts put )
   open-piece (
-    'preset put clear-view #u 'problem put #f 'resuming put [ ] 'slider-groups put
+    'preset put clear-view #u 'problem put #u 'seeking put #f 'resuming put [ ] 'slider-groups put
     playing ! [ #i64 0 'cursor put ] when
     drafts preset rot get-or
     dup 'values { } get-or 'slider-values put
@@ -340,7 +350,7 @@
     [ "hidden" "sing-tip" ] preset "voices" = ! rpush rpush
     "loading…" "" status controls lines submit )
   silence (
-    #f 'playing put #n 'position put #u 'queued put #u 'preparing put #i64 0 'cursor put
+    #f 'playing put #n 'position put #u 'queued put #u 'preparing put #u 'seeking put
     [ "stop" ] rpush )
   open-link (
     link undef? ! [
@@ -388,7 +398,7 @@
           slider-bindings swap dissoc 'slider-bindings put
         ] each ] [ drop ] if ] each
         playing resuming | 'resuming put
-        swap cursor swap silence swap 'cursor put
+        swap silence
         { } 'current put "" 'owner put [ ] 'active put [ ] 'active-order put
         #u 'problem put [ "remove" ] index rpush rpush
         [ "hidden" "seed-tip" #t ] rpush
@@ -401,11 +411,19 @@
     current 'next get 'cursor put queued 'current put #u 'queued put active 'sounding put
     paint controls normal prepare )
   boundary ( playing queued undef? ! & [ advance ] when )
+  #c "The scheduler can be ahead of the downbeat. Pause and step relative
+      to the bar the listener sees, even when its label is custom text."
+  pause (
+    #f 'resuming put
+    playing [ silence shown 'bar cursor get-or seek normal ] when
+    play-state )
   play (
-    playing [ silence controls replay ] [
+    playing resuming | [ pause ] [
       ready? selected? & [
-        #t 'playing put [ "start" ] rpush controls normal
-        queued undef? preparing undef? & [ prepare ] when
+        seeking undef? [
+          #t 'playing put [ "start" ] rpush controls normal
+          queued undef? preparing undef? & [ prepare ] when
+        ] [ #t 'resuming put play-state ] if
       ] when
     ] if )
   shortcut (
@@ -434,11 +452,13 @@
     'run [ lines submit ]
     'play [ play ]
     'volume [ [ "volume" ] level >f64 #f64 100 / rpush rpush ]
-    'stop [ #f 'resuming put playing [ silence controls replay ] when ]
+    'stop [ pause ]
     'audio-error [ silence controls "Audio unavailable in this browser." "error" status ]
-    'prev [ current 'prev get 'cursor put replay ]
-    'next [ selected? writing undef? & queued undef? ! &
-            [ clear-view advance ] [ current 'next get 'cursor put replay ] if ]
+    'seek [ bar kind I64Kind = [ bar #i64 0 >= bar #i64 4294967295 <= & [ bar seek ] when ] when ]
+    'rewind [ #i64 0 seek ]
+    'prev [ shown 'prev current 'prev get get-or seek ]
+    'next [ playing ! selected? & writing undef? & queued undef? ! &
+            [ clear-view advance ] [ shown 'next current 'next get get-or seek ] if ]
     'tick [ playing [ poll ] when ]
     'resolved [ resolved ]
     'rejected [ rejected ]

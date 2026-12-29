@@ -9,6 +9,8 @@ import { highlightForm } from "./syntax";
 
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const status = get<HTMLOutputElement>("status");
+const seek = get<HTMLInputElement>("seek");
+let shown = { bar: 0, prev: 0, next: 0 };
 const presets = get<HTMLSelectElement>("presets");
 const names = [...presets.options].map(option => option.value).filter(Boolean);
 const music = (name: string) => source("/sources/src/beats/" + name + ".stor");
@@ -47,6 +49,7 @@ type Row = [index: number, text: string, block: View, group: string];
 type Command =
   | ["page", string, Row[]] | ["add", Row, number] | ["remove", number] | ["changed", number, boolean] | ["dirty", ...boolean[]]
   | ["status", string, string] | ["text", string, string] | ["enabled", string, boolean] | ["playing", boolean]
+  | ["counter", number, number, number, string, boolean]
   | ["render", number, number, boolean, string, number[]] | ["present"] | ["queue", string?, number[]?]
   | ["repeat", string] | ["advance", boolean] | ["hits", [number, number][]]
   | ["mix", string[], string] | ["position", number] | ["paint", ...number[]] | ["inspect", number] | ["error", number, string]
@@ -310,6 +313,14 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
         }
         break;
       case "playing": get("play").classList.toggle("playing", cmd[1]); break;
+      case "counter": player.display.show(() => {
+        const [, bar, prev, next, label, ready] = cmd;
+        shown = { bar, prev, next };
+        get("bar").textContent = label;
+        if (document.activeElement !== seek) seek.valueAsNumber = bar;
+        get("prev").disabled = !ready || prev === bar;
+        get("next").disabled = get("rewind").disabled = seek.disabled = !ready;
+      }); break;
       case "render": render(cmd[1], cmd[2], cmd[3], cmd[4], cmd[5]); break;
       case "present":
         notes.present(frame!);
@@ -377,9 +388,32 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
 }
 
 presets.onchange = () => dispatch("select", { requested: presets.value });
-for (const id of ["run", "play", "prev", "next", "share", "reset"]) {
+for (const id of ["run", "share", "reset"]) {
   get(id).onclick = () => dispatch(id);
 }
+for (const id of ["play", "rewind", "prev", "next"]) {
+  get(id).onclick = () => dispatch(id, { shown });
+}
+// While typing, let downbeats update the label behind the field. Leaving
+// an untouched field must never jump back to the bar where editing began.
+let edited = false;
+seek.onfocus = () => {
+  edited = false;
+  seek.select();
+};
+seek.oninput = () => { edited = true; };
+seek.onkeydown = event => {
+  if (event.key !== "Escape" && event.key !== "Enter") return;
+  event.preventDefault();
+  event.stopPropagation();
+  edited = event.key === "Enter";
+  if (!edited || seek.reportValidity()) seek.blur();
+};
+seek.onblur = () => {
+  const bar = seek.valueAsNumber;
+  if (edited && seek.validity.valid) dispatch("seek", { bar });
+  seek.valueAsNumber = shown.bar;
+};
 get("concert")?.addEventListener("click", () => {
   const [[, edits]] = workspace.event<["share", [string, string][]][]>("share");
   location.assign("/concert#" + new URLSearchParams(edits));
@@ -390,7 +424,7 @@ volume.oninput = syncVolume;
 syncVolume();
 window.addEventListener("pagehide", () => {
   player.stopAudition();
-  dispatch("stop");
+  dispatch("stop", { shown });
 });
 document.addEventListener("keydown", event => {
   if (picker.open || event.target instanceof Element && event.target.closest(".debugger")) return;
@@ -403,7 +437,7 @@ document.addEventListener("keydown", event => {
   event.preventDefault();
   if (action === "stop") player.stopAudition();
   if (action === "block") runBlock(index);
-  else dispatch(action);
+  else dispatch(action, { shown });
 });
 
 function navigate() {

@@ -1,7 +1,9 @@
 import { highlighted, highlightForm } from "./syntax";
 
 export async function source(path: string) {
-  const response = await fetch(path, { mode: "same-origin" });
+  // Source URLs stay stable across releases. Revalidate before pairing
+  // a cached Form program with the current browser controls.
+  const response = await fetch(path, { mode: "same-origin", cache: "no-cache" });
   if (!response.ok) throw Error("Could not load " + path);
   return response.text();
 }

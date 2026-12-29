@@ -408,7 +408,7 @@ to see the generated code.
 Try [Jam](https://formic.id/beats#preset=jam). Press **play** and **expand**
 to watch the notes light up in the code. Replace the first `X` in the kick
 with `[ x x ]` and press Ctrl or Command + Enter. The current and next bars
-sit above each block’s title and controls, even when stopped or folded.
+sit above each block’s title and controls, even when paused or folded.
 The next bar slides in from the right on the downbeat. When the two bars
 won’t fit side by side, the next bar appears below and slides up instead.
 
@@ -441,6 +441,13 @@ until you leave the page. **Blank** starts silent with a
 tempo slider, A minor and a kit of seven sounds. Choose **+ block** and
 pick **Groove · Night drive**, then press **play**. Playback starts at
 100% volume.
+
+In Beats and Concert, click the bar counter, type a number and press
+Enter to jump there, even during playback. Escape cancels the edit.
+Use **‹** and **›** to follow the score’s previous and next bars.
+**Pause** keeps the bar you hear. **Play** starts it again from its
+first beat. **Rewind** goes to bar 0 and keeps playing if you were
+already playing. Concert has the same controls in fullscreen.
 
 Use **+** above any music block to insert there. **+ block** appends
 at the end of the music. Type to filter the [81 premade blocks](src/beats/blocks.stor)
@@ -482,7 +489,7 @@ The two bootstrap blocks that load STORK and the notebook stay in place.
 Click a voice to mute it. Shift-click to solo it, or turn on **solo**
 and tap the voice. Click **all** to restore the full mix. These listening
 controls reset on a preset change and stay out of shared links. Use
-Alt + Enter to toggle playback and Ctrl or Command + . to stop.
+Alt + Enter to toggle playback and Ctrl or Command + . to pause.
 
 Choose a piece to edit its tempo, scale, progression and sections. Each
 pattern has its own playhead. The instrument blocks show the layers that
@@ -661,7 +668,7 @@ or `sing`. Each note takes one syllable. A rest leaves the text in place.
 Separate syllables with hyphens to guide the English spelling rules.
 Inspect `"hello, world" lyric-words` to see how a line will split.
 The words light up in time with the audio. The meters show the preview's
-peak spectrum when stopped and the vocal output during playback.
+peak spectrum when paused and the vocal output during playback.
 
 Try this as a new block in **blank**. Swap `sing` for `chant` to send
 the same line through the vocoder.

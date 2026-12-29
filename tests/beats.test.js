@@ -1514,6 +1514,87 @@ test("the following bar is ready while stopped, follows a loop and becomes the c
   expect(command(back, "render")[3]).toContain("bar #u32 1");
 });
 
+function resolveBar(ws, batch, bar, controls = {}) {
+  const [id] = command(batch, "render");
+  return ws.event("resolved", { id, info: {
+    ...info, bar: "bar " + bar, prev: Math.max(0, bar - 1), next: bar + 1, ...controls,
+  } });
+}
+
+test("live seeks keep playing until the submitted score validates and leave newer drafts alone", async () => {
+  const ws = await editor(), index = prelude.length + 3;
+  const initial = navigate(ws);
+  const ready = resolveBar(ws, initial, 0);
+  ws.event("play");
+  change(ws, index, "five heartbeat");
+  const edit = ws.event("run");
+  change(ws, index, "unfinished");
+  const seek = ws.event("seek", { bar: 401 });
+  expect(command(seek, "stop")).toBeUndefined();
+  expect(command(seek, "render")[3]).toBe(ws.call("compile", {
+    lines: page(initial).lines.with(index, "five heartbeat"), bar: 401, inspecting: false,
+  }));
+  expect(resolveBar(ws, edit, 1)).toEqual([]);
+  expect(command(ws.event("tick", { now: 0 }), "hits")).toEqual([[[0, 0.025]]]);
+  const jumped = resolveBar(ws, seek, 401);
+  expect(command(jumped, "stop")).toBeDefined();
+  expect(command(jumped, "position")).toEqual([401]);
+  expect(command(jumped, "start")).toBeDefined();
+  expect(command(jumped, "dirty")[index]).toBe(true);
+  expect(command(jumped, "render")[3]).toContain("bar #u32 402");
+  expect(resolveBar(ws, ready, 1)).toEqual([]);
+  const rewind = ws.event("rewind");
+  expect(command(rewind, "render")[3]).toContain("bar #u32 0");
+  expect(command(resolveBar(ws, rewind, 0), "start")).toBeDefined();
+});
+
+test("pause and stepping follow the visible bar while the scheduler is already across a loop", async () => {
+  const ws = await editor();
+  resolveBar(ws, navigate(ws), 0);
+  const shown = { bar: 37, prev: 29, next: 2 };
+  const controls = { bar: "Bridge", prev: 29, next: 2 };
+  const bridge = resolveBar(ws, ws.event("seek", { bar: 37 }), 37, controls);
+  expect(command(bridge, "counter")).toEqual([37, 29, 2, "Bridge", true]);
+  resolveBar(ws, bridge, 2);
+  ws.event("play");
+  ws.event("tick", { now: 0 });
+  expect(command(ws.event("tick", { now: 0.1 }), "position")).toEqual([2]);
+  expect(command(ws.event("prev", { shown }), "render")[3]).toContain("bar #u32 29");
+  const next = ws.event("next", { shown });
+  expect(command(next, "render")[3]).toContain("bar #u32 2");
+  const pause = ws.event("play", { shown });
+  expect(command(pause, "stop")).toBeDefined();
+  expect(command(pause, "render")[3]).toContain("bar #u32 37");
+  expect(resolveBar(ws, next, 2)).toEqual([]);
+  expect(command(resolveBar(ws, pause, 37, controls), "start")).toBeUndefined();
+  expect(ws.event("tick", { now: 1 })).toEqual([]);
+  const resume = ws.event("play");
+  expect(command(resume, "counter")[0]).toBe(37);
+  expect(command(resume, "start")).toBeDefined();
+  resolveBar(ws, ws.event("stop"), 37, controls);
+  const rewound = resolveBar(ws, ws.event("rewind"), 0);
+  expect(command(rewound, "position")).toEqual([0]);
+  expect(command(rewound, "start")).toBeUndefined();
+});
+
+test("seeks accept the full #u32 range and preserve playback on invalid, stale or failed jumps", async () => {
+  const ws = await editor();
+  const ready = resolveBar(ws, navigate(ws), 0);
+  resolveBar(ws, ready, 1);
+  ws.event("play");
+  for (const bar of [-1, 0.5, 4294967296, "3", null]) expect(ws.event("seek", { bar })).toEqual([]);
+  const last = ws.event("seek", { bar: 4294967295 });
+  expect(command(last, "render")[3]).toContain("bar #u32 4294967295");
+  const [id] = command(ws.event("seek", { bar: 0 }), "render");
+  expect(resolveBar(ws, last, 4294967295, { next: 0 })).toEqual([]);
+  const failed = ws.event("rejected", { id, index: prelude.length, message: "broken" });
+  expect(command(failed, "error")).toEqual([prelude.length, "broken"]);
+  expect(command(failed, "stop")).toBeUndefined();
+  ws.event("tick", { now: 0 });
+  expect(command(ws.event("tick", { now: 0.1 }), "position")).toEqual([1]);
+  expect(command(ws.event("run"), "render")[3]).toContain("bar #u32 2");
+});
+
 test("a broken following bar previews the repeat without replacing the current score", async () => {
   const ws = await editor();
   const ready = ws.event("resolved", { id: command(navigate(ws), "render")[0], info });
