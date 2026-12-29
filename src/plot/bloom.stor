@@ -1,0 +1,10 @@
+[ angle 0 45 0.1 "°" ] #f64 8 slider
+[ petals 1 100 1 ] #u32 45 slider
+[ sides 3 24 1 ] #u32 16 slider
+
+petals [
+  [ #u32 1 jump
+    #u32 1 sides polygon
+  ] branch
+  angle turn
+] repeat

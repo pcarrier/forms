@@ -5,6 +5,7 @@ import STORM from "./storm";
 const help = {
   life: "Life waits between frames while the debugger is open. Run advances one frame.",
   beats: "Step restarts a finished bar. Run finishes the current bar.",
+  plot: "Step through the plot program to see pen commands build up on the stack. Run finishes it. Step again to replay it.",
   ants: "Step through this ant’s next decision. Run finishes it. Step again to replay it.",
 };
 

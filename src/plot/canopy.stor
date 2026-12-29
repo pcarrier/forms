@@ -1,0 +1,18 @@
+[ angle 0 90 1 "°" ] #f64 32 slider
+[ depth 0 10 1 ] #u32 9 slider
+[ right 0.3 1 0.01 ] #f64 0.65 slider
+[ left 0.3 1 0.01 ] #f64 0.76 slider
+
+def grow (
+  { } swap 'd >sym swap set
+      swap 'n >sym swap set enter
+  d forward
+  n #u32 0 > [
+    [ angle turn
+      n #u32 1 - d right * grow
+    ] branch
+    angle #f64 -0.8 * turn
+    n #u32 1 - d left * grow
+  ] when leave
+)
+depth #f64 1 grow

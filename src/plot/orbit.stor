@@ -1,0 +1,14 @@
+[ angle 0 180 0.1 "°" ] #f64 72.5 slider
+[ rings 1 80 1 ] #u32 55 slider
+[ drift 0 1 0.01 ] #f64 0.16 slider
+
+def ring (
+  #u32 1 #u32 24 polygon
+)
+
+rings [
+  [ i >f64 drift * jump
+    ring
+  ] branch
+  angle turn
+] repeat

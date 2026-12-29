@@ -1,0 +1,44 @@
+#c "Angles in degrees, clockwise from north. Fold a turn into the
+    interval from -90 to 90 before evaluating sin(x) through x^13."
+{
+  sine (
+    dup #f64 360 / >i64 >f64 #f64 360 * -
+    dup #f64 0 < [ #f64 360 + ] when
+    dup #f64 270 > [ #f64 360 - ] [
+      dup #f64 90 > [ #f64 180 swap - ] when
+    ] if
+    #f64 0.017453292519943295 *
+    dup dup * #f64 1.6059043836821613e-10
+    over * #f64 2.505210838544172e-8 -
+    over * #f64 2.7557319223985893e-6 +
+    over * #f64 0.0001984126984126984 -
+    over * #f64 0.008333333333333333 +
+    over * #f64 0.16666666666666666 -
+    swap * #f64 1 + * )
+} enter
+
+#c "The stack holds a vector of SVG strokes and a pen [x y heading].
+    A branch remembers only the pen. Its strokes stay on the page."
+{
+  repeat each-index
+  turn ( >f64 over #u8 2 get + #u8 2 swap set )
+  branch ( { } 'saved >sym #u8 3 pick set enter eval drop saved leave )
+  heading ( origin #u8 2 get )
+  jump (
+    { } swap >f64 'stride >sym swap set swap 'origin >sym swap set enter
+    [ ] origin #u8 0 get heading sine stride * + rpush
+        origin #u8 1 get heading #f64 90 + sine stride * - rpush
+        heading rpush leave )
+  #c "Keep full precision in the pen. Use 10,000 SVG units per step."
+  coord ( #f64 10000 * >i64 >str )
+  point ( dup #u8 0 get coord " " + swap #u8 1 get coord + )
+  forward (
+    over swap jump
+    { } swap 'end >sym swap set swap 'start >sym swap set enter
+    "M" start point + "L" + end point + rpush end leave )
+  polygon (
+    { } swap 'sides >sym swap set swap 'edge >sym swap set enter
+    sides [ edge forward #f64 360 sides >f64 / turn ] repeat leave )
+} enter
+
+[ ] [ #f64 0 #f64 0 #f64 0 ]

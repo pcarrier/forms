@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en" class="plot">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Form Plotter · formic.id</title>
+    <meta name="description" content="Draw with a few lines of Form. Bend a spiral, grow a tree, trace every stroke and save your drawing as an SVG." />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/plot.css" />
+  </head>
+  <body>
+    <a href="/">formic.id</a>
+    <h1>Form Plotter</h1>
+    <div id="examples" role="group" aria-label="Example programs"></div>
+    <template id="sample">
+      <button>
+        <svg aria-hidden="true"><path fill="none" stroke-linecap="round"/></svg>
+        <span></span>
+      </button>
+    </template>
+    <main>
+      <section aria-label="Drawing">
+        <div class="paper">
+          <svg id="art" xmlns="http://www.w3.org/2000/svg" width="800" height="600" role="img" aria-label="Plotter drawing">
+            <defs>
+              <linearGradient id="ink" gradientUnits="userSpaceOnUse">
+                <stop offset="0"/><stop offset="0.5"/><stop offset="1"/>
+              </linearGradient>
+            </defs>
+            <path fill="none" stroke="url(#ink)" stroke-linecap="round"/>
+            <circle fill="white" r="0"/>
+          </svg>
+        </div>
+        <div class="transport">
+          <button id="play" disabled>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1l11 7-11 7z"/></svg>
+            <span>Trace</span>
+          </button>
+          <input type="range" id="seek" min="0" aria-label="Strokes drawn" disabled />
+          <span id="progress"></span>
+        </div>
+      </section>
+      <aside>
+        <div class="row">
+          <h2><label for="code">Program</label></h2>
+          <span id="status" role="status">Loading…</span>
+          <button id="reset" title="Restore the original code, settings and ink">
+            <svg viewBox="0 0 20 20"><path d="M3 3v6h6M3 9a7 7 0 1 1 1 5"/></svg>
+            Reset
+          </button>
+        </div>
+        <div class="editor">
+          <textarea id="code" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-describedby="hint error"></textarea>
+        </div>
+        <p id="error" role="alert"></p>
+        <p id="hint"></p>
+        <div id="sliders" class="controls"></div>
+        <template id="slider">
+          <label><span></span><input type="range" /></label>
+          <input type="number" />
+          <span></span>
+        </template>
+        <div class="inks">
+          <span>Ink</span>
+          <div id="inks" role="group" aria-label="Ink colors"></div>
+        </div>
+        <div class="actions">
+          <button id="share" disabled>
+            <svg viewBox="0 0 20 20"><path d="M8 6l2-2a4.25 4.25 0 0 1 6 6l-2 2M12 14l-2 2a4.25 4.25 0 0 1-6-6l2-2M7 13l6-6"/></svg>
+            <span>Copy link</span>
+          </button>
+          <button id="save" disabled>
+            <svg viewBox="0 0 20 20"><path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>
+            Save SVG
+          </button>
+        </div>
+        <details class="guide">
+          <summary>Plotter words</summary>
+          <p>Start facing up. Put a number before a word, as in <code>#u32 10 forward</code>.</p>
+          <dl>
+            <dt>forward</dt><dd>Draw a line this long.</dd>
+            <dt>jump</dt><dd>Move without drawing.</dd>
+            <dt>turn</dt><dd>Rotate clockwise in degrees. Use a negative number to turn left.</dd>
+            <dt>repeat</dt><dd>Run a block of code. <code>i</code> counts from zero.</dd>
+            <dt>branch</dt><dd>Run a block, then return to the same position and direction.</dd>
+            <dt>polygon</dt><dd>Give a side length and number of sides.</dd>
+            <dt>slider</dt><dd>Bind a name to an adjustable number.</dd>
+          </dl>
+          <p>To add a slider, put its name, minimum, maximum, step and optional unit in brackets. Then give its type and starting value.</p>
+          <pre>[ twist -90 90 0.5 "°" ] #f64 15 slider
+twist turn</pre>
+          <p>Use <code>#f64</code> for decimals, <code>#i32</code> for integers or <code>#u32</code> for nonnegative integers.</p>
+          <p>Try a square</p>
+          <pre>#u32 4 [
+  #u32 10 forward
+  #u32 90 turn
+] repeat</pre>
+        </details>
+      </aside>
+    </main>
+    <details class="sources">
+      <summary>Sources</summary>
+      <div><span>Form ·</span> <a href="/stork.stor">stork.stor</a></div>
+      <!-- plot sources -->
+    </details>
+    <details class="debugger">
+      <summary>Interactive VM debugger</summary>
+      <div></div>
+    </details>
+    <script type="module" src="/src/plot.ts"></script>
+  </body>
+</html>

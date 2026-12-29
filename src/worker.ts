@@ -88,9 +88,10 @@ let ready = createVM().then((vm) => {
     run();
   }
 
-  // Untrusted notebook programs run in their own worker with browser
+  // Untrusted edits run in their own worker with browser
   // bindings disabled. Reset all stacks, including the stream after a fault.
-  let music = "";
+  let lastProgram = "";
+  let budget = 500000;
   let halted = true;
   function load(program: string) {
     vm.deFault(0);
@@ -99,7 +100,7 @@ let ready = createVM().then((vm) => {
     vm.recv(0, 0, program);
   }
 
-  function play(count = 500000) {
+  function play(count = budget) {
     vm.advance(0, count);
     const state = readState();
     halted = state[1][1] === "HALT";
@@ -107,22 +108,25 @@ let ready = createVM().then((vm) => {
   }
 
   function evaluate(id: number, program: string) {
-    music = program;
+    lastProgram = program;
     load(program);
     const [, , , , error, , stack] = play();
     self.postMessage({ id, stack, error: halted ? undefined : error[1] || "Too many instructions." });
   }
 
   let started = false;
-  return async (data: Commands | Debug | { sources: string[] } | { id: number; program: string }) => {
+  return async (data: Commands | Debug | { sources: string[] } | { id: number; program: string; mode: "beats" | "plot" }) => {
     if ("debug" in data) return debug(data, count => {
-      // The completed bar stays inspectable until a step replays its exact input.
-      if (halted && music) load(music);
+      // The result stays inspectable until a step replays its exact input.
+      if (halted && lastProgram) load(lastProgram);
       play(count);
     });
-    if ("program" in data) return evaluate(data.id, data.program);
-    // The notebook supplies its own editable stork. Life and the playground
-    // use the same plain source linked on the site.
+    if ("program" in data) {
+      budget = data.mode === "plot" ? 2000000 : 500000;
+      return evaluate(data.id, data.program);
+    }
+    // Beats and Plotter supply Stork with the program. Life and the
+    // playground use the same plain source linked on the site.
     if (!started) {
       const response = await fetch("/stork.stor");
       if (!response.ok) throw Error("Could not load stork.stor");

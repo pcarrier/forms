@@ -9,7 +9,7 @@ The STORM VM is written in WebAssembly Text (WAT). The build assembles
 it with Binaryen. Run `pnpm build` for the static site in `dist/` and
 `pnpm preview` to serve it locally. Restart the dev server after editing WAT.
 
-The homepage links to four independent pages.
+The homepage links to five independent pages.
 
 - `/toy` opens the interactive VM with examples, stepping and stack inspection.
   Try [fizzbuzz](src/examples/fizzbuzz.stor) to see how `cond` handles
@@ -49,14 +49,54 @@ The homepage links to four independent pages.
   Yellow crumbs travel home along the glowing pheromone trails. Choose
   **Inspect** and click an ant to pause the colony and step through its
   next decision in the VM. Escape closes the inspector.
+- `/plot` draws six editable Form sketches with a programmable pen.
+  In [Vortex](src/plot/vortex.stor), change the angle from 91° to 90°
+  to unwind the pinwheel into a square spiral. Press **Trace** to watch
+  the pen or drag the timeline to see any stroke.
 
-Open **Interactive VM debugger** at the bottom of `/life` or `/beats` to
+Open **Interactive VM debugger** at the bottom of `/life`, `/beats` or `/plot` to
 inspect the running page’s VM. Expand entries in **Contexts**, **Data**
 and **Stream**. Set an instruction count and press **step** to advance.
 On `/life`, opening the debugger holds the simulation between frames.
 Press **run** to advance to the next frame or close the debugger to
 resume normal timing. On `/beats`, the debugger shows the most recent
 bar. **Step** replays a finished bar from the start. **Run** finishes it.
+On `/plot`, step through the most recent sketch to see SVG strokes accumulate
+on the data stack beside the pen's position and heading.
+
+### Drawing with Form Plotter
+
+The sliders are part of the program. Try this in the editor.
+
+```stor
+[ angle 0 180 0.1 "°" ] #f64 91 slider
+[ lines 1 1200 1 ] #u32 280 slider
+
+lines [
+  i #u32 1 + forward
+  angle turn
+] repeat
+```
+
+In the quotation before [`slider`](src/plot/sliders.stor), give a name,
+minimum, maximum, step and optional unit. The typed default determines
+the variable's type. Use `#f64` for decimals, `#i32` for signed integers or
+`#u32` for nonnegative integers. Changing a declaration restores its default.
+Other edits keep the current slider values.
+
+The pen starts facing up. `repeat` counts from zero in `i`. Each pass draws
+a longer line and turns clockwise. Negative angles turn left. In
+[Canopy](src/plot/canopy.stor), `branch` saves the pen, runs a quotation,
+then restores the position and heading while keeping the new strokes.
+
+The [pen library](src/plot/pen.stor) calculates rotations and emits SVG
+path segments in a worker with browser bindings disabled. The
+[workspace](src/plot/workspace.stor) keeps a draft per example, fits the
+drawing, controls playback and prepares shared links. Edits run live with
+limits of 4 KiB and two million VM instructions. A failed edit leaves the
+last drawing visible. **Reset** restores the selected example.
+**Copy link** includes code edits, slider values and ink in the URL fragment.
+**Save SVG** downloads the complete drawing even while tracing.
 
 ### Teaching the ants to forage
 

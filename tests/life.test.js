@@ -74,7 +74,19 @@ test("the homepage opens Form Ants with links to each program, simulation and de
   ]));
 });
 
-test("Beats links to its STOR controller without duplicating editable blocks", () => {
+const plotPrograms = ["pen", "sliders", "workspace", "vortex", "bloom", "shell", "orbit", "canopy", "dragon"]
+  .map(name => "src/plot/" + name + ".stor");
+
+test("Form Plotter opens from the homepage and links to the original sketches", () => {
+  expect(files.get("index.html").source).toContain('href="/plot"');
+  const page = files.get("plot.html").source;
+  expect(page).toMatch(/<body>\s*<a href="\/">formic\.id<\/a>\s*<h1>Form Plotter<\/h1>/);
+  const links = checkLinks(page.match(/<details class="sources">(.*?)<\/details>/s)[1]);
+  expect(links.filter(path => path.endsWith(".stor"))).toEqual(["stork.stor", ...plotPrograms.map(p => "sources/" + p)]);
+  expect(links).toEqual(expect.arrayContaining(["sources/src/evaluate.ts", "sources/src/debugger.tsx", "sources/src/plot.ts"]));
+});
+
+test("Beats and Plotter publish their STOR files once", () => {
   const html = files.get("beats.html").source;
   const presets = html.match(/<div id="presets"[^>]*>(.*?)<\/div>/s)[1];
   const buttons = [...presets.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(match => match[1]);
@@ -86,7 +98,7 @@ test("Beats links to its STOR controller without duplicating editable blocks", (
   const programs = ["workspace", "notebook", "library", "sound", "perform", "plots", ...buttons]
     .map(name => `src/beats/${name}.stor`);
   expect([...files.keys()].filter(file => file.endsWith(".stor")).sort())
-    .toEqual(programs.map(path => `sources/${path}`).sort());
+    .toEqual([...programs, ...plotPrograms].map(path => `sources/${path}`).sort());
   for (const path of programs) {
     expect(Buffer.from(files.get(`sources/${path}`).source), path).toEqual(readFileSync(path));
   }
@@ -104,7 +116,7 @@ test("Beats shows the page, editor and audio sources and folds the runtime", () 
     "sources/src/beats.ts", "sources/src/beats/workspace.stor", "sources/src/synth.ts",
   ].sort());
   expect(checkLinks(runtime)).toEqual([
-    "sources/src/sap.ts", "sources/src/worker.ts", "sources/wat/runtime.js",
+    "sources/src/evaluate.ts", "sources/src/sap.ts", "sources/src/worker.ts", "sources/wat/runtime.js",
     "sources/src/debug.ts", "sources/src/debugger.tsx", "sources/src/storm.tsx", "sources/src/sap-view.tsx",
     "sources/wat/storm.wat", "sources/wat/form.wat", "sources/wat/heap.wat",
     "sources/wat/numeric.wat", "sources/wat/stor.wat", "sources/wat/snapshot.wat",
@@ -120,6 +132,9 @@ test("the browser loads Form files without embedding copies in JavaScript", () =
   expect(code).not.toContain("layer-defaults {");
   expect(code).not.toContain("homeward leave-trail");
   expect(code).not.toContain("forward forward forward");
+  expect(code).not.toContain("~sliders~");
+  expect(code).not.toContain("accept-controls (");
+  expect(code).not.toContain("] #f64 91 slider");
   expect(code).toContain("/stork.stor");
 });
 
