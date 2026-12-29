@@ -17,3 +17,4 @@ jobs:
         pnpm test:wat
         pnpm test:compiler
         pnpm pack:compiler
+        pnpm pack:storm

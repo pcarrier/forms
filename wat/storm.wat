@@ -9,6 +9,8 @@
 (global $faultMsg (mut i32) (i32.const 0))
 (global $boundCount (mut i32) (i32.const 0))
 (global $commands (mut i32) (i32.const 0))
+(global $callContexts (mut i32) (i32.const 0))
+(global $callStop (mut i64) (i64.const 0))
 
 (func $fault (param $s i32)
   global.get $status i32.const 1 i32.ne if
@@ -611,12 +613,12 @@
   local.get $step global.set $step)
 
 (func $advance (param $slot i32) (param $steps i32)
-  (local $stop i64)
   local.get $slot if return end
+  i64.const -1 global.get $step local.get $steps i64.extend_i32_u i64.add
+  local.get $steps i32.const 0 i32.lt_s select call $advanceUntil)
+(func $advanceUntil (param $stop i64)
   global.get $status i32.const 1 i32.eq if return end
   i32.const 0 global.set $status
-  global.get $step local.get $steps i64.extend_i32_u i64.add local.set $stop
-  local.get $steps i32.const 0 i32.lt_s if i64.const -1 local.set $stop end
   block $end loop $more
     global.get $stream call $len i32.eqz br_if $end
     global.get $step local.get $stop i64.ge_u if return end
@@ -643,6 +645,7 @@
   call $vec global.set $stream
   call $vec global.set $contexts
   i32.const 0 global.set $ioContexts
+  i32.const 0 global.set $callContexts
   call $vec global.set $shadow
   call $map global.set $symbols)
 (func (export "status") (result i32) global.get $status)
@@ -696,6 +699,13 @@
 (export "real" (func $numReal))
 (export "bytes" (func $bytes))
 (export "empty" (func $empty))
+(export "addItem" (func $vpush))
+(export "setItem" (func $mset))
+(export "item" (func $vget))
+(export "number" (func $num))
+(export "boolean" (func $bool))
+(func (export "double") (param $x f64) (result i32)
+  i32.const 48 local.get $x i64.reinterpret_f64 call $num)
 (func (export "error") (result i32) global.get $faultMsg)
 (func (export "fail") (param $p i32) (param $n i32)
   local.get $p local.get $n call $str call $fault)
@@ -738,6 +748,49 @@
 (func (export "result") (param $slot i32) (result i32)
   local.get $slot if i32.const 0 return end
   call $checkHeap global.get $data call $result)
+
+;; Named calls own a fresh stack and stream. The saved scopes stay rooted
+;; across collection, even while a host promise suspends the instruction.
+(func (export "invoke") (param $name i32) (param $args i32) (param $steps i32) (result i32)
+  i32.const 0 global.set $status
+  i32.const 0 global.set $faultMsg
+  local.get $args global.set $data
+  call $vec global.set $stream
+  global.get $stream local.get $name call $venqueue
+  global.get $contexts call $vclone global.set $callContexts
+  global.get $step local.get $steps i64.extend_i32_u i64.add global.set $callStop
+  i32.const 0 call $resumeCall)
+
+(func $rollbackCall
+  global.get $callContexts global.set $contexts
+  i32.const 0 global.set $callContexts
+  call $vec global.set $shadow
+  call $invalidate)
+
+(func (export "cancelCall")
+  global.get $callContexts if
+    call $rollbackCall
+    call $vec global.set $stream
+    i32.const 2 global.set $status
+  end)
+
+;; Host results are already data. Only the named word and the remaining
+;; stream can execute. A resume keeps the original absolute step limit.
+(func $resumeCall (export "resumeCall") (param $value i32) (result i32)
+  global.get $callContexts i32.eqz if unreachable end
+  local.get $value if local.get $value call $push end
+  global.get $callStop call $advanceUntil
+  global.get $status i32.const 2 i32.eq if
+    i32.const 0 global.set $callContexts
+  else
+    global.get $status i32.const 3 i32.ne if call $rollbackCall end
+  end
+  global.get $data)
+
+(func (export "resumeProgram") (param $value i32) (param $steps i32)
+  local.get $value if local.get $value call $push end
+  i32.const 0 local.get $steps call $advance)
+
 ;; A synchronous call starts with fresh data and keeps the loaded scopes.
 ;; Parse the literal and the program separately, even when either is empty.
 (func (export "runJSON") (param $p i32) (param $n i32) (param $code i32) (param $len i32)

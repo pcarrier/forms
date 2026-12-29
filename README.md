@@ -1114,23 +1114,36 @@ traversal. Its former internal step `%41` is retired.
 
 ### Calling Form from JavaScript
 
-The browser [entry point](form.js) and [compiler package](compiler/npm/README.md)
-provide two ways to call Form. Use `compileFunction` for repeated calculations
-on named inputs and `createSession` to keep definitions between calls.
+Use `form` from the [browser loader](form.js) or install
+[`@formic.id/storm`](wat/npm/README.md) to run source and saved Wasm
+modules. For compilation, [`@formic.id/compiler`](compiler/npm/README.md)
+includes the same runtime. JavaScript calls Form words as methods.
+Form calls the JavaScript functions you supply by name.
 
 ```js
-import { compileFunction, createSession } from "https://formic.id/form.js";
+import { form } from "https://formic.id/form.js";
 
-const square = await compileFunction("x dup *", { x: "f64" });
-const session = await createSession("def sum-squares ( sq swap sq + )", {
-  words: { sq: x => square({ x }) },
-});
-console.log(session.call("sum-squares", 3, 4)); // 25
+const source = "def sumSquares ( square swap square + )";
+const words = { square: x => x * x };
+const app = await form(source, words);
+console.log(app.sumSquares(3, 4)); // 25
 ```
 
-See the [interop guide](compiler/README.md#javascript-interop) for collections,
-callbacks and state. The [landing page](https://formic.id/#interop) includes
-a score counter that persists across calls.
+The loader interprets source by default. Use
+`await form(source, words, { compiled: true })` to compile it first.
+In an [HTML page](https://formic.id/#embedding), `await form(words)` reads
+inline and external `application/x-stor` scripts in document order.
+The call to `app.sumSquares` stays the same in all three cases.
+
+Each call starts with a fresh stack and keeps the program's definitions.
+A JavaScript callback that returns `undefined` pushes nothing. Return
+`form.undef` to push Form's `#u`.
+
+Calls return synchronously until a JavaScript word returns a Promise.
+Then the call returns a Promise too. Form continues with the resolved
+value on its stack. Await that call before starting another on the same
+session. See the [interop guide](compiler/README.md#javascript-interop)
+for value conversions, asynchronous callbacks and typed functions.
 
 ### Compiling Form to WebAssembly
 
@@ -1149,25 +1162,35 @@ imports `host.parseFloat`. The [emitter](compiler/emit.wat) writes Wasm
 directly. The playground reports when a module includes STORM and how
 many parts of the program it compiled to native Wasm alongside it.
 
-| Example | Output | Calling convention |
+| Example | Output | Result |
 | --- | --- | --- |
-| [factorial](src/examples/factorial.stor) | Typed module with no imports | `run(out, capacity, …inputs)` returns one value. |
-| [fibonacci](src/examples/fibonacci.stor) | Typed module with a recursive Wasm function | `run(0, 0)` returns `75025n`. |
-| [sum](src/examples/sum.stor) | STORM and a native loop in one module | `run()` returns a pointer to a result containing the status, error and data stack. |
+| [factorial](src/examples/factorial.stor) | Typed module with no imports | `2432902008176640000n` |
+| [fibonacci](src/examples/fibonacci.stor) | Typed module with a recursive Wasm function | `75025n` |
+| [sum](src/examples/sum.stor) | STORM and a native loop in one module | A map containing the sum of squares |
 
-With pnpm, compile a file without a checkout using the
-[compiler package](compiler/npm/README.md).
+Save [hello.stor](public/hello.stor) and use the
+[compiler package](compiler/npm/README.md) to build two files with pnpm.
 
 ```sh
 echo 'x dup *' > square.stor
 pnpx @formic.id/compiler square.stor square.wasm x=u32
+pnpx @formic.id/compiler --link hello.stor hello.wasm
 ```
 
-In this module, `instance.exports.run(0, 0, 7)` returns 49. For a library
-of definitions that JavaScript will call later, use
-`pnpx @formic.id/compiler --link hello.stor hello.wasm` with
-[hello.stor](public/hello.stor). Load the result with
-`await runWasm("hello.wasm", words)` from [form.js](form.js).
+Serve both Wasm files alongside your page. The typed module records its
+signature, so `form` can load it as a function. The `--link` option keeps
+STORM and the definitions in `hello.wasm`, so `form` opens a session.
+
+```js
+import { form } from "https://formic.id/form.js";
+
+const square = await form(fetch("square.wasm"));
+console.log(square(7)); // 49
+
+const missions = await form(fetch("hello.wasm"), { random: Math.random });
+console.log(missions.greet("Ada"));
+```
+
 Use `--no-stork` to compile with only opcodes, inputs and your own words.
 
 Try the downloads locally or compile the examples from the repository
@@ -1180,13 +1203,16 @@ pnpm compile src/examples/fibonacci.stor wasm/fibonacci.wasm
 pnpm compile src/examples/sum.stor wasm/sum.wasm
 pnpm exec node --input-type=module <<'JS'
 import { readFileSync } from "node:fs";
+import { form } from "./compiler/npm/index.mjs";
 import createVM from "./wat/runtime.js";
 
-const { instance } = await WebAssembly.instantiate(readFileSync("wasm/factorial.wasm"));
-console.log(instance.exports.run(0, 0)); // 2432902008176640000n
+const factorial = await form(readFileSync("wasm/factorial.wasm"));
+console.log(factorial()); // 2432902008176640000n
 
-const fib = await WebAssembly.instantiate(readFileSync("wasm/fibonacci.wasm"));
-console.log(fib.instance.exports.run(0, 0)); // 75025n
+const fib = await form(readFileSync("wasm/fibonacci.wasm"));
+console.log(fib()); // 75025n
+
+// Inspect the whole stack left by a top-level program.
 const vm = await createVM(readFileSync("wasm/sum.wasm"));
 const [status, error] = JSON.parse(vm.runCompiled());
 if (status[1] !== "HALT") throw Error(error[1] ?? status[1]);
@@ -1197,10 +1223,11 @@ JS
 #### Typed programs
 
 In the factorial loop, `over` and `swap` rearrange references to Wasm
-locals at compile time. The multiplication becomes `i64.mul`. The two
-zeroes in `run(0, 0)` stand for the output buffer address and capacity.
-This program returns a scalar, so it needs no buffer. Try
-[squares](src/examples/squares.stor) for a vector result. The playground
+locals at compile time. The multiplication becomes `i64.mul`. The
+JavaScript loader reads the input names, types and result kinds from
+the module's `form.signature` custom section. It handles the
+[Wasm calling convention](compiler/README.md#typed-calling-convention).
+Try [squares](src/examples/squares.stor) for a vector result. The playground
 reserves 65,536 slots for a typed collection.
 
 The typed compiler returns the whole stack in order, from zero to 1,000
@@ -1320,7 +1347,10 @@ remaining instructions. In the interactive VM, `halt` pauses with the
 remaining stream intact. Press **run** or **step** to resume or use
 `clear-stream` to discard it.
 
-Each instance can bind one host vocabulary until `init()` resets it.
+#### Low-level host bindings
+
+For applications that need direct control over the VM, each instance can
+bind one host vocabulary until `init()` resets it.
 The optional `bindWords(vm, handlers)` helper accepts names mapped to
 `[arity, callback]` pairs. Each word takes 0–255 arguments in stack order.
 The callback can inspect the kind and value of each argument at runtime.
@@ -1343,7 +1373,7 @@ input exactly, including narrow integer and float widths.
 
 | JavaScript value | Input from Form | Result pushed onto the stack |
 | --- | --- | --- |
-| `UNDEF`, `null`, boolean | `#u`, `#n`, `#t` or `#f` | Same kind |
+| `form.undef`, `null`, boolean | `#u`, `#n`, `#t` or `#f` | Same kind |
 | Number | Floats and integers up to 32 bits | F64 |
 | BigInt | I64 or U64 | I64 if negative, U64 otherwise. Out-of-range values fault. |
 | String | Str | Str, even for text like `"%0"` |
@@ -1356,13 +1386,10 @@ Return `YIELD` to suspend the VM, or return nothing to consume the arguments
 without pushing a result. An exception or malformed result faults the VM
 and leaves the arguments on the stack.
 
-The [embedding loader](form.js) and runtime export `RUNNING`, `YIELDED`,
-`HALT` and `FAULT` for `vm.status()`. A binding that starts asynchronous
-work reads its arguments immediately and returns `YIELD`. When the VM
-reports `YIELDED`, await the work in JavaScript and call `await resume(vm)`.
-The [embedding guide](https://formic.id/#embedding) demonstrates how to
-pass the result back through a second word. The loader accepts
-`{ stork: false }` in both interpreted and compiled modes.
+The browser [entry point](form.js) exports `form` and `compileFunction`.
+The [async example](https://formic.id/#async) shows how a Promise
+pauses a call and supplies its result. The VM controls described in this
+section belong to the repository’s debugger and playground implementations.
 
 Fetch, host words, batched commands and synchronous functions all use
 consecutive opcodes starting at `%128`. For example,

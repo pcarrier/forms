@@ -9,6 +9,48 @@ needs a separate dependency, `binaryen@134.0.0`.
 pnpm add @formic.id/compiler
 ```
 
+## Call Form and JavaScript
+
+```js
+import { form } from "@formic.id/compiler";
+
+const source = 'def greet ( "Hello, " swap upper + )';
+const words = { upper: name => name.toUpperCase() };
+const app = await form(source, words);
+console.log(app.greet("Ada")); // Hello, ADA
+```
+
+`form` runs the source once and opens a session. Each method calls a Form
+word on a fresh stack in the same session. JavaScript supplies ordinary
+functions for Form to call. The number of declared parameters determines
+how many operands each function takes. Returning `undefined` pushes
+nothing. Return `form.undef` to push Form's `#u`. A method returns
+`form.undef` for `#u` and `undefined` for an empty stack.
+
+The default interpreter loads the STORK vocabulary. To compile the same
+source first, use `await form(source, words, { compiled: true })`.
+To omit STORK, pass `stork: false` in the same options object.
+In an HTML page the [browser loader](https://formic.id/#embedding)
+also accepts `await form(words)` to run `application/x-stor` script tags.
+
+### Asynchronous words
+
+```js
+import { readFile } from "node:fs/promises";
+import { form } from "@formic.id/compiler";
+
+const app = await form("def fileSize ( readBytes size )", {
+  readBytes: () => readFile("package.json"),
+});
+console.log(await app.fileSize()); // Byte count of package.json
+```
+
+Calls are synchronous until a word returns a Promise. The caller then
+receives a Promise and Form resumes with the resolved value. A rejection
+rejects the call. Await the result before making another call in this
+session. The [browser example](https://formic.id/#async) uses the same
+mechanism for network requests.
+
 ## Compile a file
 
 With pnpm you can run the compiler without adding a dependency.
@@ -18,32 +60,53 @@ echo 'x dup *' > square.stor
 pnpx @formic.id/compiler square.stor square.wasm x=u32
 ```
 
-Or use the installed `formc` command with npm.
+Load the saved file as a function. The `form.signature` custom section
+records the input names, types and result kinds.
 
-```sh
-echo '#u32 6 #u32 7 *' > answer.stor
-npx formc answer.stor answer.wasm
+```js
+import { readFile } from "node:fs/promises";
+import { form } from "@formic.id/compiler";
+
+const square = await form(readFile("square.wasm"));
+console.log(square(7)); // 49
 ```
 
-For a typed input, put `x dup *` in `square.stor` and run
-`npx formc square.stor square.wasm x=f64`. The command prints the
-result kind or reports that it linked STORM.
+In a browser use `const square = await form(fetch("square.wasm"))`.
+With the package installed locally, `pnpm exec formc` accepts the same
+arguments as `pnpx @formic.id/compiler`.
+
+To keep a file's definitions available for later calls, download
+[hello.stor](https://formic.id/hello.stor) and run
+`pnpx @formic.id/compiler --link hello.stor hello.wasm`.
+
+```js
+import { readFile } from "node:fs/promises";
+import { form } from "@formic.id/compiler";
+
+const words = { random: Math.random };
+const missions = await form(readFile("hello.wasm"), words);
+console.log(missions.greet("Ada"));
+```
+
+The linked module includes STORM. You can use the same `words` and
+`missions.greet("Ada")` with [source or HTML scripts](https://formic.id/#precompiled).
 
 ## Compile a program
 
 ```js
-import { compileProgram } from "@formic.id/compiler";
+import { compileProgram, form } from "@formic.id/compiler";
 
 const { bytes } = await compileProgram("#u32 6 #u32 7 *");
-const { instance } = await WebAssembly.instantiate(bytes);
-console.log(instance.exports.run(0, 0)); // 42
+const answer = await form(bytes);
+console.log(answer()); // 42
 ```
 
 Save `bytes` as a standalone `.wasm` file. This program has no imports.
-The two zeroes tell `run` that it needs no scratch space for collections.
+For a file of definitions, use `compileProgram(source, { link: true })`
+to get the same behavior as `--link`.
 
 STORK supplies names such as `*` and `dup`. To provide your own vocabulary,
-run `npx formc --no-stork in.stor out.wasm` or pass `{ stork: false }` to
+run `pnpm exec formc --no-stork in.stor out.wasm` or pass `{ stork: false }` to
 `compileProgram`. The same multiplication becomes
 `await compileProgram("#u32 6 #u32 7 %66", { stork: false })`.
 Linked programs then start without STORK and omit its bytes.
@@ -54,95 +117,73 @@ Linked programs then start without STORK and omit its bytes.
 import { compileFunction } from "@formic.id/compiler";
 
 const square = await compileFunction("x dup *", { x: "f64" });
-console.log(square({ x: 7 })); // 49
+console.log(square(7)); // 49
 
 const squares = await compileFunction("xs [ dup * ] map", { xs: "f64[]" });
-const values = squares({ xs: Float64Array.of(2, 3) });
+const values = squares(Float64Array.of(2, 3));
 console.log(values); // Float64Array [4, 9]
-console.log(squares({ xs: values })); // Float64Array [16, 81]
+console.log(squares(values)); // Float64Array [16, 81]
 ```
 
+Pass arguments in declaration order or as one object, such as `square({ x: 7 })`.
 The function returns a single value or an array of stack results in order.
 Numeric vectors become typed arrays (F16 and F32 use `Float32Array`).
 Boolean vectors become arrays of booleans. Maps become JavaScript
 `Map` instances with the original number or string keys. You can keep
-the results across calls. Pass `{ capacity: n }` as a second argument
-to reserve space for larger collections.
-
-For saved modules use `instantiate(bytes, signature, resultKind).call(inputs)`.
-For repeated runs with the same inputs, `prepare` keeps the inputs in Wasm
-and returns `run` and `read`. Save the signature and result kind alongside
-the Wasm file.
+the results across calls. The adapter manages collection storage.
 Typed compilation throws if it cannot determine the stack shape.
 
-## Keep a session and call JavaScript
+## Keep state across calls
 
 ```js
-import { createSession } from "@formic.id/compiler";
+import { form } from "@formic.id/compiler";
 
-const game = await createSession(`
+const game = await form(`
   def score #f64 0
   def award ( bonus score + dup [ def score ] swap rpush eval )
-`, { words: { bonus: points => points * 2 } });
+`, { bonus: points => points * 2 });
 
-console.log(game.call("award", 3)); // 6
-console.log(game.call("award", 4)); // 14
-console.log(game.call("score"));    // 14
+console.log(game.award(3)); // 6
+console.log(game.award(4)); // 14
+console.log(game.score());  // 14
 ```
 
-Pass source or precompiled `--link` bytes. Each synchronous call executes
-one named word on a fresh stack with the same definitions. JavaScript
-functions take their declared parameters in stack order. Return a value
-to push it or return `undefined` for no result. Numbers become F64,
-`Uint8Array` becomes binary data and maps return as JavaScript `Map` objects.
-Results are independent of later calls. The default interpreter budget is
-one million steps per call, configurable with `steps`.
+Use `game.call(name, ...args)` for names chosen at runtime or the reserved
+names `then`, `call` and `toJSON`. Numbers become F64, `Uint8Array` becomes
+binary data and maps return as JavaScript `Map` objects. Results are
+independent of later calls. The interpreter budget defaults to one million
+steps per call, configurable with `steps` in the options.
 
 For applications like [Life](https://formic.id/life), `createFrames` wraps
 a compiled worker module in an async function. Await each frame before
 sending another event. See the [interop guide](https://github.com/pcarrier/forms/tree/main/compiler#javascript-interop)
 for value conversions and the worker input and output format.
 
-## Run a dynamic program
+## Saving and loading modules
+
+Preserve the `form.signature` and `form.scratch` custom sections when
+optimizing a typed module. Recompile older modules to include a signature.
+For a linked program, rebuild with `--link` to support asynchronous callbacks.
 
 `compileProgram` tries typed compilation first. When a program needs
-STORM, it links the runtime into the output and returns `resultKind: 0`.
-Use `createVM(bytes)` to provide the four host imports. Bind any custom
-words before calling `runCompiled()`.
+STORM, the compiler links the runtime into the output. Pass JavaScript
+functions to `form` when you load it.
 
 ```js
-import { compileProgram, createVM, bindWords, HALT } from "@formic.id/compiler";
+import { compileProgram, form } from "@formic.id/compiler";
 
-const { bytes } = await compileProgram("input json> [ dup * ] map");
-const vm = await createVM(bytes);
-bindWords(vm, { input: [0, () => "[3,4]"] });
-vm.runCompiled();
-if (vm.status() !== HALT) throw Error(vm.error() || "Program suspended");
-console.log(vm.compiledStack()); // [ [ #i64 9 #i64 16 ] ]
+const { bytes } = await compileProgram("input [ dup * ] map show");
+await form(bytes, {
+  input: async () => [3, 4],
+  show: values => console.log(values), // [9, 16]
+});
 ```
 
-For a file of definitions that JavaScript will call later, use
-`pnpx @formic.id/compiler --link hello.stor hello.wasm` or
-`compileProgram(source, { link: true })`. This keeps STORM and the definitions
-in the output. The [compiler guide](https://formic.id/#link) shows how
-to pass the resulting bytes to `createSession`. The [HTML example](https://formic.id/#precompiled)
-uses the same file with `runWasm`.
-
-Compare `vm.status()` with the exported constants `RUNNING`, `FAULT`,
-`HALT` and `YIELDED`. Return `YIELD` from a binding to pause the VM.
-When the status is `YIELDED`, await the pending work in JavaScript and
-call `vm.advance(0, stepBudget)` to continue.
-
+For custom builds, `await getCompiler()` returns a reusable compiler.
 Browser bundlers must resolve `new URL(..., import.meta.url)` for Wasm
 assets. To supply the bytes yourself, use `createCompiler(compilerBytes)`
 and `await compile.program(source, () => runtimeBytes)`. The package
-exports `./compiler.wasm` and `./runtime.wasm` for these loaders. To link
-STORM even when the whole program could compile to a typed module, use
-`compile.dynamic(source, runtimeBytes, { mixed: true })`. It returns
-the Wasm bytes directly. For a host that runs in batches, add
-`suspend: true` to the options. Then `vm.runCompiled()` returns `null`
-after the generated calls and `vm.advance(0, stepBudget)` resumes the
-remaining instructions.
+exports `./compiler.wasm` and `./runtime.wasm` for these loaders.
 
 See the [compiler guide](https://github.com/pcarrier/forms/tree/main/compiler)
 for supported types, pixel shaders and the Wasm calling conventions.

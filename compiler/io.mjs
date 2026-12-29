@@ -35,19 +35,23 @@ export function instantiate(bytes, signature, resultKind) {
       throw new TypeError("Unsupported result kind " + kind);
     }
   }
-  const module = new WebAssembly.Module(bytes);
+  const module = bytes instanceof WebAssembly.Module ? bytes : new WebAssembly.Module(bytes);
   const [layout] = WebAssembly.Module.customSections(module, "form.scratch");
   const scratch = layout ? new Uint8Array(layout) : kinds.filter(k => k === 11 || k === 12);
   const maps = scratch.includes(12);
   const { exports } = new WebAssembly.Instance(module);
   const { memory } = exports;
+  if (exports.run?.length !== params.length + 2 || !memory) throw TypeError("Invalid typed Form module or signature");
+  let minimum = 16;
 
   function prepare(inputs, options = {}, native = false) {
+    const positional = native && Array.isArray(inputs);
+    if (positional && inputs.length !== params.length) throw TypeError(`Expected ${params.length} arguments`);
     let size = 0, longest = 0;
     const vectors = [];
-    const args = params.map(([name, type]) => {
-      if (!Object.hasOwn(inputs, name)) throw new TypeError(`Missing input ${name}`);
-      let value = inputs[name];
+    const args = params.map(([name, type], index) => {
+      if (!positional && !Object.hasOwn(inputs, name)) throw new TypeError(`Missing input ${name}`);
+      let value = inputs[positional ? index : name];
       if (type !== "f64[]" && type !== "str[]" && type !== "u32[]") return scalar(name, type, value);
       const floats = type === "f64[]", integers = type === "u32[]";
       if (!Array.isArray(value) && !(floats && value instanceof Float64Array) && !(integers && value instanceof Uint32Array)) {
@@ -74,20 +78,29 @@ export function instantiate(bytes, signature, resultKind) {
       vectors.push({ start, floats, integers, value });
       return start;
     });
-    if (Object.keys(inputs).length !== params.length) throw new TypeError("Unexpected input");
+    if (!positional && Object.keys(inputs).length !== params.length) throw new TypeError("Unexpected input");
 
     const out = align(size);
-    let capacity = options.capacity ?? Math.max(16, maps ? 2 * longest + 1 : longest);
+    let capacity = options.capacity ?? Math.max(native ? minimum : 16, maps ? 2 * longest + 1 : longest);
     if (!Number.isSafeInteger(capacity) || capacity < 0) throw new RangeError("Invalid output capacity");
     if (maps) capacity = 2 ** Math.ceil(Math.log2(Math.max(1, capacity)));
-    // Each builder has the same capacity and an eight-byte header
-    // allowance. The module aligns its scratch offsets down to eight.
-    let end = out;
-    for (const kind of scratch) end += 8 + (kind === 12 ? 12 : 8) * capacity;
-    if (end > 2 ** 32) throw new RangeError("Data exceeds Wasm32 memory");
-    const extra = end - memory.buffer.byteLength;
-    if (extra > 0) memory.grow(Math.ceil(extra / 65536));
-    const view = new DataView(memory.buffer);
+    const headers = native && options.capacity === undefined && scratch.length ? [] : null;
+    function reserve() {
+      // Automatic capacity is at least 16, so every header is eight-byte aligned.
+      let end = out;
+      if (headers) headers.length = 0;
+      for (const kind of scratch) {
+        headers?.push(end);
+        end += 8 + (kind === 12 ? 12 : 8) * capacity;
+      }
+      if (end > 2 ** 32) throw new RangeError("Data exceeds Wasm32 memory");
+      const extra = end - memory.buffer.byteLength;
+      if (extra > 0) memory.grow(Math.ceil(extra / 65536));
+      const view = new DataView(memory.buffer);
+      if (headers) for (const p of headers) view.setUint32(p, 0, true);
+      return view;
+    }
+    let view = reserve();
     for (const { start, floats, integers, value } of vectors) {
       view.setUint32(start, value.length, true);
       if (littleEndian && (floats || integers)) {
@@ -143,11 +156,31 @@ export function instantiate(bytes, signature, resultKind) {
     const read = raw => many
       ? kinds.map((kind, i) => decodeResult(kind, raw[i]))
       : decodeResult(resultKind, raw);
-    return { run: () => exports.run(out, capacity, ...args), read };
+    function run() {
+      for (;;) {
+        try {
+          return exports.run(out, capacity, ...args);
+        } catch (error) {
+          // Only a full builder writes this impossible length. Pure typed
+          // programs can safely retry without repeating any host callbacks.
+          if (!headers || !(error instanceof WebAssembly.RuntimeError) || !headers.some(p => u32(p) === 0xffffffff)) throw error;
+          capacity *= 2;
+          view = reserve();
+          minimum = capacity;
+        }
+      }
+    }
+    return { run, read };
   }
-  function call(inputs = {}, options) {
-    const { run, read } = prepare(inputs, options, true);
+  function call(...values) {
+    const first = values[0];
+    // Typed parameters are scalars or vectors. A plain object therefore
+    // unambiguously selects the named-input convention, including options.
+    const named = first === undefined || (first !== null && typeof first === "object"
+      && !Array.isArray(first) && !ArrayBuffer.isView(first));
+    const { run, read } = named ? prepare(first ?? {}, values[1], true) : prepare(values, {}, true);
     return read(run());
   }
+  Object.defineProperty(call, "length", { value: params.length });
   return { exports, prepare, call };
 }

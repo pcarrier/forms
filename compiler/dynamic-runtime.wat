@@ -107,36 +107,6 @@
 ;; Replaced by the compiler's generated calls after optimization.
 (func (export "run") (result i32) unreachable)
 
-;; A synchronous call keeps the program's dictionaries and replaces both
-;; stacks. Arguments are already data. Only the single named word executes.
-;; No borrowed address survives advance, which can move the entire heap.
-(func (export "invoke") (param $name i32) (param $args i32) (param $steps i32) (result i32)
-  i32.const 0 global.set $status
-  i32.const 0 global.set $faultMsg
-  local.get $args global.set $data
-  call $vec global.set $stream
-  global.get $stream local.get $name call $venqueue
-  ;; A fault or timeout can interrupt a scope before leave runs. Keep a
-  ;; shallow snapshot in the debugger's GC root while the VM is busy.
-  global.get $contexts call $vclone global.set $ioContexts
-  i32.const 0 local.get $steps call $advance
-  global.get $status i32.const 2 i32.ne if
-    global.get $ioContexts global.set $contexts
-    call $vec global.set $shadow
-    call $invalidate
-  end
-  i32.const 0 global.set $ioContexts
-  global.get $data)
-
-;; The host constructs and reads values only between instructions.
-(export "addItem" (func $vpush))
-(export "setItem" (func $mset))
-(export "item" (func $vget))
-(export "number" (func $num))
-(export "boolean" (func $bool))
-(func (export "double") (param $x f64) (result i32)
-  i32.const 48 local.get $x i64.reinterpret_f64 call $num)
-
 ;; The host may add words such as fetch, but an override invalidates
 ;; the compiler's assumptions about STORK.
 (func (export "dynPristine") (param $size i32) (result i32)

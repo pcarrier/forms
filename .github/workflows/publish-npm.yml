@@ -1,12 +1,21 @@
-name: Publish Form compiler
+name: Publish Form packages
 
 on:
   workflow_dispatch:
+    inputs:
+      package:
+        description: Build and test a package without publishing
+        type: choice
+        options: [compiler, storm]
+        required: true
   push:
-    tags: ['compiler-v*']
+    tags: ['compiler-v*', 'storm-v*']
 
 permissions:
   contents: read
+
+env:
+  PACKAGE: ${{ inputs.package || (startsWith(github.ref_name, 'storm-v') && 'storm' || 'compiler') }}
 
 jobs:
   package:
@@ -22,16 +31,18 @@ jobs:
       - name: Check the release tag against the package version
         if: github.event_name == 'push'
         run: |
-          version=$(node -p "require('./compiler/npm/package.json').version")
-          test "$GITHUB_REF_NAME" = "compiler-v$version"
+          directory=$PACKAGE
+          if [ "$PACKAGE" = storm ]; then directory=wat; fi
+          version=$(node -p "require('./$directory/npm/package.json').version")
+          test "$GITHUB_REF_NAME" = "$PACKAGE-v$version"
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:wat
       - run: pnpm test:compiler
-      - run: pnpm pack:compiler
+      - run: pnpm "pack:$PACKAGE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: form-compiler
-          path: wasm/formic.id-compiler-*.tgz
+          name: form-${{ env.PACKAGE }}
+          path: wasm/formic.id-${{ env.PACKAGE }}-*.tgz
           if-no-files-found: error
 
   publish:
@@ -44,10 +55,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: form-compiler
+          name: form-${{ env.PACKAGE }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           package-manager-cache: false
       - name: Publish the tested tarball with npm trusted publishing
-        run: npm publish ./formic.id-compiler-*.tgz --ignore-scripts --access public --provenance --registry=https://registry.npmjs.org/
+        run: npm publish ./formic.id-"$PACKAGE"-*.tgz --ignore-scripts --access public --provenance --registry=https://registry.npmjs.org/

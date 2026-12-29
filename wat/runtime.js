@@ -222,7 +222,7 @@ function scalar(result, view) {
   return 0;
 }
 
-// Shared by the low-level VM and the synchronous JavaScript adapter.
+// Shared by the low-level VM and the JavaScript session adapter.
 export async function loadVM(bytes, imports = {}) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -248,7 +248,8 @@ export async function loadVM(bytes, imports = {}) {
     },
   };
   bytes ??= await (await fetch(new URL("../wasm/storm.wasm", import.meta.url))).arrayBuffer();
-  const { module, instance } = await WebAssembly.instantiate(bytes, { ...imports, host });
+  const module = bytes instanceof WebAssembly.Module ? bytes : await WebAssembly.compile(bytes);
+  const instance = await WebAssembly.instantiate(module, { ...imports, host });
   const vm = instance.exports;
   if (!vm.init) throw TypeError("Expected STORM or a linked Form program");
   vm.init();

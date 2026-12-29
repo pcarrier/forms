@@ -16,11 +16,13 @@ All three outputs run independently of the compiler and Binaryen.
 ## Try it
 
 Try the [doubling loop](https://formic.id/#compiler) in the browser to
-download your first module. For a JavaScript project, use
-[`compileFunction`](#typed-functions) for a calculation or
-[`createSession`](#sessions) to keep definitions across calls.
+download your first module. In JavaScript, [`form`](#javascript-interop)
+opens source or a saved module. Use [`compileFunction`](#typed-functions)
+to compile a calculation with known input types directly from source.
 [Embedding](https://formic.id/#embedding) covers Form scripts in HTML.
-The [package guide](npm/README.md) covers Node.js and browser bundlers.
+The [compiler package](npm/README.md) covers Node.js and browser bundlers.
+Use [STORM](../wat/npm/README.md) to interpret source or load existing
+modules without installing the compiler.
 
 To compile a file without a checkout, use pnpx.
 
@@ -29,8 +31,15 @@ echo 'x dup *' > square.stor
 pnpx @formic.id/compiler square.stor square.wasm x=u32
 ```
 
-The [browser example](https://formic.id/#pnpx) loads `square.wasm` and
-calls it with 7 to get 49.
+Serve `square.wasm` alongside a page and run the [browser example](https://formic.id/#pnpx)
+in a module script.
+
+```js
+import { form } from "https://formic.id/form.js";
+
+const square = await form(fetch("square.wasm"));
+console.log(square(7)); // 49
+```
 
 ### Build from a checkout
 
@@ -42,8 +51,9 @@ pnpm build:compiler
 pnpm compile src/examples/factorial.stor wasm/factorial.wasm
 pnpm exec node --input-type=module <<'JS'
 import { readFileSync } from "node:fs";
-const { instance } = await WebAssembly.instantiate(readFileSync("wasm/factorial.wasm"));
-console.log(instance.exports.run(0, 0)); // 2432902008176640000n
+import { form } from "./compiler/npm/index.mjs";
+const factorial = await form(readFileSync("wasm/factorial.wasm"));
+console.log(factorial()); // 2432902008176640000n
 JS
 ```
 
@@ -83,32 +93,38 @@ pnpm compile benchmarks/vms/tones.stor wasm/tones.wasm \
 ```
 
 The CLI validates the module and prints its path, byte count and result
-kind or list of kinds. Keep the signature and the reported kinds to use
-the [JavaScript adapter](io.mjs) with the saved binary.
-
-To compile and run the same audio program from JavaScript, create a compiler
-once and reuse it across programs. Each program can run on multiple inputs.
+kind or list of kinds. The saved module includes the signature, so the
+loader can read it directly. Run this from the same checkout.
 
 ```js
 import { readFileSync } from "node:fs";
-import { createCompiler, instantiate } from "./compiler/index.mjs";
+import { form } from "./compiler/npm/index.mjs";
 
-const compile = createCompiler(readFileSync("wasm/compiler.wasm"));
-const signature = { samples: "f64[]", count: "u32", coefficients: "f64[]", bands: "u32" };
-const source = readFileSync("benchmarks/vms/tones.stor", "utf8");
-const { bytes, resultKind } = compile(source, signature);
-const program = instantiate(bytes, signature, resultKind);
-const bands = program.call({
-  samples: [2, 1], count: 2, coefficients: [1, 0, -0.5], bands: 3,
-});
-console.log(bands); // Float64Array [7, 5, 4]
+const tones = await form(readFileSync("wasm/tones.wasm"));
+console.log(tones([2, 1], 2, [1, 0, -0.5], 3)); // Float64Array [7, 5, 4]
 ```
 
 ## JavaScript interop
 
 The browser [entry point](../form.js) and the [npm package](npm/README.md)
-both expose `compileFunction` and `createSession`. The two examples on
-[the landing page](https://formic.id/#interop) run in a browser module.
+both export `form`. It accepts a source string, Wasm bytes, a
+`WebAssembly.Module` or a Wasm response. You can pass the Promise from
+`fetch` or Node’s `readFile` directly. Pass JavaScript functions in a
+plain object as the second argument.
+
+| What to load | JavaScript | Result |
+|---|---|---|
+| Form source | `await form(source, words)` | Interpreted session |
+| Form source compiled on demand | `await form(source, words, { compiled: true })` | Linked session |
+| Inline and external scripts in HTML | `await form(words)` | Session shared by all scripts |
+| A program built with `--link` | `await form(fetch("hello.wasm"), words)` | Linked session |
+| A saved typed calculation | `await form(fetch("square.wasm"))` | Synchronous function |
+
+With [HTML scripts](https://formic.id/#embedding), `form(words, options)`
+reads `application/x-stor` tags in document order. For source and scripts,
+`compiled` defaults to `false` and `stork` to `true`. A saved module
+uses the vocabulary selected at build time. Typed modules have no host
+imports. Use a session for a program that calls JavaScript.
 
 ### Typed functions
 
@@ -116,71 +132,105 @@ both expose `compileFunction` and `createSession`. The two examples on
 import { compileFunction } from "@formic.id/compiler";
 
 const squares = await compileFunction("xs [ dup * ] map", { xs: "f64[]" });
-const first = squares({ xs: Float64Array.of(2, 3) });
-console.log(squares({ xs: first })); // Float64Array [16, 81]
+const first = squares(Float64Array.of(2, 3));
+console.log(squares(first)); // Float64Array [16, 81]
 ```
 
-Compilation is asynchronous. Each call then runs synchronously on the
-same instance. A typed function accepts one object with the declared
-inputs. Numeric vectors come back as owned typed arrays, boolean vectors
-as arrays and maps as JavaScript `Map` instances. F16 and F32 both use
-`Float32Array`. Multiple stack results return in order in an array.
-Pass `{ capacity: n }` as a second call argument to reserve space for
-larger collections. The [adapter](io.mjs) copies matching typed inputs
-in bulk on little-endian hosts. Outputs remain valid across later calls.
+After compilation, calls run synchronously on the same instance. Pass
+arguments in declaration order or supply one object with named inputs,
+such as `squares({ xs: first })`. The same conventions apply to typed
+modules opened with `form`. Numeric vectors come back as owned typed arrays,
+boolean vectors as arrays and maps as JavaScript `Map` instances. F16
+and F32 both use `Float32Array`. Multiple stack results return in order
+in an array. The [adapter](io.mjs) copies matching typed inputs in bulk
+on little-endian hosts and grows collection storage when needed. Outputs
+remain valid across later calls.
 
 With an existing compiler instance use `compile.callable(source, signature)`.
-For saved bytes use `instantiate(bytes, signature, resultKind).call(inputs)`.
-For repeated runs on identical inputs the lower-level `prepare` method
-keeps those inputs in Wasm.
+For typed bytes already in memory, use `await form(bytes)`.
 
 ### Sessions
 
 ```js
-import { createSession } from "@formic.id/compiler";
+import { form } from "@formic.id/compiler";
 
-const game = await createSession(`
+const game = await form(`
   def score #f64 0
   def award ( bonus score + dup [ def score ] swap rpush eval )
-`, { words: { bonus: points => points * 2 } });
+`, { bonus: points => points * 2 });
 
-console.log(game.call("award", 3)); // 6
-console.log(game.call("award", 4)); // 14
-console.log(game.call("score"));    // 14
+console.log(game.award(3)); // 6
+console.log(game.award(4)); // 14
+console.log(game.score());  // 14
 ```
 
-Pass source or the bytes of a program compiled with `--link`. Source creates
-a linked module with STORK by default. Set `stork: false` to omit the library
-when compiling source. The program runs once to install its definitions.
-Each `call(name, ...args)` starts with a fresh stack in the same STORM
-instance. Only the named word executes. String arguments stay data.
-The call returns `undefined` for an empty stack, a single value for one
-item or an array of results from bottom to top.
+The program runs once to install its definitions. Each method starts with
+a fresh stack in the same STORM instance. Only the named word executes.
+String arguments stay data. The call returns `undefined` for an empty
+stack, a single value for one item or an array of results from bottom to
+top. Use `game["high-score"]()` for a hyphenated word. Use
+`game.call(name, ...args)` for names chosen at runtime or the reserved
+names `call`, `then` and `toJSON`.
+
+Use `form(source, words, { compiled: true, steps, stork })` to compile
+source before opening the session. For an existing linked program use
+`form(bytes, words)`.
 
 | JavaScript input | Form value | JavaScript result |
 |---|---|---|
 | Number | F64 | Number for all floats and integers up to 32 bits |
 | BigInt in range | U64 for nonnegative values, I64 otherwise | BigInt |
-| Boolean, string, `null`, `UNDEF` | Bool, Str, Null, Undef | Same type |
+| Boolean, string, `null`, `form.undef` | Bool, Str, Null, Undef | Same type |
 | `Symbol.for(name)` | Symbol | Registered symbol |
 | `Uint8Array` | Bin | Owned `Uint8Array` |
-| Array, `Float64Array`, `Uint32Array` | Vector of values, F64s or U32s | Array |
+| Array | Vector of values | Array |
+| `Int8Array`, `Int16Array`, `Int32Array` | Vector of I8, I16 or I32 values | Array of numbers |
+| `Uint16Array`, `Uint32Array` | Vector of U16 or U32 values | Array of numbers |
+| `BigInt64Array`, `BigUint64Array` | Vector of I64 or U64 values | Array of BigInts |
+| `Float32Array`, `Float64Array` | Vector of F32 or F64 values | Array of numbers |
 | Plain object or `Map` | Map | JavaScript `Map` in insertion order |
 
+For example, passing a typed function's `Float32Array` output to a session
+creates F32 elements, even if the original calculation used F16.
 Use the typed path for large numeric vectors. Sessions convert individual
 elements and copy collections in both directions. Cyclic inputs and tagged
 results are unsupported. If two distinct map keys would become equal
 during conversion in either direction, the call throws.
 
-Each synchronous callback in `words` takes `function.length` operands in
-stack order. Return a value to push it or return `undefined` to push nothing.
-Callbacks may call other sessions. Reentering the current session throws.
-For asynchronous callbacks use [host yields](https://formic.id/#async).
+### JavaScript callbacks and Promises
+
+Each function in `words` takes `function.length` operands in stack order.
+Declare parameters explicitly, as in `(x, y) => Math.hypot(x, y)`.
+JavaScript counts only parameters before the first default and excludes
+rest parameters. Return a value to push it or `undefined` to push nothing.
+To push Form's `#u`, return `form.undef`.
+
+```js
+import { form } from "@formic.id/compiler";
+import { readFile } from "node:fs/promises";
+
+const app = await form("def fileSize ( readBytes size )", {
+  readBytes: () => readFile("package.json"),
+});
+console.log(await app.fileSize()); // Byte count of package.json
+```
+
+Calls are synchronous until a callback returns a Promise. The caller
+then receives a Promise. Form waits for the callback, pushes the resolved
+value as data and continues with the next instruction. Here `size` sees
+the file bytes. A single call can wait several times. Startup also awaits
+any asynchronous words before `form` resolves. See the [browser example](https://formic.id/#async)
+for a network request.
+
+Each session handles one call at a time. Await a pending call before
+starting another. Overlapping calls and reentrant callbacks throw.
+Callbacks may call other sessions.
 
 The `steps` option defaults to one million interpreted steps per named
-call. A VM fault or exhausted budget restores the previous Form definitions
-and throws. Any side effects in JavaScript have already happened. Each call
-starts with a fresh stack and stream. The budget does not limit startup,
+call, shared across every suspension. A VM fault, exhausted budget or
+rejected callback restores the previous Form definitions. Synchronous
+failures throw and asynchronous failures reject the call's Promise.
+JavaScript side effects persist. The budget does not limit startup,
 native loops or JavaScript callbacks.
 
 ## General programs
@@ -206,7 +256,8 @@ JS
 In JavaScript, `await compile.program(source, loadRuntime)` returns
 `{ bytes, resultKind, nativeRegions? }`. The loader returns the matching `wasm/runtime.wasm`
 bytes, synchronously or in a promise. It is called only if typed compilation
-reports a diagnostic. A zero result kind selects the linked calling convention
+reports a diagnostic, or when `link: true` explicitly requests a linked
+module. A zero result kind selects the linked calling convention
 above. For a linked module, `nativeRegions` counts the stretches of scalar
 code emitted directly into `run`. To force every operation through STORM,
 use `compile.dynamic(source, runtimeBytes)`. This returns the bytes directly.
@@ -266,37 +317,33 @@ call `vm.init()` and bind them again. To resume after a yield, use
 
 `compile(source, signature = {})` requires a known final stack of up to
 1,000 values. The [API](index.d.mts) returns `{ bytes, resultKind }`.
-Pass both fields and the same signature to `instantiate`. The
-[Form kind codes](../src/stork.stor) follow stack order, with the top
-value last. The linked runtime has its own marker, `resultKind === 0`.
-
-| Final stack | `resultKind` | `run()` in JavaScript | `read(run())` |
-| --- | --- | --- | --- |
-| Empty | `[]` | `undefined` | `[]` |
-| One value | One numeric kind code | A number or BigInt | The decoded value |
-| Several values | Array of kind codes | Array of raw results | Array of decoded values |
+Pass `bytes` to `form` for a callable function. The `resultKind` field
+is useful for inspecting the output. The [Form kind codes](../src/stork.stor)
+follow stack order, with the top value last. The linked runtime has its
+own marker, `resultKind === 0`.
 
 For example, this program returns the sum of squares and the sample count.
-It uses the same `compile` and `instantiate` as the audio example.
 
 ```js
+import { getCompiler, form } from "@formic.id/compiler";
+
+const compile = await getCompiler();
 const sampleTypes = { xs: "f64[]" };
 const sum = compile(`
   def square ( dup * )
   #f64 0 xs size >u32 [ xs i get square + ] each-index
   xs size
 `, sampleTypes);
-const stats = instantiate(sum.bytes, sampleTypes, sum.resultKind);
-const job = stats.prepare({ xs: [3, 4] });
-console.log(sum.resultKind);       // [48, 33] (F64, I32)
-console.log(job.read(job.run()));  // [25, 2]
+const stats = await form(sum.bytes);
+console.log(sum.resultKind); // [48, 33] (F64, I32)
+console.log(stats([3, 4]));  // [25, 2]
 ```
 
 ### Inputs and operations
 
 The signature maps names to `bool`, `i8`, `i16`, `i32`, `i64`, `u8`, `u16`,
 `u32`, `u64`, `f16`, `f32`, `f64`, or read-only vectors `f64[]`, `u32[]`, `str[]`.
-`prepare` checks the supplied names, types and integer ranges. Use BigInt
+The function checks input names, types and integer ranges. Use BigInt
 for 64-bit integers outside JavaScript's safe range. Numeric vectors accept
 ordinary arrays or the corresponding `Float64Array` or `Uint32Array`.
 
@@ -379,8 +426,9 @@ Use the [linked runtime](#general-programs) for mutual recursion, continuations,
 host calls, floating-point powers, dynamic code or cast targets, changes
 to a caller's scope or variable stack shapes. A missing literal key or
 invalid literal index in `get` produces a compiler diagnostic. Failed
-runtime lookups, integer division by zero, negative integer exponents and
-exhausted collection capacity trap in Wasm. Compiled loops have no step
+runtime lookups, integer division by zero and negative integer exponents
+trap in Wasm. Running out of collection space also traps for callers
+that set a fixed capacity. Compiled loops have no step
 budget. The [playground](../src/toy-compiler.ts) runs them in a disposable worker.
 
 ## Linking an application
@@ -483,6 +531,17 @@ only `run` and `memory`.
 
 ### Typed calling convention
 
+This section describes the raw Wasm exports. The JavaScript `form` and
+`compileFunction` APIs handle the following details automatically.
+
+The `form.signature` custom section starts with a one-byte version,
+currently 1. Each input in declaration order contributes one type byte
+and a NUL-terminated UTF-8 name. A zero type byte ends the inputs. The
+remaining bytes are result kinds in stack order. Keep this section when
+optimizing or distributing a module so JavaScript can load it with
+`form(bytes)`. Preserve `form.scratch` too when present. The
+[loader](index.mjs) maps the type bytes to Form types.
+
 `run(out, capacity, ...args)` takes two i32 parameters for scratch storage,
 then one argument per declared input in signature order. Each result uses
 its native Wasm type. Booleans use i32 zero or one. Integers through 32 bits
@@ -516,7 +575,11 @@ bit 31 of the count marks U32 keys. Otherwise the keys are pointers to
 input strings. Read each collection at its returned offset. Several
 results can refer to the same region.
 
-The adapter reads the section and allocates storage in `prepare`. Pass
+Typed function calls allocate scratch storage automatically. If a builder
+runs out of room, the adapter grows storage and retries. Typed calculations
+have no host callbacks, so a retry cannot repeat a host action.
+
+The playground’s internal [adapter](io.mjs) reads the section and allocates storage in `prepare`. Pass
 `{ capacity: n }` as its second argument to specify the number of elements
 or distinct keys. It rounds map capacity up to a power of two. Decode
 collection results before the next run. Vectors become arrays and maps
@@ -525,34 +588,35 @@ replaces the inputs.
 
 ## npm releases
 
-The website's root package stays private. From the repository root, run
-`pnpm install --frozen-lockfile` and `pnpm pack:compiler`. This builds the
-Wasm files, packs the files listed in [the package manifest](npm/package.json)
-and installs the archive in an empty directory offline. The smoke test
-compiles and runs both typed and linked programs and checks shader output.
-The tested archive is `wasm/formic.id-compiler-<version>.tgz`.
+The website's root package stays private. Run `pnpm install --frozen-lockfile`
+at the root, then pack the package you want to test.
 
-The [Publish Form compiler workflow](../.github/workflows/publish-compiler.yml)
-has two triggers. A manual run builds and tests the package and uploads
-the `form-compiler` artifact for review. Pushing a tag named
-`compiler-v<version>` also publishes that exact archive to npm with provenance.
-The workflow rejects a tag that disagrees with the manifest.
+| Package | Manifest | Build and test | Release tag |
+| --- | --- | --- | --- |
+| `@formic.id/compiler` | [compiler/npm](npm/package.json) | `pnpm pack:compiler` | `compiler-v<version>` |
+| `@formic.id/storm` | [wat/npm](../wat/npm/package.json) | `pnpm pack:storm` | `storm-v<version>` |
+
+Both commands install the archive in an empty directory offline and test its
+public API. Find the tested archive in `wasm/formic.id-<package>-<version>.tgz`.
+Run [Publish Form packages](../.github/workflows/publish-npm.yml) manually
+to build a review artifact in GitHub Actions. Only a tag matching the
+selected package's version publishes that archive to npm with provenance.
 
 1. Confirm publish access to the `@formic.id` scope. If the package has
    no npm settings yet, run the workflow manually, download and unzip its
-   artifact, and review the archive with `npm publish ./formic.id-compiler-0.1.0.tgz --access public --dry-run`.
+   artifact, and review the archive with `npm publish ./formic.id-compiler-0.0.1.tgz --access public --dry-run`.
    When ready for the first public release, run the same command without
    `--dry-run` from an authenticated npm session.
 2. In the package settings on npmjs.com, add a
    [trusted publisher](https://docs.npmjs.com/trusted-publishers/) for
    GitHub Actions. Use owner `pcarrier`, repository `forms`, workflow
-   `publish-compiler.yml`, no environment, and allow direct `npm publish`.
+   `publish-npm.yml`, no environment, and allow direct `npm publish`.
    Only the publish job requests an OIDC token. No npm token is stored in
    GitHub. Configure trust close to the first automated release so the
    initial validation window stays open.
-3. For each new release, bump `version` in `compiler/npm/package.json`,
-   commit it, and push the matching tag. For version `0.1.1`, for example,
-   push `compiler-v0.1.1`. The publish job downloads the tested tarball
+3. For each new release, bump `version` in the relevant manifest,
+   commit it, and push the matching tag. For version `0.0.2`, for example,
+   push `compiler-v0.0.2` or `storm-v0.0.2`. The publish job downloads the tested tarball
    and runs no package scripts.
 
 ## Check and measure

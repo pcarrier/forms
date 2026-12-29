@@ -6,5 +6,4 @@ def greet (
     choose +
   [ " before dawn." " without waking the cat." " in disguise." ]
     choose +
-  show
 )

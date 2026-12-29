@@ -78,6 +78,7 @@
   global.get $faultMsg call $copy global.set $faultMsg
   global.get $commands call $copy global.set $commands
   global.get $ioContexts call $copy global.set $ioContexts
+  global.get $callContexts call $copy global.set $callContexts
   block $end loop $scan
     local.get $p global.get $heap i32.ge_u br_if $end
     ;; Neither the intern table nor cached bindings are roots. Link the

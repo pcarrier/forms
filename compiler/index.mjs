@@ -7,9 +7,41 @@ const kinds = new Map([
   ["i64", 32], ["i32", 33], ["i16", 34], ["i8", 35],
   ["f64", 48], ["f32", 49], ["f16", 50], ["f64[]", 60], ["str[]", 61], ["u32[]", 64],
 ]);
+const types = new Map([...kinds].map(([type, kind]) => [kind, type]));
 const encode = new TextEncoder();
 const decode = new TextDecoder();
 class CompilerDiagnostic extends Error {}
+
+const asModule = bytes => bytes instanceof WebAssembly.Module ? bytes : new WebAssembly.Module(bytes);
+
+export function isTypedProgram(bytes) {
+  return WebAssembly.Module.customSections(asModule(bytes), "form.signature").length > 0;
+}
+
+// See $signatureSection in emit.wat. Unlike the native Wasm types, these
+// distinguish signedness, collections, booleans and all the narrow kinds.
+export function loadFunction(bytes) {
+  const module = asModule(bytes);
+  const sections = WebAssembly.Module.customSections(module, "form.signature");
+  if (!sections.length) throw TypeError("Missing form.signature. Recompile the typed program and keep its custom sections.");
+  if (sections.length !== 1) throw TypeError("Duplicate form.signature section");
+  const data = new Uint8Array(sections[0]);
+  if (data[0] !== 1) throw TypeError("Unsupported form.signature version");
+  const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const signature = Object.create(null);
+  let i = 1;
+  while (data[i] !== 0) {
+    const type = types.get(data[i++]);
+    const end = data.indexOf(0, i);
+    if (!type || end <= i) throw TypeError("Invalid input in form.signature");
+    const name = utf8.decode(data.subarray(i, end));
+    if (Object.hasOwn(signature, name)) throw TypeError("Duplicate input in form.signature");
+    signature[name] = type;
+    i = end + 1;
+  }
+  const results = [...data.subarray(i + 1)];
+  return instantiate(module, signature, results.length === 1 ? results[0] : results).call;
+}
 
 // Each compiler instance is reusable. The returned binaries own their data.
 export function createCompiler(bytes) {

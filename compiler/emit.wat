@@ -108,6 +108,23 @@
   local.get $function local.get $body local.get $calls call $writeBody
   local.get $function)
 
+;; form.signature v1: (input kind, UTF-8 name, NUL)*, zero, result kinds.
+;; Input names are symbols and kind zero is never a typed input.
+(func $signatureSection (param $out i32)
+  (local $s i32) (local $i i32)
+  call $buffer local.tee $s (@text "form.signature") call $sized
+  local.get $s i32.const 1 call $byte
+  block $end loop $more
+    local.get $i global.get $inputs call $len i32.ge_u br_if $end
+    local.get $s global.get $inputs local.get $i call $mval call $kind call $byte
+    local.get $s global.get $inputs local.get $i call $mkey call $append
+    local.get $s i32.const 0 call $byte
+    local.get $i i32.const 1 i32.add local.set $i br $more
+  end end
+  local.get $s i32.const 0 call $byte
+  local.get $s global.get $resultKinds call $append
+  local.get $out i32.const 0 local.get $s call $section)
+
 (func $moduleBytes (param $types i32) (result i32)
   (local $out i32) (local $s i32) (local $runType i32)
   global.get $helperCount if global.get $nTypes local.set $runType end
@@ -141,4 +158,5 @@
     local.get $s global.get $output call $append
     local.get $out i32.const 0 local.get $s call $section
   end
+  local.get $out call $signatureSection
   local.get $out)

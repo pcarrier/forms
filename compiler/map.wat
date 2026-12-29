@@ -86,7 +86,10 @@
 
 (func $insert (param $map i32) (param $key i32) (result i32)
   (local $pair i32) (local $n i32)
-  local.get $map i32.load local.tee $n global.get $capacity i32.ge_u if unreachable end
+  local.get $map i32.load local.tee $n global.get $capacity i32.ge_u if
+    ;; Mark an exhausted builder so the host can distinguish it from a bad key.
+    local.get $map i32.const -1 i32.store unreachable
+  end
   local.get $map i32.const 4 i32.add local.get $n i32.const 3 i32.shl i32.add local.set $pair
   global.get $lastSlot local.get $pair i32.store
   local.get $pair local.get $key i32.store

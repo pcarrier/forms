@@ -17,7 +17,10 @@
 
 (func $append (param $vec i32) (param $value f64) (result i32)
   (local $n i32)
-  local.get $vec i32.load local.tee $n global.get $capacity i32.ge_u if unreachable end
+  local.get $vec i32.load local.tee $n global.get $capacity i32.ge_u if
+    ;; No vector can contain 2^32 - 1 elements in Wasm32 memory.
+    local.get $vec i32.const -1 i32.store unreachable
+  end
   local.get $vec local.get $n i32.const 3 i32.shl i32.add local.get $value f64.store offset=8
   local.get $vec local.get $n i32.const 1 i32.add i32.store
   local.get $vec)

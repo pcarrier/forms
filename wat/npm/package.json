@@ -1,0 +1,38 @@
+{
+  "name": "@formic.id/storm",
+  "version": "0.0.1",
+  "description": "Run Form source and saved WebAssembly programs with the STORM virtual machine and STORK standard library.",
+  "license": "ISC",
+  "homepage": "https://formic.id/#embedding",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pcarrier/forms.git",
+    "directory": "wat/npm"
+  },
+  "publishConfig": { "access": "public" },
+  "type": "module",
+  "engines": { "node": ">=22.3" },
+  "exports": {
+    ".": {
+      "types": "./wat/npm/index.d.mts",
+      "default": "./wat/npm/index.mjs"
+    },
+    "./storm.wasm": "./wasm/storm.wasm",
+    "./stork.stor": "./src/stork.stor"
+  },
+  "files": [
+    "wat/npm/index.mjs",
+    "wat/npm/index.d.mts",
+    "compiler/index.mjs",
+    "compiler/index.d.mts",
+    "compiler/io.mjs",
+    "wat/runtime.js",
+    "wat/runtime.d.ts",
+    "wat/interop.js",
+    "wat/interop.d.ts",
+    "wat/frames.js",
+    "wat/frames.d.ts",
+    "src/stork.stor",
+    "wasm/storm.wasm"
+  ]
+}

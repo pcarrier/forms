@@ -13,7 +13,7 @@ export type ProgramOptions = CompilerOptions & {
 };
 export interface Compiler {
   /** Compile once and reuse the typed program as a JavaScript function. */
-  callable(source: string, signature?: Signature, options?: CompilerOptions): ReturnType<typeof instantiate>["call"];
+  callable(source: string, signature?: Signature, options?: CompilerOptions): TypedFunction;
   (source: string, signature?: Signature, options?: CompilerOptions): { bytes: Uint8Array<ArrayBuffer>; resultKind: ResultKind };
   /** Link STORM unconditionally. */
   dynamic(source: string, runtime: ArrayBuffer | Uint8Array, options?: CompilerOptions & {
@@ -37,10 +37,21 @@ type NumericVector = Uint8Array | Uint16Array | Uint32Array | BigUint64Array
   | Int8Array | Int16Array | Int32Array | BigInt64Array | Float32Array | Float64Array;
 type CallResult = Scalar | boolean[] | NumericVector | Map<string | number, number>;
 
-export function instantiate(bytes: BufferSource, signature: Signature, resultKind: ResultKind): {
+/** Accept positional arguments in declaration order or an object of named inputs.
+ * The returned typed arrays and maps remain valid across calls. */
+export interface TypedFunction {
+  (...args: Input[]): CallResult | CallResult[];
+  (inputs?: Record<string, Input>, options?: { capacity?: number }): CallResult | CallResult[];
+}
+
+/** Whether the module carries a typed Form signature. */
+export function isTypedProgram(bytes: BufferSource | WebAssembly.Module): boolean;
+/** Recover a typed function directly from a compiled Form module. */
+export function loadFunction(bytes: BufferSource | WebAssembly.Module): TypedFunction;
+
+export function instantiate(bytes: BufferSource | WebAssembly.Module, signature: Signature, resultKind: ResultKind): {
   exports: WebAssembly.Exports;
-  /** Run with named inputs. Returned typed arrays and maps remain valid across calls. */
-  call(inputs?: Record<string, Input>, options?: { capacity?: number }): CallResult | CallResult[];
+  call: TypedFunction;
   prepare(inputs: Record<string, Input>, options?: { capacity?: number }): {
     run(): Raw | Raw[] | undefined;
     /** Maps become objects. U32 keys are decimal property names. */

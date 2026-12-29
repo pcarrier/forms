@@ -1,6 +1,6 @@
 {
   "name": "@formic.id/compiler",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "description": "Compile Form programs to WebAssembly in JavaScript, with STORK and the STORM runtime.",
   "license": "ISC",
   "homepage": "https://formic.id/#compiler",
@@ -39,6 +39,7 @@
     "wat/interop.d.ts",
     "wat/frames.js",
     "wat/frames.d.ts",
+    "src/stork.stor",
     "wasm/compiler.wasm",
     "wasm/runtime.wasm",
     "wasm/storm.wasm"

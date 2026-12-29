@@ -430,8 +430,8 @@ literal ( dup + ) literal #6 [ dup + ] =</code>
           <pre><code>"#u8 21 dup" stor&gt;</code>
 <samp>#u8 21 dup</samp></pre>
           <p>
-            <code>json&gt;</code> uses the same reader as <code class="language-js">vm.recvJSON</code>.
-            Arrays become vectors and objects become maps with string keys.
+            <code>json&gt;</code> turns arrays into vectors and objects into
+            maps with string keys.
             Integers in the signed 64-bit range use <code>#i64</code>.
             All other numbers use <code>#f64</code>, including any with a
             decimal point or exponent.
@@ -493,14 +493,14 @@ literal ( dup + ) literal #6 [ dup + ] =</code>
           <pre><code class="language-sh">echo 'x dup *' &gt; square.stor
 pnpx @formic.id/compiler square.stor square.wasm x=u32</code></pre>
           <p>
-            Serve <code>square.wasm</code> next to your page with the media
-            type <code>application/wasm</code>. Run this in a browser module.
-            The first two arguments reserve space for collections. The square
-            needs none, so pass two zeros before <code>x</code>.
+            Serve <code>square.wasm</code> next to your page. Run this in a
+            browser module. The file carries its own input names, types
+            and result kinds, so the loader can build a JavaScript function.
           </p>
-          <pre><code class="language-js">const { instance } =
-  await WebAssembly.instantiateStreaming(fetch("square.wasm"))
-console.log(instance.exports.run(0, 0, 7)) // 49</code></pre>
+          <pre><code class="language-js">import { form } from "https://formic.id/form.js"
+
+const square = await form(fetch("square.wasm"))
+console.log(square(7)) // 49</code></pre>
           <p>
             Declaring inputs requires typed compilation. Without inputs,
             the compiler tries that first and includes STORM if needed.
@@ -523,23 +523,17 @@ console.log(instance.exports.run(0, 0, 7)) // 49</code></pre>
           </p>
           <pre><code class="language-sh">pnpx @formic.id/compiler --link hello.stor hello.wasm</code></pre>
           <p>
-            Serve <code>hello.wasm</code> alongside the page and pass its bytes
-            to <a href="#interop">createSession</a>. JavaScript supplies
-            <code>random</code> and <code>show</code>. Form picks a new mission
-            each time you call <code>greet</code>.
+            Serve <code>hello.wasm</code> alongside the page. The same
+            <a href="#interop">loader</a> opens a session for a linked file.
+            JavaScript supplies <code>random</code>. Form returns a new
+            mission each time you call <code>greet</code>.
           </p>
-          <pre><code class="language-js">import { createSession } from "https://formic.id/form.js"
+          <pre><code class="language-js">import { form } from "https://formic.id/form.js"
 
-const response = await fetch("hello.wasm")
-if (!response.ok) throw Error(response.statusText)
-const bytes = await response.arrayBuffer()
-const missions = await createSession(bytes, {
-  words: {
-    random: Math.random,
-    show: text =&gt; console.log(text)
-  }
+const app = await form(fetch("hello.wasm"), {
+  random: Math.random
 })
-missions.call("greet", "Ada")</code></pre>
+console.log(app.greet("Ada"))</code></pre>
           <p>
             The browser needs no separate compiler or VM download. To use
             this file with the HTML mission example, see
@@ -559,12 +553,11 @@ missions.call("greet", "Ada")</code></pre>
           <p>
             A typed program returns its whole stack in order, from zero to
             1,000 values. Try <code>#u64 42 xorshift64*</code> for a new
-            state and a random value. The module exports
-            <code>memory</code> and
-            <code class="language-js">run(out, capacity, …inputs)</code>. The first two arguments
-            give the output buffer’s byte address and capacity in elements.
-            The doubling loop needs no buffer, so
-            <code class="language-js">run(0, 0)</code> returns 128.
+            state and a random value. The loader reads the
+            <code>form.signature</code> custom section, handles collection
+            storage and returns ordinary JavaScript values. For direct
+            Wasm access see the
+            <a href="https://github.com/pcarrier/forms/tree/main/compiler#typed-calling-convention">calling convention</a>.
           </p>
           <ul>
             <li>Scalars include booleans, signed and unsigned 8-, 16-, 32-
@@ -599,8 +592,7 @@ missions.call("greet", "Ada")</code></pre>
               needs the old version, a write makes a copy.</li>
           </ul>
           <p>
-            Reading a missing key or invalid index, or exceeding the output
-            capacity, traps in Wasm.
+            Reading a missing key or invalid index traps in Wasm.
           </p>
         </details>
         <details>
@@ -656,10 +648,9 @@ missions.call("greet", "Ada")</code></pre>
 <samp>[ dup + dup + dup + dup + ] #u32 48</samp></pre>
           <p>
             Continuations and branches that leave different numbers of
-            values also work this way. The linked module
-            exports <code class="language-js">run()</code> and uses the same four host imports
-            as STORM. The <a href="/sources/wat/runtime.js">host adapter</a>
-            exposes the status, error and full stack through <code class="language-js">runCompiled()</code>.
+            values also work this way. Load a linked program with
+            <a href="#link"><code class="language-js">form</code></a> and call
+            its words as methods.
             Compiled loops have no instruction budget. The browser demo stops
             a run after five seconds. Use the interpreter for single stepping.
           </p>
@@ -735,43 +726,33 @@ pnpm compile public/life.stor wasm/life.wasm</code></pre>
       <details>
         <summary><h2>JavaScript interop <span>· Calls and state</span></h2></summary>
         <p id="interop">
-          Use <code class="language-js">compileFunction</code> for a calculation with known
-          input types. Use <code class="language-js">createSession</code> when Form should
-          remember definitions or call your JavaScript functions. Run either
-          example in a browser module. In Node.js, import the same names
-          from <code>@formic.id/compiler</code>.
+          Open Form source with <code class="language-js">form</code> and call
+          its words as JavaScript methods. Pass your own functions for Form
+          to call. Run these examples in a browser module.
         </p>
-        <h3>Pass a typed array</h3>
-        <pre><code class="language-js">import { compileFunction } from "https://formic.id/form.js"
-
-const squares = await compileFunction(
-  "xs [ dup * ] map", { xs: "f64[]" }
-)
-const xs = Float64Array.of(2, 3)
-const first = squares({ xs })
-console.log(first) // [4, 9]
-const next = squares({ xs: first })
-console.log(next)  // [16, 81]</code></pre>
         <p>
-          Compile once and call the function synchronously. Inputs are
-          copied into the program. Numeric vectors come back as typed arrays
-          and maps as JavaScript <code class="language-js">Map</code> objects. The next call
-          can reuse the same memory without changing earlier results.
+          In Node.js or a browser bundle, import <code class="language-js">form</code>
+          from <a href="https://www.npmjs.com/package/@formic.id/storm"><code>@formic.id/storm</code></a>
+          to run source or saved Wasm modules. For
+          <code class="language-js">compileFunction</code> or
+          <code class="language-js">{ compiled: true }</code>, use
+          <a href="https://www.npmjs.com/package/@formic.id/compiler"><code>@formic.id/compiler</code></a>.
+          It includes the same runtime.
         </p>
         <h3>Keep a score across calls</h3>
-        <pre><code class="language-js">import { createSession } from "https://formic.id/form.js"
+        <pre><code class="language-js">import { form } from "https://formic.id/form.js"
 
-const game = await createSession(`
+const game = await form(`
   def score #f64 0
   def award (
     bonus score + dup
     [ def score ] swap rpush eval
   )
-`, { words: { bonus: points =&gt; points * 2 } })
+`, { bonus: points =&gt; points * 2 })
 
-console.log(game.call("award", 3)) // 6
-console.log(game.call("award", 4)) // 14
-console.log(game.call("score"))    // 14</code></pre>
+console.log(game.award(3)) // 6
+console.log(game.award(4)) // 14
+console.log(game.score())  // 14</code></pre>
         <p>
           JavaScript calls <code>award</code>. Form calls <code>bonus</code>
           with one argument, adds the previous score and keeps a copy of
@@ -782,26 +763,52 @@ console.log(game.call("score"))    // 14</code></pre>
         <p>
           Arguments are data, including strings that look like code.
           Numbers become <code>#f64</code>, arrays become vectors and
-          <code class="language-js">Uint8Array</code> becomes binary data. A word can leave
-          no result (<code class="language-js">undefined</code>), one value or several
-          values in an array. A callback takes as many arguments as it
-          declares. For asynchronous work, see <a href="#async">Wait for async work</a>.
+          <code class="language-js">Uint8Array</code> becomes binary data.
+          A method returns <code class="language-js">undefined</code> for an
+          empty stack, one value for one item or an array for several.
         </p>
         <p>
-          You can pass the bytes of a program built with
-          <a href="#link"><code class="language-sh">--link</code></a> to
-          <code class="language-js">createSession</code> in place of source. See the
-          <a href="https://github.com/pcarrier/forms/tree/main/compiler#javascript-interop">compiler guide</a>
-          for value conversions, call limits and frame processing.
+          A callback takes as many arguments as it declares. Returning
+          <code class="language-js">undefined</code> pushes nothing.
+          Use <code class="language-js">form.undef</code> for Form’s
+          <code>#u</code> in either direction. If a callback returns a
+          Promise, <a href="#async">await the call</a>.
+        </p>
+        <p>
+          Source runs in the interpreter by default. Pass
+          <code class="language-js">{ compiled: true }</code> as a third argument to compile
+          it, or pass <a href="#link">linked Wasm</a> in place of source.
+          The same methods work in all three cases. For the reserved names
+          <code>then</code>, <code>call</code> and <code>toJSON</code>, use
+          <code class="language-js">game.call("then")</code> with the word’s name.
+        </p>
+        <h3>Pass a typed array</h3>
+        <pre><code class="language-js">import { compileFunction } from "https://formic.id/form.js"
+
+const squares = await compileFunction(
+  "xs [ dup * ] map", { xs: "f64[]" }
+)
+const first = squares(Float64Array.of(2, 3))
+console.log(first)          // [4, 9]
+console.log(squares(first)) // [16, 81]</code></pre>
+        <p>
+          For a calculation with known types, compile once and pass arguments
+          in declaration order. The function runs synchronously. It copies
+          inputs and returns numeric vectors as typed arrays and maps as
+          JavaScript <code class="language-js">Map</code> objects. Earlier results stay
+          valid across calls. You can also <a href="#pnpx">load a saved function</a>
+          or pass it to Form as a word. See the
+          <a href="https://github.com/pcarrier/forms/tree/main/compiler#javascript-interop">interop guide</a>
+          for value conversions and limits.
         </p>
       </details>
       <details>
         <summary><h2>Embedding <span>· Scripts in HTML</span></h2></summary>
         <p id="embedding">
-          The browser loader runs scripts marked
-          <code class="language-html">type="application/x-stor"</code> in
-          document order. To call a function directly from JavaScript,
-          see <a href="#interop">functions and sessions</a>.
+          Call <code class="language-js">form()</code> without a program to run
+          the page’s <code>application/x-stor</code> scripts in document order.
+          Pass an object of JavaScript functions to make them available as
+          Form words.
         </p>
         <p>
           Give an ant a name and a mission. Paste this into an HTML page,
@@ -822,41 +829,29 @@ def greet (
     choose +
   [ " before dawn." " without waking the cat." " in disguise." ]
     choose +
-  show
 )
 &lt;/script&gt;
 
 &lt;script type="module"&gt;
-  import { run } from "https://formic.id/form.js"
+  import { form } from "https://formic.id/form.js"
 
+  const app = await form({ random: Math.random })
   const ant = document.querySelector("#ant")
   const mission = document.querySelector("#mission")
-  const words = {
-    random: [0, Math.random],
-    show: [1, args =&gt; { mission.textContent = args.string(0) }]
-  }
-  const vm = await run(words)
   function assign() {
     const name = ant.value.trim() || "scout"
-    vm.runJSON("greet", JSON.stringify(name), 1000)
+    mission.textContent = app.greet(name)
   }
   document.querySelector("#again").onclick = assign
   assign()
 &lt;/script&gt;</code></pre>
         <p>
-          Each <a href="#host">binding</a> pairs an argument count with a
-          synchronous JavaScript function. <code>random</code> takes no
-          arguments and pushes a number from 0 up to, but excluding, 1.
+          <code>random</code> takes no arguments and returns a number from 0
+          up to, but excluding, 1.
           <code>choose</code> multiplies it by the vector length and converts
-          it to an unsigned index. <code>show</code> takes one argument,
-          reads it as a string and writes it to the page. It returns nothing,
-          so it leaves the stack empty.
-        </p>
-        <p>
-          <code>run</code> loads the definitions once. Each click calls
-          <code>greet</code> in the same VM with a budget of 1,000 steps.
-          <code>runJSON</code> passes the name as data, so even a name like
-          <code>halt</code> is just a string.
+          it to an unsigned index. <code>greet</code> leaves the finished
+          sentence on the stack. JavaScript receives that string as the
+          return value. Even a name like <code>halt</code> stays data.
         </p>
         <details>
           <summary>Load Form from a file</summary>
@@ -877,8 +872,11 @@ def greet (
         </details>
         <details>
           <summary>Compile scripts in the browser</summary>
-          <p>Keep the same scripts and bindings. Change the line that creates the VM.</p>
-          <pre><code class="language-js">const vm = await run(words, { compiled: true })</code></pre>
+          <p>Keep the scripts and the click handler. Change the line that creates the session.</p>
+          <pre><code class="language-js">const app = await form(
+  { random: Math.random },
+  { compiled: true }
+)</code></pre>
           <p>
             By default the loader fetches <a href="/wasm/storm.wasm">storm.wasm</a>
             and <a href="/stork.stor">stork.stor</a>. Compiled mode fetches
@@ -887,11 +885,10 @@ def greet (
             scripts together in the browser and links STORM so JavaScript
             words and dynamic Form code still work. The
             <a href="#compiler">compiler</a> emits native Wasm for eligible
-            regions. Compiled execution runs synchronously on the page thread.
-            Later calls to <code>runJSON</code> still run in STORM.
+            parts of the initial program. Later method calls run in STORM.
           </p>
           <p>
-            Both modes return a promise for the VM. A failed download,
+            Both modes return a promise for the session. A failed download,
             compilation error or VM fault rejects the promise.
           </p>
         </details>
@@ -900,15 +897,15 @@ def greet (
           <p id="precompiled">
             <a href="#link">Compile hello.stor with --link</a> and serve
             <code>hello.wasm</code> alongside the page. Remove the Form script
-            from the mission example. Replace the import and the line that
-            creates the VM with the two lines below, keeping the
-            <code class="language-js">words</code> definition between them.
+            from the mission example and replace the session setup with this line.
           </p>
-          <pre><code class="language-js">import { runWasm } from "https://formic.id/form.js"
-const vm = await runWasm("hello.wasm", words)</code></pre>
+          <pre><code class="language-js">const app = await form(fetch("hello.wasm"), {
+  random: Math.random
+})</code></pre>
           <p>
-            Keep the click handler. The browser loads the linked program
-            directly and <code>greet</code> stays available in the VM.
+            The same click handler calls <code class="language-js">app.greet(name)</code>.
+            You can pass a fetch response, Wasm bytes or an already compiled
+            <code class="language-js">WebAssembly.Module</code>.
           </p>
         </details>
         <details>
@@ -919,7 +916,7 @@ const vm = await runWasm("hello.wasm", words)</code></pre>
             If your script only needs literals, opcodes and your own bindings,
             pass <code class="language-js">stork: false</code> in either mode.
           </p>
-          <pre><code class="language-js">const vm = await run(words, { stork: false })</code></pre>
+          <pre><code class="language-js">const app = await form({}, { stork: false })</code></pre>
           <p>
             The interpreter skips the download of <code>stork.stor</code>.
             Add <code class="language-js">compiled: true</code> to the same options
@@ -932,83 +929,55 @@ const vm = await runWasm("hello.wasm", words)</code></pre>
         <details>
           <summary>Wait for async work</summary>
           <p id="async">
-            If you already know what to load, <code class="language-js">await</code>
-            it before calling <code>run</code> and expose the value through
-            a word with no arguments. When Form decides what to request,
-            start the work in a binding and return <code class="language-js">YIELD</code>.
-            This page fetches <a href="/hello.stor">hello.stor</a> and displays
-            its source as text.
+            A JavaScript word can return a Promise. Form waits for the
+            result, puts it on the stack and runs the next word. Here
+            <code>load</code> fetches <a href="/hello.stor">hello.stor</a>
+            as text. <code>preview</code> shows the source and returns its
+            size in bytes.
           </p>
           <pre><code class="language-html">&lt;pre id="source"&gt;Loading…&lt;/pre&gt;
 &lt;script type="application/x-stor"&gt;
-  "https://formic.id/hello.stor" load result show
+  def preview ( load dup show size )
 &lt;/script&gt;
 
 &lt;script type="module"&gt;
-  import { run, resume, YIELD, YIELDED }
-    from "https://formic.id/form.js"
+  import { form } from "https://formic.id/form.js"
 
   const output = document.querySelector("#source")
-  async function read(url) {
-    const response = await fetch(url)
-    if (!response.ok) throw Error("HTTP " + response.status)
-    return response.text()
-  }
-
-  let pending, text
-  const words = {
-    load: [1, args =&gt; {
-      pending = read(args.string(0))
-      return YIELD
-    }],
-    result: [0, () =&gt; text],
-    show: [1, args =&gt; { output.textContent = args.string(0) }]
-  }
+  const app = await form({
+    async load(url) {
+      const response = await fetch(url)
+      if (!response.ok) throw Error(response.statusText)
+      return response.text()
+    },
+    show(text) { output.textContent = text }
+  })
   try {
-    const vm = await run(words, { stork: false })
-    while (vm.status() === YIELDED) {
-      text = await pending
-      await resume(vm)
-    }
+    const url = "https://formic.id/hello.stor"
+    console.log(await app.preview(url))
   } catch (error) {
     output.textContent = error.message
   }
 &lt;/script&gt;</code></pre>
           <p>
-            Bindings run synchronously. Read <code>args</code> before returning,
-            since the VM lends you those stack slots only for the call.
-            Returning <code class="language-js">YIELD</code> consumes the arguments
-            and pauses the VM. Its status becomes <code class="language-js">YIELDED</code>.
-            JavaScript awaits the promise, then <code>resume</code>
-            continues at <code>result</code>, which pushes the downloaded string.
-            <code>show</code> displays it without executing it.
+            A method returns a Promise only when a word suspends it.
+            You can always use <code class="language-js">await</code>.
+            Finish one call before starting another on the same session.
+            A rejected Promise rejects the call and restores the previous
+            Form definitions. JavaScript side effects remain.
+            <code class="language-js">await form(…)</code> also waits for
+            asynchronous words in the initial program.
           </p>
-          <p>
-            The loop handles repeated requests in order, in both modes.
-            A rejected request skips <code>resume</code> and goes straight
-            to <code class="language-js">catch</code>. A VM fault during
-            <code>run</code> or <code>resume</code> reaches the same handler.
-          </p>
-          <p>
-            <code class="language-js">vm.status()</code> returns one of four
-            constants exported by <code>form.js</code>.
-          </p>
-          <dl>
-            <dt><code class="language-js">RUNNING</code></dt><dd>Ready to run, including after a step budget runs out.</dd>
-            <dt><code class="language-js">YIELDED</code></dt><dd>A binding paused execution.</dd>
-            <dt><code class="language-js">HALT</code></dt><dd>The program finished or called <code>halt</code>.</dd>
-            <dt><code class="language-js">FAULT</code></dt><dd>Read the error with <code class="language-js">vm.error()</code>.</dd>
-          </dl>
         </details>
       </details>
       <details>
-        <summary><h2>Host bindings <span>· Extending the VM</span></h2></summary>
+        <summary><h2>Host bindings <span>· Playground words</span></h2></summary>
         <p id="host">
-          A binding lets Form call a function supplied by the page or worker.
-          Each <a href="#storm">VM</a> can bind one extra vocabulary until reset. The
-          <a href="/sources/wat/runtime.js">host</a> assigns consecutive
-          opcodes starting at <code>%128</code>, so the same number can
-          mean different things in different playgrounds.
+          Each playground supplies extra words for its own environment.
+          For example, the interactive VM can fetch a file and Life can
+          draw a frame. In your own page, pass functions to
+          <a href="#interop"><code class="language-js">form</code></a> to
+          define the words your program can call.
         </p>
         <details>
           <summary>JavaScript and fetching programs</summary>
@@ -1071,48 +1040,13 @@ dup 'error has [ 'error get ] [ 'body get size ] if</code></pre>
           </dl>
         </details>
         <details>
-          <summary>Commands, functions and VM calls</summary>
+          <summary>Audio commands</summary>
           <p>
-            <code>bindCommands</code> gives each command a name. The command
-            takes one argument vector and queues it for the host.
-            <a href="/sources/src/beats/session.ts">Beats</a> uses this for
-            <code>audio-node</code>, <code>audio-connect</code>,
-            <code>audio-ramp</code>, <code>audio-start</code> and <code>audio-stop</code>.
-          </p>
-          <p>
-            <code>bindWords</code> registers a name, argument count and
-            callback. The callback reads the kind and value of each argument
-            at runtime. It can return a new value of any kind, keep one input
-            unchanged, consume all inputs or yield. For example, <code>canvas-event</code>
-            returns a vector when input is waiting and <code>#u</code> otherwise.
-            A callback error leaves the arguments on the stack.
-          </p>
-          <p>
-            The inspector reads <a href="/sources/src/sap.ts">SAP</a>, a typed
-            JSON representation of Form. Each array starts with a kind number.
-            Numeric payloads and tag numbers are decimal strings, so even
-            64-bit values survive the trip to JavaScript. A host callback can
-            read an argument in this format with <code class="language-js">args.sap(i)</code>.
-            For a map with <code>#u32</code> keys, <code class="language-js">args.u32Keys(i)</code>
-            copies the keys in insertion order into a <code class="language-js">Uint32Array</code>.
-          </p>
-          <p>
-            <code>bindFunctions</code> registers synchronous numeric functions.
-            Each takes up to 255 <code>#f64</code> arguments in stack order.
-            A number returns an <code>#f64</code>, a boolean returns a Bool
-            and returning nothing leaves no result. Type errors and thrown
-            exceptions fault the VM. With <code>atan2</code> bound to
-            <code class="language-js">Math.atan2</code>, <code>#f64 1 #f64 0 atan2</code> gives π/2.
-          </p>
-          <p>
-            <code class="language-js">vm.runJSON(program, json, steps, drain)</code> clears the data
-            stack, queues one JSON value followed by the program and runs
-            with the given step budget. Parse the returned JSON string to get
-            three SAP values, <code>[status, error, data]</code>.
-            Definitions persist. A <code>halt</code> ends this synchronous call
-            and discards its remaining instructions. With <code>drain</code> enabled,
-            the third value is the command queue, which the call empties.
-            Without a command binding, a drain request returns <code class="language-js">null</code>.
+            <a href="/beats">Beats</a> uses <code>audio-node</code>,
+            <code>audio-connect</code>, <code>audio-ramp</code>,
+            <code>audio-start</code> and <code>audio-stop</code>.
+            Each word takes a vector of arguments. Beats queues the commands
+            and sends them to the audio engine together.
           </p>
         </details>
       </details>

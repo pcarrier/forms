@@ -79,10 +79,12 @@ test("the embedding guide uses stable cross-origin copies of the same modules", 
   expect(site).toContain("https://formic.id/form.js");
   expect(site).toContain("https://formic.id/hello.stor");
   expect(site).toContain('&lt;script type="application/x-stor"&gt;');
-  expect(site).toContain("await run(words, { compiled: true })");
-  expect(site).toContain("while (vm.status() === YIELDED)");
+  expect(site).toContain("await form({ random: Math.random })");
+  expect(site).toContain("mission.textContent = app.greet(name)");
+  expect(site).toContain("await app.preview(url)");
+  expect(site).toContain('await form(fetch("square.wasm"))');
   expect(site).toContain("pnpx @formic.id/compiler --link hello.stor hello.wasm");
-  expect(site).toContain('await runWasm("hello.wasm", words)');
+  expect(site).toContain('await form(fetch("hello.wasm"),');
 });
 
 test("the static reference preserves every example, result and inline snippet", () => {
@@ -112,7 +114,7 @@ test("reference highlighting distinguishes Form, embedded scripts and stack effe
   const embed = home.match(/id="embedding".*?<pre><code class="language-html">(.*?)<\/code><\/pre>/s)[1];
   expect(embed).toContain('<span class="word">&lt;script</span>');
   expect(embed).toContain('<span class="word">&gt;f64</span>');
-  expect(embed).toContain('<span class="call">runJSON</span>');
+  expect(embed).toContain('<span class="call">greet</span>');
   expect(home).toContain('<pre><code class="language-js"><span class="word">const</span>');
   expect(home).toContain('<code class="language-wat"><span class="word">i32.add</span></code>');
   expect(home).toContain('<span class="word">pnpx</span> <span class="call">@formic.id/compiler</span>');
