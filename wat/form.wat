@@ -1,5 +1,5 @@
 ;; Pointer 0 indicates absence. Form headers occupy 24 bytes:
-;; kind, length, 8-byte payload, capacity/child, circular buffer head.
+;; kind, length, 8-byte payload, capacity/child, ring head or map key summary.
 ;; Scalars store raw bits, tags a u64 and a child pointer, containers a
 ;; storage pointer and a shared flag. The heap moves only between instructions.
 (memory (export "memory") 16 16384)
@@ -43,8 +43,18 @@
 (func $tagNumber (param $f i32) (result i64) (call $bits (local.get $f)))
 (func $child (param $f i32) (result i32) (i32.load offset=16 (local.get $f)))
 
-;; Mutate a temporary in place until another reference escapes by pick,
-;; nesting, reading a literal or saving a continuation. Sharing is sticky.
+;; A pick on a unique collection creates a second stack reference (2).
+;; A read that consumes one of those references restores uniqueness.
+;; Any further duplication or escape makes sharing permanent (1).
+(func $duplicate (param $f i32) (result i32)
+  local.get $f call $kind i32.const 11 i32.sub i32.const 1 i32.le_u if
+    local.get $f local.get $f i32.load offset=12 i32.eqz i32.const 1 i32.add i32.store offset=12
+  end
+  local.get $f)
+(func $consumed (param $f i32)
+  local.get $f i32.load offset=12 i32.const 2 i32.eq if
+    local.get $f i32.const 0 i32.store offset=12
+  end)
 (func $share (param $f i32) (result i32)
   (if (i32.le_u (i32.sub (call $kind (local.get $f)) (i32.const 11)) (i32.const 1))
     (then (i32.store offset=12 (local.get $f) (i32.const 1))))
@@ -111,19 +121,23 @@
 (func $vget (param $v i32) (param $i i32) (result i32)
   (if (i32.ge_u (local.get $i) (call $len (local.get $v))) (then (return (i32.const 0))))
   (i32.load (call $vaddr (local.get $v) (local.get $i))))
+;; Grow a full ring by copying the two spans on either side of the wrap.
 (func $vgrow (param $v i32)
-  (local $cap i32) (local $p i32) (local $i i32)
-  (local.set $cap (i32.mul (call $cap (local.get $v)) (i32.const 2)))
-  (if (i32.eqz (local.get $cap)) (then (local.set $cap (i32.const 4))))
-  (local.set $p (call $alloc (i32.shl (local.get $cap) (i32.const 2))))
-  (block $end (loop $again
-    (br_if $end (i32.ge_u (local.get $i) (call $len (local.get $v))))
-    (i32.store (i32.add (local.get $p) (i32.shl (local.get $i) (i32.const 2)))
-      (call $vget (local.get $v) (local.get $i)))
-    (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $again)))
-  (i32.store offset=8 (local.get $v) (local.get $p))
-  (i32.store offset=16 (local.get $v) (local.get $cap))
-  (i32.store offset=20 (local.get $v) (i32.const 0)))
+  (local $cap i32) (local $p i32) (local $start i32) (local $first i32)
+  local.get $v call $cap i32.const 2 i32.mul local.tee $cap i32.eqz if
+    i32.const 4 local.set $cap
+  end
+  local.get $cap i32.const 2 i32.shl call $alloc local.set $p
+  local.get $v call $len if
+    local.get $v i32.const 0 call $vaddr local.set $start
+    local.get $v call $ptr local.get $v call $cap i32.const 2 i32.shl i32.add local.get $start i32.sub local.set $first
+    local.get $p local.get $start local.get $first memory.copy
+    local.get $p local.get $first i32.add local.get $v call $ptr
+    local.get $start local.get $v call $ptr i32.sub memory.copy
+  end
+  local.get $v local.get $p i32.store offset=8
+  local.get $v local.get $cap i32.store offset=16
+  local.get $v i32.const 0 i32.store offset=20)
 (func $venqueue (param $v i32) (param $x i32)
   (local $n i32)
   (local.set $n (call $len (local.get $v)))
@@ -240,10 +254,11 @@
   end end
   local.get $h local.get $h i32.const 16 i32.shr_u i32.xor)
 (func $bucket (param $m i32) (param $key i32) (result i32)
-  (local $base i32) (local $mask i32) (local $h i32) (local $p i32) (local $i i32)
+  local.get $m local.get $key local.get $key call $hash call $probe)
+(func $probe (param $m i32) (param $key i32) (param $h i32) (result i32)
+  (local $base i32) (local $mask i32) (local $p i32) (local $i i32)
   local.get $m local.get $m call $cap call $entry local.set $base
   local.get $m call $cap i32.const 2 i32.mul i32.const 1 i32.sub local.set $mask
-  local.get $key call $hash local.set $h
   block $found loop $probe
     local.get $base local.get $mask local.get $h i32.and i32.const 2 i32.shl i32.add local.tee $p
     i32.load local.tee $i i32.eqz br_if $found
@@ -252,9 +267,11 @@
   end end
   local.get $p)
 (func $mget (param $m i32) (param $key i32) (result i32)
-  (local $i i32)
   local.get $m call $len i32.eqz if i32.const 0 return end
-  local.get $m local.get $key call $bucket i32.load local.tee $i i32.eqz if i32.const 0 return end
+  local.get $m local.get $key local.get $key call $hash call $mfind)
+(func $mfind (param $m i32) (param $key i32) (param $h i32) (result i32)
+  (local $i i32)
+  local.get $m local.get $key local.get $h call $probe i32.load local.tee $i i32.eqz if i32.const 0 return end
   local.get $m local.get $i i32.const 1 i32.sub call $mval)
 (func $mgrow (param $m i32) (param $min i32)
   (local $p i32) (local $cap i32) (local $i i32)
@@ -273,16 +290,20 @@
 ;; Return the address of the value pointer, adding a zero-initialized
 ;; entry only when this key has not been inserted yet.
 (func $mslot (param $m i32) (param $key i32) (result i32)
-  (local $n i32) (local $p i32) (local $i i32)
+  (local $n i32) (local $p i32) (local $i i32) (local $h i32)
+  local.get $key call $hash local.set $h
   local.get $m call $cap if
-    local.get $m local.get $key call $bucket local.tee $p i32.load local.tee $i if
+    local.get $m local.get $key local.get $h call $probe local.tee $p i32.load local.tee $i if
       local.get $m local.get $i i32.const 1 i32.sub call $entry i32.const 4 i32.add return
     end
   end
   local.get $m call $len local.tee $n local.get $m call $cap i32.eq if
     local.get $m local.get $n i32.const 2 i32.mul i32.const 4 local.get $n select call $mgrow
-    local.get $m local.get $key call $bucket local.set $p
+    local.get $m local.get $key local.get $h call $probe local.set $p
   end
+  ;; Maps use the spare ring-head field as a 32-bit key summary.
+  ;; Wasm masks the shift count, so hash collisions only add probes.
+  local.get $m local.get $m i32.load offset=20 i32.const 1 local.get $h i32.shl i32.or i32.store offset=20
   local.get $p local.get $n i32.const 1 i32.add local.tee $i i32.store
   local.get $m local.get $i call $setLen
   local.get $m local.get $n call $entry local.tee $p local.get $key call $share i32.store
@@ -302,15 +323,20 @@
     local.get $i i32.const 1 i32.add local.set $i br $again
   end end)
 (func $edit (param $f i32) (result i32)
-  (local $out i32)
+  (local $out i32) (local $bytes i32)
   local.get $f i32.load offset=12 i32.eqz if local.get $f return end
-  local.get $f call $kind i32.const 11 i32.eq if local.get $f call $vclone return end
-  ;; Buckets store indices, so a shallow copy preserves the whole index.
-  ;; Keys and values were already shared when inserted.
-  call $map local.tee $out local.get $f call $len call $setLen
-  local.get $out local.get $f call $cap i32.store offset=16
-  local.get $out local.get $f call $storage call $alloc i32.store offset=8
-  local.get $out call $ptr local.get $f call $ptr local.get $f call $storage memory.copy
+  ;; Preserve the ring head or map index. Every stored reference is
+  ;; already shared. Only stack snapshots need to mark references anew.
+  local.get $f call $len i32.eqz if local.get $f call $kind call $empty return end
+  ;; After repeated pops, avoid retaining a large ring for a short vector.
+  local.get $f call $kind i32.const 11 i32.eq
+  local.get $f call $len local.get $f call $cap i32.const 2 i32.shr_u i32.lt_u i32.and
+  if local.get $f call $vclone return end
+  local.get $f call $storage local.tee $bytes i32.const 24 i32.add call $alloc local.set $out
+  local.get $out local.get $f i64.load i64.store
+  local.get $out local.get $out i32.const 24 i32.add i64.extend_i32_u i64.store offset=8
+  local.get $out local.get $f i64.load offset=16 i64.store offset=16
+  local.get $out call $ptr local.get $f call $ptr local.get $bytes memory.copy
   local.get $out)
 (func $concat (param $a i32) (param $b i32) (result i32)
   (local $out i32) (local $k i32)

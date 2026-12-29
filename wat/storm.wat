@@ -78,7 +78,7 @@
     local.get $stream local.get $head i32.store offset=20
     local.get $stream local.get $stream call $len local.get $i i32.add call $setLen
     local.get $stream i32.const 0 call $vaddr local.get $code call $ptr
-    ;; Two-form words such as dup and over fit in one load and store.
+    ;; Two-form words such as nip fit in one load and store.
     local.get $i i32.const 2 i32.eq if (param i32 i32)
       i64.load align=4 i64.store align=4
     else
@@ -92,18 +92,43 @@
     local.get $i br_if $more
   end)
 
-;; Keep the last resolution on each symbol. Two spare header fields hold
-;; the context epoch and result. GC discards these non-owning references.
-(global $epoch (mut i32) (i32.const 1))
+;; Epochs at 512..639 correspond to the 32 key bits in map headers.
+;; Updating a single scope need not invalidate unrelated symbol caches.
+;; The cache token's low five bits identify its epoch slot, and only the
+;; upper bits change when a binding is shadowed. GC clears all cache tokens.
+(func $epochAddr (param $token i32) (result i32)
+  local.get $token i32.const 31 i32.and i32.const 2 i32.shl i32.const 512 i32.add)
+(func $bump (param $mask i32)
+  (local $p i32) (local $next i32) (local $slot i32)
+  block $end loop $more
+    local.get $mask i32.eqz br_if $end
+    local.get $mask i32.ctz local.tee $slot call $epochAddr local.tee $p
+    i32.load i32.const 32 i32.add local.set $next
+    ;; Before recycling a token discard every weak reference on the next step.
+    local.get $next i32.const 32 i32.lt_u if
+      i32.const 0 global.set $limit
+      local.get $next i32.const 32 i32.add local.set $next
+    end
+    ;; Include the slot even on the first invalidation of zero-filled memory.
+    local.get $p local.get $next local.get $slot i32.or i32.store
+    local.get $mask local.get $mask i32.const 1 i32.sub i32.and local.set $mask
+    br $more
+  end end)
+(func $changed (param $ctx i32)
+  local.get $ctx call $kind i32.const 12 i32.eq if local.get $ctx i32.load offset=20 call $bump end)
 (func $invalidate
-  global.get $epoch i32.const 1 i32.add global.set $epoch)
+  i32.const -1 call $bump)
 (func $lookup (param $symbol i32) (result i32)
-  (local $i i32) (local $ctx i32) (local $x i32)
+  (local $i i32) (local $ctx i32) (local $x i32) (local $h i32)
+  local.get $symbol call $hash local.set $h
   block $end loop $more
     local.get $i global.get $contexts call $len i32.ge_u br_if $end
-    global.get $contexts local.get $i call $vget local.tee $ctx call $kind i32.const 12 i32.eq if
-      local.get $ctx local.get $symbol call $mget local.tee $x if
-        local.get $symbol global.get $epoch i32.store offset=12
+    ;; A miss in the map's key summary rules out this scope. AND with
+    ;; the kind check (0 or 1) selects just the low bit after shifting.
+    global.get $contexts local.get $i call $vget local.tee $ctx call $kind i32.const 12 i32.eq
+    local.get $ctx i32.load offset=20 local.get $h i32.shr_u i32.and if
+      local.get $ctx local.get $symbol local.get $h call $mfind local.tee $x if
+        local.get $symbol local.get $h call $epochAddr i32.load i32.store offset=12
         local.get $symbol local.get $x i32.store offset=20
         local.get $x return
       end
@@ -127,7 +152,10 @@
   end)
 (func $size (param $v i32) (result i32)
   (local $k i32)
-  local.get $v call $kind local.tee $k i32.const 8 i32.sub i32.const 4 i32.le_u
+  local.get $v call $kind local.tee $k i32.const 11 i32.sub i32.const 1 i32.le_u if
+    local.get $v call $consumed
+  end
+  local.get $k i32.const 8 i32.sub i32.const 4 i32.le_u
   if i32.const 33 local.get $v call $len i64.extend_i32_u call $num return end
   local.get $k i32.const 16 i32.lt_u if (@fail "kind has no size") call $undef return end
   i32.const 19 i64.const 8 local.get $k i32.const 3 i32.and i64.extend_i32_u i64.shr_u call $num)
@@ -152,6 +180,33 @@
     local.get $entries local.get $i call $mkey local.get $literal call $quote
     br $again
   end end)
+;; Map executes one ordinary quotation at a time. Leave its continuation
+;; and earlier results on the stream so yielding, GC and become need no
+;; special state. On return, lpush collects results in the original order.
+;; %41 consumes input, body, index and (after index 0) the previous result
+;; immediately below them. The next call sees only its argument on top.
+(func $mapStep
+  (local $input i32) (local $body i32) (local $i i32)
+  i32.const 3 call $need i32.eqz if return end
+  call $pop local.tee $i i32.const 33 call $is i32.eqz if return end
+  local.get $i i32.load offset=8 local.set $i
+  i32.const 1 call $peek local.tee $input call $kind i32.const 11 i32.ne
+  i32.const 0 call $peek local.tee $body call $kind i32.const 11 i32.ne i32.or
+  if (@fail "map needs a vector and a quotation") return end
+  local.get $i local.get $input call $len i32.gt_u if (@fail "invalid map index") return end
+  call $pop drop call $pop drop
+  local.get $i if
+    i32.const 1 call $need i32.eqz if return end
+    global.get $stream i32.const 22 call $opcode call $vunshift
+    call $pop i32.const 19 call $opcode call $quote
+  end
+  local.get $i local.get $input call $len i32.eq if call $vec call $push return end
+  global.get $stream i32.const 41 call $opcode call $vunshift
+  global.get $stream i32.const 33 local.get $i i32.const 1 i32.add i64.extend_i32_u call $num call $vunshift
+  global.get $stream local.get $body call $vunshift
+  global.get $stream local.get $input call $vunshift
+  local.get $input local.get $i call $vget call $push
+  local.get $body call $prepend)
 (func $frequencies (param $v i32)
   (local $m i32) (local $i i32) (local $n i32) (local $slot i32) (local $count i32)
   call $map local.set $m
@@ -201,7 +256,10 @@
   local.get $c call $push)
 (func $access (param $c i32) (param $key i32) (param $op i32)
   (local $kind i32) (local $i i32) (local $x i32)
-  local.get $c call $kind local.tee $kind i32.const 12 i32.eq if
+  local.get $c call $kind local.tee $kind i32.const 11 i32.sub i32.const 1 i32.le_u if
+    local.get $c call $consumed
+  end
+  local.get $kind i32.const 12 i32.eq if
     local.get $c local.get $key call $mget local.set $x
     local.get $op i32.const 32 i32.eq if
       local.get $x i32.const 0 i32.ne call $bool call $push return
@@ -225,14 +283,23 @@
 ;; Fixed kernel operations use exactly the numbers in stork.stor.
 (func $dispatch (param $op i32)
   (local $a i32) (local $b i32)
-  ;; Swap and pick dominate stack traffic. Swap the two stored references directly.
+  ;; Fixed-depth picks can duplicate a reference without an index Form.
+  local.get $op i32.const 36 i32.sub local.tee $a i32.const 2 i32.le_u if
+    local.get $a call $peek call $duplicate call $push return
+  end
   local.get $op i32.const 51 i32.eq if
     i32.const 2 call $need i32.eqz if return end
     global.get $data call $len i32.const 2 i32.sub call $slot local.tee $a
     local.get $a i64.load align=4 i64.const 32 i64.rotl i64.store align=4 return
   end
+  local.get $op i32.const 50 i32.eq if
+    i32.const 3 call $need i32.eqz if return end
+    global.get $data call $len i32.const 3 i32.sub call $slot local.tee $a i32.load local.set $b
+    local.get $a local.get $a i64.load offset=4 align=4 i64.store align=4
+    local.get $a local.get $b i32.store offset=8 return
+  end
   local.get $op i32.const 49 i32.eq if
-    call $pop call $integer call $peek call $share call $pushResult return
+    call $pop call $integer call $peek call $duplicate call $pushResult return
   end
   local.get $op i32.const 48 i32.eq if
     i32.const 1 call $need if global.get $data global.get $data call $len i32.const 1 i32.sub call $setLen end
@@ -260,7 +327,7 @@
   end
   local.get $op i32.eqz if i32.const 2 global.set $status return end
   local.get $op i32.const 1 i32.eq if return end
-  ;; %2 is handled directly by $eval.
+  ;; %2, %39 and %40 are handled directly by $eval.
   local.get $op i32.const 3 i32.eq if
     i32.const 19 call $pop call $kind i64.extend_i32_u call $num call $push return
   end
@@ -276,11 +343,14 @@
     call $pop local.tee $a i32.const 9 call $is if local.get $a call $fault end return
   end
   local.get $op i32.const 8 i32.eq if
-    i32.const 1 call $need if global.get $contexts call $pop call $vunshift call $invalidate end return
+    i32.const 1 call $need if
+      global.get $contexts call $pop local.tee $a call $vunshift
+      local.get $a call $changed
+    end return
   end
   local.get $op i32.const 9 i32.eq if
-    global.get $contexts call $vshift i32.eqz if (@fail "no context to leave") end
-    call $invalidate return
+    global.get $contexts call $vshift local.tee $a i32.eqz
+    if (@fail "no context to leave") else local.get $a call $changed end return
   end
   local.get $op i32.const 10 i32.eq if global.get $stream i32.const 0 call $setLen return end
   local.get $op i32.const 11 i32.eq if global.get $data i32.const 0 call $setLen return end
@@ -339,6 +409,7 @@
   local.get $op i32.const 33 i32.eq if global.get $data call $vclone call $push return end
   local.get $op i32.const 34 i32.eq if global.get $stream call $vclone call $push return end
   local.get $op i32.const 35 i32.eq if global.get $contexts call $vclone call $push return end
+  local.get $op i32.const 41 i32.eq if call $mapStep return end
   local.get $op i32.const 52 i32.eq if call $pop call $print call $push return end
   local.get $op i32.const 53 i32.eq if
     call $pop local.tee $a i32.const 9 call $is if
@@ -356,6 +427,26 @@
   i32.const 19 local.get $op i64.extend_i32_u call $num call $numberText
   call $concat call $fault)
 
+;; Match the Stork condition's >u8 conversion and two-element indexing.
+;; A false when skips evaluation. A true branch can be any Form, just as
+;; for eval, so both dispatch through the normal interpreter below.
+(func $branch (param $op i32) (result i32)
+  (local $yes i32) (local $no i32) (local $test i32)
+  local.get $op i32.const 39 i32.eq if
+    i32.const 3 call $need i32.eqz if i32.const 0 return end
+    call $pop local.set $no
+  else
+    i32.const 2 call $need i32.eqz if i32.const 0 return end
+  end
+  call $pop local.set $yes
+  call $pop local.tee $test call $kind i32.const 3 i32.ne if
+    i32.const 19 local.get $test call $numCast local.set $test
+    global.get $status if i32.const 0 return end
+  end
+  local.get $test i32.load offset=8 local.tee $test i32.const 1 i32.gt_u
+  if (@fail "invalid get index") i32.const 0 return end
+  local.get $yes local.get $no local.get $test select)
+
 (func $tick
   global.get $step i64.const 1 i64.add global.set $step)
 (func $eval (param $v i32) (param $stop i64)
@@ -364,7 +455,7 @@
     call $tick
     local.get $v call $kind local.tee $k i32.const 8 i32.eq if
       ;; Cache hits avoid a call and a loop through the contexts.
-      local.get $v i32.load offset=12 global.get $epoch i32.eq
+      local.get $v i32.load offset=12 local.tee $k local.get $k call $epochAddr i32.load i32.eq
       if local.get $v i32.load offset=20 local.set $v
       else local.get $v call $lookup local.tee $v i32.eqz if return end end
       ;; Leave the result of a lookup visible when single-stepping.
@@ -382,14 +473,21 @@
         local.get $k i32.const 11 i32.eq if local.get $tagged call $prepend return end
         local.get $k i32.const 19 i32.eq if
           local.get $tagged call $bits i32.wrap_i64 global.set $primitive
-          global.get $primitive i32.const 2 i32.eq if
-            ;; Explicit eval of an untagged vector counts its expansion too.
-            i32.const 1 call $need i32.eqz if return end
-            call $pop local.tee $v call $kind i32.const 11 i32.eq
-            if call $tick local.get $v call $prepend return end
-            i64.const 0 local.set $stop br $again
+          block $evaluate
+            global.get $primitive i32.const 2 i32.eq if
+              i32.const 1 call $need i32.eqz if return end
+              call $pop local.set $v br $evaluate
+            end
+            global.get $primitive i32.const 39 i32.sub i32.const 1 i32.le_u if
+              global.get $primitive call $branch local.tee $v i32.eqz if return end
+              br $evaluate
+            end
+            global.get $primitive call $dispatch return
           end
-          global.get $primitive call $dispatch return
+          ;; Explicit eval of an untagged vector counts its expansion too.
+          local.get $v call $kind i32.const 11 i32.eq
+          if call $tick local.get $v call $prepend return end
+          i64.const 0 local.set $stop br $again
         end
       end
     end

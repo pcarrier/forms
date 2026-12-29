@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const parts = ["form", "heap", "numeric", "stor", "snapshot", "canvas", "storm"];
 const source = parts.map(name => readFileSync(new URL("./" + name + ".wat", import.meta.url), "utf8")).join("\n");
 
-// Keep one UTF-8 pool above the IO scratch area. Drop substrings so
+// Keep one UTF-8 pool above I/O scratch and the symbol epochs. Drop substrings so
 // "canvas-size" can point into "canvas-size needs width and height".
 const base = 1024;
 const macro = /\(@(text|fail|addr|ref) ("(?:[^"\\]|\\.)*")\)/g;
@@ -44,6 +44,6 @@ const optimizer = fileURLToPath(import.meta.resolve("binaryen/bin/wasm-opt"));
 execFileSync(process.execPath, [
   optimizer, "storm.wat", "--quiet", "-o", "storm.wasm",
   "--enable-bulk-memory", "--enable-multivalue", "--enable-sign-ext", "--enable-nontrapping-float-to-int",
-  process.argv.includes("--debug") ? "-g" : "-Oz",
+  process.argv.includes("--debug") ? "-g" : "-O3",
 ], { cwd: dir, stdio: "inherit" });
 console.log("STORM WAT assembled (" + statSync(new URL("storm.wasm", dir)).size + " bytes)");

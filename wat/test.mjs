@@ -242,3 +242,126 @@ test("Life responds to playback controls and keeps all four corners distinct on 
   assert.deepEqual(white.map(([x, y]) => [x, y]).sort(),
     [[0, 0], [0, 24552], [24552, 0], [24552, 24552]]);
 });
+
+test("lookup checks collisions and inherited keys across scope edits", async () => {
+  // x and s33 share a summary bit. y and s75 use bits 0 and 31.
+  const vm = await runtime();
+  vm.recv(`
+    { x 'A s33 'B y 'C s75 'D read-all ( x s33 y s75 ) } %8
+    read-all
+    { x 'a s75 'd } %19 y 'c %30 %8 read-all
+    { s33 'b } %8 read-all
+    'ignored %8 read-all %9
+  `);
+  vm.advance();
+  vm.vm.collect();
+  vm.recv("%9 read-all %9 read-all");
+  vm.advance();
+  const [, status, , , error, , data] = vm.snapshot();
+  assert.equal(status[1], "HALT", error[1]);
+  const groups = ["ABCD", "aBcd", "abcd", "abcd", "aBcd", "ABCD"];
+  assert.deepEqual(data, [11, ...groups.join("").split("").map(x => [9, x])]);
+});
+
+test("become invalidates cached words reused in the replacement contexts", async () => {
+  assert.deepEqual(await evaluate(`
+    { x 'old read-x ( x ) } enter read-x
+    [ ] [ ] rpush <contexts { x 'new } lpush rpush [ read-x ] rpush become
+  `), [[9, "new"]]);
+});
+
+test("map resumes in order after yields and collection with pending code values", async () => {
+  const vm = await runtime();
+  vm.bootstrap();
+  vm.canvas();
+  vm.recv("#u32 1 #u32 1 canvas-size 'seed [ first %24 [ #t ] ] [ #i32 0 frame ] map");
+  for (const value of [[8, "first"], [0, "6", [19, "24"]], [11, [3, true]]]) {
+    assert.equal(JSON.parse(vm.frame())[0], "YIELDED");
+    vm.vm.collect();
+    assert.deepEqual(vm.snapshot()[6], [11, [9, "seed"], value]);
+  }
+  vm.advance();
+  assert.deepEqual(vm.snapshot()[6], [11, [9, "seed"],
+    [11, [8, "first"], [0, "6", [19, "24"]], [11, [3, true]]]]);
+});
+
+test("map keeps prior results off the caller's stack and returns code as data", async () => {
+  assert.deepEqual(await evaluate("[ ] [ fault ] map [ ] 'unused map"), [[11], [11]]);
+  assert.deepEqual(await evaluate("[ 'a 'b ] [ dup ] map"), [[9, "a"], [9, "b"], [11, [9, "a"], [9, "b"]]]);
+  assert.deepEqual(await evaluate("'seed [ a %24 ] [ <data nip ] map"), [
+    [9, "seed"], [11, [11, [9, "seed"], [8, "a"]], [11, [9, "seed"], [0, "6", [19, "24"]]]],
+  ]);
+  assert.deepEqual(await evaluate("[ a %24 ] [ ] map"), [[11, [8, "a"], [0, "6", [19, "24"]]]]);
+  assert.deepEqual(await evaluate("[ [ ] [ #u8 1 #u8 2 ] ] [ [ #u8 1 + ] map ] map"),
+    [[11, [11], [11, [19, "2"], [19, "3"]]]]);
+});
+
+test("map validates the quotation and the index before scheduling more work", async () => {
+  for (const [source, message] of [
+    ["[ 'x ] 'invalid map", "map needs a vector and a quotation"],
+    ["[ 'x ] [ ] #i32 -1 %41", "invalid map index"],
+    ["[ 'x ] [ drop ] map", "stack underflow"],
+  ]) {
+    const vm = await runtime();
+    vm.bootstrap();
+    vm.recv(source);
+    vm.advance();
+    assert.equal(vm.snapshot()[1][1], "FAULT");
+    assert.equal(vm.snapshot()[4][1], message);
+  }
+});
+
+test("consuming a temporary duplicate never releases escaped aliases", async () => {
+  const vm = await runtime();
+  vm.bootstrap();
+  vm.recv("[ ] 'a rpush dup <data");
+  vm.advance();
+  vm.vm.collect();
+  vm.recv("swap #u8 0 get drop swap #u8 0 'b set");
+  vm.advance();
+  const a = [11, [9, "a"]];
+  assert.deepEqual(vm.snapshot()[6], [11, [11, a, a], [11, [9, "b"]]]);
+
+  const m = [12, [9, "key"], a];
+  assert.deepEqual(await evaluate(`
+    { } 'key [ 'a ] set dup dup 'key has drop dup size drop 'key [ 'b ] set
+  `), [m, [12, [9, "key"], [11, [9, "b"]]]]);
+  assert.deepEqual(await evaluate("[ ] 'a rpush dup [ ] swap rpush swap dup size drop 'b rpush"),
+    [[11, a], [...a, [9, "b"]]]);
+});
+
+test("copying and growing a wrapped ring preserves both versions", async () => {
+  const values = [11, ...["b", "c", "d", "a"].map(s => [9, s])];
+  assert.deepEqual(await evaluate("[ 'a 'b 'c 'd ] lpop rpush dup 'e rpush"),
+    [values, [...values, [9, "e"]]]);
+  assert.deepEqual(await evaluate("[ 'a 'b 'c 'd 'e 'f 'g 'h ] " + "lpop drop ".repeat(7) + "dup 'i lpush"),
+    [[11, [9, "h"]], [11, [9, "i"], [9, "h"]]]);
+});
+
+test("stack and branch words handle aliases, numeric conditions and literal code", async () => {
+  assert.deepEqual(await evaluate("'a 'b 'c rot over over2 dup"),
+    ["b", "c", "a", "c", "c", "c"].map(s => [9, s]));
+  assert.deepEqual(await evaluate(`
+    #i32 0 [ 'unused ] [ 'no ] if #u16 257 'yes 'unused if
+    #t literal %36 when #f [ fault ] when { if ( 'custom ) } enter if leave
+  `), ["no", "yes", "yes", "custom"].map(s => [9, s]));
+  const vm = await runtime();
+  vm.bootstrap();
+  vm.recv("#u8 2 [ ] [ ] if");
+  vm.advance();
+  assert.equal(vm.snapshot()[1][1], "FAULT");
+  assert.equal(vm.snapshot()[4][1], "invalid get index");
+});
+
+test("stepping a branch exposes the selected quotation's instructions", async () => {
+  const vm = await runtime();
+  vm.recv("#t [ 'yes ] [ 'no ] %39 #f [ 'unused ] %40 'end");
+  vm.advance(3);
+  vm.advance(1);
+  assert.deepEqual(vm.snapshot()[7][1], [9, "yes"]);
+  vm.vm.collect();
+  vm.advance(4);
+  assert.deepEqual(vm.snapshot()[7], [11, [9, "end"]]);
+  vm.advance(1);
+  assert.deepEqual(vm.snapshot()[6], [11, [9, "yes"], [9, "end"]]);
+});
