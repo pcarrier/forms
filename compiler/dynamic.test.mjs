@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { example, runtime } from "../wat/harness.mjs";
-import createVM, { bindWords, YIELD } from "../wat/runtime.js";
+import createVM, { bindWords, RUNNING, HALT, FAULT, YIELD } from "../wat/runtime.js";
 import { createCompiler } from "./index.mjs";
 
 const compile = createCompiler(readFileSync(new URL("../wasm/compiler.wasm", import.meta.url)));
@@ -26,7 +26,7 @@ async function parity(source, fault) {
   reference.advance();
   const expected = reference.vm.result(0);
   const label = source.slice(0, 100);
-  assert.equal(reference.vm.status(), fault ? 1 : 2, label);
+  assert.equal(reference.vm.status(), fault ? FAULT : HALT, label);
   if (fault) assert.equal(reference.vm.error(), fault, label);
   const vm = await build(source);
   assert.equal(vm.runCompiled(), expected, label);
@@ -38,6 +38,38 @@ test("linked programs run the original playground examples, including recursive 
   for (const name of ["factorial", "fibonacci", "doublings", "fizzbuzz", "numerals", "prng", "squares"]) {
     await parity(example(name));
   }
+});
+
+test("bare compilation omits STORK from the template and linked output", async () => {
+  const marker = "dup ( #u8 0 %49 )";
+  assert(!template.includes(marker));
+  const source = "#u32 6 #u32 7 %66 'ok";
+  for (const stork of [true, false, true]) {
+    const { bytes, nativeRegions } = await compile.program(source, () => template, { stork });
+    assert.equal(Buffer.from(bytes).includes(marker), stork);
+    assert(nativeRegions > 0);
+    const vm = await createVM(bytes);
+    for (let i = 0; i < 2; i++) {
+      vm.runCompiled();
+      assert.equal(vm.compiledStack(), "[ #u32 42 'ok ]");
+    }
+    vm.recv(0, 0, "dup");
+    vm.advance(0, -1);
+    assert.equal(vm.error(), stork ? "" : "undefined symbol dup");
+  }
+});
+
+test("bare code can use STORK spellings as ordinary names", async () => {
+  const bare = { stork: false };
+  for (const name of ["def", "literal", "dup", "~while~"]) {
+    const { bytes } = compile(name + " #u32 7 %66", { [name]: "u32" }, bare);
+    const { instance } = await WebAssembly.instantiate(bytes);
+    assert.equal(instance.exports.run(0, 0, 6), 42);
+  }
+  assert.throws(() => compile("literal #u8 1", {}, bare), /undefined symbol literal/);
+  assert.throws(() => compile.shader("x dup y", bare), /undefined symbol dup/);
+  assert(WebAssembly.validate(compile.shader("x y t", bare)));
+  assert(WebAssembly.validate(compile.shader("x dup y")));
 });
 
 test("the Dragon sketch draws the same strokes with the Form pen and sliders", async () => {
@@ -134,6 +166,34 @@ test("inspecting a faulted stack preserves the diagnostic", async () => {
   assert.equal(vm.error(), "undefined symbol missing");
 });
 
+test("suspended programs leave the pending stream for the host to advance", async () => {
+  const source = "[ #u8 3 dup + ] eval";
+  const vm = await createVM(compile.dynamic(source, template, { suspend: true }));
+  assert.equal(vm.runCompiled(), null);
+  assert.equal(vm.status(), RUNNING);
+  assert.equal(vm.compiledStack(), "[ #u8 3 ]");
+  vm.advance(0, -1);
+  assert.equal(vm.status(), HALT);
+  assert.equal(vm.compiledStack(), "[ #u8 6 ]");
+  // The next compilation uses the ordinary run-to-completion default.
+  await parity(source);
+});
+
+test("failed native guards in suspended programs defer replay to advance", async () => {
+  for (const [source, error] of [
+    ["'hello #u32 5 dup * #u32 0 /% 'unreached", "division by zero"],
+    ["'hello #i16 5 #i16 -1 ^ 'unreached", "negative integer exponent"],
+  ]) {
+    const vm = await createVM(compile.dynamic(source, template, { mixed: true, suspend: true }));
+    assert.equal(vm.runCompiled(), null);
+    assert.equal(vm.status(), RUNNING);
+    assert.equal(vm.compiledStack(), "[ 'hello ]");
+    vm.advance(0, -1);
+    assert.equal(vm.status(), FAULT);
+    assert.equal(vm.error(), error);
+  }
+});
+
 test("host yields keep the suffix available for resumption", async () => {
   const vm = await build("#u8 3 pause dup +");
   assert.ok(bindWords(vm, { pause: [0, () => YIELD] }));
@@ -141,7 +201,7 @@ test("host yields keep the suffix available for resumption", async () => {
   assert.equal(status[1], "YIELDED");
   assert.equal(vm.compiledStack(), "[ #u8 3 ]");
   vm.advance(0, -1);
-  assert.equal(vm.status(), 2);
+  assert.equal(vm.status(), HALT);
   assert.equal(vm.compiledStack(), "[ #u8 6 ]");
 });
 

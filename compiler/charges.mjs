@@ -1,4 +1,4 @@
-import createVM from "../wat/runtime.js";
+import createVM, { HALT } from "../wat/runtime.js";
 
 // A native loop skips the STORK plumbing around its quotations. Measure
 // that work against this build's STORK, including the final failed test.
@@ -9,7 +9,7 @@ export async function loopCharges(bytes, library) {
   function run(source) {
     vm.recv(0, 0, source);
     vm.advance(0, 10000);
-    if (vm.status() !== 2) throw Error("Cannot measure STORK loop in " + source);
+    if (vm.status() !== HALT) throw Error("Cannot measure STORK loop in " + source);
     return position();
   }
   function steps(source) {

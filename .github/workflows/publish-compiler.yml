@@ -1,0 +1,53 @@
+name: Publish Form compiler
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['compiler-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - name: Check the release tag against the package version
+        if: github.event_name == 'push'
+        run: |
+          version=$(node -p "require('./compiler/npm/package.json').version")
+          test "$GITHUB_REF_NAME" = "compiler-v$version"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:wat
+      - run: pnpm test:compiler
+      - run: pnpm pack:compiler
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: form-compiler
+          path: wasm/formic.id-compiler-*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: github.event_name == 'push' && github.repository == 'pcarrier/forms'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: form-compiler
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Publish the tested tarball with npm trusted publishing
+        run: npm publish ./formic.id-compiler-*.tgz --ignore-scripts --access public --provenance --registry=https://registry.npmjs.org/

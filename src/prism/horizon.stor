@@ -1,0 +1,118 @@
+#c "Coordinates start at the bottom left. Scale horizontal distances by
+    the aspect ratio to keep the stars and the sun round."
+
+{
+  triangle ( fract '0.5 - abs '2. * )
+
+  #c "Each cell holds a star. Hash the cell once for position and
+      brightness. The sparse, brighter population gets diffraction rays."
+  stars (
+    "{" line
+      'uv 'size * 'size.y / 'density * 'cell v2
+      'cell floor 'id v2
+      'id.xyx '0.1031 '0.1030 '0.0973 vec3 * fract 'h v3
+      'h 'h 'h.yzx '33.33 + dot + 'h assign
+      'h.xxy 'h.yxx + 'h.zyx * fract 'seed v3
+      'cell fract '0.12 - 'seed.xy '0.76 * - abs 'size.y * 'density / 'p v2
+      'seed.z '11. * 'time '1.6 * + cos '0.22 * '0.78 + 'pulse f
+      'p 'p dot '-1.6 'weight / * exp2 'lum f
+      "if (weight > 1.) {" line
+        'lum 'p.x 'p.y min '-3.3 * 'p.x 'p.y + '0.28 * - exp2 +
+          'p length '-0.45 * exp2 '0.18 * + 'lum assign
+      "}" line
+      'sky '0.35 '0.54 'uv.y smoothstep '0.62 '0.72 '1. vec3 * 'lum *
+        'seed.z sq '0.18 + * 'pulse * 'weight * + 'sky assign
+    "}" line )
+
+  #c "Tilt the coordinates in each layer. The gradient of the resulting
+      sawtooth ridges splits the mountains into light and dark facets."
+  main-ridge (
+    'q '2.13 * triangle '0.060 *
+    'q '4.8 * triangle '0.047 * +
+    'q '14.7 * triangle '0.018 * + )
+  peaks (
+    main-ridge
+    'q '43. * triangle '0.005 * +
+    'q '106. * triangle '0.002 * + )
+  faces (
+    main-ridge dFdx 'size.y * '0.35 + sat
+    'ridge 'uv.y - sat '-17. * exp * 'ridge 'uv.y - abs '-670. * exp '0.58 * + )
+  ridge-mask ( 'uv.y 'pixel - 'uv.y 'pixel + 'ridge smoothstep )
+
+  mountains (
+    #c "Three overlapping ranges, backlit by the disk."
+    'x 'alt '0.44 * - 'q f
+    '0.19 'sun.x abs '0.33 * '0.104 min + peaks '0.95 * + 'ridge f
+    'r '-0.83 * exp 'lit f
+    '0.23 '0.084 '0.39 vec3 '0.68 '0.12 '0.02 vec3 'lit * +
+      '0.08 '0.042 '0.10 vec3 faces * + 'rock v3
+    'sky 'rock ridge-mask mix 'sky assign
+
+    'x 'alt '0.57 * + '0.38 + 'q assign
+    '0.186 'sun.x abs '0.35 * '0.054 min + peaks '0.89 * + 'ridge assign
+    '0.094 '0.039 '0.24 vec3 '0.36 '0.07 '0.10 vec3 'lit * +
+      '0.084 '0.035 '0.12 vec3 faces * + 'rock assign
+    'sky 'rock ridge-mask mix 'sky assign
+
+    'x 'alt '0.43 * - '0.15 + 'q assign
+    '0.19 'uv.x '0.5 - abs sq '0.19 * + peaks '0.67 * + 'ridge assign
+    '0.027 '0.014 '0.093 vec3 '0.09 '0.012 '0.045 vec3 'lit * +
+      '0.054 '0.024 '0.12 vec3 faces * + 'rock assign
+    'sky 'rock ridge-mask mix 'sky assign )
+
+  horizon (
+    'size.x 'size.y / 'aspect f
+    '1. 'size.y / 'pixel f
+    'uv.x '0.5 - 'aspect * 'x f
+    'uv.x '0.135 - 'aspect * 'uv.y '0.345 - vec2 'sun v2
+    '0.13 'aspect '0.175 * min 'radius f
+    'sun length 'radius / 'r f
+    'uv.y '0.21 - 'alt f
+
+    '0.026 '0.022 '0.095 vec3
+    '0.45 '0.07 '0.57 vec3 'alt abs '-5.2 * exp * + 'sky v3
+    "if (uv.y > 0.21) {" line
+      "if (uv.y > 0.35) {" line
+        '38. 'density f '0.65 'weight f stars
+        '6.8 'density assign '1.74 'weight assign stars
+      "}" line
+
+      #c "Thin streaks of haze at sunset."
+      'alt '95. * 'x '4. * 'x '7. * sin + + 'time '0.11 * + 'phase f
+      'phase cos '0.62 * 'phase '2.7 * 'x '13. * + cos '0.34 * +
+        'phase '7.9 * 'x '34. * + cos '0.17 * + 'haze f
+      'sky '0.20 '0.08 '0.31 vec3 'haze sat sq * 'alt '-7. * exp * + 'sky assign
+
+      #c "A diffuse corona surrounds the disk. Slots widen toward its base."
+      'sky '0.59 '0.10 '0.19 vec3 'r sq '-0.42 * exp * +
+        '0.28 '0.07 '0.1 vec3 'r '1. - abs '-6. * exp * + 'sky assign
+      'sun.y 'radius / 'sy f
+      '0.55 'sy - '7.7 * 'band f
+      '0. '10. 'band smoothstep '0.415 * 'gap f
+      'pixel 'radius / '0.016 min 'aa f
+      'gap 'gap 'aa '7. * + 'band fract '0.5 - abs '1. 'band - sat + smoothstep 'stripe f
+      '1. '1. 'aa - '1. 'aa + 'r smoothstep - 'stripe * 'disk f
+      'sky '1. '0.087 '0.52 vec3 '1. '0.92 '0.60 vec3
+        '-0.57 '1. 'sy smoothstep mix 'disk mix 'sky assign
+
+      "if (uv.y < 0.43) {" line mountains "}" line
+    "} else {" line
+
+      #c "Project an endless lattice into the ground plane. Fade lines
+          narrower than a pixel before they alias near the horizon."
+      'alt abs '0.001 max 'depth f
+      'x '2.63 * '0.54 vec2 'depth / '0. 'time '0.28 * vec2 - 'grid v2
+      'grid.x abs '2.63 + '0.54 'depth / vec2 'pixel * 'depth / 'foot v2
+      'grid '0.5 + fract '0.5 - abs 'foot / 'd v2
+      'd '-1.45 * exp2 '1. "vec2(0.08)" "vec2(0.59)" 'foot smoothstep - * 'lines v2
+      '0.035 '0.014 '0.105 vec3 '0.19 '0.026 '0.21 vec3 'depth '-15. * exp * +
+        '0.18 '0.012 '0.038 vec3 'sun.x abs '-6. * exp * + 'sky assign
+      'sky '0.36 '0.16 '0.75 vec3 'lines.x 'lines.y max *
+        '1. 'depth '3. * - * + 'sky assign
+    "}" line
+
+    #c "Dither before writing the night gradient to eight-bit color."
+    'frag '0.06711 '0.00584 vec2 dot fract '52.98 * fract '0.5 - '0.006 * 'grain f
+    'sky 'grain + '0.65 '0.37 '0.68 vec3 'alt abs '-197. * exp * +
+      '0.2 '0.05 '0.31 vec3 'alt abs '-32. * exp * + 'sky assign )
+} enter

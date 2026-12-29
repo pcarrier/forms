@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { brotliCompressSync, constants as z } from "node:zlib";
-import { build } from "vite";
+import { build, parseSync } from "vite";
 import { beforeAll, expect, test, vi } from "vitest";
 
 // Both the build and the independent size check compress every source six ways at quality 11.
@@ -24,12 +25,16 @@ function wasmAsset(name) {
     fileName.startsWith("assets/" + name + "-") && fileName.endsWith(".wasm")).source;
 }
 
+function withoutHighlighting(html) {
+  return html.replace(/<span class="[^"]+">([^<]*)<\/span>/g, "$1");
+}
+
 test("the homepage reports separate exact Brotli byte counts for the interpreter and compiler", () => {
   const wasm = wasmAsset("storm");
   expect(Buffer.from(wasm)).toEqual(readFileSync("wasm/storm.wasm"));
   const compressed = brotliBytes(wasm);
   expect(compressed).toBeLessThan(8 * 1024);
-  const home = files.get("index.html").source;
+  const home = withoutHighlighting(files.get("index.html").source);
   expect(home).toContain(`The WebAssembly module is ${compressed.toLocaleString("en-US")} bytes with Brotli.`);
   const compiler = brotliBytes(wasmAsset("compiler")).toLocaleString("en-US");
   expect(home).toContain(`<code>compiler.wasm</code> (${compiler} bytes`);
@@ -38,15 +43,92 @@ test("the homepage reports separate exact Brotli byte counts for the interpreter
   expect(home).not.toContain("bytes uncompressed");
 });
 
+test("Demos groups all eleven playgrounds under one folded disclosure", () => {
+  const home = files.get("index.html").source;
+  const demos = home.match(/<details id="demos">(.*?)<\/details>/s)[1];
+  expect(demos).toContain("<summary><h2>Demos <span>· Eleven playgrounds</span></h2></summary>");
+  const groups = [...demos.matchAll(/<section aria-labelledby="(\w+)">([\s\S]*?)<\/section>/g)];
+  expect(groups.map(([, id]) => id)).toEqual(["games", "music", "art", "language"]);
+  const urls = [];
+  for (const [, id, body] of groups) {
+    expect(body).toContain(`<h3 id="${id}">`);
+    const links = [...body.matchAll(/href="\/(\w+)"/g)].map(([, page]) => page);
+    if (id === "games") expect(links).toContain("life");
+    for (const page of links) expect(files.has(page + ".html")).toBe(true);
+    urls.push(...links);
+  }
+  expect(urls).toHaveLength(11);
+  expect(new Set(urls).size).toBe(11);
+  expect(demos).not.toContain('id="interop"');
+});
+
+test("the embedding guide uses stable cross-origin copies of the same modules", () => {
+  const site = withoutHighlighting(files.get("index.html").source);
+  const headers = readFileSync("public/xmit.toml", "utf8").split("[[headers]]")
+    .find(block => block.includes('name = "access-control-allow-origin"'));
+  expect(headers).toContain('value = "*"');
+  const allowed = new RegExp(headers.match(/on = '([^']+)'/)[1]);
+  const assets = ["form.js", "wat/runtime.js", "wat/interop.js", "compiler/index.mjs", "compiler/io.mjs",
+    "wasm/storm.wasm", "wasm/compiler.wasm", "wasm/runtime.wasm"];
+  for (const path of assets) {
+    expect("/" + path).toMatch(allowed);
+    expect(Buffer.from(files.get(path).source), path).toEqual(readFileSync(path));
+  }
+  for (const path of ["/stork.stor", "/hello.stor"]) expect(path).toMatch(allowed);
+  expect("/sources/form.js").not.toMatch(allowed);
+  expect(site).toContain("https://formic.id/form.js");
+  expect(site).toContain("https://formic.id/hello.stor");
+  expect(site).toContain('&lt;script type="application/x-stor"&gt;');
+  expect(site).toContain("await run(words, { compiled: true })");
+  expect(site).toContain("while (vm.status() === YIELDED)");
+  expect(site).toContain("pnpx @formic.id/compiler --link hello.stor hello.wasm");
+  expect(site).toContain('await runWasm("hello.wasm", words)');
+});
+
+test("the static reference preserves every example, result and inline snippet", () => {
+  const home = files.get("index.html").source;
+  // Compare the escaped HTML, including whitespace, before the generated Sources list.
+  const examples = html => html.split('<details id="sources">')[0].match(/<(pre|code|samp)\b[^>]*>.*?<\/\1>/gs);
+  expect(examples(withoutHighlighting(home))).toEqual(examples(readFileSync("index.html", "utf8")));
+  expect(home).not.toMatch(/<script\b/i);
+  for (const [, block] of home.matchAll(/<pre>(.*?)<\/pre>/gs)) {
+    for (const [, , text] of block.matchAll(/<(code|samp)\b[^>]*>(.*?)<\/\1>/gs)) {
+      expect(text).toContain('<span class="');
+    }
+  }
+});
+
+test("reference highlighting distinguishes Form, embedded scripts and stack effects", () => {
+  const home = files.get("index.html").source;
+  expect(home).toContain('<span class="comment">#c [ d ( e ) ]</span>');
+  expect(home).toContain('<samp><span class="type">#u8</span> <span class="number">42</span>');
+  expect(home).toContain('<code><span class="word">dup</span></code>');
+  expect(home).toContain('</code> <span class="opcode">%48</span>');
+  expect(home).toContain('<samp>a → a a</samp>');
+  expect(home).toContain('<code>compiler.wasm</code>');
+  for (const op of ["&lt;", "&gt;", "&amp;"]) {
+    expect(home).toContain(`<code><span class="word">${op}</span></code>`);
+  }
+  const embed = home.match(/id="embedding".*?<pre><code class="language-html">(.*?)<\/code><\/pre>/s)[1];
+  expect(embed).toContain('<span class="word">&lt;script</span>');
+  expect(embed).toContain('<span class="word">&gt;f64</span>');
+  expect(embed).toContain('<span class="call">runJSON</span>');
+  expect(home).toContain('<pre><code class="language-js"><span class="word">const</span>');
+  expect(home).toContain('<code class="language-wat"><span class="word">i32.add</span></code>');
+  expect(home).toContain('<span class="word">pnpx</span> <span class="call">@formic.id/compiler</span>');
+  expect(home).toContain('<span class="word">pnpm</span> compile public/life.stor wasm/life.wasm');
+});
+
 test("the separate compiler loads on demand and produces standalone Wasm", async () => {
-  const modules = [...files.keys()].filter(path => path.endsWith(".wasm")).sort();
+  const modules = [...files.keys()].filter(path => /^assets\/.*\.wasm$/.test(path)).sort();
   expect(modules).toEqual([
     expect.stringMatching(/^assets\/compiler-.*\.wasm$/),
     expect.stringMatching(/^assets\/life-.*\.wasm$/),
+    expect.stringMatching(/^assets\/prism-.*\.wasm$/),
     expect.stringMatching(/^assets\/runtime-.*\.wasm$/),
     expect.stringMatching(/^assets\/storm-.*\.wasm$/),
   ]);
-  const [compiler, , runtime] = modules;
+  const [compiler, , , runtime] = modules;
   expect(Buffer.from(wasmAsset("runtime"))).toEqual(readFileSync("wasm/runtime.wasm"));
   for (const [name, file] of files) {
     if (!/\.html$|^assets\/.*\.js$/.test(name)) continue;
@@ -89,14 +171,16 @@ function checkLinks(html) {
   const links = [...html.matchAll(/href="\/([^"]+)"/g)].map((match) => match[1]);
   expect(new Set(links).size).toBe(links.length);
   for (const path of links) {
-    const name = path.split("/").at(-1);
+    const parts = path.split("/");
+    const count = links.filter(link => link.split("/").at(-1) === parts.at(-1)).length;
+    const name = parts.slice(count > 1 ? -2 : -1).join("/");
     expect(html).toContain(`<summary>${name}<a href="/${path}" aria-label="Open ${name}" target="_blank">↗</a></summary><pre></pre>`);
-    expect(path).toMatch(/\.(?:html|css|tsx?|m?js|wat|stor)$/);
+    expect(path).toMatch(/\.(?:html|css|tsx?|m?js|wat|stor|cbor)$/);
     if (path.startsWith("sources/")) {
       const original = readFileSync(path.slice("sources/".length));
       expect(Buffer.from(files.get(path).source), path).toEqual(original);
-    } else if (path.endsWith(".stor")) {
-      expect(readFileSync(`public/${path}`, "utf8")).not.toBe("");
+    } else if (/\.(stor|cbor)$/.test(path)) {
+      expect(readFileSync("public/" + path).length).toBeGreaterThan(0);
     } else {
       throw Error("Unexpected generated source " + path);
     }
@@ -112,25 +196,22 @@ test("each demo has separate Brotli bars for page sources and runtime", { timeou
   const nav = files.get("index.html").source.match(/<nav>(.*?)<\/nav>/s)[1];
   for (const [, page] of nav.matchAll(/href="\/(\w+)"/g)) {
     const section = sources(files.get(page + ".html").source);
-    const groups = section.split('<details class="runtime">');
+    const [listed, build] = section.split('<details class="build">');
+    const groups = listed.split('<details class="runtime">');
+    expect(build).toContain('href="/sources/vite.config.ts"');
+    checkLinks(section);
     const charts = [...section.matchAll(/<figure>(.*?)<\/figure>/gs)].map(match => match[1]);
     expect(charts, page).toHaveLength(2);
     let total = 0;
     for (const [i, label] of ["Page", "Runtime"].entries()) {
       const paths = new Set([...groups[i].matchAll(/href="\/([^"]+)"/g)].map(match => match[1]));
-      if ((page === "beats" || page === "concert") && !i) {
-        paths.add("stork.stor").add("sources/src/plot/sliders.stor");
-        for (const file of readdirSync("src/beats")) {
-          if (file.endsWith(".stor")) paths.add("sources/src/beats/" + file);
-        }
-      }
-      const compiles = i === 1 && ["picture", "concert", "toy", "plot", "beats", "ants", "life"].includes(page);
+      const compiles = i === 1 && ["picture", "concert", "toy", "plot", "beats", "ants"].includes(page);
       const linksRuntime = i === 1 && ["toy", "life"].includes(page);
       expect(paths.has("sources/compiler/compile.wat"), page).toBe(compiles);
       expect(paths.has("sources/compiler/dynamic-runtime.wat"), page).toBe(linksRuntime);
-      const bytes = i && page === "life" ? brotliBytes(wasmAsset("life"))
+      const bytes = i && ["life", "prism"].includes(page) ? brotliBytes(wasmAsset(page))
         : (i ? wasm : 0) + (compiles ? compiler : 0) + (linksRuntime ? runtime : 0);
-      const totals = { WASM: bytes, HTML: 0, CSS: 0, "TS/JS": 0, STOR: 0 };
+      const totals = { WASM: bytes, HTML: 0, CSS: 0, "TS/JS": 0, STOR: 0, CBOR: 0 };
       for (const path of paths) {
         const ext = path.split(".").at(-1);
         if (ext === "wat") continue;
@@ -164,10 +245,20 @@ test("the interactive VM lists its examples and inspector", () => {
   const links = checkLinks(sources(files.get("toy.html").source));
   const examples = readdirSync("src/examples").filter(file => file.endsWith(".stor"));
   expect(links).toEqual(expect.arrayContaining([
-    "stork.stor", "automaton.stor", ...examples.map(file => "sources/src/examples/" + file),
+    "stork.stor", "automaton.stor", "rule30.cbor", ...examples.map(file => "sources/src/examples/" + file),
     "sources/toy.html", "sources/src/toy-worker.ts", "sources/src/main.tsx", "sources/src/app.tsx", "sources/src/storm.tsx",
     "sources/src/toy-compiler.ts", "sources/src/toy-compiler-worker.ts", "sources/compiler/dynamic-runtime.wat",
   ]));
+});
+
+test("Prism ships a standalone game and both shaders generated from Form", () => {
+  expect(files.get("index.html").source).toContain('<a href="/prism">Play Prism →</a>');
+  const links = checkLinks(sources(files.get("prism.html").source));
+  for (const file of readdirSync("src/prism")) expect(links).toContain("sources/src/prism/" + file);
+  expect(WebAssembly.Module.imports(new WebAssembly.Module(wasmAsset("prism")))).toEqual([]);
+  const chunks = [...files.values()].filter(file => file.type === "chunk");
+  expect(chunks.some(file => file.code.includes("@vertex fn vertex(") && file.code.includes("wordAt("))).toBe(true);
+  expect(chunks.some(file => file.code.includes("gl_InstanceID") && file.code.includes("uniform uint state"))).toBe(true);
 });
 
 test("Life links only to original sources", () => {
@@ -175,7 +266,9 @@ test("Life links only to original sources", () => {
   const links = checkLinks(sources(html));
   expect(links).toEqual(expect.arrayContaining([
     "stork.stor", "life.stor", "sources/life.html", "sources/src/canvas-worker.ts", "sources/src/script.ts",
-    "sources/src/life-step.stor", "sources/src/life.wat", "sources/compiler/bundle.mjs", "sources/compiler/compile.wat",
+    "sources/src/life-step.stor", "sources/src/life.wat", "sources/wat/frames.js",
+    "sources/compiler/compile.mjs", "sources/compiler/application.mjs",
+    "sources/compiler/bundle.mjs", "sources/compiler/compile.wat",
     "sources/wat/storm.wat", "sources/src/life.ts", "sources/wat/runtime.js",
   ]));
   expect(links.some((path) => path.includes("beats"))).toBe(false);
@@ -250,12 +343,15 @@ test("Form beats and Form shapes publish their STOR files once", () => {
   const examples = [...presets.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
   expect(examples).toEqual(["blank", "jam", "voices", "drone", "techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit"]);
   expect(files.get("concert.html").source).toContain(presets);
-  expect([...html.matchAll(/href="([^"]+\.stor)"/g)].map(match => match[1]))
-    .toEqual(["/sources/src/beats/workspace.stor", "/sources/src/beats/score.stor", "/sources/src/beats/band.stor"]);
   expect(html).not.toContain("definition-links");
 
   const programs = ["workspace", "score", "band", "notebook", "library", "sound", "perform", "plots", "lyrics", "blocks", "reference", ...examples]
     .map(name => `src/beats/${name}.stor`);
+  for (const page of ["beats", "concert"]) {
+    const links = checkLinks(sources(files.get(page + ".html").source));
+    expect(links).toEqual(expect.arrayContaining(["stork.stor", "sources/src/plot/sliders.stor",
+      ...programs.map(path => "sources/" + path)]));
+  }
   expect([...files.keys()].filter(file => /^sources\/src\/(beats|plot)\/.*\.stor$/.test(file)).sort())
     .toEqual([...programs, ...plotPrograms].map(path => `sources/${path}`).sort());
   for (const path of programs) {
@@ -266,17 +362,16 @@ test("Form beats and Form shapes publish their STOR files once", () => {
 
 test("Beats shows the page, editor and audio sources and folds the runtime", () => {
   const section = sources(files.get("beats.html").source);
-  const runtime = section.match(/<details class="runtime">\s*<summary>Runtime<\/summary>.*<\/details>/s)[0];
-  const visible = checkLinks(section.replace(runtime, ""));
+  const [main, runtime] = section.split('<details class="build">')[0].split('<details class="runtime">');
+  const visible = checkLinks(main);
   expect(visible.sort()).toEqual([
-    ...readdirSync("src/beats").filter(file => file.endsWith(".ts")).map(file => `sources/src/beats/${file}`),
+    ...readdirSync("src/beats").filter(file => /\.(ts|stor)$/.test(file)).map(file => `sources/src/beats/${file}`),
     "sources/beats.html", "sources/src/beats.css", "sources/src/editor.css", "sources/src/style.css", "sources/src/sources.ts",
     "sources/src/syntax.ts", "sources/src/editor.ts", "sources/src/complete.ts", "sources/src/url.ts",
-    "sources/src/beats.ts", "sources/src/beats/workspace.stor", "sources/src/beats/score.stor", "sources/src/synth.ts",
-    "sources/src/beats/band.stor",
+    "sources/src/beats.ts", "sources/src/synth.ts", "stork.stor", "sources/src/plot/sliders.stor",
   ].sort());
   expect(checkLinks(runtime)).toEqual([
-    "sources/src/evaluate.ts", "sources/src/worker.ts", "sources/src/sap.ts", "sources/wat/runtime.js",
+    "sources/src/evaluate.ts", "sources/src/worker-client.ts", "sources/src/worker.ts", "sources/src/sap.ts", "sources/wat/runtime.js",
     "sources/src/inspect.ts",
     "sources/src/debug.ts", "sources/src/debugger.tsx", "sources/src/storm.tsx", "sources/src/sap-view.tsx",
     "sources/wat/storm.wat", "sources/wat/form.wat", "sources/wat/heap.wat",
@@ -350,5 +445,79 @@ test("the optional debugger follows Sources and never embeds a separate playgrou
     expect(html.indexOf('class="debugger"')).toBeGreaterThan(html.indexOf('class="sources"'));
     expect(html).not.toContain("<iframe");
     expect(sources(html)).toContain('href="/sources/src/debugger.tsx"');
+  }
+});
+
+// Follow source imports rather than generated chunks, which Vite may share
+// between pages. Count only the lazy branches the page can actually select.
+function browserFiles(page) {
+  const visited = new Set();
+  function visit(file) {
+    if (visited.has(file)) return;
+    visited.add(file);
+    const code = readFileSync(file, "utf8");
+    function follow(specifier) {
+      if (!specifier?.startsWith(".")) return;
+      const path = join(dirname(file), specifier.split("?")[0]);
+      if (path.startsWith("wasm/")) return;
+      const target = [path, path + ".ts", path + ".tsx"].find(name => statSync(name, { throwIfNoEntry: false })?.isFile());
+      expect(target, file + " imports " + specifier).toBeDefined();
+      visit(target);
+    }
+    if (file.endsWith(".css")) {
+      for (const [, path] of code.matchAll(/@import\s+["']([^"']+)/g)) follow(path);
+    } else if (file.endsWith(".html")) {
+      for (const [, path] of code.matchAll(/(?:src|href)="\/(src\/[^"]+\.(?:tsx?|css))"/g)) follow("./" + path);
+    } else if (/\.(?:tsx?|m?js)$/.test(file)) {
+      const { module } = parseSync(file, code);
+      for (const { entries, moduleRequest } of module.staticImports) {
+        if (!entries.length || entries.some(e => !e.isType)) follow(moduleRequest.value);
+      }
+      for (const { entries } of module.staticExports) {
+        for (const entry of entries) if (!entry.isType) follow(entry.moduleRequest?.value);
+      }
+      for (const { moduleRequest: { start, end } } of module.dynamicImports) {
+        const path = code.slice(start + 1, end - 1);
+        if (file === "src/beats.ts" && path === "./concert" && page !== "concert") continue;
+        if (file === "src/studio.ts" && path === "./picture/viewer" && page !== "picture") continue;
+        if (file === "src/studio-worker.ts" && !["picture", "concert"].includes(page)) continue;
+        if (file === "src/worker.ts" && (path === "./beats/score" ? page === "plot" : page !== "plot")) continue;
+        follow(path);
+      }
+    }
+  }
+  visit(page + ".html");
+  if (page === "concert") visit("beats.html");
+  if (["picture", "text", "yourself"].includes(page)) visit("src/studio.html");
+  return visited;
+}
+
+test("all playgrounds list the browser modules and styles they use", () => {
+  const home = files.get("index.html").source;
+  for (const [, page] of home.match(/<nav>(.*?)<\/nav>/s)[1].matchAll(/href="\/(\w+)"/g)) {
+    const [browser, build] = sources(files.get(page + ".html").source).split('<details class="build">');
+    const links = [...browser.matchAll(/href="\/sources\/([^"]+)"/g)].map(m => m[1]);
+    const expected = browserFiles(page);
+    for (const path of expected) if (path.endsWith(".stor")) expect(links, page).toContain(path);
+    const script = path => /\.(?:tsx?|m?js|css|html)$/.test(path);
+    expect(links.filter(script).sort(), page).toEqual([...expected].filter(script).sort());
+    expect(build).toContain('href="/sources/wat/assemble.mjs"');
+    const usesCompiler = expected.has("src/compiler.ts") || ["life", "prism"].includes(page);
+    expect(build.includes('href="/sources/compiler/build.mjs"'), page).toBe(usesCompiler);
+    expect(build.includes('href="/sources/compiler/dynamic-runtime.wat"'), page)
+      .toBe(usesCompiler && !["toy", "life"].includes(page));
+  }
+});
+
+test("the reference and standalone demo publish their own files and all referenced sources", () => {
+  for (const name of ["index", "demo"]) {
+    const html = files.get(name + ".html").source;
+    const section = html.match(/<details id="sources">(.*?)<\/details>/s)[1];
+    const expected = name === "index" ? ["index.html", "src/home.css", "src/style.css"] :
+      ["demo.html", "src/sources.ts", "src/syntax.ts"];
+    for (const file of expected) expect(section).toContain('href="/sources/' + file + '"');
+    for (const [, path] of html.matchAll(/href="\/(sources\/[^"]+)"/g)) {
+      expect(Buffer.from(files.get(path).source), path).toEqual(readFileSync(path.slice("sources/".length)));
+    }
   }
 });

@@ -1,4 +1,4 @@
-// Run from the repository with node benchmarks/persistent/run.mjs.
+// Run from the repository with pnpm exec node benchmarks/persistent/run.mjs.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";

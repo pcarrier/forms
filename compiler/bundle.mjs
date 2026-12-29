@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import binaryen from "binaryen";
+import { features } from "./dynamic.mjs";
+import { createCompiler } from "./index.mjs";
 
 // Reserve the first word slots for this application's native bindings.
 // Each receives the address of the first argument and returns a Form.
@@ -36,67 +38,79 @@ function bindNative(mod, words) {
   throw Error("Missing host.word import");
 }
 
-// Link typed Form functions into a general program at build time. Their
-// addresses now refer to the same memory as STORM's heap. The application
-// supplies the argument and result layouts in its WAT bindings.
-export function bundle(program, bindings, { kernels, words, features, exports, suspend = false }) {
-  const dir = mkdtempSync(join(tmpdir(), "form-"));
-  const args = [];
-  function add(name, bytes) {
-    const file = join(dir, args.length + ".wasm");
-    writeFileSync(file, bytes);
-    args.push(file, name);
-  }
+// Typed functions normally own their memory. In an application their
+// arguments and results are addresses in the interpreter's heap.
+function shareMemory(bytes) {
+  const mod = binaryen.readBinary(bytes);
   try {
-    add("form", program);
-    const bridge = binaryen.parseText(bindings, features);
-    if (!bridge.validate()) throw Error("Invalid application bindings");
-    add("bindings", bridge.emitBinary());
-    bridge.dispose();
-    for (const [name, bytes] of Object.entries(kernels)) {
-      const mod = binaryen.readBinary(bytes);
-      const memory = binaryen.getExportInfo(mod.getExport("memory")).value;
-      mod.removeExport("memory");
-      mod.addMemoryImport(memory, "form", "memory");
-      add(name, mod.emitBinary());
-      mod.dispose();
+    const memory = binaryen.getExportInfo(mod.getExport("memory")).value;
+    mod.removeExport("memory");
+    mod.addMemoryImport(memory, "form", "memory");
+    return mod.emitBinary();
+  } finally {
+    mod.dispose();
+  }
+}
+
+function merge(modules) {
+  const dir = mkdtempSync(join(tmpdir(), "form-"));
+  try {
+    const args = [];
+    for (const [name, bytes] of modules) {
+      const file = join(dir, args.length + ".wasm");
+      writeFileSync(file, bytes);
+      args.push(file, name);
     }
-    const merge = fileURLToPath(import.meta.resolve("binaryen/bin/wasm-merge"));
-    const out = join(dir, "bundle.wasm");
-    // Each generated module exports run. Renaming collisions keeps the
-    // kernel imports resolvable until the merger has wired up their calls.
-    execFileSync(process.execPath, [
-      merge, ...args, "--enable-bulk-memory", "--enable-bulk-memory-opt",
+    // Each kernel exports run. Let wasm-merge resolve imports by module
+    // name before removing duplicate exports from the final application.
+    const tool = fileURLToPath(import.meta.resolve("binaryen/bin/wasm-merge"));
+    return execFileSync(process.execPath, [
+      tool, ...args, "--enable-bulk-memory", "--enable-bulk-memory-opt",
       "--enable-multivalue", "--enable-sign-ext", "--enable-nontrapping-float-to-int",
-      "--enable-mutable-globals", "--rename-export-conflicts", "-o", out,
-    ]);
-    const linked = binaryen.readBinary(readFileSync(out));
+      "--enable-mutable-globals", "--rename-export-conflicts", "-o", "-",
+    ], { maxBuffer: Infinity });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// A frame-driven application only needs the VM entry points used by
+// the worker. Removing the rest lets Binaryen discard the debugger.
+const workerExports = new Set(["memory", "init", "run", "advance", "status", "error", "fail",
+  "alloc", "empty", "bind", "parseJSON"]);
+
+export function compileApplication(compiler, runtime, { source, bindings, kernels, words, stork = true }) {
+  const compile = createCompiler(compiler);
+  const modules = new Map([["form", compile.dynamic(source, runtime, { suspend: true, stork })]]);
+  const bridge = binaryen.parseText(bindings, features);
+  try {
+    if (!bridge.validate()) throw Error("Invalid application bindings");
+    modules.set("bindings", bridge.emitBinary());
+  } finally {
+    bridge.dispose();
+  }
+  for (const [name, kernel] of Object.entries(kernels)) {
+    if (modules.has(name)) throw Error("Reserved module name " + name);
+    modules.set(name, shareMemory(compile(kernel.source, kernel.signature, { stork }).bytes));
+  }
+
+  const linked = binaryen.readBinary(merge(modules));
+  try {
     linked.setFeatures(features);
     bindNative(linked, words);
-    if (suspend) {
-      // A frame-driven host resumes the pending stream with advance().
-      // Do not drain it or serialize the stack on the first frame.
-      const finish = binaryen.getExportInfo(linked.getExport("dynFinish")).value;
-      binaryen.Function.setBody(linked.getFunction(finish), linked.i32.const(0));
-    }
-    // Drop compiler stubs, kernel entry points and unused runtime APIs.
     for (let i = linked.getNumExports(); i--;) {
       const { name } = binaryen.getExportInfo(linked.getExportByIndex(i));
-      if (!exports.includes(name)) linked.removeExport(name);
+      if (!workerExports.has(name)) linked.removeExport(name);
     }
     if (!linked.validate()) throw Error("Invalid native bindings");
     linked.optimize();
     if (!linked.validate()) throw Error("Invalid linked program");
     const bytes = linked.emitBinary();
-    linked.dispose();
-    const imports = WebAssembly.Module.imports(new WebAssembly.Module(bytes));
-    for (const item of imports) {
-      if (["form", "bindings", ...Object.keys(kernels)].includes(item.module)) {
-        throw Error("Unresolved import " + item.module + "." + item.name);
-      }
+    for (const item of WebAssembly.Module.imports(new WebAssembly.Module(bytes))) {
+      if (modules.has(item.module)) throw Error("Unresolved import " + item.module + "." + item.name);
     }
     return bytes;
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    linked.dispose();
   }
 }

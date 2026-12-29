@@ -3,12 +3,28 @@ export type Signature = Record<string,
 
 /** One kind for a single value, an ordered array for zero or many results. */
 export type ResultKind = number | number[];
+export type CompilerOptions = {
+  /** Resolve STORK words and include the library in linked modules. Defaults to true. */
+  stork?: boolean;
+};
+export type ProgramOptions = CompilerOptions & {
+  /** Always link STORM to keep definitions available for later calls. */
+  link?: boolean;
+};
 export interface Compiler {
-  (source: string, signature?: Signature): { bytes: Uint8Array<ArrayBuffer>; resultKind: ResultKind };
-  dynamic(source: string, runtime: ArrayBuffer | Uint8Array): Uint8Array<ArrayBuffer>;
-  program(source: string, loadRuntime: () => ArrayBuffer | Uint8Array | Promise<ArrayBuffer | Uint8Array>):
+  /** Compile once and reuse the typed program as a JavaScript function. */
+  callable(source: string, signature?: Signature, options?: CompilerOptions): ReturnType<typeof instantiate>["call"];
+  (source: string, signature?: Signature, options?: CompilerOptions): { bytes: Uint8Array<ArrayBuffer>; resultKind: ResultKind };
+  /** Link STORM unconditionally. */
+  dynamic(source: string, runtime: ArrayBuffer | Uint8Array, options?: CompilerOptions & {
+    /** Compile guarded native regions. */
+    mixed?: boolean;
+    /** Leave the remaining stream for the host to resume with advance(). */
+    suspend?: boolean;
+  }): Uint8Array<ArrayBuffer>;
+  program(source: string, loadRuntime: () => ArrayBuffer | Uint8Array | Promise<ArrayBuffer | Uint8Array>, options?: ProgramOptions):
     Promise<{ bytes: Uint8Array<ArrayBuffer>; resultKind: ResultKind; nativeRegions?: number }>;
-  shader(source: string): Uint8Array<ArrayBuffer>;
+  shader(source: string, options?: CompilerOptions): Uint8Array<ArrayBuffer>;
 }
 
 export function createCompiler(bytes: BufferSource): Compiler;
@@ -17,9 +33,14 @@ type Scalar = boolean | number | bigint;
 type Raw = number | bigint;
 type Result = Scalar | Scalar[] | Record<string, number>;
 type Input = Scalar | Float64Array | Uint32Array | readonly number[] | readonly string[];
+type NumericVector = Uint8Array | Uint16Array | Uint32Array | BigUint64Array
+  | Int8Array | Int16Array | Int32Array | BigInt64Array | Float32Array | Float64Array;
+type CallResult = Scalar | boolean[] | NumericVector | Map<string | number, number>;
 
 export function instantiate(bytes: BufferSource, signature: Signature, resultKind: ResultKind): {
   exports: WebAssembly.Exports;
+  /** Run with named inputs. Returned typed arrays and maps remain valid across calls. */
+  call(inputs?: Record<string, Input>, options?: { capacity?: number }): CallResult | CallResult[];
   prepare(inputs: Record<string, Input>, options?: { capacity?: number }): {
     run(): Raw | Raw[] | undefined;
     /** Maps become objects. U32 keys are decimal property names. */

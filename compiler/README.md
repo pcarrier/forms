@@ -15,27 +15,70 @@ All three outputs run independently of the compiler and Binaryen.
 
 ## Try it
 
-Run from the repository root with Node 24 and the project's dependencies
-installed. Build the compiler and its matching runtime template together.
+Try the [doubling loop](https://formic.id/#compiler) in the browser to
+download your first module. For a JavaScript project, use
+[`compileFunction`](#typed-functions) for a calculation or
+[`createSession`](#sessions) to keep definitions across calls.
+[Embedding](https://formic.id/#embedding) covers Form scripts in HTML.
+The [package guide](npm/README.md) covers Node.js and browser bundlers.
+
+To compile a file without a checkout, use pnpx.
 
 ```sh
-node compiler/build.mjs
-node compiler/compile.mjs src/examples/factorial.stor wasm/factorial.wasm
-node --input-type=module <<'JS'
+echo 'x dup *' > square.stor
+pnpx @formic.id/compiler square.stor square.wasm x=u32
+```
+
+The [browser example](https://formic.id/#pnpx) loads `square.wasm` and
+calls it with 7 to get 49.
+
+### Build from a checkout
+
+Run `pnpm install` from the repository root with pnpm 12 and Node 24.
+Build the compiler and its matching runtime template together.
+
+```sh
+pnpm build:compiler
+pnpm compile src/examples/factorial.stor wasm/factorial.wasm
+pnpm exec node --input-type=module <<'JS'
 import { readFileSync } from "node:fs";
 const { instance } = await WebAssembly.instantiate(readFileSync("wasm/factorial.wasm"));
 console.log(instance.exports.run(0, 0)); // 2432902008176640000n
 JS
 ```
 
+See [npm releases](#npm-releases) to build and test a local package.
+
+### Choose the module type
+
 The [CLI](compile.mjs) takes a source file, an output file and optional
-`name=type` arguments. With no arguments after the output file, it tries
+`name=type` arguments. Without declared inputs it tries
 typed compilation first and links STORM if needed. Declaring inputs
 requires typed compilation. Give each input a distinct name in argument
 order and quote vector types to keep the shell from expanding brackets.
 
+If JavaScript will call the file’s definitions after startup, use
+`pnpx @formic.id/compiler --link hello.stor hello.wasm`. The output
+includes STORM even for a file containing only definitions. You can
+[open the compiled file as a session](https://formic.id/#link).
+The same build option in JavaScript is `compileProgram(source, { link: true })`
+from `@formic.id/compiler`.
+Use either `--link` or typed inputs, since they use different calling conventions.
+
+To supply your own vocabulary, use `pnpm compile --no-stork in.stor out.wasm`.
+Only primitive opcodes, declared inputs and words you provide are available.
+For example, `#u32 6 #u32 7 %66` multiplies two integers without STORK's
+`*` binding. The same option in JavaScript is `{ stork: false }`, passed
+as the third argument to `compile`, `compile.program` or `compile.dynamic`,
+or the second argument to the npm package's `compileProgram`.
+
+### Compile a function with typed inputs
+
+This audio program takes two vectors and their lengths. It returns the
+power in each frequency band as a vector of doubles.
+
 ```sh
-node compiler/compile.mjs benchmarks/vms/tones.stor wasm/tones.wasm \
+pnpm compile benchmarks/vms/tones.stor wasm/tones.wasm \
   'samples=f64[]' count=u32 'coefficients=f64[]' bands=u32
 ```
 
@@ -55,11 +98,90 @@ const signature = { samples: "f64[]", count: "u32", coefficients: "f64[]", bands
 const source = readFileSync("benchmarks/vms/tones.stor", "utf8");
 const { bytes, resultKind } = compile(source, signature);
 const program = instantiate(bytes, signature, resultKind);
-const { run, read } = program.prepare({
+const bands = program.call({
   samples: [2, 1], count: 2, coefficients: [1, 0, -0.5], bands: 3,
 });
-console.log(read(run())); // [7, 5, 4]
+console.log(bands); // Float64Array [7, 5, 4]
 ```
+
+## JavaScript interop
+
+The browser [entry point](../form.js) and the [npm package](npm/README.md)
+both expose `compileFunction` and `createSession`. The two examples on
+[the landing page](https://formic.id/#interop) run in a browser module.
+
+### Typed functions
+
+```js
+import { compileFunction } from "@formic.id/compiler";
+
+const squares = await compileFunction("xs [ dup * ] map", { xs: "f64[]" });
+const first = squares({ xs: Float64Array.of(2, 3) });
+console.log(squares({ xs: first })); // Float64Array [16, 81]
+```
+
+Compilation is asynchronous. Each call then runs synchronously on the
+same instance. A typed function accepts one object with the declared
+inputs. Numeric vectors come back as owned typed arrays, boolean vectors
+as arrays and maps as JavaScript `Map` instances. F16 and F32 both use
+`Float32Array`. Multiple stack results return in order in an array.
+Pass `{ capacity: n }` as a second call argument to reserve space for
+larger collections. The [adapter](io.mjs) copies matching typed inputs
+in bulk on little-endian hosts. Outputs remain valid across later calls.
+
+With an existing compiler instance use `compile.callable(source, signature)`.
+For saved bytes use `instantiate(bytes, signature, resultKind).call(inputs)`.
+For repeated runs on identical inputs the lower-level `prepare` method
+keeps those inputs in Wasm.
+
+### Sessions
+
+```js
+import { createSession } from "@formic.id/compiler";
+
+const game = await createSession(`
+  def score #f64 0
+  def award ( bonus score + dup [ def score ] swap rpush eval )
+`, { words: { bonus: points => points * 2 } });
+
+console.log(game.call("award", 3)); // 6
+console.log(game.call("award", 4)); // 14
+console.log(game.call("score"));    // 14
+```
+
+Pass source or the bytes of a program compiled with `--link`. Source creates
+a linked module with STORK by default. Set `stork: false` to omit the library
+when compiling source. The program runs once to install its definitions.
+Each `call(name, ...args)` starts with a fresh stack in the same STORM
+instance. Only the named word executes. String arguments stay data.
+The call returns `undefined` for an empty stack, a single value for one
+item or an array of results from bottom to top.
+
+| JavaScript input | Form value | JavaScript result |
+|---|---|---|
+| Number | F64 | Number for all floats and integers up to 32 bits |
+| BigInt in range | U64 for nonnegative values, I64 otherwise | BigInt |
+| Boolean, string, `null`, `UNDEF` | Bool, Str, Null, Undef | Same type |
+| `Symbol.for(name)` | Symbol | Registered symbol |
+| `Uint8Array` | Bin | Owned `Uint8Array` |
+| Array, `Float64Array`, `Uint32Array` | Vector of values, F64s or U32s | Array |
+| Plain object or `Map` | Map | JavaScript `Map` in insertion order |
+
+Use the typed path for large numeric vectors. Sessions convert individual
+elements and copy collections in both directions. Cyclic inputs and tagged
+results are unsupported. If two distinct map keys would become equal
+during conversion in either direction, the call throws.
+
+Each synchronous callback in `words` takes `function.length` operands in
+stack order. Return a value to push it or return `undefined` to push nothing.
+Callbacks may call other sessions. Reentering the current session throws.
+For asynchronous callbacks use [host yields](https://formic.id/#async).
+
+The `steps` option defaults to one million interpreted steps per named
+call. A VM fault or exhausted budget restores the previous Form definitions
+and throws. Any side effects in JavaScript have already happened. Each call
+starts with a fresh stack and stream. The budget does not limit startup,
+native loops or JavaScript callbacks.
 
 ## General programs
 
@@ -69,8 +191,8 @@ reads a limit from JSON, sums the squares from zero up to that limit
 and returns a map. The arithmetic and loop run in Wasm locals.
 
 ```sh
-node compiler/compile.mjs src/examples/sum.stor wasm/sum.wasm
-node --input-type=module <<'JS'
+pnpm compile src/examples/sum.stor wasm/sum.wasm
+pnpm exec node --input-type=module <<'JS'
 import { readFileSync } from "node:fs";
 import createVM from "./wat/runtime.js";
 
@@ -88,11 +210,24 @@ reports a diagnostic. A zero result kind selects the linked calling convention
 above. For a linked module, `nativeRegions` counts the stretches of scalar
 code emitted directly into `run`. To force every operation through STORM,
 use `compile.dynamic(source, runtimeBytes)`. This returns the bytes directly.
+Pass `{ mixed: true }` as a third argument to keep STORM linked while
+compiling eligible regions to native Wasm. The embedding loader uses this
+mode so scripts can use the page’s host bindings.
+
+For a host that schedules work in batches, pass `{ suspend: true }`.
+After the generated calls, `vm.runCompiled()` returns `null` and leaves
+the remaining stream for `vm.advance(0, stepBudget)`. Check `vm.status()`
+against the runtime exports `RUNNING`, `YIELDED`, `HALT` and `FAULT`.
+This also applies when a mixed program
+hands control back to STORM after a failed guard.
 
 At build time [the linker](dynamic.mjs) records function indices and section
-offsets from an optimized copy of STORM. At compile time [the emitter](dynamic.wat)
-replaces the template's `run` body and adds the source in a passive data
-segment. Each run reads STORK and the source into a fresh VM. Keeping an
+offsets from an optimized copy of STORM. The compiler holds the compacted
+STORK source, so the `runtime.wasm` template needs no second copy. At
+compile time [the emitter](dynamic.wat) replaces the template's `run` body
+and adds the program source to a passive data segment. By default it
+includes STORK and loads it before the program on each run. With
+`stork: false`, the linked module omits the library entirely. Keeping an
 actual instruction stream lets `literal`, `<stream` and `become` observe or
 change the rest of the program.
 
@@ -189,7 +324,8 @@ ordinary arrays or the corresponding `Float64Array` or `Uint32Array`.
 [`def`](words.wat) binds the next name and form at top level or in a map
 entered in the current quotation. Balance `enter` and `leave` in each
 quotation. Words resolve names in the scopes active at the call site.
-The compiler reserves STORK names and inlines immediate quotations.
+The compiler reserves STORK names when the library is enabled and
+inlines immediate quotations.
 [Static quotations](quotations.wat) can be assembled with `literal`,
 `lpush`, `rpush`, `lpop`, `rpop`, `set` and `+`, then used by `eval`,
 `dip` or `cond`. A quotation can refer to values computed at runtime.
@@ -250,15 +386,34 @@ budget. The [playground](../src/toy-compiler.ts) runs them in a disposable worke
 ## Linking an application
 
 [Life](../public/life.stor) uses both compilation paths in one module.
-The [build](build.mjs) compiles its event loop with STORM, then compiles
-[the tally and the transition rule](../src/life-step.stor) as typed
-functions. The tally takes a vector of live indices and uses a U32 map
+
+```sh
+pnpm build:compiler
+pnpm compile public/life.stor wasm/life.wasm
+```
+
+The [CLI](compile.mjs) recognizes a leading `#c { form-application #u8 1 ... }`
+comment. The interpreter skips it. The [reader](application.mjs) reads the
+map as data and resolves paths relative to the source file. The CLI strips
+the declaration before compiling. Only this build path needs Binaryen,
+which the repository includes and package consumers install separately.
+
+- `target worker` selects a suspended event loop with a small set of VM exports.
+- `bindings` names a WAT module. `words` maps its native exports to U8 argument counts.
+- `library` names the shared STOR source. Each entry in `kernels` adds a
+  `run` vector of word names to this source. Its `inputs` map gives parameter
+  names and types in call order. Quote vector types such as `"u32[]"`.
+
+[`compileApplication`](bundle.mjs) compiles the event loop and
+[the tally and the transition rule](../src/life-step.stor).
+The tally takes a vector of live indices and uses a U32 map
 for the scores. When `get-or + set` reads and writes the same map and
 key, the compiler combines those operations into one table lookup.
 
-The [linker](bundle.mjs) gives every function access to STORM's memory.
-Binaryen merges the program, the [bindings](../src/life.wat) and the
-typed functions. The `form.words` custom section lists each linked
+The compiler embeds STORM and STORK in the event loop module with
+`suspend: true`. Binaryen merges the [bindings](../src/life.wat) and the
+typed functions into that module so all functions share STORM's memory.
+The `form.words` custom section lists each linked
 word and its arity. The host reserves the first binding slots for
 them. The generated dispatcher calls those functions directly in Wasm.
 Their argument is the address of the first stack slot. The result is a
@@ -268,6 +423,15 @@ Life suspends after the generated top-level calls. Its worker resumes
 the remaining stream in batches with `advance`. Each generation makes
 one call to `canvas.present` with the preview and counters. The page
 loads only `life.wasm` and needs no compiler or additional VM download.
+
+The [worker](../src/canvas-worker.ts) uses [`createFrames`](../wat/frames.js).
+It takes linked worker bytes and an output name such as `"canvas.present"`.
+The returned function accepts one JSON event of at most 508 UTF-8 bytes.
+Omit it or pass `null` to advance without input. Await each call before
+starting the next one. Each result is an independent, transferable
+`Uint32Array`. The native output passes a U32 data pointer and element
+count followed by header fields. The adapter puts the fields first in the
+returned array and copies the data immediately after them.
 
 ## Pixel shaders
 
@@ -359,13 +523,43 @@ collection results before the next run. Vectors become arrays and maps
 become objects with string property names. Calling `prepare` again
 replaces the inputs.
 
+## npm releases
+
+The website's root package stays private. From the repository root, run
+`pnpm install --frozen-lockfile` and `pnpm pack:compiler`. This builds the
+Wasm files, packs the files listed in [the package manifest](npm/package.json)
+and installs the archive in an empty directory offline. The smoke test
+compiles and runs both typed and linked programs and checks shader output.
+The tested archive is `wasm/formic.id-compiler-<version>.tgz`.
+
+The [Publish Form compiler workflow](../.github/workflows/publish-compiler.yml)
+has two triggers. A manual run builds and tests the package and uploads
+the `form-compiler` artifact for review. Pushing a tag named
+`compiler-v<version>` also publishes that exact archive to npm with provenance.
+The workflow rejects a tag that disagrees with the manifest.
+
+1. Confirm publish access to the `@formic.id` scope. If the package has
+   no npm settings yet, run the workflow manually, download and unzip its
+   artifact, and review the archive with `npm publish ./formic.id-compiler-0.1.0.tgz --access public --dry-run`.
+   When ready for the first public release, run the same command without
+   `--dry-run` from an authenticated npm session.
+2. In the package settings on npmjs.com, add a
+   [trusted publisher](https://docs.npmjs.com/trusted-publishers/) for
+   GitHub Actions. Use owner `pcarrier`, repository `forms`, workflow
+   `publish-compiler.yml`, no environment, and allow direct `npm publish`.
+   Only the publish job requests an OIDC token. No npm token is stored in
+   GitHub. Configure trust close to the first automated release so the
+   initial validation window stays open.
+3. For each new release, bump `version` in `compiler/npm/package.json`,
+   commit it, and push the matching tag. For version `0.1.1`, for example,
+   push `compiler-v0.1.1`. The publish job downloads the tested tarball
+   and runs no package scripts.
+
 ## Check and measure
 
 ```sh
-node wat/build.mjs
-node compiler/build.mjs
-node --test compiler/*.test.mjs compiler/test.mjs
-node compiler/bench.mjs
+pnpm test:compiler
+pnpm bench:compiler
 ```
 
 The benchmark runs the original [audio](../benchmarks/vms/tones.stor) and

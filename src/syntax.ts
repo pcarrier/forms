@@ -72,3 +72,83 @@ function* colors(source: string, names?: ReadonlySet<string>) {
 export function highlightForm(source: string, names?: ReadonlySet<string>) {
   return highlighted(source, colors(source, names));
 }
+
+// Match in source order so strings and comments consume their contents verbatim.
+function pattern(rules: Record<string, RegExp>) {
+  const groups = Object.entries(rules).map(([kind, re]) => `(?<${kind}>${re.source})`);
+  return new RegExp(groups.join("|"), "g");
+}
+
+const number = /\b(?:0x[\da-fA-F_]+|0b[01_]+|\d[\d_]*(?:\.[\d_]+)?(?:[eE][+-]?[\d_]+)?)n?\b/;
+const script = pattern({
+  comment: /\/\/.*|\/\*[\s\S]*?\*\//,
+  literal: /"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`/,
+  number,
+  word: /\b(?:as|async|await|break|case|catch|class|const|continue|default|do|else|enum|export|extends|false|finally|for|from|function|if|import|in|instanceof|interface|let|new|null|of|return|switch|this|throw|true|try|type|typeof|undefined|var|void|while|yield)\b/,
+  type: /\b(?:bigint|boolean|number|string|unknown|[A-Z]\w*)\b|<\/?[a-z][\w-]*/,
+  call: /\b[a-zA-Z_$][\w$]*(?=\s*\()/,
+});
+const patterns: Record<string, RegExp> = {
+  ts: script, tsx: script, js: script, mjs: script,
+  sh: pattern({
+    comment: /#.*/,
+    literal: /'[^']*'|"(?:\\.|[^"\\])*"/,
+    word: /\b(?:pnpm|pnpx|printf|echo)\b/,
+    type: /--[\w-]+|\b[\w-]+=[\w\[\]]+/,
+    call: /@[\w.-]+\/[\w.-]+/,
+  }),
+  html: pattern({
+    comment: /<!--[\s\S]*?-->/,
+    literal: /"[^"<]*"|'[^'<]*'/,
+    word: /<\/?!?[\w-]+/,
+    type: /[\w-]+(?=\s*=)/,
+  }),
+  css: pattern({
+    comment: /\/\*[\s\S]*?\*\//,
+    literal: /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/,
+    number: /#[\da-fA-F]{3,8}\b|(?:\b\d+(?:\.\d+)?|\.\d+)(?:[a-z]+|%)?/,
+    word: /@[\w-]+|[\w-]+(?=\s*:)/,
+    type: /[.#:][a-zA-Z_][\w-]*/,
+  }),
+  wat: pattern({
+    comment: /;;.*|\(;[\s\S]*?;\)/,
+    literal: /"(?:\\.|[^"\\])*"/,
+    number,
+    type: /\$[\w.-]+/,
+    word: /[a-z][\w.]*/,
+  }),
+};
+
+function* tokens(text: string, re: RegExp, offset = 0) {
+  for (const match of text.matchAll(re)) {
+    const groups = match.groups!;
+    const kind = Object.keys(groups).find(key => groups[key] !== undefined)!;
+    yield { start: offset + match.index!, end: offset + match.index! + match[0].length, kind };
+  }
+}
+
+// Share the same tokens between the source viewer and the static reference.
+export function* sourceTokens(language: string, text: string, names?: ReadonlySet<string>): Generator<Token> {
+  if (language === "stor" || language === "cbor") {
+    yield* colors(text, names);
+    return;
+  }
+  if (!(patterns[language] instanceof RegExp)) return;
+
+  // Keep the tags in HTML and switch languages only for their bodies.
+  let start = 0;
+  if (language === "html") {
+    for (const match of text.matchAll(/(<(script|style)\b[^>]*>)([\s\S]*?)<\/\2\s*>/gi)) {
+      const [, tag, element, body] = match;
+      const offset = match.index! + tag.length;
+      yield* tokens(text.slice(start, offset), patterns.html, start);
+      const lang = element.toLowerCase() === "style" ? "css"
+        : /\btype\s*=\s*["']application\/x-stor["']/i.test(tag) ? "stor" : "js";
+      for (const token of sourceTokens(lang, body)) {
+        yield { start: offset + token.start, end: offset + token.end, kind: token.kind };
+      }
+      start = offset + body.length;
+    }
+  }
+  yield* tokens(text.slice(start), patterns[language], start);
+}

@@ -1,14 +1,16 @@
 # formic.id
 
-[Notes](notes.md) · Language reference on formic.id
-([Form](https://formic.id/#form), [BEST](https://formic.id/#best), [BEAST](https://formic.id/#beast),
-[STOR](https://formic.id/#stor), [STORM](https://formic.id/#storm),
-[STORK](https://formic.id/#stork), [host bindings](https://formic.id/#host),
-[compiler](https://formic.id/#compiler))
+[Notes](notes.md) · [Language reference on formic.id](https://formic.id/)
+
+- [A first program](https://formic.id/#form) · [STOR syntax](https://formic.id/#stor) · [STORK vocabulary](https://formic.id/#stork)
+- [Compiler](https://formic.id/#compiler) · [JavaScript interop](https://formic.id/#interop) · [Embedding in HTML](https://formic.id/#embedding)
+- [Host bindings](https://formic.id/#host) · [STORM virtual machine](https://formic.id/#storm) · [BEST text tokens](https://formic.id/#best) · [BEAST binary tokens](https://formic.id/#beast)
 
 ## Running Form in the browser
 
-Use Node.js 24 and pnpm 12. Run `pnpm install`, then `pnpm dev`.
+Use Node.js 24 and pnpm 12. With Nix, run `nix develop` or approve the
+repository’s `.envrc` once with `direnv allow` to load the shell on entry.
+Run `pnpm install --frozen-lockfile`, then `pnpm dev`.
 The STORM VM is written in WebAssembly Text (WAT). The build assembles
 it with Binaryen. Run `pnpm build` for the static site in `dist/` and
 `pnpm preview` to serve it locally. Restart the dev server after editing WAT.
@@ -16,18 +18,28 @@ it with Binaryen. Run `pnpm build` for the static site in `dist/` and
 The [experimental Form compiler](compiler/README.md) is a separate Wasm
 module. It compiles [programs in the interactive VM](#compiling-form-to-webassembly),
 the pen’s sine function in Shapes, distance calculations in the ant colony,
-[Life](#how-life-advances), spectrograms in
+[Life](#how-life-advances), the rules of [Prism](src/prism/game.stor), spectrograms in
 Beats and Concert, and WebAssembly shaders in Picture and Concert.
 
-The [homepage](https://formic.id/) lists ten playgrounds. The language
-reference follows the examples. Open a topic there or jump straight to
-it using the links above.
+Open **Demos** on the [homepage](https://formic.id/) to browse eleven
+playgrounds grouped by topic. The language reference follows below.
 
 Copy the address bar to share a playground. The URL fragment updates as
 you change examples, code and settings. Edits replace the current history
 entry. Following a story choice in Text adds an entry so Back still
 retraces the story. The interactive VM keeps its input and stack local.
+Prism keeps the current game local too.
 
+- `/prism` is a falling-crystal puzzle with seven-bag randomization, SRS
+  rotations, hold, five-piece preview, T-spins, combos and back-to-back
+  scoring. Use **J** and **K** to move, **F** and **D** to rotate, **L**
+  to soft drop, **C** to hold and **Space** to hard drop. Choose a start level
+  from 1–15 before playing. Gamepads support the D-pad, left stick, face
+  buttons, shoulders, Start and Back. At build
+  time the [rules](src/prism/game.stor) compile
+  to a standalone Wasm module. STORM runs the [shader vocabulary](src/prism/shader.stor)
+  to generate WGSL for WebGPU and GLSL for WebGL 2. Both renderers read
+  the same 112-word public game state and draw the entire scene in one call.
 - [`/concert`](https://formic.id/concert) pairs the Beats notebook with a
   live shader. Load [Jam](https://formic.id/concert#preset=jam) and press
   **play** to watch the kick drum open a spiral of petals.
@@ -113,10 +125,14 @@ Shift+F12 goes back one jump. Editing a definition preserves the trail.
 Use **×** to clear it.
 
 Expand a file in **Sources** to see it with syntax highlighting. The arrow
-opens the original file. **Page** counts the main file list, examples and
-editable STOR blocks. **Runtime** counts the files in the folded list,
-including the debugger and any optional modules. It counts compiled Wasm
-in place of WAT source. Life counts its linked `life.wasm` once.
+opens the original file. The VM playground previews `rule30.cbor` as a
+STOR byte literal. **Page** counts the page code, examples and editable
+STOR blocks. **Runtime** includes workers, the debugger where available
+and optional modules. It counts compiled Wasm in place of WAT source.
+**Build tools** lists the scripts and additional sources needed to generate
+the page and its modules. These files are excluded from both totals.
+Life counts its linked `life.wasm` once.
+Prism counts `prism.wasm` and the Form sources that generate its shaders.
 The bars on `/toy`, `/plot`, `/ants`,
 `/beats`, `/picture` and `/concert` include both `storm.wasm` and
 `compiler.wasm`. Only `/toy` also counts the `runtime.wasm` template for
@@ -327,14 +343,12 @@ the display refreshes. The worker keeps at most one snapshot in flight.
 
 ### Running Life
 
-The [worker](src/canvas-worker.ts) loads one `life.wasm`. The
-[build](compiler/build.mjs) compiles [life.stor](public/life.stor) with
-STORM and STORK, compiles the [Life rules](src/life-step.stor) as typed
-functions, then [links them](compiler/bundle.mjs) into one module with
-one memory. The worker needs no compiler or separate Form source files.
-The originals are still available under **Sources**.
+The [worker](src/canvas-worker.ts) loads one `life.wasm`. The first
+comment in [life.stor](public/life.stor) tells the [compiler](compiler/README.md#linking-an-application)
+which [typed rules](src/life-step.stor) and [canvas bindings](src/life.wat)
+to include. They share one memory with STORM and STORK.
 
-The [browser adapter](wat/browser.js) binds `js` in Life and the interactive VM.
+The Life worker and the interactive VM’s [browser adapter](wat/browser.js) bind `js`.
 The word consumes one source string and posts it to the page for execution.
 On `/toy`, check **allow page JavaScript** to enable it for **submit to STORM**.
 Calling it while disabled faults. The separate compilation worker has no
@@ -344,9 +358,9 @@ The first `js` instruction in [life.stor](public/life.stor) installs the
 canvas and input handlers once through the [page](src/stor.ts). Scripts
 run with the page’s privileges, so only enable them for trusted input.
 
-The page sends one control event or click at a time. The worker writes
-each event as a length and UTF-8 JSON bytes at offset 512. The
-[linked words](src/life.wat) read it directly from memory. During normal
+The page sends one control event or click at a time. The worker calls
+`await next(event)` on the same [frame adapter](wat/frames.js) for each
+update. The adapter handles event encoding and step budgets. During normal
 playback the only Wasm call into JavaScript is `canvas.present`. The
 worker transfers one buffer containing seven 32-bit fields (population,
 columns, rows, scale, generation, speed and signed delay) followed by
@@ -970,8 +984,9 @@ A `#c` that discards a vector or map stays out of help. The running VM
 also supplies names created at runtime. They appear in suggestions even
 when there’s no source declaration to show.
 
-**Sources** shows the page, editor and audio code.
-Expand **Runtime** for the worker and VM.
+In **Sources**, open **Music** files for the library and block templates,
+or a file under **Presets** for a complete piece. The editor and audio
+code follow. Expand **Runtime** for the worker and VM.
 
 ## STORM execution and the STORK vocabulary
 
@@ -1097,6 +1112,26 @@ For programs that used raw opcodes, replace `%26`, `%27` and `%28` with
 `each-kv`, `frequencies` and `dissoc` respectively. Use `map` for a full
 traversal. Its former internal step `%41` is retired.
 
+### Calling Form from JavaScript
+
+The browser [entry point](form.js) and [compiler package](compiler/npm/README.md)
+provide two ways to call Form. Use `compileFunction` for repeated calculations
+on named inputs and `createSession` to keep definitions between calls.
+
+```js
+import { compileFunction, createSession } from "https://formic.id/form.js";
+
+const square = await compileFunction("x dup *", { x: "f64" });
+const session = await createSession("def sum-squares ( sq swap sq + )", {
+  words: { sq: x => square({ x }) },
+});
+console.log(session.call("sum-squares", 3, 4)); // 25
+```
+
+See the [interop guide](compiler/README.md#javascript-interop) for collections,
+callbacks and state. The [landing page](https://formic.id/#interop) includes
+a score counter that persists across calls.
+
 ### Compiling Form to WebAssembly
 
 In the [interactive VM](https://formic.id/toy), select **factorial** and
@@ -1109,7 +1144,7 @@ the interactive stack, definitions from earlier submissions, optional
 page JavaScript and single stepping.
 
 The [compiler](compiler/compile.wat) shares STORM’s [STOR reader](wat/stor.wat)
-and uses [STORK](src/stork.stor) to resolve words. The compiler itself
+and uses [STORK](src/stork.stor) by default to resolve words. The compiler itself
 imports `host.parseFloat`. The [emitter](compiler/emit.wat) writes Wasm
 directly. The playground reports when a module includes STORM and how
 many parts of the program it compiled to native Wasm alongside it.
@@ -1120,15 +1155,30 @@ many parts of the program it compiled to native Wasm alongside it.
 | [fibonacci](src/examples/fibonacci.stor) | Typed module with a recursive Wasm function | `run(0, 0)` returns `75025n`. |
 | [sum](src/examples/sum.stor) | STORM and a native loop in one module | `run()` returns a pointer to a result containing the status, error and data stack. |
 
+With pnpm, compile a file without a checkout using the
+[compiler package](compiler/npm/README.md).
+
+```sh
+echo 'x dup *' > square.stor
+pnpx @formic.id/compiler square.stor square.wasm x=u32
+```
+
+In this module, `instance.exports.run(0, 0, 7)` returns 49. For a library
+of definitions that JavaScript will call later, use
+`pnpx @formic.id/compiler --link hello.stor hello.wasm` with
+[hello.stor](public/hello.stor). Load the result with
+`await runWasm("hello.wasm", words)` from [form.js](form.js).
+Use `--no-stork` to compile with only opcodes, inputs and your own words.
+
 Try the downloads locally or compile the examples from the repository
 root after `pnpm install`.
 
 ```sh
-node compiler/build.mjs
-node compiler/compile.mjs src/examples/factorial.stor wasm/factorial.wasm
-node compiler/compile.mjs src/examples/fibonacci.stor wasm/fibonacci.wasm
-node compiler/compile.mjs src/examples/sum.stor wasm/sum.wasm
-node --input-type=module <<'JS'
+pnpm build:compiler
+pnpm compile src/examples/factorial.stor wasm/factorial.wasm
+pnpm compile src/examples/fibonacci.stor wasm/fibonacci.wasm
+pnpm compile src/examples/sum.stor wasm/sum.wasm
+pnpm exec node --input-type=module <<'JS'
 import { readFileSync } from "node:fs";
 import createVM from "./wat/runtime.js";
 
@@ -1191,7 +1241,7 @@ these sections. An unknown call or a possible stream rewrite ends this
 analysis.
 
 The compiler emits calls for the remaining forms and embeds the source
-and STORK in the module. The [linked runtime](compiler/dynamic-runtime.wat)
+and optional STORK library in the module. The [linked runtime](compiler/dynamic-runtime.wat)
 checks the actual instruction and binding before using a predicted
 operation. STORM evaluates changes to the stream or definitions, including
 recursive calls and quotations built at runtime. The program can leave
@@ -1215,7 +1265,7 @@ The worker allows 30 seconds to compile and five seconds to run. Downloaded
 programs have no instruction budget.
 
 See the [compiler guide](compiler/README.md) for the supported types,
-collection layout and JavaScript API. Run `node compiler/bench.mjs` to
+collection layout and JavaScript API. Run `pnpm bench:compiler` to
 compare compiled and interpreted versions of the same audio and word
 count programs.
 
@@ -1228,10 +1278,10 @@ debug names for `pnpm dev` and uses `wasm-opt -O3` with limited inlining and
 local coalescing for production and tests. The homepage shows the exact
 Brotli byte count for the smallest result across all three modes at quality
 11 with 64 KiB and 4 MiB windows. The site tests check that the shared
-STORM module stays under 8 KiB with Brotli. Vite runs the separate
-[compiler build](compiler/build.mjs) to produce `wasm/compiler.wasm`,
-its matching `wasm/runtime.wasm` template and `wasm/life.wasm`. Rebuild
-them together after editing STORK, shared WAT files or Life's program.
+STORM module stays under 8 KiB with Brotli. The [compiler build](compiler/build.mjs)
+produces `wasm/compiler.wasm` and its matching `wasm/runtime.wasm` template.
+Vite then compiles Life. To build just these modules, run
+`pnpm build:compiler` followed by `pnpm compile public/life.stor wasm/life.wasm`.
 
 Each STORM instance has a [moving heap](wat/heap.wat), [Form values](wat/form.wat), the
 [STOR and JSON readers](wat/stor.wat), [numeric primitives](wat/numeric.wat)
@@ -1306,6 +1356,14 @@ Return `YIELD` to suspend the VM, or return nothing to consume the arguments
 without pushing a result. An exception or malformed result faults the VM
 and leaves the arguments on the stack.
 
+The [embedding loader](form.js) and runtime export `RUNNING`, `YIELDED`,
+`HALT` and `FAULT` for `vm.status()`. A binding that starts asynchronous
+work reads its arguments immediately and returns `YIELD`. When the VM
+reports `YIELDED`, await the work in JavaScript and call `await resume(vm)`.
+The [embedding guide](https://formic.id/#embedding) demonstrates how to
+pass the result back through a second word. The loader accepts
+`{ stork: false }` in both interpreted and compiled modes.
+
 Fetch, host words, batched commands and synchronous functions all use
 consecutive opcodes starting at `%128`. For example,
 `vm.bindFunctions({ atan2: Math.atan2 })` makes `#f64 1 #f64 0 atan2`
@@ -1336,15 +1394,13 @@ It also switches back to individual steps near the debugger's instruction
 limit, so the stack and pending instructions stay visible at each step.
 
 The [CI workflow](.github/workflows/tests.yml) builds the site and runs
-three suites. Run `pnpm test run` for the site tests in `tests/` and
-`pnpm test:wat` for the VM. Both rebuild STORM. The compiler tests
-compare results against STORM, so build all three modules to run them
-from a clean checkout.
+three suites. Each command builds the modules it needs, so you can run
+any suite after `pnpm install`.
 
 ```sh
-node wat/build.mjs
-node compiler/build.mjs
-node --test compiler/*.test.mjs compiler/test.mjs
+pnpm test run       # Site
+pnpm test:wat       # STORM VM
+pnpm test:compiler  # Compiler and comparisons with STORM
 ```
 
 The [STORK suite](wat/test-stork.mjs) runs each example in a fresh VM
@@ -1357,7 +1413,7 @@ opcode numbers, including unused numbers and unbound host slots.
 The [cross-runtime benchmarks](benchmarks/vms/README.md) compare STORM,
 the original Nim VM, JSS and native Nim on word counts and audio analysis.
 
-Run `node wat/build.mjs` followed by `node benchmarks/vm.mjs` to time
+Run `pnpm build:wat` followed by `pnpm exec node benchmarks/vm.mjs` to time
 the factorial, PRNG and Fibonacci examples. The benchmark excludes parsing,
 checks that the data stack is consistent across runs and reports the median
 of ten samples after two warmups.
@@ -1366,7 +1422,7 @@ To compare two revisions, install dependencies and run `pnpm build` in
 both checkouts. From the newer one run the following command.
 
 ```sh
-node benchmarks/compare.mjs /path/to/baseline --raw
+pnpm exec node benchmarks/compare.mjs /path/to/baseline --raw
 ```
 
 Both revisions must support the Beats workspace compiler. The comparison
@@ -1383,11 +1439,16 @@ playback are excluded. History cases keep 257
 versions of a 4,096-entry collection, then force collection and check the
 edit boundaries outside the timed interval.
 
+With Nix, `nix develop .#benchmarks` adds Playwright Core, headless Chromium,
+Git, a C compiler, Nim and Emscripten. On Linux it also provides `taskset`.
+See [the VM benchmark instructions](benchmarks/vms/README.md) for the
+historical tool versions, JSS package and source checkouts.
+
 Serve a production build on localhost and run [benchmarks/life.cjs](benchmarks/life.cjs)
 with Chromium and Playwright Core. Setup commands are at the top of the file.
 Pass one preview URL to measure five fresh page loads, or multiple URLs
 for ten runs per build in alternating order. For example, start
-`pnpm preview --port 4173` and run `node benchmarks/life.cjs http://localhost:4173`
+`pnpm preview --port 4173` and run `pnpm exec node benchmarks/life.cjs http://localhost:4173`
 in another terminal.
 The benchmark reports the median at 128 × 128, 4 px and ∞.
 Each run times 50 generation intervals from generation 2 to 52,
@@ -1396,7 +1457,7 @@ The result measures simulation frames delivered to the page, independent of
 the monitor’s refresh rate.
 
 With the same Chromium setup, run
-`node benchmarks/ants.cjs http://localhost:4173 240 forage` to measure
+`pnpm exec node benchmarks/ants.cjs http://localhost:4173 240 forage` to measure
 the colony at 240 ticks/s and at ∞. The last two arguments select
 the ant count and program. Each run starts on a fresh map, warms up
 for 120 ticks and times at least 2,400 ticks using the displayed count.

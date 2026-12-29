@@ -1,6 +1,13 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 const align = n => Math.ceil(n / 8) * 8;
+const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+// F16 values are exactly representable in Float32Array on every supported host.
+const vectorsByKind = {
+  16: BigUint64Array, 17: Uint32Array, 18: Uint16Array, 19: Uint8Array,
+  32: BigInt64Array, 33: Int32Array, 34: Int16Array, 35: Int8Array,
+  48: Float64Array, 49: Float32Array, 50: Float32Array,
+};
 
 function scalar(name, type, value) {
   if (type === "bool" && typeof value === "boolean") return Number(value);
@@ -35,12 +42,12 @@ export function instantiate(bytes, signature, resultKind) {
   const { exports } = new WebAssembly.Instance(module);
   const { memory } = exports;
 
-  function prepare(inputs, options = {}) {
+  function prepare(inputs, options = {}, native = false) {
     let size = 0, longest = 0;
     const vectors = [];
     const args = params.map(([name, type]) => {
       if (!Object.hasOwn(inputs, name)) throw new TypeError(`Missing input ${name}`);
-      const value = inputs[name];
+      let value = inputs[name];
       if (type !== "f64[]" && type !== "str[]" && type !== "u32[]") return scalar(name, type, value);
       const floats = type === "f64[]", integers = type === "u32[]";
       if (!Array.isArray(value) && !(floats && value instanceof Float64Array) && !(integers && value instanceof Uint32Array)) {
@@ -49,19 +56,22 @@ export function instantiate(bytes, signature, resultKind) {
       const start = align(size);
       longest = Math.max(longest, value.length);
       size = start + 8 + value.length * (floats ? 8 : 4);
-      const data = [];
-      for (const item of value) {
-        if (integers) scalar(name, "u32", item);
-        else if (floats) {
-          if (typeof item !== "number") throw new TypeError(`Expected f64[] for ${name}`);
-        } else {
+      if (!floats && !integers) {
+        const data = [];
+        for (const item of value) {
           if (typeof item !== "string" || !item.isWellFormed()) throw new TypeError(`Expected str[] for ${name}`);
           const bytes = encoder.encode(item);
           data.push(bytes);
           size += 4 + bytes.length;
         }
+        value = data;
+      } else if (Array.isArray(value)) {
+        for (const item of value) scalar(name, floats ? "f64" : "u32", item);
+      } else if (value.buffer === memory.buffer) {
+        // Growing or repopulating this instance would invalidate the input.
+        value = value.slice();
       }
-      vectors.push({ start, floats, integers, value: floats || integers ? value : data });
+      vectors.push({ start, floats, integers, value });
       return start;
     });
     if (Object.keys(inputs).length !== params.length) throw new TypeError("Unexpected input");
@@ -80,6 +90,11 @@ export function instantiate(bytes, signature, resultKind) {
     const view = new DataView(memory.buffer);
     for (const { start, floats, integers, value } of vectors) {
       view.setUint32(start, value.length, true);
+      if (littleEndian && (floats || integers)) {
+        const Type = floats ? Float64Array : Uint32Array;
+        new Type(view.buffer, start + 8, value.length).set(value);
+        continue;
+      }
       const width = floats ? 8 : 4;
       let next = start + 8 + width * value.length;
       for (let i = 0; i < value.length; i++) {
@@ -103,24 +118,36 @@ export function instantiate(bytes, signature, resultKind) {
       if (resultKind !== 11 && resultKind !== 12) return raw;
       const p = raw >>> 0;
       if (resultKind === 11) {
-        const element = u32(p + 4) || 48;
-        return Array.from({ length: u32(p) }, (_, i) => {
+        const length = u32(p), element = u32(p + 4) || 48;
+        const Type = native && element !== 3 ? vectorsByKind[element] : Array;
+        // Only 64-bit elements occupy a full Wasm slot. Copy the populated
+        // prefix so the next call can safely reuse or grow the same memory.
+        if (littleEndian && Type.BYTES_PER_ELEMENT === 8) {
+          return new Type(view.buffer, p + 8, length).slice();
+        }
+        return Type.from({ length }, (_, i) => {
           const slot = p + 8 + i * 8;
           if (element >= 48) return view.getFloat64(slot, true);
           if (element === 16 || element === 32) return decodeResult(element, view.getBigInt64(slot, true));
           return decodeResult(element, view.getInt32(slot, true));
         });
       }
-      const header = u32(p), numeric = header >>> 31;
-      return Object.fromEntries(Array.from({ length: header & 0x7fffffff }, (_, i) => {
+      const header = u32(p), numeric = header >>> 31, count = header & 0x7fffffff;
+      const map = new Map();
+      for (let i = 0; i < count; i++) {
         const key = u32(p + 4 + i * 8);
-        return [numeric ? key : decoder.decode(new Uint8Array(view.buffer, key + 4, u32(key))), u32(p + 8 + i * 8)];
-      }));
+        map.set(numeric ? key : decoder.decode(new Uint8Array(view.buffer, key + 4, u32(key))), u32(p + 8 + i * 8));
+      }
+      return native ? map : Object.fromEntries(map);
     }
     const read = raw => many
       ? kinds.map((kind, i) => decodeResult(kind, raw[i]))
       : decodeResult(resultKind, raw);
     return { run: () => exports.run(out, capacity, ...args), read };
   }
-  return { exports, prepare };
+  function call(inputs = {}, options) {
+    const { run, read } = prepare(inputs, options, true);
+    return read(run());
+  }
+  return { exports, prepare, call };
 }

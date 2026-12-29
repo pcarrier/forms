@@ -7,14 +7,28 @@ const readme = readFileSync("README.md", "utf8");
 const decode = text => text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
 const examples = [...page.matchAll(/<pre><code>([^<]*)<\/code>\s*<samp>([^<]*)<\/samp><\/pre>/g)]
   .map(([, program, result]) => [decode(program), decode(result)]);
+const sections = new Map([...page.matchAll(/<summary><h2>.*?<\/h2><\/summary>\s*<p id="([^"]+)">([\s\S]*?)(?=<summary><h2>)/g)]
+  .map(([, id, body]) => [id, body]));
 
 test("the README links to folded topics with plain headings", () => {
   expect(page).not.toMatch(/<details\b[^>]*\bopen\b/);
   const summaries = [...page.matchAll(/<summary>(.*?)<\/summary>/gs)];
   for (const [, title] of summaries) expect(title).not.toMatch(/<a\b/);
-  const topics = [...readme.matchAll(/https:\/\/formic\.id\/#([\w-]+)/g)].map(([, id]) => id);
-  const headings = [...page.matchAll(/<details>\s*<summary><h2>.*?<\/h2><\/summary>\s*<p id="([^"]+)"/g)];
-  expect(new Set(headings.map(([, id]) => id))).toEqual(new Set(topics));
+  const intro = readme.split("\n## ")[0];
+  const topics = [...intro.matchAll(/https:\/\/formic\.id\/#([\w-]+)/g)].map(([, id]) => id);
+  expect([...sections.keys()]).toEqual(topics);
+});
+
+test("links to reference subsections resolve inside the intended topic", () => {
+  const targets = [...page.matchAll(/<\w+ id="([^"]+)"/g)].map(([, id]) => id);
+  expect(new Set(targets).size).toBe(targets.length);
+  for (const [, id] of page.matchAll(/href="#([^"]+)"/g)) expect(targets).toContain(id);
+  for (const id of ["pnpx", "link", "typed", "runtime", "worker", "words", "shaders"]) {
+    expect(sections.get("compiler")).toContain(`id="${id}"`);
+  }
+  for (const id of ["precompiled", "async"]) {
+    expect(sections.get("embedding")).toContain(`id="${id}"`);
+  }
 });
 
 test.each(examples)("the reference shows the stack for %s", async (program, result) => {
@@ -31,7 +45,7 @@ test("the reference covers every STORK binding and lists the correct opcodes", a
   const vm = await runtime();
   vm.bootstrap();
   const [, ...bindings] = vm.snapshot()[5][1];
-  const dictionary = page.slice(page.indexOf('id="stork"'), page.indexOf('id="host"'));
+  const dictionary = sections.get("stork");
   const words = new Set([...dictionary.matchAll(/<code>(.*?)<\/code>/g)].map(([, word]) => decode(word)));
   const opcodes = new Map();
   for (let i = 0; i < bindings.length; i += 2) {

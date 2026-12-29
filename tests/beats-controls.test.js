@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
+import { HALT } from "../wat/runtime.js";
 import { createWorkspace } from "../src/beats/session";
 import { barStepLimit, createReader } from "../src/beats/score";
 
@@ -17,7 +18,7 @@ function render(code, bar = 0) {
   music.vm.init();
   music.recv(workspace.call("compile", { lines, bar, inspecting: false }));
   music.advance(barStepLimit);
-  if (music.vm.status() !== 2) throw Error(music.vm.error() || "instruction limit");
+  if (music.vm.status() !== HALT) throw Error(music.vm.error() || "instruction limit");
   return read(music.vm.result(0), lines.length);
 }
 

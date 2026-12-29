@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { example, run, runtime, life } from "./harness.mjs";
-import { bindWords, UNDEF } from "./runtime.js";
+import { bindWords, RUNNING, HALT, UNDEF } from "./runtime.js";
 
 async function evaluate(program, options) {
   const { status, error, data } = await run(program, options);
@@ -37,7 +37,7 @@ test("a prepended clear-stream can be stepped through after a halt", async () =>
   for (let step = 0; step < 32; step++) {
     vm.vm.collect();
     vm.advance(1);
-    if (vm.vm.status() !== 0) break;
+    if (vm.vm.status() !== RUNNING) break;
   }
   const [, status, , , error, , data, stream] = vm.snapshot();
   assert.equal(status[1], "HALT", error[1]);
@@ -965,7 +965,7 @@ test("mixed record sizes survive relocation on the stream, in scopes and on the 
   for (let i = 0; i < 32; i++) {
     m.vm.collect();
     m.advance(1);
-    if (m.vm.status() === 2) break;
+    if (m.vm.status() === HALT) break;
   }
   m.vm.collect();
   const value = [11, [0, "18446744073709551615", [0, "9", [3, true]]], [2], [1], [3, false],
@@ -1019,11 +1019,11 @@ test("direct quotation execution agrees with stepping at every instruction budge
     const { vm } = await ready();
     vm.advance(budget);
     // A branch and its expansion can cross the budget in one operation.
-    while (Number(reference.snapshot()[2][1]) < start + budget && reference.vm.status() === 0) {
+    while (Number(reference.snapshot()[2][1]) < start + budget && reference.vm.status() === RUNNING) {
       reference.advance(1);
     }
     assert.deepEqual(vm.snapshot(), reference.snapshot(), "budget " + budget);
-    if (vm.vm.status() === 2) return;
+    if (vm.vm.status() === HALT) return;
   }
   assert.fail("quotation failed to halt");
 });
@@ -1107,11 +1107,11 @@ test("halt stops the current advance and keeps the remaining instructions for re
     vm.bootstrap();
     vm.recv("'before %0 'middle halt 'after");
     vm.advance(steps);
-    assert.equal(vm.vm.status(), 2);
+    assert.equal(vm.vm.status(), HALT);
     assert.deepEqual(vm.snapshot()[6], [11, [9, "before"]]);
     assert.deepEqual(vm.snapshot()[7], [11, [9, "middle"], [8, "halt"], [9, "after"]]);
     vm.advance();
-    assert.equal(vm.vm.status(), 2);
+    assert.equal(vm.vm.status(), HALT);
     assert.deepEqual(vm.snapshot()[7], [11, [9, "after"]]);
     vm.advance();
     assert.deepEqual(vm.snapshot()[6], [11, [9, "before"], [9, "middle"], [9, "after"]]);
@@ -1147,7 +1147,7 @@ test("runJSON honors the step limit and drains a command batch only on request",
   vm.bindCommands(["record"]);
   assert.deepEqual(JSON.parse(vm.runJSON("record", "[1]", 1)), [[9, "RUNNING"], [1], [11, [11, [32, "1"]]]]);
   vm.advance(0, -1);
-  assert.equal(vm.status(), 2);
+  assert.equal(vm.status(), HALT);
   assert.deepEqual(JSON.parse(vm.runJSON("record", "[2]", 10, true)), [
     [9, "HALT"], [1], [11, [11, [19, "0"], [32, "1"]], [11, [19, "0"], [32, "2"]]],
   ]);

@@ -1,4 +1,4 @@
-import { formTokens, types } from "./syntax";
+import { formTokens, types } from "./syntax.ts";
 
 const syntax = ["#t", "#f", "#n", "#u", ...types, "#c", "#b", "#B"];
 export const publicName = (s: string) => !!s && !/^[~'"#]|[\s\\]|^%[+\-\d]|^[\[\]{}()]$/.test(s);

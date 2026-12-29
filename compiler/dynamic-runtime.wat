@@ -75,13 +75,13 @@
   call $checkHeap global.get $data call $result)
 
 ;; Preserve bindings installed before the first run. A second run starts
-;; fresh, just like init. Reload the library in case a host used the shared
-;; input area for bindings, queued text or a fault message.
-(func (export "dynAllocate") (param $size i32) (result i32)
+;; fresh, just like init. The generated run function has already copied
+;; the optional library to the shared input area.
+(func (export "dynAllocate") (param $size i32) (param $bootstrap i32) (result i32)
   global.get $boundCount i32.eqz global.get $step i64.const 0 i64.ne i32.or
   if call $init end
-  i32.const 8192 i32.const 0 global.get $librarySize memory.init $library
-  i32.const 0 i32.const 0 i32.const 8192 global.get $librarySize call $recv
+  local.get $bootstrap i32.eqz if local.get $size call $alloc return end
+  i32.const 0 i32.const 0 i32.const 8192 local.get $bootstrap call $recv
   i32.const 0 i32.const -1 call $advance
   ;; Keep the host inside STORK, just like binding after bootstrap in a
   ;; worker. Both maps stay rooted even if bootstrap triggered collection.
@@ -107,6 +107,36 @@
 ;; Replaced by the compiler's generated calls after optimization.
 (func (export "run") (result i32) unreachable)
 
+;; A synchronous call keeps the program's dictionaries and replaces both
+;; stacks. Arguments are already data. Only the single named word executes.
+;; No borrowed address survives advance, which can move the entire heap.
+(func (export "invoke") (param $name i32) (param $args i32) (param $steps i32) (result i32)
+  i32.const 0 global.set $status
+  i32.const 0 global.set $faultMsg
+  local.get $args global.set $data
+  call $vec global.set $stream
+  global.get $stream local.get $name call $venqueue
+  ;; A fault or timeout can interrupt a scope before leave runs. Keep a
+  ;; shallow snapshot in the debugger's GC root while the VM is busy.
+  global.get $contexts call $vclone global.set $ioContexts
+  i32.const 0 local.get $steps call $advance
+  global.get $status i32.const 2 i32.ne if
+    global.get $ioContexts global.set $contexts
+    call $vec global.set $shadow
+    call $invalidate
+  end
+  i32.const 0 global.set $ioContexts
+  global.get $data)
+
+;; The host constructs and reads values only between instructions.
+(export "addItem" (func $vpush))
+(export "setItem" (func $mset))
+(export "item" (func $vget))
+(export "number" (func $num))
+(export "boolean" (func $bool))
+(func (export "double") (param $x f64) (result i32)
+  i32.const 48 local.get $x i64.reinterpret_f64 call $num)
+
 ;; The host may add words such as fetch, but an override invalidates
 ;; the compiler's assumptions about STORK.
 (func (export "dynPristine") (param $size i32) (result i32)
@@ -114,6 +144,8 @@
   global.get $status global.get $stream call $len local.get $size i32.ne i32.or
   if i32.const 0 return end
   global.get $boundCount i32.eqz if i32.const 1 return end
+  ;; With no STORK dictionary the compiler assumed no word bindings.
+  global.get $contexts call $len i32.const 1 i32.eq if i32.const 1 return end
   global.get $contexts call $len i32.const 2 i32.ne if i32.const 0 return end
   global.get $contexts i32.const 0 call $vget local.set $host
   global.get $contexts i32.const 1 call $vget local.set $library

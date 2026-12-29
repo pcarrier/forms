@@ -1,4 +1,4 @@
-import type { VM } from "../../wat/runtime.js";
+import { HALT, type VM } from "../../wat/runtime.js";
 import type { Compiler } from "../compiler";
 import { fieldWords } from "./fields";
 import { actions } from "./policy";
@@ -106,7 +106,7 @@ export class World {
     const { vm } = this;
     vm.recv(0, 0, args.map(value => "#f64 " + value + " ").join("") + command);
     vm.advance(0, -1);
-    if (vm.status() !== 2) throw Error(JSON.parse(vm.result(0)!)[1][1] || "Colony program failed.");
+    if (vm.status() !== HALT) throw Error(JSON.parse(vm.result(0)!)[1][1] || "Colony program failed.");
   }
 
   reset(layout: Layout, count: number) {

@@ -4,7 +4,6 @@ import { editor, setPrelude, updateVocabulary } from "./editor";
 import { source } from "./sources";
 import StudioWorker from "./studio-worker.ts?worker";
 import { type Job, type Pixels, draw, pictureX, pictureY, shaderDownload } from "./studio-run";
-import { viewer } from "./picture/viewer";
 import type { Slider } from "./slider";
 import { urlSync } from "./url";
 
@@ -63,7 +62,9 @@ const [words, menu] = run<[string[], [string, string[]][]]>("init", files);
 const choices = new Map(menu);
 setPrelude(stork, files.library ?? "");
 updateVocabulary(words);
-const picture = canvas && viewer(run, menu, key => show("choose", { key }), adjust, refresh);
+const picture = canvas && (await import("./picture/viewer")).viewer(
+  run, menu, key => show("choose", { key }), adjust, refresh,
+);
 let rebuild = false, dirty = false, changed = false;
 const address = urlSync(() => {
   // Keep unfinished edits shareable, within the workspace's 8 KiB limit.

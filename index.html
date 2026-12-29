@@ -8,7 +8,7 @@
     <title>formic.id</title>
     <meta
       name="description"
-      content="Try Form in ten playgrounds. Explore BEST and BEAST tokens, STOR syntax, the STORM virtual machine, the STORK vocabulary and the WebAssembly compiler."
+      content="Try Form in eleven playgrounds. Learn the syntax and vocabulary, compile Form to WebAssembly, call it from JavaScript or embed it in an HTML page."
     />
     <meta
       name="viewport"
@@ -21,48 +21,75 @@
       <img src="/favicon.svg" alt="" /><br />
       formic<span>.id</span>
     </h1>
-    <nav>
-      <div>
-        <a href="/concert">Form a concert →</a>
-        <p>Spin a neon flower with the bass, race through a tunnel or watch the mix on a spectrum analyzer.</p>
-      </div>
-      <div>
-        <a href="/picture">Form a picture →</a>
-        <p>Twist three spirals, tilt Saturn’s rings or write your own shader.</p>
-      </div>
-      <div>
-        <a href="/beats">Form beats →</a>
-        <p>Program a drum loop, build an FM synth or make a vocoder sing your lyrics.</p>
-      </div>
-      <div>
-        <a href="/plot">Form shapes →</a>
-        <p>Grow a fern or trace a dragon curve in 131,072 strokes.</p>
-      </div>
-      <div>
-        <a href="/text">Form text →</a>
-        <p>Take a call from your future self, then rewrite the story.</p>
-      </div>
-      <div>
-        <a href="/ants">Form an ant colony →</a>
-        <p>Build a maze, drop some food and teach the ants to find it.</p>
-      </div>
-      <div>
-        <a href="/life">Play Conway’s Game of Life →</a>
-        <p>Draw three cells in a row and watch them blink.</p>
-      </div>
-      <div>
-        <a href="/factory">Form a factory →</a>
-        <p>Copy, swap and rotate crates to fill each order.</p>
-      </div>
-      <div>
-        <a href="/yourself">Form yourself →</a>
-        <p>Run a program that prints its own source. Then run what it printed.</p>
-      </div>
-      <div>
-        <a href="/toy">Open the interactive VM →</a>
-        <p>Step through a program or compile it and download the Wasm.</p>
-      </div>
-    </nav>
+    <details id="demos">
+      <summary><h2>Demos <span>· Eleven playgrounds</span></h2></summary>
+      <nav>
+        <section aria-labelledby="games">
+          <h3 id="games">Games</h3>
+          <ul>
+            <li>
+              <a href="/prism">Play Prism →</a>
+              <p>Guide falling tetrominoes, hold pieces and clear four rows at once.</p>
+            </li>
+            <li>
+              <a href="/life">Play Conway’s Game of Life →</a>
+              <p>Draw three cells in a row and watch them blink.</p>
+            </li>
+            <li>
+              <a href="/ants">Form an ant colony →</a>
+              <p>Build a maze, drop some food and teach the ants to find it.</p>
+            </li>
+            <li>
+              <a href="/factory">Form a factory →</a>
+              <p>Copy, swap and rotate crates to fill each order.</p>
+            </li>
+          </ul>
+        </section>
+        <section aria-labelledby="music">
+          <h3 id="music">Music &amp; audio</h3>
+          <ul>
+            <li>
+              <a href="/concert">Form a concert →</a>
+              <p>Spin a neon flower with the bass, race through a tunnel or watch the mix on a spectrum analyzer.</p>
+            </li>
+            <li>
+              <a href="/beats">Form beats →</a>
+              <p>Program a drum loop, build an FM synth or make a vocoder sing your lyrics.</p>
+            </li>
+          </ul>
+        </section>
+        <section aria-labelledby="art">
+          <h3 id="art">Art &amp; animation</h3>
+          <ul>
+            <li>
+              <a href="/picture">Form a picture →</a>
+              <p>Twist three spirals, tilt Saturn’s rings or write your own shader.</p>
+            </li>
+            <li>
+              <a href="/plot">Form shapes →</a>
+              <p>Grow a fern or trace a dragon curve in 131,072 strokes.</p>
+            </li>
+          </ul>
+        </section>
+        <section aria-labelledby="language">
+          <h3 id="language">Language &amp; stories</h3>
+          <ul>
+            <li>
+              <a href="/text">Form text →</a>
+              <p>Take a call from your future self, then rewrite the story.</p>
+            </li>
+            <li>
+              <a href="/yourself">Form yourself →</a>
+              <p>Run a program that prints its own source. Then run what it printed.</p>
+            </li>
+            <li>
+              <a href="/toy">Open the interactive VM →</a>
+              <p>Step through a program or compile it and download the Wasm.</p>
+            </li>
+          </ul>
+        </section>
+      </nav>
+    </details>
     <main aria-label="Language reference">
       <details>
         <summary><h2>Form <span>· A first program</span></h2></summary>
@@ -82,81 +109,19 @@
           empty stack. The last line shows the result, with the top on the right.
         </p>
         <p>
-          Follow <code>#u8 21</code> through the layers. BEST sees two symbols.
-          BEAST can encode those two tokens in binary. STOR reads them as one
-          unsigned byte. STORM pushes that byte onto the stack. STORK supplies
-          the definitions of <code>def</code>, <code>dup</code> and <code>+</code>.
+          <a href="#stor">STOR</a> reads <code>#u8 21</code> as one unsigned
+          byte. <a href="#stork">STORK</a> supplies words like <code>dup</code>
+          and <code>+</code>. You can <a href="#compiler">compile a program</a>,
+          <a href="#interop">call it from JavaScript</a> or
+          <a href="#embedding">run it in an HTML page</a>.
         </p>
       </details>
       <details>
-        <summary><h2>BEST <span>· Barely Even Structured Text</span></h2></summary>
-        <p id="best">
-          BEST reads a stream of bytes as symbols and strings. Space, tab,
-          line feed, vertical tab, form feed and carriage return separate
-          tokens outside double quotes and escapes. An opening apostrophe
-          starts a string that ends at whitespace or the end of input.
-          A double quote starts a string that ends at the next unescaped
-          double quote. A backslash before either opening quote makes a
-          symbol. Every bare token is also a symbol.
-        </p>
-        <p>
-          These five tokens all contain the bytes <code>25 34 38</code> in hex.
-          BEST keeps the token kind and quoting style, so the next layer can
-          tell them apart.
-        </p>
-        <table>
-          <thead><tr><th>BEST</th><th>Token</th><th>BEAST</th></tr></thead>
-          <tbody>
-            <tr><td><code>%48</code></td><td>Bare symbol</td><td>Untagged</td></tr>
-            <tr><td><code>\'%48</code></td><td>Single-quoted symbol</td><td>Tag 7</td></tr>
-            <tr><td><code>\"%48"</code></td><td>Double-quoted symbol</td><td>Tag 8</td></tr>
-            <tr><td><code>'%48</code></td><td>Single-quoted string</td><td>Tag 9</td></tr>
-            <tr><td><code>"%48"</code></td><td>Double-quoted string</td><td>Tag 10</td></tr>
-          </tbody>
-        </table>
-        <details>
-          <summary>Escapes</summary>
-          <p>
-            Inside a token, a backslash introduces an escape. For example,
-            <code>'two\ words</code> and <code>"two words"</code> give STOR
-            the same string. Hex digits are <code>0–9</code> and <code>A–F</code>.
-          </p>
-          <dl>
-            <dt><code>\'</code> <code>\"</code> <code>\\</code></dt>
-            <dd>Apostrophe, double quote, backslash.</dd>
-            <dt><code>\ </code></dt>
-            <dd>A backslash followed by a space keeps the space.</dd>
-            <dt><code>\n</code> <code>\r</code> <code>\t</code></dt>
-            <dd>Line feed, carriage return, horizontal tab.</dd>
-            <dt><code>\f</code> <code>\v</code> <code>\b</code></dt>
-            <dd>Form feed, vertical tab, backspace.</dd>
-            <dt><code>\HH</code></dt>
-            <dd>One byte, including <code>\00</code> and <code>\FF</code>.</dd>
-            <dt><code>\uHHHH</code></dt>
-            <dd>One four-digit code point encoded as UTF-8. <code>\u03C0</code> gives <code>\CF\80</code> for π. For characters above U+FFFF, type the character or escape its UTF-8 bytes. BEST reads each escape separately.</dd>
-          </dl>
-        </details>
-      </details>
-      <details>
-        <summary><h2>BEAST <span>· Binary Equal Alternative to Structured Text</span></h2></summary>
-        <p id="beast">
-          BEAST encodes each BEST token as one <a href="https://cbor.io/">CBOR</a>
-          byte string. Bare symbols have no tag. Single- and double-quoted
-          symbols use tags 7 and 8. Single- and double-quoted strings use
-          tags 9 and 10. For instance,
-          <code>%48</code> becomes <code>43 25 34 38</code> in hex and
-          <code>"%48"</code> becomes <code>CA 43 25 34 38</code>.
-          This preserves the token stream in both directions. Whitespace between
-          tokens and the spelling of escapes disappear during tokenization.
-          Binary payloads can travel as raw bytes without text escaping,
-          and readers and writers can reuse existing CBOR libraries.
-        </p>
-      </details>
-      <details>
-        <summary><h2>STOR <span>· Simple Textual Object Representation</span></h2></summary>
+        <summary><h2>STOR <span>· Values and syntax</span></h2></summary>
         <p id="stor">
-          The <a href="/sources/wat/stor.wat">STOR reader</a> turns BEST tokens
-          into values called forms. Only bare symbols
+          STOR stands for Simple Textual Object Representation. Its
+          <a href="/sources/wat/stor.wat">reader</a> turns
+          <a href="#best">tokens</a> into values called forms. Only bare symbols
           have special syntax. For example, <code>[</code> starts a vector,
           <code>\'[</code> is a symbol and <code>"["</code> is a string.
           Brackets are tokens in their own right. Write <code>[ a b ]</code>
@@ -266,73 +231,13 @@ literal ( dup + ) literal #6 [ dup + ] =</code>
         </details>
       </details>
       <details>
-        <summary><h2>STORM <span>· STOR Machine</span></h2></summary>
-        <p id="storm">
-          The <a href="/sources/wat/storm.wat">VM</a> keeps three sequences
-          of <a href="/sources/wat/form.wat">forms</a>.
-          The instruction stream holds the rest of the program. The data stack
-          holds arguments and results. The context stack holds definitions.
-          Each step takes the next form from the front of the stream.
-        </p>
-        <ol>
-          <li>For a symbol, search the context maps from newest to oldest.
-            Evaluate the first binding found. A binding can itself be a symbol.
-            An unknown name faults. Even a quoted BEST symbol triggers lookup.</li>
-          <li>For a byte tagged 6, run the primitive with that opcode.
-            For example, <code>%48</code> drops the top stack value.</li>
-          <li>For a vector tagged 6, prepend its elements to the stream in order.
-            They run before the rest of the program.</li>
-          <li>Push every other form onto the data stack, including ordinary
-            vectors, maps and other tagged values.</li>
-        </ol>
-        <p>
-          Compare a quotation, an explicit call and an immediate call.
-          <code>literal</code> takes the next form straight from the stream,
-          bypassing evaluation.
-        </p>
-        <pre><code>[ dup + ]
-#u8 3 [ dup + ] eval
-#u8 4 ( dup + )
-literal dup</code>
-<samp>[ dup + ] #u8 6 #u8 8 dup</samp></pre>
-        <p>
-          Lookup happens when a word runs. Here the same definition of
-          <code>greet</code> sees two different bindings of <code>who</code>.
-        </p>
-        <pre><code>{ who 'world greet ( "Hi " who + ) } enter
-{ who 'Ada } enter greet leave
-greet leave</code>
-<samp>'Hi\ Ada 'Hi\ world</samp></pre>
-        <p>
-          In the <a href="/toy">VM</a>, turn off <em>run immediately</em>
-          and step through a program. Watch <code>dup</code> turn into
-          <code>( #u8 0 %49 )</code> in Stream. The quotation pushes
-          the depth and <code>%49</code> copies the value at that depth.
-          STORM checks the step budget between instructions. <code>eval</code>
-          and <code>if</code> can expand a quotation in the same instruction,
-          counting an extra step.
-        </p>
-        <p>
-          An empty stream halts the machine. A step budget can leave it running,
-          a host operation can yield, and errors such as a missing operand
-          put it in the fault state.
-        </p>
-        <p>
-          The WebAssembly module is <!-- wasm brotli --> bytes with Brotli.
-          Each instance has its own <a href="/sources/wat/heap.wat">moving heap</a>.
-          Vectors and maps use copy-on-write storage. Editing a copy leaves
-          earlier values intact. Identical symbols share one cached binding.
-          Small scopes replace only the names they define and restore the
-          previous bindings on exit. Large scopes invalidate the cache at once.
-        </p>
-      </details>
-      <details>
-        <summary><h2>STORK <span>· STOR Kernel</span></h2></summary>
+        <summary><h2>STORK <span>· Words and stack effects</span></h2></summary>
         <p id="stork">
-          The first program we run is <a href="/stork.stor">stork.stor</a>.
-          It pushes a map and uses <code>%8</code> to make it a context.
-          Its 128 bindings name the 46 fixed opcodes and define constants
-          and words written in Form. Here is a small working subset.
+          STORK (STOR Kernel) is Form’s standard vocabulary. Its 128 bindings
+          name the 46 fixed opcodes and define constants and words written
+          in Form. The <a href="#storm">virtual machine</a> usually starts
+          by running <a href="/stork.stor">stork.stor</a>. It pushes a map
+          and uses <code>%8</code> to make it a context. Try this small subset.
         </p>
         <pre><code>{ dup ( #u8 0 %49 ) swap ( #u8 1 %47 ) drop %48
   nip ( swap drop ) } %8
@@ -525,7 +430,7 @@ greet leave</code>
           <pre><code>"#u8 21 dup" stor&gt;</code>
 <samp>#u8 21 dup</samp></pre>
           <p>
-            <code>json&gt;</code> uses the same reader as <code>vm.recvJSON</code>.
+            <code>json&gt;</code> uses the same reader as <code class="language-js">vm.recvJSON</code>.
             Arrays become vectors and objects become maps with string keys.
             Integers in the signed 64-bit range use <code>#i64</code>.
             All other numbers use <code>#f64</code>, including any with a
@@ -556,9 +461,551 @@ greet leave</code>
         </details>
       </details>
       <details>
-        <summary><h2>Host bindings</h2></summary>
+        <summary><h2>Compiler <span>· Form to WebAssembly</span></h2></summary>
+        <p id="compiler">
+          Paste this loop into the <a href="/toy">interactive VM</a> and choose
+          <strong>compile &amp; run Wasm</strong>. It doubles 1 until the result
+          reaches or passes 100. Choose <strong>download .wasm</strong> to keep
+          the compiled program.
+        </p>
+        <pre><code>#u32 1
+[ dup #u32 100 &lt; ] [ dup + ] while</code>
+<samp>#u32 128</samp></pre>
+        <p>
+          The compiler knows the type of every value in this loop, so it
+          produces a <a href="#typed">typed module</a> with no imports.
+          For programs that build code at runtime, the compiler can
+          <a href="#runtime">include the STORM virtual machine</a> in the same file.
+          Both kinds of module run independently of the compiler.
+        </p>
+        <p>
+          To build a file, use <a href="#pnpx">pnpx</a>. To call Form
+          directly from JavaScript, start with
+          <a href="#interop">functions and sessions</a>.
+        </p>
+        <details>
+          <summary>Compile a file with pnpx</summary>
+          <p id="pnpx">
+            With Node.js and pnpm installed, give the compiler a source file,
+            an output path and any typed inputs in call order. This example
+            squares an unsigned 32-bit integer.
+          </p>
+          <pre><code class="language-sh">echo 'x dup *' &gt; square.stor
+pnpx @formic.id/compiler square.stor square.wasm x=u32</code></pre>
+          <p>
+            Serve <code>square.wasm</code> next to your page with the media
+            type <code>application/wasm</code>. Run this in a browser module.
+            The first two arguments reserve space for collections. The square
+            needs none, so pass two zeros before <code>x</code>.
+          </p>
+          <pre><code class="language-js">const { instance } =
+  await WebAssembly.instantiateStreaming(fetch("square.wasm"))
+console.log(instance.exports.run(0, 0, 7)) // 49</code></pre>
+          <p>
+            Declaring inputs requires typed compilation. Without inputs,
+            the compiler tries that first and includes STORM if needed.
+            To keep definitions available for later calls, use
+            <a href="#link"><code class="language-sh">--link</code></a>.
+          </p>
+          <p>
+            Add <code class="language-sh">--no-stork</code> to omit the standard
+            vocabulary. Replace <code>x dup *</code> with
+            <code>x #u8 0 %49 %66</code> to run the same calculation with opcodes.
+          </p>
+        </details>
+        <details>
+          <summary>Keep definitions with --link</summary>
+          <p id="link">
+            Save <a href="/hello.stor">hello.stor</a> and compile it with
+            <code class="language-sh">--link</code>. This keeps STORM and the
+            definition of <code>greet</code> in the output, even though
+            the file itself never calls <code>greet</code>.
+          </p>
+          <pre><code class="language-sh">pnpx @formic.id/compiler --link hello.stor hello.wasm</code></pre>
+          <p>
+            Serve <code>hello.wasm</code> alongside the page and pass its bytes
+            to <a href="#interop">createSession</a>. JavaScript supplies
+            <code>random</code> and <code>show</code>. Form picks a new mission
+            each time you call <code>greet</code>.
+          </p>
+          <pre><code class="language-js">import { createSession } from "https://formic.id/form.js"
+
+const response = await fetch("hello.wasm")
+if (!response.ok) throw Error(response.statusText)
+const bytes = await response.arrayBuffer()
+const missions = await createSession(bytes, {
+  words: {
+    random: Math.random,
+    show: text =&gt; console.log(text)
+  }
+})
+missions.call("greet", "Ada")</code></pre>
+          <p>
+            The browser needs no separate compiler or VM download. To use
+            this file with the HTML mission example, see
+            <a href="#precompiled">Load a precompiled script</a>.
+          </p>
+        </details>
+        <details>
+          <summary>Typed modules and their limits</summary>
+          <p id="typed">
+            The <a href="https://github.com/pcarrier/forms/tree/main/compiler">compiler</a>
+            tracks stack types as it reads the program. In the doubling loop
+            it keeps the running value in a Wasm local. Each <code>dup</code>
+            gives the compiler a second reference to that local. The test
+            uses <code class="language-wat">i32.lt_u</code> and the body uses
+            <code class="language-wat">i32.add</code>.
+          </p>
+          <p>
+            A typed program returns its whole stack in order, from zero to
+            1,000 values. Try <code>#u64 42 xorshift64*</code> for a new
+            state and a random value. The module exports
+            <code>memory</code> and
+            <code class="language-js">run(out, capacity, …inputs)</code>. The first two arguments
+            give the output buffer’s byte address and capacity in elements.
+            The doubling loop needs no buffer, so
+            <code class="language-js">run(0, 0)</code> returns 128.
+          </p>
+          <ul>
+            <li>Scalars include booleans, signed and unsigned 8-, 16-, 32-
+              and 64-bit integers, <code>#f16</code>, <code>#f32</code> and <code>#f64</code>.
+              Half precision rounds to binary16 after each operation.
+              Arithmetic and comparisons require matching types. Integer
+              <code>+</code>, <code>-</code> and <code>*</code> wrap at the
+              declared width. All integer widths support division, remainder,
+              powers, bitwise operations and shifts. <code>kind</code> returns
+              a <code>#u8</code> code. <code>cast</code> accepts a known target code.</li>
+            <li>Use <code>def</code> or <code>enter</code> and <code>leave</code> with static
+              maps to define words. The compiler inlines known quotations,
+              including ones assembled with <code>literal</code> and vector operations.
+              A directly recursive word can take and return one scalar of
+              the same kind when its bindings stay fixed.
+              STORK names are reserved. <code>pick</code> and <code>roll</code>
+              need a literal <code>#u8</code> depth.</li>
+            <li>Both arms of <code>if</code> must leave the same stack types.
+              A <code>while</code> test must preserve its inputs and add a
+              boolean. Its body must preserve stack height and types.
+              <code>each-index</code> and <code>do-while</code> compile to loops too.
+              Write a series of tests with <code>cond</code> or temporarily
+              set a stack value aside with <code>dip</code>.</li>
+            <li><code>each</code> and <code>map</code> work on literal vectors and typed
+              vector inputs. <code>each-kv</code> visits literal map entries in order.
+              Literal vectors can return booleans or numbers of any one kind.</li>
+            <li><code>get</code> and <code>has</code> take any integer width for
+              indices into vectors of doubles, strings or <code>#u32</code> values.
+              <code>size</code> counts elements or bytes. Build vectors of doubles
+              with <code>rpush</code> and maps from strings or <code>#u32</code> keys to
+              <code>#u32</code> values with <code>set</code>. If another stack slot
+              needs the old version, a write makes a copy.</li>
+          </ul>
+          <p>
+            Reading a missing key or invalid index, or exceeding the output
+            capacity, traps in Wasm.
+          </p>
+        </details>
+        <details>
+          <summary>When does the compiler include STORM?</summary>
+          <p id="runtime">
+            When the compiler cannot determine the stack types in advance,
+            it can include <a href="#storm">STORM</a> to run the dynamic parts
+            of a program. You can also request STORM with
+            <a href="#link"><code class="language-sh">--link</code></a>.
+          </p>
+          <p>
+            Try <strong>factorial</strong> and <strong>fibonacci</strong> in
+            the <a href="/toy">interactive VM</a>. Each compiles from the editor
+            with a fresh stack, STORK and same-origin <code>fetch</code>.
+            Page JavaScript stays disabled in the compiled worker. Factorial
+            compiles to a loop. Fibonacci compiles to a function that calls
+            itself twice for each input above one. Both modules have zero imports.
+          </p>
+          <p>
+            Try <a href="/sources/src/examples/sum.stor">sum</a> for a mix of
+            both execution models. STORM reads a limit from JSON. After
+            <code>&gt;u32</code> the compiler knows its type, so the loop runs
+            entirely in Wasm locals. STORM puts the sum in a map.
+            The download shows <strong>includes STORM · 1 native region</strong>.
+          </p>
+          <p>
+            The browser loads <code>compiler.wasm</code> (<!-- compiler brotli --> bytes
+            with Brotli) on demand. The compiler shares STORM’s STOR reader
+            and uses STORK by default. For linked programs, it also fetches
+            <code>runtime.wasm</code> (<!-- runtime brotli --> bytes with Brotli)
+            and includes it in the output.
+          </p>
+          <p>
+            Outside native regions the compiler emits
+            direct calls for known operations. Each call checks the current binding
+            and instruction stream. If either has changed, STORM evaluates
+            the actual instruction. Try redefining <code>swap</code>.
+          </p>
+          <pre><code>{ swap ( drop dup ) } enter
+#u8 3 #u8 4 swap leave</code>
+<samp>#u8 3 #u8 3</samp></pre>
+          <p>
+            The <a href="/sources/src/examples/doublings.stor">doublings</a>
+            example uses recursion to build a program at runtime. It keeps
+            one copy on the stack and runs the other with <code>eval</code>.
+            Four copies of <code>dup +</code> turn 3 into 48.
+          </p>
+          <pre><code>def doublings (
+  dup #u8 0 =
+  [ drop [ ] ]
+  [ #u8 1 - doublings [ dup + ] + ] if )
+#u8 4 doublings dup #u32 3 swap eval</code>
+<samp>[ dup + dup + dup + dup + ] #u32 48</samp></pre>
+          <p>
+            Continuations and branches that leave different numbers of
+            values also work this way. The linked module
+            exports <code class="language-js">run()</code> and uses the same four host imports
+            as STORM. The <a href="/sources/wat/runtime.js">host adapter</a>
+            exposes the status, error and full stack through <code class="language-js">runCompiled()</code>.
+            Compiled loops have no instruction budget. The browser demo stops
+            a run after five seconds. Use the interpreter for single stepping.
+          </p>
+        </details>
+        <details>
+          <summary>Bundle a worker with its runtime</summary>
+          <p id="worker">
+            <a href="/life">Life</a> runs its event loop in STORM and compiles
+            the <a href="/sources/src/life-step.stor">neighbor tally and rule</a>
+            as typed functions. From the repository root, build them together
+            with the same compiler used for ordinary programs.
+          </p>
+          <pre><code class="language-sh">pnpm build:compiler
+pnpm compile public/life.stor wasm/life.wasm</code></pre>
+          <p>
+            The declaration at the top of <a href="/life.stor">life.stor</a>
+            tells the <a href="/sources/compiler/compile.mjs">compiler</a> how to
+            <a href="/sources/compiler/bundle.mjs">link</a> the loop, STORK,
+            the typed functions and the <a href="/sources/src/life.wat">bindings</a>
+            into one module. They share a heap. This build uses Binaryen,
+            included in the repository’s development dependencies.
+          </p>
+          <p>
+            The <a href="/sources/src/canvas-worker.ts">worker</a> loads
+            <code>life.wasm</code> once. It uses
+            <a href="/sources/wat/frames.js">createFrames</a> to send a click
+            or control change and receive a transferable
+            <code class="language-js">Uint32Array</code> with the counters and visible cells.
+            See the <a href="https://github.com/pcarrier/forms/tree/main/compiler#linking-an-application">worker guide</a>
+            for the declaration and frame format.
+          </p>
+        </details>
+        <details>
+          <summary>Compile individual words</summary>
+          <p id="words">
+            In <a href="/plot">Shapes</a>, every pen move needs a sine
+            and a cosine. The drawing worker compiles the
+            <a href="/sources/src/plot/series.stor">sine series</a>
+            once and binds the generated function to <code>~series~</code>.
+            STORM runs the rest of the sketch. Open the debugger to replay
+            it with the original Form definition and step through the math.
+          </p>
+          <p>
+            In the <a href="/ants">ant colony</a>, the ants and terrain
+            brushes share a compiled <code>distance2</code> word. It takes
+            two pairs of coordinates and returns the squared distance.
+            In <a href="/beats">Beats</a> and <a href="/concert">Concert</a>,
+            the spectrogram uses a compiled Form loop to interpolate between
+            FFT bins and pick the strongest signal in each frequency band.
+          </p>
+        </details>
+        <details>
+          <summary>Compile a pixel shader</summary>
+          <p id="shaders">
+            In <a href="/picture">Picture</a>, select WebAssembly and try
+            <code>r t - prism</code>. The shader leaves three
+            <code>#f64</code> channels for each pixel. In
+            <a href="/concert">Concert</a>, try <code>kick bass hat</code>
+            to drive red, green and blue with three instruments.
+          </p>
+          <p>
+            Both pages use <code>compiler.wasm</code> for the WebAssembly
+            renderer. It compiles the shader with its named words, slider
+            values, math functions and any music inputs. The generated
+            module samples pixel centers and writes RGBA bytes. Download
+            <code>shader.wasm</code> under <strong>Inside the shader</strong>
+            or <strong>Edit shader</strong>. Unsupported
+            code produces a compilation error. The GPU renderers compile
+            Form to WGSL for WebGPU or GLSL for WebGL 2.
+          </p>
+        </details>
+      </details>
+      <details>
+        <summary><h2>JavaScript interop <span>· Calls and state</span></h2></summary>
+        <p id="interop">
+          Use <code class="language-js">compileFunction</code> for a calculation with known
+          input types. Use <code class="language-js">createSession</code> when Form should
+          remember definitions or call your JavaScript functions. Run either
+          example in a browser module. In Node.js, import the same names
+          from <code>@formic.id/compiler</code>.
+        </p>
+        <h3>Pass a typed array</h3>
+        <pre><code class="language-js">import { compileFunction } from "https://formic.id/form.js"
+
+const squares = await compileFunction(
+  "xs [ dup * ] map", { xs: "f64[]" }
+)
+const xs = Float64Array.of(2, 3)
+const first = squares({ xs })
+console.log(first) // [4, 9]
+const next = squares({ xs: first })
+console.log(next)  // [16, 81]</code></pre>
+        <p>
+          Compile once and call the function synchronously. Inputs are
+          copied into the program. Numeric vectors come back as typed arrays
+          and maps as JavaScript <code class="language-js">Map</code> objects. The next call
+          can reuse the same memory without changing earlier results.
+        </p>
+        <h3>Keep a score across calls</h3>
+        <pre><code class="language-js">import { createSession } from "https://formic.id/form.js"
+
+const game = await createSession(`
+  def score #f64 0
+  def award (
+    bonus score + dup
+    [ def score ] swap rpush eval
+  )
+`, { words: { bonus: points =&gt; points * 2 } })
+
+console.log(game.call("award", 3)) // 6
+console.log(game.call("award", 4)) // 14
+console.log(game.call("score"))    // 14</code></pre>
+        <p>
+          JavaScript calls <code>award</code>. Form calls <code>bonus</code>
+          with one argument, adds the previous score and keeps a copy of
+          the new total. The second line of <code>award</code> builds and
+          runs a definition such as <code>def score #f64 6</code>.
+          Each call starts with a fresh stack in the same session.
+        </p>
+        <p>
+          Arguments are data, including strings that look like code.
+          Numbers become <code>#f64</code>, arrays become vectors and
+          <code class="language-js">Uint8Array</code> becomes binary data. A word can leave
+          no result (<code class="language-js">undefined</code>), one value or several
+          values in an array. A callback takes as many arguments as it
+          declares. For asynchronous work, see <a href="#async">Wait for async work</a>.
+        </p>
+        <p>
+          You can pass the bytes of a program built with
+          <a href="#link"><code class="language-sh">--link</code></a> to
+          <code class="language-js">createSession</code> in place of source. See the
+          <a href="https://github.com/pcarrier/forms/tree/main/compiler#javascript-interop">compiler guide</a>
+          for value conversions, call limits and frame processing.
+        </p>
+      </details>
+      <details>
+        <summary><h2>Embedding <span>· Scripts in HTML</span></h2></summary>
+        <p id="embedding">
+          The browser loader runs scripts marked
+          <code class="language-html">type="application/x-stor"</code> in
+          document order. To call a function directly from JavaScript,
+          see <a href="#interop">functions and sessions</a>.
+        </p>
+        <p>
+          Give an ant a name and a mission. Paste this into an HTML page,
+          change the name and click <b>New mission</b>. Form picks a verb,
+          a prize and a complication. One of the 27 possibilities is
+          <samp>Hello, Ada! Steal the royal jelly without waking the cat.</samp>
+        </p>
+        <pre><code class="language-html">&lt;label&gt;Ant name &lt;input id="ant" value="Ada"&gt;&lt;/label&gt;
+&lt;button type="button" id="again"&gt;New mission&lt;/button&gt;
+&lt;p&gt;&lt;output id="mission"&gt;&lt;/output&gt;&lt;/p&gt;
+
+&lt;script type="application/x-stor"&gt;
+def choose ( dup size &gt;f64 random * &gt;u32 get )
+def greet (
+  "Hello, " swap + "! " +
+  [ "Steal" "Rescue" "Hide" ] choose +
+  [ " a runaway pea" " the royal jelly" " the last crumb" ]
+    choose +
+  [ " before dawn." " without waking the cat." " in disguise." ]
+    choose +
+  show
+)
+&lt;/script&gt;
+
+&lt;script type="module"&gt;
+  import { run } from "https://formic.id/form.js"
+
+  const ant = document.querySelector("#ant")
+  const mission = document.querySelector("#mission")
+  const words = {
+    random: [0, Math.random],
+    show: [1, args =&gt; { mission.textContent = args.string(0) }]
+  }
+  const vm = await run(words)
+  function assign() {
+    const name = ant.value.trim() || "scout"
+    vm.runJSON("greet", JSON.stringify(name), 1000)
+  }
+  document.querySelector("#again").onclick = assign
+  assign()
+&lt;/script&gt;</code></pre>
+        <p>
+          Each <a href="#host">binding</a> pairs an argument count with a
+          synchronous JavaScript function. <code>random</code> takes no
+          arguments and pushes a number from 0 up to, but excluding, 1.
+          <code>choose</code> multiplies it by the vector length and converts
+          it to an unsigned index. <code>show</code> takes one argument,
+          reads it as a string and writes it to the page. It returns nothing,
+          so it leaves the stack empty.
+        </p>
+        <p>
+          <code>run</code> loads the definitions once. Each click calls
+          <code>greet</code> in the same VM with a budget of 1,000 steps.
+          <code>runJSON</code> passes the name as data, so even a name like
+          <code>halt</code> is just a string.
+        </p>
+        <details>
+          <summary>Load Form from a file</summary>
+          <p>
+            Replace the entire inline Form script with this tag to load
+            <a href="/hello.stor">hello.stor</a>. Keep the module script
+            and the HTML controls.
+          </p>
+          <pre><code class="language-html">&lt;script src="https://formic.id/hello.stor"
+        type="application/x-stor"&gt;&lt;/script&gt;</code></pre>
+          <p>
+            Use <code class="language-html">src="hello.stor"</code> for a file alongside your
+            page. A different origin must allow your page to fetch the file
+            with CORS. The <a href="/sources/form.js">loader</a> runs inline
+            and external scripts in document order. They share a stack and
+            dictionary. Only expose words you trust the scripts to call.
+          </p>
+        </details>
+        <details>
+          <summary>Compile scripts in the browser</summary>
+          <p>Keep the same scripts and bindings. Change the line that creates the VM.</p>
+          <pre><code class="language-js">const vm = await run(words, { compiled: true })</code></pre>
+          <p>
+            By default the loader fetches <a href="/wasm/storm.wasm">storm.wasm</a>
+            and <a href="/stork.stor">stork.stor</a>. Compiled mode fetches
+            <a href="/wasm/compiler.wasm">compiler.wasm</a> and
+            <a href="/wasm/runtime.wasm">runtime.wasm</a>. It compiles the
+            scripts together in the browser and links STORM so JavaScript
+            words and dynamic Form code still work. The
+            <a href="#compiler">compiler</a> emits native Wasm for eligible
+            regions. Compiled execution runs synchronously on the page thread.
+            Later calls to <code>runJSON</code> still run in STORM.
+          </p>
+          <p>
+            Both modes return a promise for the VM. A failed download,
+            compilation error or VM fault rejects the promise.
+          </p>
+        </details>
+        <details>
+          <summary>Load a precompiled script</summary>
+          <p id="precompiled">
+            <a href="#link">Compile hello.stor with --link</a> and serve
+            <code>hello.wasm</code> alongside the page. Remove the Form script
+            from the mission example. Replace the import and the line that
+            creates the VM with the two lines below, keeping the
+            <code class="language-js">words</code> definition between them.
+          </p>
+          <pre><code class="language-js">import { runWasm } from "https://formic.id/form.js"
+const vm = await runWasm("hello.wasm", words)</code></pre>
+          <p>
+            Keep the click handler. The browser loads the linked program
+            directly and <code>greet</code> stays available in the VM.
+          </p>
+        </details>
+        <details>
+          <summary>Run without STORK</summary>
+          <p>
+            STORK gives names to opcodes and defines words like <code>dup</code>
+            and <code>def</code>. The mission example uses those words.
+            If your script only needs literals, opcodes and your own bindings,
+            pass <code class="language-js">stork: false</code> in either mode.
+          </p>
+          <pre><code class="language-js">const vm = await run(words, { stork: false })</code></pre>
+          <p>
+            The interpreter skips the download of <code>stork.stor</code>.
+            Add <code class="language-js">compiled: true</code> to the same options
+            object and the compiler skips its built-in dictionary
+            and leaves STORK out of the generated module. For example,
+            <code>#u32 6 #u32 7 %66</code> still gives <code>#u32 42</code>.
+            To spell multiplication <code>*</code> you’d have to bind it yourself.
+          </p>
+        </details>
+        <details>
+          <summary>Wait for async work</summary>
+          <p id="async">
+            If you already know what to load, <code class="language-js">await</code>
+            it before calling <code>run</code> and expose the value through
+            a word with no arguments. When Form decides what to request,
+            start the work in a binding and return <code class="language-js">YIELD</code>.
+            This page fetches <a href="/hello.stor">hello.stor</a> and displays
+            its source as text.
+          </p>
+          <pre><code class="language-html">&lt;pre id="source"&gt;Loading…&lt;/pre&gt;
+&lt;script type="application/x-stor"&gt;
+  "https://formic.id/hello.stor" load result show
+&lt;/script&gt;
+
+&lt;script type="module"&gt;
+  import { run, resume, YIELD, YIELDED }
+    from "https://formic.id/form.js"
+
+  const output = document.querySelector("#source")
+  async function read(url) {
+    const response = await fetch(url)
+    if (!response.ok) throw Error("HTTP " + response.status)
+    return response.text()
+  }
+
+  let pending, text
+  const words = {
+    load: [1, args =&gt; {
+      pending = read(args.string(0))
+      return YIELD
+    }],
+    result: [0, () =&gt; text],
+    show: [1, args =&gt; { output.textContent = args.string(0) }]
+  }
+  try {
+    const vm = await run(words, { stork: false })
+    while (vm.status() === YIELDED) {
+      text = await pending
+      await resume(vm)
+    }
+  } catch (error) {
+    output.textContent = error.message
+  }
+&lt;/script&gt;</code></pre>
+          <p>
+            Bindings run synchronously. Read <code>args</code> before returning,
+            since the VM lends you those stack slots only for the call.
+            Returning <code class="language-js">YIELD</code> consumes the arguments
+            and pauses the VM. Its status becomes <code class="language-js">YIELDED</code>.
+            JavaScript awaits the promise, then <code>resume</code>
+            continues at <code>result</code>, which pushes the downloaded string.
+            <code>show</code> displays it without executing it.
+          </p>
+          <p>
+            The loop handles repeated requests in order, in both modes.
+            A rejected request skips <code>resume</code> and goes straight
+            to <code class="language-js">catch</code>. A VM fault during
+            <code>run</code> or <code>resume</code> reaches the same handler.
+          </p>
+          <p>
+            <code class="language-js">vm.status()</code> returns one of four
+            constants exported by <code>form.js</code>.
+          </p>
+          <dl>
+            <dt><code class="language-js">RUNNING</code></dt><dd>Ready to run, including after a step budget runs out.</dd>
+            <dt><code class="language-js">YIELDED</code></dt><dd>A binding paused execution.</dd>
+            <dt><code class="language-js">HALT</code></dt><dd>The program finished or called <code>halt</code>.</dd>
+            <dt><code class="language-js">FAULT</code></dt><dd>Read the error with <code class="language-js">vm.error()</code>.</dd>
+          </dl>
+        </details>
+      </details>
+      <details>
+        <summary><h2>Host bindings <span>· Extending the VM</span></h2></summary>
         <p id="host">
-          Each VM can bind one extra vocabulary until reset. The
+          A binding lets Form call a function supplied by the page or worker.
+          Each <a href="#storm">VM</a> can bind one extra vocabulary until reset. The
           <a href="/sources/wat/runtime.js">host</a> assigns consecutive
           opcodes starting at <code>%128</code>, so the same number can
           mean different things in different playgrounds.
@@ -566,8 +1013,9 @@ greet leave</code>
         <details>
           <summary>JavaScript and fetching programs</summary>
           <p>
-            The <a href="/sources/wat/browser.js">browser worker</a> binds
-            <code>js</code> in <a href="/life">Life</a> and the interactive VM. It sends a source
+            The <a href="/sources/src/canvas-worker.ts">Life worker</a> and the
+            <a href="/sources/wat/browser.js">interactive VM</a> bind
+            <code>js</code>. It sends a source
             string to the page for execution and leaves no result.
             Calling it while disabled faults. In the <a href="/toy">interactive VM</a>,
             enable <em>allow page JavaScript</em> only for code you trust.
@@ -644,9 +1092,9 @@ dup 'error has [ 'error get ] [ 'body get size ] if</code></pre>
             JSON representation of Form. Each array starts with a kind number.
             Numeric payloads and tag numbers are decimal strings, so even
             64-bit values survive the trip to JavaScript. A host callback can
-            read an argument in this format with <code>args.sap(i)</code>.
-            For a map with <code>#u32</code> keys, <code>args.u32Keys(i)</code>
-            copies the keys in insertion order into a <code>Uint32Array</code>.
+            read an argument in this format with <code class="language-js">args.sap(i)</code>.
+            For a map with <code>#u32</code> keys, <code class="language-js">args.u32Keys(i)</code>
+            copies the keys in insertion order into a <code class="language-js">Uint32Array</code>.
           </p>
           <p>
             <code>bindFunctions</code> registers synchronous numeric functions.
@@ -654,194 +1102,151 @@ dup 'error has [ 'error get ] [ 'body get size ] if</code></pre>
             A number returns an <code>#f64</code>, a boolean returns a Bool
             and returning nothing leaves no result. Type errors and thrown
             exceptions fault the VM. With <code>atan2</code> bound to
-            <code>Math.atan2</code>, <code>#f64 1 #f64 0 atan2</code> gives π/2.
+            <code class="language-js">Math.atan2</code>, <code>#f64 1 #f64 0 atan2</code> gives π/2.
           </p>
           <p>
-            <code>vm.runJSON(program, json, steps, drain)</code> clears the data
+            <code class="language-js">vm.runJSON(program, json, steps, drain)</code> clears the data
             stack, queues one JSON value followed by the program and runs
             with the given step budget. Parse the returned JSON string to get
             three SAP values, <code>[status, error, data]</code>.
             Definitions persist. A <code>halt</code> ends this synchronous call
             and discards its remaining instructions. With <code>drain</code> enabled,
             the third value is the command queue, which the call empties.
-            Without a command binding, a drain request returns <code>null</code>.
+            Without a command binding, a drain request returns <code class="language-js">null</code>.
           </p>
         </details>
       </details>
       <details>
-        <summary><h2>Compiler <span>· Form to WebAssembly</span></h2></summary>
-        <p id="compiler">
-          The <a href="https://github.com/pcarrier/forms/tree/main/compiler">Form compiler</a>
-          is a separate module written in WebAssembly Text. It shares STORM’s
-          STOR reader at build time and uses the definitions in STORK.
-          The browser loads <code>compiler.wasm</code> (<!-- compiler brotli --> bytes
-          with Brotli) on demand.
-          It tracks the types on the stack as it reads a program and writes
-          a WebAssembly binary. Paste this loop into the
-          <a href="/toy">interactive VM</a> and choose
-          <strong>compile &amp; run Wasm</strong>.
+        <summary><h2>STORM <span>· The virtual machine</span></h2></summary>
+        <p id="storm">
+          <a href="/sources/wat/storm.wat">STORM</a> (STOR Machine) keeps three sequences
+          of <a href="/sources/wat/form.wat">forms</a>.
+          The instruction stream holds the rest of the program. The data stack
+          holds arguments and results. The context stack holds definitions.
+          Each step takes the next form from the front of the stream.
         </p>
-        <pre><code>#u32 1
-[ dup #u32 100 &lt; ] [ dup + ] while</code>
-<samp>#u32 128</samp></pre>
+        <ol>
+          <li>For a symbol, search the context maps from newest to oldest.
+            Evaluate the first binding found. A binding can itself be a symbol.
+            An unknown name faults. Even a quoted BEST symbol triggers lookup.</li>
+          <li>For a byte tagged 6, run the primitive with that opcode.
+            For example, <code>%48</code> drops the top stack value.</li>
+          <li>For a vector tagged 6, prepend its elements to the stream in order.
+            They run before the rest of the program.</li>
+          <li>Push every other form onto the data stack, including ordinary
+            vectors, maps and other tagged values.</li>
+        </ol>
         <p>
-          The loop doubles 1 until it reaches or passes 100. The compiler
-          keeps the running value in a Wasm local. Each <code>dup</code>
-          gives the compiler a second reference to that local. The test
-          uses <code>i32.lt_u</code> and the body uses <code>i32.add</code>.
-          Choose <strong>download .wasm</strong> to keep the module.
-          Calling its exported <code>run(0, 0)</code> returns 128 without
-          loading STORM.
+          Compare a quotation, an explicit call and an immediate call.
+          <code>literal</code> takes the next form straight from the stream,
+          bypassing evaluation.
         </p>
+        <pre><code>[ dup + ]
+#u8 3 [ dup + ] eval
+#u8 4 ( dup + )
+literal dup</code>
+<samp>[ dup + ] #u8 6 #u8 8 dup</samp></pre>
+        <p>
+          Lookup happens when a word runs. Here the same definition of
+          <code>greet</code> sees two different bindings of <code>who</code>.
+        </p>
+        <pre><code>{ who 'world greet ( "Hi " who + ) } enter
+{ who 'Ada } enter greet leave
+greet leave</code>
+<samp>'Hi\ Ada 'Hi\ world</samp></pre>
+        <p>
+          In the <a href="/toy">VM</a>, turn off <em>run immediately</em>
+          and step through a program. Watch <code>dup</code> turn into
+          <code>( #u8 0 %49 )</code> in Stream. The quotation pushes
+          the depth and <code>%49</code> copies the value at that depth.
+          STORM checks the step budget between instructions. <code>eval</code>
+          and <code>if</code> can expand a quotation in the same instruction,
+          counting an extra step.
+        </p>
+        <p>
+          An empty stream halts the machine. A step budget can leave it running,
+          a host operation can yield, and errors such as a missing operand
+          put it in the fault state.
+        </p>
+        <p>
+          The WebAssembly module is <!-- wasm brotli --> bytes with Brotli.
+          Each instance has its own <a href="/sources/wat/heap.wat">moving heap</a>.
+          Vectors and maps use copy-on-write storage. Editing a copy leaves
+          earlier values intact. Identical symbols share one cached binding.
+          Small scopes replace only the names they define and restore the
+          previous bindings on exit. Large scopes invalidate the cache at once.
+        </p>
+      </details>
+      <details>
+        <summary><h2>BEST <span>· Text tokens</span></h2></summary>
+        <p id="best">
+          BEST (Barely Even Structured Text) reads a stream of bytes as
+          symbols and strings. Space, tab,
+          line feed, vertical tab, form feed and carriage return separate
+          tokens outside double quotes and escapes. An opening apostrophe
+          starts a string that ends at whitespace or the end of input.
+          A double quote starts a string that ends at the next unescaped
+          double quote. A backslash before either opening quote makes a
+          symbol. Every bare token is also a symbol.
+        </p>
+        <p>
+          These five tokens all contain the bytes <code>25 34 38</code> in hex.
+          BEST keeps the token kind and quoting style, so both the
+          <a href="#stor">STOR reader</a> and the <a href="#beast">BEAST
+          binary encoding</a> can tell them apart.
+        </p>
+        <table>
+          <thead><tr><th>BEST</th><th>Token</th><th>BEAST</th></tr></thead>
+          <tbody>
+            <tr><td><code>%48</code></td><td>Bare symbol</td><td>Untagged</td></tr>
+            <tr><td><code>\'%48</code></td><td>Single-quoted symbol</td><td>Tag 7</td></tr>
+            <tr><td><code>\"%48"</code></td><td>Double-quoted symbol</td><td>Tag 8</td></tr>
+            <tr><td><code>'%48</code></td><td>Single-quoted string</td><td>Tag 9</td></tr>
+            <tr><td><code>"%48"</code></td><td>Double-quoted string</td><td>Tag 10</td></tr>
+          </tbody>
+        </table>
         <details>
-          <summary>When does the program need STORM?</summary>
+          <summary>Escapes</summary>
           <p>
-            Try <strong>factorial</strong> and <strong>fibonacci</strong> in
-            the <a href="/toy">interactive VM</a>. Each compiles from the editor
-            with a fresh stack, STORK and same-origin <code>fetch</code>.
-            Page JavaScript stays disabled in the compiled worker. Factorial
-            compiles to a loop. Fibonacci compiles to a function that calls
-            itself twice for each input above one. Both modules have zero imports.
+            Inside a token, a backslash introduces an escape. For example,
+            <code>'two\ words</code> and <code>"two words"</code> give STOR
+            the same string. Hex digits are <code>0–9</code> and <code>A–F</code>.
           </p>
-          <p>
-            Try <a href="/sources/src/examples/sum.stor">sum</a> for a mix of
-            both execution models. STORM reads a limit from JSON. After
-            <code>&gt;u32</code> the compiler knows its type, so the loop runs
-            entirely in Wasm locals. STORM puts the sum in a map.
-            The download shows <strong>includes STORM · 1 native region</strong>.
-          </p>
-          <p>
-            For programs that need the full language, the compiler fetches
-            <code>runtime.wasm</code> (<!-- runtime brotli --> bytes with Brotli)
-            and links it into the output. Outside native regions, it emits
-            direct calls for known operations. Each call checks the current binding
-            and instruction stream. If either has changed, STORM evaluates
-            the actual instruction. Try redefining <code>swap</code>.
-          </p>
-          <pre><code>{ swap ( drop dup ) } enter
-#u8 3 #u8 4 swap leave</code>
-<samp>#u8 3 #u8 3</samp></pre>
-          <p>
-            The <a href="/sources/src/examples/doublings.stor">doublings</a>
-            example uses recursion to build a program at runtime. It keeps
-            one copy on the stack and runs the other with <code>eval</code>.
-            Four copies of <code>dup +</code> turn 3 into 48.
-          </p>
-          <pre><code>def doublings (
-  dup #u8 0 =
-  [ drop [ ] ]
-  [ #u8 1 - doublings [ dup + ] + ] if )
-#u8 4 doublings dup #u32 3 swap eval</code>
-<samp>[ dup + dup + dup + dup + ] #u32 48</samp></pre>
-          <p>
-            Continuations and branches that leave different numbers of
-            values also work this way. The linked module
-            exports <code>run()</code> and uses the same four host imports
-            as STORM. The <a href="/sources/wat/runtime.js">host adapter</a>
-            exposes the status, error and full stack through <code>runCompiled()</code>.
-            Compiled loops have no instruction budget. The browser demo stops
-            a run after five seconds. Use the interpreter for single stepping.
-          </p>
+          <dl>
+            <dt><code>\'</code> <code>\"</code> <code>\\</code></dt>
+            <dd>Apostrophe, double quote, backslash.</dd>
+            <dt><code>\ </code></dt>
+            <dd>A backslash followed by a space keeps the space.</dd>
+            <dt><code>\n</code> <code>\r</code> <code>\t</code></dt>
+            <dd>Line feed, carriage return, horizontal tab.</dd>
+            <dt><code>\f</code> <code>\v</code> <code>\b</code></dt>
+            <dd>Form feed, vertical tab, backspace.</dd>
+            <dt><code>\HH</code></dt>
+            <dd>One byte, including <code>\00</code> and <code>\FF</code>.</dd>
+            <dt><code>\uHHHH</code></dt>
+            <dd>One four-digit code point encoded as UTF-8. <code>\u03C0</code> gives <code>\CF\80</code> for π. For characters above U+FFFF, type the character or escape its UTF-8 bytes. BEST reads each escape separately.</dd>
+          </dl>
         </details>
-        <details>
-          <summary>What fits in a typed module?</summary>
-          <p>
-            A typed program returns its whole stack in order, from zero to
-            1,000 values. Try <code>#u64 42 xorshift64*</code> for a new
-            state and a random value. The
-            <a href="https://github.com/pcarrier/forms/tree/main/compiler#try-it">command-line tools</a>
-            also let you declare typed inputs. The module exports
-            <code>memory</code> and
-            <code>run(out, capacity, …inputs)</code>. The first two arguments
-            give the output buffer’s byte address and capacity in elements.
-            Pass zeros if the program builds no collections.
-          </p>
-          <ul>
-            <li>Scalars include booleans, signed and unsigned 8-, 16-, 32-
-              and 64-bit integers, <code>#f16</code>, <code>#f32</code> and <code>#f64</code>.
-              Half precision rounds to binary16 after each operation.
-              Arithmetic and comparisons require matching types. Integer
-              <code>+</code>, <code>-</code> and <code>*</code> wrap at the
-              declared width. All integer widths support division, remainder,
-              powers, bitwise operations and shifts. <code>kind</code> returns
-              a <code>#u8</code> code. <code>cast</code> accepts a known target code.</li>
-            <li>Use <code>def</code> or <code>enter</code> and <code>leave</code> with static
-              maps to define words. The compiler inlines known quotations,
-              including ones assembled with <code>literal</code> and vector operations.
-              A directly recursive word can take and return one scalar of
-              the same kind when its bindings stay fixed.
-              STORK names are reserved. <code>pick</code> and <code>roll</code>
-              need a literal <code>#u8</code> depth.</li>
-            <li>Both arms of <code>if</code> must leave the same stack types.
-              A <code>while</code> test must preserve its inputs and add a
-              boolean. Its body must preserve stack height and types.
-              <code>each-index</code> and <code>do-while</code> compile to loops too.
-              Write a series of tests with <code>cond</code> or temporarily
-              set a stack value aside with <code>dip</code>.</li>
-            <li><code>each</code> and <code>map</code> work on literal vectors and typed
-              vector inputs. <code>each-kv</code> visits literal map entries in order.
-              Literal vectors can return booleans or numbers of any one kind.</li>
-            <li><code>get</code> and <code>has</code> take any integer width for
-              indices into vectors of doubles, strings or <code>#u32</code> values.
-              <code>size</code> counts elements or bytes. Build vectors of doubles
-              with <code>rpush</code> and maps from strings or <code>#u32</code> keys to
-              <code>#u32</code> values with <code>set</code>. If another stack slot
-              needs the old version, a write makes a copy.</li>
-          </ul>
-          <p>
-            Reading a missing key or invalid index, or exceeding the output
-            capacity, traps in Wasm.
-          </p>
-        </details>
-        <details>
-          <summary>Compiling parts of a program</summary>
-          <p>
-            The build <a href="/sources/compiler/bundle.mjs">links</a>
-            <a href="/life">Life</a>, STORM, STORK and the compiled
-            <a href="/sources/src/life-step.stor">neighbor tally and rule</a>
-            into one <code>life.wasm</code> with one shared heap.
-            Each live cell gives itself nine points and each wrapping neighbor one.
-            A score of three means birth, eleven or twelve means survival.
-            The <a href="/sources/src/life.wat">Wasm code</a> computes all
-            eighteen possible outcomes once, then looks up each cell’s score.
-          </p>
-          <p>
-            In <a href="/plot">Shapes</a>, every pen move needs a sine
-            and a cosine. The drawing worker compiles the
-            <a href="https://github.com/pcarrier/forms/blob/main/src/plot/series.stor">sine series</a>
-            once and binds the generated function to <code>~series~</code>.
-            STORM runs the rest of the sketch. Open the debugger to replay
-            it with the original Form definition and step through the math.
-          </p>
-          <p>
-            In the <a href="/ants">ant colony</a>, the ants and terrain
-            brushes share a compiled <code>distance2</code> word. It takes
-            two pairs of coordinates and returns the squared distance.
-            In <a href="/beats">Beats</a> and <a href="/concert">Concert</a>,
-            the spectrogram uses a compiled Form loop to interpolate between
-            FFT bins and pick the strongest signal in each frequency band.
-          </p>
-        </details>
-        <details>
-          <summary>Compiling a pixel</summary>
-          <p>
-            In <a href="/picture">Picture</a>, select WebAssembly and try
-            <code>r t - prism</code>. The shader leaves three
-            <code>#f64</code> channels for each pixel. In
-            <a href="/concert">Concert</a>, try <code>kick bass hat</code>
-            to drive red, green and blue with three instruments.
-          </p>
-          <p>
-            Both pages use <code>compiler.wasm</code> for the WebAssembly
-            renderer. It compiles the shader with its named words, slider
-            values, math functions and any music inputs. The generated
-            module samples pixel centers and writes RGBA bytes. Download
-            <code>shader.wasm</code> under <strong>Inside the shader</strong>
-            or <strong>Edit shader</strong>. Unsupported
-            code produces a compilation error. The GPU renderers compile
-            Form to WGSL for WebGPU or GLSL for WebGL 2.
-          </p>
-        </details>
+      </details>
+      <details>
+        <summary><h2>BEAST <span>· Binary tokens</span></h2></summary>
+        <p id="beast">
+          BEAST (Binary Equal Alternative to Structured Text) encodes each
+          <a href="#best">BEST</a> token as one <a href="https://cbor.io/">CBOR</a>
+          byte string. Bare symbols have no tag. Single- and double-quoted
+          symbols use tags 7 and 8. Single- and double-quoted strings use
+          tags 9 and 10. For instance,
+          <code>%48</code> becomes <code>43 25 34 38</code> in hex and
+          <code>"%48"</code> becomes <code>CA 43 25 34 38</code>.
+          This preserves the token stream in both directions. Whitespace between
+          tokens and the spelling of escapes disappear during tokenization.
+          Binary payloads can travel as raw bytes without text escaping,
+          and readers and writers can reuse existing CBOR libraries.
+        </p>
+      </details>
+      <details id="sources">
+        <summary><h2>Sources</h2></summary>
+        <p><!-- sources --></p>
       </details>
     </main>
     <p>

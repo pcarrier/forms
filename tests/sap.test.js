@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { unpack } from "../src/sap";
 import { SapView } from "../src/sap-view";
+import { canAdvance, Inspector } from "../src/storm";
 import { runtime } from "../wat/harness.mjs";
 
 async function stack(source) {
@@ -43,4 +44,31 @@ test("inspector text includes the numeric type and original spelling when copied
     const html = renderToStaticMarkup(createElement(SapView, { value }));
     expect(html.replace(/<[^>]+>/g, "")).toBe(literals[i]);
   }
+});
+
+test("the interactive VM folds context maps but keeps drawings and pending instructions visible", async () => {
+  const vm = await runtime();
+  vm.bootstrap();
+  const drawing = "    █    \n   █ █   \n".repeat(8);
+  vm.recv(JSON.stringify(drawing) + " halt #u8 42");
+  vm.advance();
+  const state = vm.snapshot();
+  expect(canAdvance(state)).toBe(true);
+  const html = renderToStaticMarkup(createElement(Inspector, { state, idle: true }));
+  expect(html).toContain("<summary>map");
+  expect(html).not.toContain("xorshift64*");
+  expect(html).toContain(drawing);
+  expect(html.replace(/<[^>]+>/g, "")).toContain("#u8 42");
+});
+
+test("a VM fault blocks stepping and shows the reason beside the recovery action", async () => {
+  const vm = await runtime();
+  vm.bootstrap();
+  vm.recv("missing-word #u8 42");
+  vm.advance();
+  const state = vm.snapshot();
+  expect(canAdvance(state)).toBe(false);
+  const html = renderToStaticMarkup(createElement(Inspector, { state, idle: true }));
+  expect(html).toContain("undefined symbol missing-word");
+  expect(html).toContain("Clear fault");
 });

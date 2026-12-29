@@ -1,0 +1,46 @@
+{
+  "name": "@formic.id/compiler",
+  "version": "0.1.0",
+  "description": "Compile Form programs to WebAssembly in JavaScript, with STORK and the STORM runtime.",
+  "license": "ISC",
+  "homepage": "https://formic.id/#compiler",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pcarrier/forms.git",
+    "directory": "compiler/npm"
+  },
+  "publishConfig": { "access": "public" },
+  "type": "module",
+  "bin": { "formc": "compiler/compile.mjs" },
+  "engines": { "node": ">=22.3" },
+  "peerDependencies": { "binaryen": "134.0.0" },
+  "peerDependenciesMeta": { "binaryen": { "optional": true } },
+  "exports": {
+    ".": {
+      "types": "./compiler/npm/index.d.mts",
+      "default": "./compiler/npm/index.mjs"
+    },
+    "./compiler.wasm": "./wasm/compiler.wasm",
+    "./runtime.wasm": "./wasm/runtime.wasm"
+  },
+  "files": [
+    "compiler/npm/index.mjs",
+    "compiler/npm/index.d.mts",
+    "compiler/compile.mjs",
+    "compiler/application.mjs",
+    "compiler/bundle.mjs",
+    "compiler/dynamic.mjs",
+    "compiler/index.mjs",
+    "compiler/index.d.mts",
+    "compiler/io.mjs",
+    "wat/runtime.js",
+    "wat/runtime.d.ts",
+    "wat/interop.js",
+    "wat/interop.d.ts",
+    "wat/frames.js",
+    "wat/frames.d.ts",
+    "wasm/compiler.wasm",
+    "wasm/runtime.wasm",
+    "wasm/storm.wasm"
+  ]
+}

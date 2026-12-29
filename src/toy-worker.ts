@@ -3,7 +3,8 @@ import createVM from "../wat/runtime.js";
 import { fetchForm } from "./fetch";
 import { bootstrap } from "./script";
 
-type Commands = [number, ...[number, number | string][]];
+export type Command = [-4, number] | [-3] | [-2] | [-1, number] | [0 | 1, string];
+type Commands = [number, ...Command[]];
 
 let ready = bootstrap(createVM()).then(instance => {
   const vm = withBrowser(instance);
@@ -18,7 +19,7 @@ onmessage = ({ data }: MessageEvent<Commands>) => {
     for (const [fmt, payload] of rest) {
       switch (fmt) {
         case -4:
-          vm.enableJavaScript(Number(payload));
+          vm.enableJavaScript(payload);
           break;
         case -3:
           vm.deFault(slot);
@@ -29,10 +30,7 @@ onmessage = ({ data }: MessageEvent<Commands>) => {
           break;
         }
         case -1: {
-          const start = performance.now();
-          const request = vm.advance(slot, Number(payload));
-          const elapsed = performance.now() - start;
-          if (elapsed > 10) console.log(`spent ${elapsed}ms`);
+          const request = vm.advance(slot, payload);
           if (request) {
             // Resume with a literal ahead of the suspended program, even
             // when the user is stepping through one instruction at a time.
@@ -41,7 +39,7 @@ onmessage = ({ data }: MessageEvent<Commands>) => {
           break;
         }
         default:
-          vm.recv(slot, fmt, typeof payload === "string" ? payload : JSON.stringify([fmt, payload]));
+          vm.recv(slot, fmt, payload);
       }
     }
     return vm;

@@ -1,11 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 import { brotliCompressSync, constants } from "node:zlib";
 import { defineConfig, type Connect } from "vite";
 import react from "@vitejs/plugin-react";
+import { highlightReference } from "./src/home.ts";
 
 const sourcePath = (file: string) => `sources/${file}`;
+const href = (file: string) => file.startsWith("/") ? file : "/" + sourcePath(file);
 const dynamicRuntime = "compiler/dynamic-runtime.wat";
 
 // Compress shared files once, checking for edits when serving in development.
@@ -29,29 +31,30 @@ function brotliSize(file: string) {
 }
 
 type SourceGroups = Record<string, string[]>;
-type SourcePage = { main: SourceGroups; runtime: SourceGroups; inline?: string[] };
+type SourcePage = {
+  main: SourceGroups;
+  runtime: SourceGroups;
+  wasm: string[];
+  build: SourceGroups;
+};
 
-function pageFiles({ main, runtime, inline = [] }: SourcePage) {
-  const shared = new Set(Object.values(runtime).flat());
-  const files = new Set([...Object.values(main).flat(), ...inline]);
-  return { Page: [...files].filter(file => !shared.has(file)), Runtime: [...shared] };
-}
+const groupFiles = (groups: SourceGroups) => Object.values(groups).flat();
+const pageFiles = ({ main, runtime, build }: SourcePage) =>
+  [main, runtime, build].flatMap(groupFiles);
 
 const format = (bytes: number) => bytes.toLocaleString("en-US");
 
-function sourceChart(label: string, files: string[]) {
+function sourceChart(label: string, files: string[], modules: string[] = []) {
   const sum = (pattern: RegExp) => files.filter(file => pattern.test(file))
     .reduce((total, file) => total + brotliSize(file), 0);
-  const vm = files.includes("wat/storm.wat") ? brotliSize("wasm/storm.wasm") : 0;
-  const compiler = files.includes("compiler/compile.wat") ? brotliSize("wasm/compiler.wasm") : 0;
-  const template = files.includes(dynamicRuntime) ? brotliSize("wasm/runtime.wasm") : 0;
-  const wasm = files.includes("compiler/bundle.mjs") ? brotliSize("wasm/life.wasm") : vm + compiler + template;
+  const wasm = modules.reduce((bytes, name) => bytes + brotliSize(`wasm/${name}.wasm`), 0);
   const parts = ([
     ["WASM", "#be9aff", wasm],
     ["HTML", "#ff9478", sum(/\.html$/)],
     ["CSS", "#76bbff", sum(/\.css$/)],
     ["TS/JS", "#65e9c5", sum(/\.(tsx?|m?js)$/)],
     ["STOR", "#ffed50", sum(/\.stor$/)],
+    ["CBOR", "#f0a3dc", sum(/\.cbor$/)],
   ] as const).filter(([, , bytes]) => bytes > 0);
   const total = parts.reduce((sum, [, , bytes]) => sum + bytes, 0);
   const bar = parts.map(([name, color, bytes]) =>
@@ -66,8 +69,8 @@ function sourceChart(label: string, files: string[]) {
   return { total, html };
 }
 
-function sourceSizes(page: SourcePage) {
-  const charts = Object.entries(pageFiles(page)).map(([label, files]) => sourceChart(label, files));
+function sourceSizes({ main, runtime, wasm }: SourcePage) {
+  const charts = [sourceChart("Page", groupFiles(main)), sourceChart("Runtime", groupFiles(runtime), wasm)];
   const total = charts.reduce((sum, chart) => sum + chart.total, 0);
   return `<div class="source-heading">
         <h2 id="sources">Sources</h2>
@@ -76,11 +79,11 @@ function sourceSizes(page: SourcePage) {
       <div class="source-charts">${charts.map(chart => chart.html).join("")}</div>`;
 }
 
-function sourceRows(groups: SourceGroups) {
+function sourceRows(groups: SourceGroups, names: Map<string, number>) {
   return Object.entries(groups).map(([label, files]) => {
     const links = files.map(file => {
-      const path = file.startsWith("/") ? file : "/" + sourcePath(file);
-      const name = basename(file);
+      const path = href(file);
+      const name = names.get(basename(file)) === 1 ? basename(file) : basename(dirname(file)) + "/" + basename(file);
       return `<details><summary>${name}<a href="${path}" aria-label="Open ${name}" target="_blank">↗</a></summary><pre></pre></details>`;
     });
     return `<div class="source-group"><h3>${label}</h3><div>${links.join("")}</div></div>`;
@@ -88,27 +91,49 @@ function sourceRows(groups: SourceGroups) {
 }
 
 function sourceSection(page: SourcePage) {
+  const names = new Map<string, number>();
+  for (const file of pageFiles(page)) {
+    names.set(basename(file), (names.get(basename(file)) ?? 0) + 1);
+  }
   return `<section class="sources" aria-labelledby="sources">
       ${sourceSizes(page)}
       <p>Expand a file to preview it. Use ↗ to open it.</p>
-      ${sourceRows(page.main)}
+      ${sourceRows(page.main, names)}
       <details class="runtime">
         <summary>Runtime</summary>
-        ${sourceRows(page.runtime)}
+        <p>${page.wasm.map(name => `<code>${name}.wasm</code>`).join(" + ")}</p>
+        ${sourceRows(page.runtime, names)}
+      </details>
+      <details class="build">
+        <summary>Build tools</summary>
+        <p>These files generate the page and its modules. They’re excluded from the byte counts.</p>
+        ${sourceRows(page.build, names)}
       </details>
     </section>`;
 }
+
+// The public ES modules keep their relative imports and URLs. Playground
+// bundles still use Vite's hashed filenames and source previews stay text.
+const embeds = new Set([
+  "form.js", "wat/runtime.js", "wat/interop.js", "compiler/index.mjs", "compiler/io.mjs",
+  "wasm/storm.wasm", "wasm/compiler.wasm", "wasm/runtime.wasm",
+]);
 
 // Match xmit's source headers and extensionless HTML routes in development and preview.
 function routes(server: { middlewares: Connect.Server }) {
   server.middlewares.use((req, res, next) => {
     const path = req.url?.split("?")[0] ?? "";
+    if (embeds.has(path.slice(1)) || path === "/stork.stor" || path === "/hello.stor") {
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      if (path.endsWith(".js") || path.endsWith(".mjs")) res.setHeader("Content-Type", "text/javascript; charset=utf-8");
+      if (path.endsWith(".wasm")) res.setHeader("Content-Type", "application/wasm");
+    }
     if (path.startsWith("/sources/") || path.endsWith(".stor")) {
       res.setHeader("Content-Type", "text/plain; charset=utf-8");
     } else if (path.endsWith(".cbor")) {
       res.setHeader("Content-Type", "application/cbor+form");
     }
-    req.url = req.url?.replace(/^\/(life|toy|beats|concert|ants|plot|picture|text|yourself|factory)\/?(?=\?|$)/, "/$1.html");
+    req.url = req.url?.replace(/^\/(prism|life|toy|beats|concert|ants|plot|picture|text|yourself|factory)\/?(?=\?|$)/, "/$1.html");
     next();
   });
 }
@@ -123,13 +148,12 @@ export default defineConfig(() => {
   const editing = ["src/editor.ts", "src/complete.ts", "src/editor.css", ...shared];
   const editors = ["src/url.ts", ...editing];
   const programRuntime = {
-    Browser: ["src/evaluate.ts", "src/worker.ts", ...browser],
+    Browser: ["src/evaluate.ts", "src/worker-client.ts", "src/worker.ts", ...browser],
     Debugger: debuggerFiles,
     VM: vm,
   };
   const presets = ["blank", "jam", "voices", "drone", "techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit"];
-  const programs = ["notebook", "library", "sound", "perform", "plots", "lyrics", "blocks", "reference", ...presets]
-    .map(name => `src/beats/${name}.stor`);
+  const music = (name: string) => `src/beats/${name}.stor`;
   const shapes = ["series.stor", "pen.stor", "sliders.stor", "workspace.stor"];
   const studios = ["picture", "text", "yourself"];
   const studioRuntime = { Browser: ["src/evaluate.ts", "src/sap.ts", "wat/runtime.js"], VM: vm };
@@ -137,10 +161,24 @@ export default defineConfig(() => {
     ...readdirSync("compiler").filter(name => name.endsWith(".wat")).sort()
       .map(name => "compiler/" + name).filter(file => file !== dynamicRuntime)];
   const compiler = ["src/compiler.ts", ...compilerSources];
+  // The modules that run in the browser determine the Wasm totals. Build
+  // dependencies may include a whole compiler that never ships to that page.
+  const vmBuild = { Site: ["vite.config.ts"], STORM: ["wat/build.mjs", "wat/assemble.mjs"] };
+  const compilerBuild = {
+    ...vmBuild,
+    Compiler: ["compiler/build.mjs", "compiler/charges.mjs", "compiler/link.mjs",
+      "compiler/dynamic.mjs", "compiler/shader.mjs"],
+  };
+  // The compiler derives its link layout from the runtime template. Only Toy
+  // loads the template separately, and Life embeds it in its own module.
+  const typedBuild = { ...compilerBuild, Template: [dynamicRuntime] };
+  const compiled = { wasm: ["storm", "compiler"], build: typedBuild };
+  const interpreted = { wasm: ["storm"], build: vmBuild };
   const pages: Record<string, SourcePage> = {
     "/toy.html": {
+      wasm: ["storm", "compiler", "runtime"], build: compilerBuild,
       main: {
-        Form: ["/stork.stor", "/automaton.stor"],
+        Form: ["/stork.stor", "/automaton.stor", "/rule30.cbor"],
         Examples: readdirSync("src/examples").filter(file => file.endsWith(".stor"))
           .sort().map(file => "src/examples/" + file),
         Page: ["toy.html", "src/main.tsx", "src/app.tsx", "src/examples.ts", "src/toy.css", ...editing],
@@ -153,7 +191,21 @@ export default defineConfig(() => {
         Compiler: [...compiler, dynamicRuntime],
       },
     },
+    "/prism.html": {
+      wasm: ["prism"],
+      main: {
+        Form: ["src/prism/game.stor", "src/prism/shader.stor", "src/prism/vertex.stor",
+          "src/prism/horizon.stor", "src/prism/fragment.stor"],
+        Page: ["prism.html", "src/prism.ts", "src/prism/webgpu.ts", "src/prism/webgl.ts", "src/prism.css", ...shared],
+      },
+      runtime: {},
+      build: {
+        Game: ["src/prism/build.mjs", "/stork.stor", "wat/runtime.js"],
+        ...typedBuild, VM: vm, Wasm: compilerSources,
+      },
+    },
     "/factory.html": {
+      ...interpreted,
       main: {
         Form: ["/stork.stor", "src/factory/workspace.stor"],
         Page: ["factory.html", "src/factory.ts", "src/factory.css", ...workspace],
@@ -161,20 +213,23 @@ export default defineConfig(() => {
       runtime: studioRuntime,
     },
     "/life.html": {
+      wasm: ["life"],
+      build: { ...compilerBuild, Application: ["compiler/compile.mjs", "compiler/application.mjs", "compiler/bundle.mjs"], Wasm: compilerSources },
       main: {
         Form: ["/stork.stor", "src/life-step.stor", "/life.stor"],
         Page: ["life.html", "src/life.ts", "src/life.wat", "src/fullscreen.ts", ...workspace],
       },
       runtime: {
-        Browser: ["src/stor.ts", "src/canvas-worker.ts", "src/script.ts", "wat/browser.js", "wat/runtime.js"],
-        VM: vm,
-        Compiler: [...compilerSources, dynamicRuntime, "compiler/build.mjs", "compiler/bundle.mjs",
-          "compiler/charges.mjs", "compiler/link.mjs", "compiler/dynamic.mjs", "compiler/shader.mjs", "wat/assemble.mjs"],
+        Browser: ["src/stor.ts", "src/canvas-worker.ts", "src/script.ts", "wat/frames.js", "wat/runtime.js"],
+        VM: [...vm, dynamicRuntime],
       },
     },
     "/beats.html": {
-      inline: ["/stork.stor", "src/plot/sliders.stor", ...programs],
+      ...compiled,
       main: {
+        Music: ["/stork.stor", "src/plot/sliders.stor",
+          ...["notebook", "library", "sound", "perform", "plots", "lyrics", "blocks", "reference"].map(music)],
+        Presets: presets.map(music),
         Page: ["beats.html", "src/beats.css", ...editors],
         Editor: ["src/beats.ts", "src/beats/workspace.stor",
           "src/beats/notebook.ts", "src/beats/pulse.ts", "src/beats/session.ts"],
@@ -184,6 +239,7 @@ export default defineConfig(() => {
       runtime: { ...programRuntime, Compiler: compiler },
     },
     "/ants.html": {
+      ...compiled,
       main: {
         Simulation: ["/colony.stor", "/terrain.stor", "/stork.stor"],
         Programs: ["/forage.stor", "/couriers.stor", "/orbits.stor", "/lace.stor", "/weave.stor"],
@@ -198,6 +254,7 @@ export default defineConfig(() => {
       },
     },
     "/plot.html": {
+      ...compiled,
       main: {
         Form: ["/stork.stor"],
         Shapes: shapes.map(file => "src/plot/" + file),
@@ -210,49 +267,56 @@ export default defineConfig(() => {
     },
   };
   const beats = pages["/beats.html"];
-  const studio = ["src/studio-worker.ts", "src/studio-run.ts", "src/picture/signals.ts"];
-  const pictureRuntime = ["src/picture/gpu.ts", "src/picture/webgpu.ts", "src/picture/shader.ts", "src/picture/wasm.ts"];
+  const studio = ["src/studio-worker.ts", "src/studio-run.ts"];
+  const pictureRuntime = ["src/slider.ts", "src/picture/viewer.ts", "src/picture/signals.ts",
+    "src/picture/gpu.ts", "src/picture/webgpu.ts", "src/picture/shader.ts", "src/picture/wasm.ts"];
   pages["/concert.html"] = {
+    ...beats,
     main: {
       Concert: ["concert.html", "src/concert.ts", "src/concert.css", "src/concert/stage.stor"],
       Visuals: readdirSync("src/concert").filter(file => file.endsWith(".stor") && file !== "stage.stor")
         .sort().map(file => "src/concert/" + file),
-      Picture: ["/stork.stor", "src/plot/sliders.stor", "src/studio.stor", "src/slider.ts", ...studio, ...pictureRuntime,
+      Picture: ["src/studio.stor", ...studio, ...pictureRuntime,
         ...["library", "examples", "pack", "controls"].map(name => "src/picture/" + name + ".stor")],
       ...beats.main,
     },
-    inline: beats.inline,
-    runtime: beats.runtime,
   };
   for (const page of studios) {
     const dir = "src/" + page + "/";
     const files = readdirSync(dir).filter(name => name.endsWith(".stor")).sort();
     const library = ["examples.stor", "library.stor", "pack.stor", "controls.stor", "viewer.stor"];
     pages["/" + page + ".html"] = {
+      ...(page === "picture" ? compiled : interpreted),
       main: {
         Form: ["/stork.stor", "src/studio.stor", ...(page === "picture" ? ["src/plot/sliders.stor"] : []),
           ...library.filter(name => files.includes(name)).map(name => dir + name)],
         Examples: files.filter(name => !library.includes(name)).map(name => dir + name),
         ...(page === "picture" ? { Renderers: pictureRuntime } : {}),
-        Page: [page + ".html", "src/studio.html", "src/studio.css", "src/studio.ts", ...studio,
-          ...(page === "picture" ? ["src/slider.ts", "src/picture/viewer.ts"] : []),
-          ...editors],
+        Page: [page + ".html", "src/studio.html", "src/studio.css", "src/studio.ts", ...studio, ...editors],
       },
       runtime: page === "picture" ? { ...studioRuntime, Compiler: compiler } : studioRuntime,
     };
   }
+  // Keep the reference script-free. The standalone markup demo has no VM either.
+  const standalone: Record<string, string[]> = {
+    "/index.html": ["index.html", "src/home.css", "src/style.css", "vite.config.ts",
+      "src/home.ts", "src/syntax.ts", "src/complete.ts", "/stork.stor", "form.js"],
+    "/demo.html": ["demo.html", "/stork.stor", "src/sources.ts", "src/syntax.ts", "vite.config.ts"],
+  };
   // Absolute URLs already point at files served from public/.
-  const files = Object.values(pages).flatMap(page => Object.values(pageFiles(page)).flat());
+  const files = Object.values(pages).flatMap(pageFiles);
+  files.push(...Object.values(standalone).flat());
   files.push("wat/canvas.js"); // The language reference also links the optional canvas adapter.
   const sources = new Map(files.filter(file => !file.startsWith("/"))
     .map(file => [sourcePath(file), file]));
+  for (const path of embeds) sources.set(path, path);
   return {
     assetsInclude: ["**/*.stor"],
     // The WAT and compiler suites use Node's test runner.
     test: { dir: "tests" },
     worker: { format: "es" },
     build: {
-      rolldownOptions: { input: ["index.html", "demo.html", ...Object.keys(pages).map(page => page.slice(1))] },
+      rolldownOptions: { input: [...Object.keys(standalone), ...Object.keys(pages)].map(page => page.slice(1)) },
     },
     plugins: [
       { name: "html-routes", configureServer: routes, configurePreviewServer: routes },
@@ -260,6 +324,13 @@ export default defineConfig(() => {
         name: "form-compiler",
         buildStart() {
           execFileSync(process.execPath, ["compiler/build.mjs"], { stdio: "inherit" });
+          execFileSync(process.execPath, ["compiler/compile.mjs", "public/life.stor", "wasm/life.wasm"], { stdio: "inherit" });
+          execFileSync(process.execPath, ["src/prism/build.mjs"], { stdio: "inherit" });
+        },
+        handleHotUpdate({ file }) {
+          if (file.includes("/src/prism/") && file.endsWith(".stor")) {
+            execFileSync(process.execPath, ["src/prism/build.mjs"], { stdio: "inherit" });
+          }
         },
       },
       {
@@ -279,9 +350,14 @@ export default defineConfig(() => {
         },
         transformIndexHtml(html, { path }) {
           if (path === "/index.html") {
-            return html.replace("<!-- wasm brotli -->", format(brotliSize("wasm/storm.wasm")))
+            html = highlightReference(html, readFileSync("src/stork.stor", "utf8"));
+            html = html.replace("<!-- wasm brotli -->", format(brotliSize("wasm/storm.wasm")))
               .replace("<!-- compiler brotli -->", format(brotliSize("wasm/compiler.wasm")))
               .replace("<!-- runtime brotli -->", format(brotliSize("wasm/runtime.wasm")));
+          }
+          if (standalone[path]) {
+            const links = standalone[path].map(file => `<a href="${href(file)}"><code>${basename(file)}</code></a>`);
+            return html.replace("<!-- sources -->", links.join(" · "));
           }
           if (!pages[path]) return;
           if (html.includes("<!-- editor -->")) {

@@ -1,4 +1,4 @@
-// node benchmarks/compare.mjs /path/to/other/built/checkout
+// pnpm exec node benchmarks/compare.mjs /path/to/other/built/checkout
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";

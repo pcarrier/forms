@@ -1,0 +1,188 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import { createCompiler } from "../compiler/index.mjs";
+import { run as interpret } from "../wat/harness.mjs";
+
+const compile = createCompiler(readFileSync("wasm/compiler.wasm"));
+const source = readFileSync("src/prism/game.stor", "utf8");
+const { bytes } = compile(source, {
+  state: "u32[]", command: "u32", elapsed: "u32", seed: "u32",
+});
+const game = new WebAssembly.Module(bytes);
+
+function start() {
+  const { memory, run } = new WebAssembly.Instance(game).exports;
+  const state = new Uint32Array(memory.buffer, 8, 224);
+  new Uint32Array(memory.buffer)[0] = state.length;
+  const send = (command, elapsed = 0) => state.set(run(2048, 1000, 0, command, elapsed, 123));
+  const cells = (start = 40) => Array.from(state.slice(start, start + 4), cell => cell & 65535);
+  const place = (piece, rotation = 0, origin = 325) => {
+    state[77] = 1;
+    state[83] = piece;
+    state[84] = rotation;
+    state[82] = origin;
+    send(0);
+  };
+  const occupy = (row, columns, color = 7) => {
+    state[row] = columns.reduce((word, column) => word | color << 3 * column, 0);
+  };
+  send(7);
+  return { state, send, cells, place, occupy };
+}
+
+test("the standalone module matches STORM for a sequence of commands", async () => {
+  expect(WebAssembly.Module.imports(game)).toEqual([]);
+  const { state, send } = start();
+  for (const command of [7, 5, 3, 0, 1, 4, 10, 5]) {
+    const cells = Array.from(state, n => "#u32 " + n).join(" ");
+    const inputs = `{ state [ ${cells} ] command #u32 ${command} elapsed #u32 996 seed #u32 123 } enter`;
+    const { status, error, data } = await interpret(inputs + "\n" + source + " leave", 20_000_000);
+    expect(status, error).toBe("HALT");
+    send(command, 996);
+    expect(Array.from(state.slice(0, 112))).toEqual(data.map(([, value]) => Number(value)));
+  }
+});
+
+test("the randomizer deals every tetromino once per bag and shows five next pieces", () => {
+  const { state, send, cells } = start();
+  expect(state[77]).toBe(0);
+  expect(cells()).toHaveLength(4);
+  for (let start = 53; start < 73; start += 4) {
+    expect(Array.from(state.slice(start, start + 4)).every(cell => (cell >>> 16) > 0)).toBe(true);
+  }
+  const dealt = [state[83], ...state.slice(48, 53)];
+  expect(new Set(dealt).size).toBe(6);
+  send(5);
+  expect(new Set([...dealt, state[52]]).size).toBe(7);
+  expect(state.slice(48, 53)).toHaveLength(5);
+});
+
+test("clockwise and counterclockwise SRS rotations are inverse and kicks stay in the well", () => {
+  const { state, send, cells, place } = start();
+  place(1);
+  const first = cells();
+  send(3);
+  expect(state[84]).toBe(1);
+  expect(cells()).not.toEqual(first);
+  send(9);
+  expect(cells()).toEqual(first);
+  for (let i = 0; i < 8; i++) send(1);
+  send(3);
+  for (const cell of cells()) {
+    expect(cell & 15).toBeLessThan(10);
+    expect(cell >> 4).toBeLessThan(40);
+  }
+  expect(state[84]).toBe(1);
+});
+
+test("hold swaps once per piece and preserves the queue", () => {
+  const { state, send, cells } = start();
+  const current = state[83], next = state.slice(48, 53);
+  send(10);
+  expect(state[92]).toBe(current);
+  expect(state[83]).toBe(next[0]);
+  expect(state[93]).toBe(1);
+  expect(new Set(cells(73)).size).toBe(4);
+  expect(Array.from(state.slice(48, 53)).every(piece => piece > 0)).toBe(true);
+  const held = state.slice();
+  send(10);
+  expect(state).toEqual(held);
+  send(5);
+  expect(state[93]).toBe(0);
+  const queue = state.slice(48, 53), beforeSwap = state[83];
+  send(10);
+  expect(state[83]).toBe(current);
+  expect(state[92]).toBe(beforeSwap);
+  expect(state.slice(48, 53)).toEqual(queue);
+});
+
+test("soft and hard drops score by distance and stamp the ghost", () => {
+  const { state, send, cells } = start();
+  send(4);
+  expect(state[78]).toBe(1);
+  const distance = (state[89] - state[82]) / 16;
+  const final = cells(44);
+  send(5);
+  expect(state[78]).toBe(1 + 2 * distance);
+  const settled = [];
+  for (let row = 0; row < 40; row++) {
+    for (let column = 0; column < 10; column++) {
+      if (state[row] >>> 3 * column & 7) settled.push(row * 16 + column);
+    }
+  }
+  expect(settled.sort((a, b) => a - b)).toEqual(final.slice().sort((a, b) => a - b));
+});
+
+test("a single clears only its row and ten lines advance the level", () => {
+  const { state, send, place, occupy } = start();
+  occupy(39, [0, 1, 2, 7, 8, 9]);
+  occupy(38, [0], 5);
+  state[79] = 9;
+  place(1, 0, 645);
+  send(5);
+  expect(state[78]).toBe(100);
+  expect(state[79]).toBe(10);
+  expect(state[80]).toBe(2);
+  expect(state[39]).toBe(5);
+  expect(state[81]).toBe(1 << 19);
+});
+
+test("a vertical I clears four rows for 800 points", () => {
+  const { state, send, place, occupy } = start();
+  const nine = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  for (const row of [36, 37, 38, 39]) occupy(row, nine);
+  occupy(35, [9], 5);
+  place(1, 1, 608);
+  send(5);
+  expect(state[78]).toBe(800);
+  expect(state[79]).toBe(4);
+  expect(state[95]).toBe(1);
+  expect(state[39]).toBe(5 << 27);
+  expect(state[81]).toBe(0b1111 << 16);
+});
+
+test("a three-corner T-spin scores 400 without clearing a row", () => {
+  const { state, send, place, occupy } = start();
+  occupy(38, [3, 5]);
+  place(4, 0, 645);
+  state[96] = 1;
+  send(5);
+  expect(state[78]).toBe(400);
+  expect(state[79]).toBe(0);
+});
+
+test("lock delay waits 500 ms and pause freezes gravity", () => {
+  const { state, send } = start();
+  const piece = state[83];
+  send(6);
+  state[82] = state[89];
+  send(0, 499);
+  expect(state[83]).toBe(piece);
+  send(6);
+  const paused = state.slice();
+  send(0, 1000);
+  expect(state.slice(0, 90)).toEqual(paused.slice(0, 90));
+  send(6);
+  send(0, 1);
+  expect(state[83]).not.toBe(piece);
+  send(7);
+  expect(state[77]).toBe(0);
+  expect(state[78]).toBe(0);
+  expect(state[79]).toBe(0);
+});
+
+
+test("the selected start level sets gravity and changes only while ready", () => {
+  const { state, send } = start();
+  send(11, 7);
+  expect(state[80]).toBe(7);
+  expect(state[77]).toBe(0);
+  send(6);
+  const origin = state[82];
+  send(0, 189);
+  expect(state[82]).toBe(origin);
+  send(0, 1);
+  expect(state[82]).toBe(origin + 16);
+  send(11, 12);
+  expect(state[80]).toBe(7);
+});

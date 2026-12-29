@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
+import { HALT } from "../wat/runtime.js";
 import { sourceSteps } from "../src/beats/pulse";
 import { assignSlots, continueNotes, createWorkspace, noteTrail } from "../src/beats/session";
 import { barStepLimit, createReader } from "../src/beats/score";
@@ -34,7 +35,7 @@ async function render() {
     vm.recv(ws.call("compile", { lines, bar, inspecting, ...settings }));
     vm.advance(barStepLimit);
     const result = vm.vm.result(0);
-    if (vm.vm.status() !== 2) throw Error(JSON.parse(result)[1][1] || "instruction limit");
+    if (vm.vm.status() !== HALT) throw Error(JSON.parse(result)[1][1] || "instruction limit");
     const { score, results, words, controls } = readFrame(result, lines.length, inspecting);
     const patterns = Object.fromEntries(results.flatMap(result => result.patterns).map(p => [p.voice, p.notes]));
     const plots = Object.fromEntries(results.filter(r => r.plot).map(r => [r.plot.voice, r.plot]));
@@ -184,7 +185,7 @@ test("the 64 KiB limit counts the unquoted UTF-8 and a split surrogate cannot br
   const music = await runtime();
   music.recv(program);
   music.advance(barStepLimit);
-  expect(music.vm.status()).toBe(2);
+  expect(music.vm.status()).toBe(HALT);
   expect(readFrame(music.vm.result(0), exact.length).score.bpm).toBe(134);
   change(ws, lines.length, exact.at(-1) + "x");
   const tooBig = ws.event("run");

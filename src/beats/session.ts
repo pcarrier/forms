@@ -1,4 +1,5 @@
-import { createController, createEvaluator } from "../evaluate";
+import { createController } from "../evaluate";
+import { createEvaluator } from "../worker-client";
 import type { VM } from "../../wat/runtime.js";
 import type { Frame, Marker, Pattern } from "./score";
 

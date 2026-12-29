@@ -1,0 +1,151 @@
+{
+  finish ( wgsl [ "return color;" ] [ "return;" ] if line )
+  paint ( pair 'vec4 call 'color assign )
+  box ( dup .x swap .y max )
+  beam ( sq '-1. * exp2 )
+  tray (
+    #c "The front plane of the tray is also the coordinate system for
+        the facets. Cut the corners, then layer two luminous rails around
+        the recessed playing surface."
+    'world abs '5. '10. vec2 - 'edge v2
+    'edge box 'edge.x 'edge.y + '0.07 + '0.707 * max 'd f
+    "if (d > 0.88) { discard; }" line
+    '0.025 '0.86 '1. vec3 '1. '0.12 '0.76 vec3
+    'world.x '0.107 * 'world.y '0.038 * - '0.49 + sat mix 'neon v3
+    'd '0.225 - abs 'rim f
+    'world.y '1.1 * 'time '1.45 * - 'world.x '0.38 * + sin
+      '0.5 * '0.5 + '12. pow 'spark f
+    "if (d > 0.285) {" line
+      'neon 'rim '-6. * exp '0.53 * paint
+      finish
+    "}" line
+
+    'world '0.5 + fract '0.5 - abs 'grid v2
+    '1. 'board.z / 'px f
+    'grid.x 'grid.y min 'px / '1.6 * beam 'lines f
+    'grid length 'px / '0.96 * beam 'pins f
+    '0.022 '0.025 '0.084 vec3
+    '0.037 '0.03 '0.088 vec3 '0.5 'world.y '0.07 * + * +
+    '0.095 '0.135 '0.235 vec3 'lines 'pins '1.75 * + * +
+    'neon 'd '2.7 * exp '0.078 * * + 'panel v3
+
+    #c "The falling piece throws its own colored light onto the board."
+    '40 '44 cells
+      'j word-at '65535u & signed 'n int
+      'n '15 & float '4.5 - '29.5 'n '4 >> float - vec2 'center v2
+      'world 'center - length 'r f
+      'panel 'palette 'j word-at '16 >> '7u & at
+        'r '-2.1 * exp '0.31 * * + 'panel assign
+    "}}" line
+
+    "if (d > 0.) {" line
+      '0.02 '0.038 '0.104 vec3
+      'neon 'rim '13. * beam '0.35 * 'd '0.037 - '30. * beam '0.4 * + '0.07 + * +
+      'panel assign
+      'panel 'neon '0.54 + 'rim '0.036 / beam '0.69 'spark + * * + 'panel assign
+      'edge.x 'edge.y min '-0.73 > 'rim '0.035 < '0. '1. choose '0. choose 'cut f
+      'panel 'neon '0.6 + 'cut 'rim '0.08 / beam * mix 'panel assign
+    "}" line
+    'panel '0.985 paint )
+} enter
+
+{
+  crystal (
+    'palette 'stone '7u & at 'tint v3
+    'local.xy abs 'a v2
+    'a box 'a.x 'a.y + '0.5 * '0.04 + max 'r f
+    "if (layer == 4) {" line
+      #c "Only the outline of the landing silhouette is solid."
+      "if (local.z < -0.02) { discard; }" line
+      'tint '0.45 '0.1 'time '3. * sin * + '0.35 '0.4 'r smoothstep '0.62 * + *
+      '0.43 '0.35 '0.4 'r smoothstep + paint
+      finish
+    "}" line
+
+    #c "Compute a face normal from the unprojected surface. Cool sky
+        light on upward facets, warm reflected light on the other side."
+    'local dFdx 'local dFdy pair 'cross call normalize 'normal v3
+    'normal '-0.46 '0.8 '0.39 vec3 dot sat 'light f
+    'normal '0.76 '-0.59 '0.22 vec3 dot sat 'bounce f
+    '0.29 'light '0.72 * + 'bounce '0.14 * + 'normal.z '0.31 * + 'shade f
+    'tint 'shade * '0.46 '0.83 '1. vec3 'light '5. pow * +
+      '0.97 '0.14 '0.45 vec3 'bounce '6. pow '0.44 * * + 'gem v3
+
+    #c "Thin film highlights on the crown and a light sweeping across
+        the facets of a whole piece, in world space."
+    'world.x '0.66 * 'world.y - 'time '1.22 * + sin '0.5 * '0.5 + 'wave f
+    'local.y 'local.x '0.43 * - 'slope f
+    '0.055 '0.084 'slope smoothstep '0.115 * 'slope '0.14 * + 'gloss f
+    'r '0.389 - '0.026 / beam 'seam f
+    '0.04 '0.32 'a.x 'a.y - abs smoothstep 'facet f
+    'gem 'tint 'gloss 'facet '0.115 * + '0.09 - * +
+      'gloss '0.04 + 'normal.z * '0.56 * +
+      'seam '0.16 'light '0.24 * + * +
+      'wave '17. pow '0.052 'seam '0.41 * + * + 'gem assign
+    'gem '0.4 '0.76 '1. vec3 'r '0.445 - '0.043 / beam 'light '0.47 * '0.065 + * * + 'gem assign
+    "if (layer == 3) {" line
+      'gem 'tint '0.07 'wave '0.06 * + * + 'gem assign
+    "}" line
+    'gem '1. paint )
+} enter
+
+wgsl [
+"const palette = array<vec3f,8>("
+] [
+"#version 300 es
+precision highp float;
+precision highp int;
+uniform uint state[112];
+uniform vec2 size;
+uniform vec3 board;
+uniform float time;
+flat in int layer;
+flat in uint stone;
+in vec3 local;
+in vec2 world;
+out vec4 color;
+
+const vec3 palette[8] = vec3[8]("
+] if
+"
+  vec3(0.), vec3(.01,.83,.98), vec3(1.,.41,.045), vec3(1.,.07,.42),
+  vec3(.58,.14,1.), vec3(.10,.34,1.), vec3(.01,.93,.55), vec3(1.,.78,.04));" line
+wgsl [
+  "@fragment fn fragment(input: Vertex) -> @location(0) vec4f {
+    let size = frame.screen.xy;
+    let time = frame.screen.z;
+    let board = frame.board;
+    let layer = input.layer;
+    let local = input.local;
+    let world = input.world;
+    let stone = input.stone;
+    let frag = vec2(input.pos.x, size.y - input.pos.y);
+    var color: vec4f;" line
+] [
+  "void main() {" line
+  'gl_FragCoord.xy 'frag v2
+] if
+"if (layer == 0) {" line
+  'frag 'size / 'uv v2
+  horizon
+  'sky '1. paint
+"} else {" line
+  "if (layer == 1) {" line
+    tray
+  "} else {" line
+    crystal
+  "}" line
+
+  #c "Trace the cleared rows in light as the board collapses."
+  '81 word-at 'burst uint
+  "if (burst != 0u && layer < 5) {" line
+    '98 word-at float '430. / 'pulse f
+    '9.5 'world.y - 'row f
+    'burst 'row signed '0 '19 clamp >> '1u & float 'mask f
+    'row fract '0.5 - '0.4 / beam 'mask * 'pulse *
+      '1. 'world.x abs '0.25 * 'pulse + - abs '0.28 / beam '0.55 + * 'flare f
+    'color.rgb 'flare '0.5 '1.2 '1.5 vec3 * + 'color.a paint
+  "}" line
+"}" line
+wgsl [ finish ] when
+"}" line

@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { fieldWords } from "../src/ants/fields";
 import { runtime } from "../wat/harness.mjs";
+import { HALT, FAULT, RUNNING } from "../wat/runtime.js";
 
 function run(machine, source) {
   machine.recv(source);
   machine.advance();
-  assert.equal(machine.vm.status(), 2, machine.snapshot()[4][1]);
+  assert.equal(machine.vm.status(), HALT, machine.snapshot()[4][1]);
 }
 
 test("fields are opt-in, mutually exclusive with other bindings and reset on init", async () => {
@@ -39,7 +40,7 @@ test("fields are opt-in, mutually exclusive with other bindings and reset on ini
   vm.init();
   machine.recv("#f64 0 %129");
   machine.advance();
-  assert.equal(vm.status(), 1);
+  assert.equal(vm.status(), FAULT);
 });
 
 test("enabling fields preserves loaded code and data, and fields survive heap growth and GC", async () => {
@@ -52,7 +53,7 @@ test("enabling fields preserves loaded code and data, and fields survive heap gr
   vm.bindFunctions(fieldWords(slots));
   slots[0] = 8;
   machine.advance(1);
-  assert.equal(vm.status(), 0);
+  assert.equal(vm.status(), RUNNING);
   vm.collect();
   machine.advance();
   assert.deepEqual(machine.snapshot()[6], [11, [48, "9.5"]]);
@@ -110,7 +111,7 @@ test("invalid addresses, sizes and operand types fault before any write", async 
     machine.vm.bindFunctions(fieldWords(slots));
     machine.recv(source);
     machine.advance();
-    assert.equal(machine.vm.status(), 1, source);
+    assert.equal(machine.vm.status(), FAULT, source);
     assert.deepEqual([...slots], [1, 2, 3, 4], source);
   }
 });

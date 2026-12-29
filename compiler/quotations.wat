@@ -8,7 +8,7 @@
 (global $dipWord (mut i32) (i32.const 0))
 
 (func $resetQuotes
-  (@text "literal") call $sym global.set $literalName
+  (@text "literal") call $libraryName global.set $literalName
   global.get $stork (@text "each") call $sym call $mget global.set $eachWord
   global.get $stork (@text "each-kv") call $sym call $mget global.set $eachKvWord
   global.get $stork (@text "map") call $sym call $mget global.set $mapWord

@@ -66,9 +66,9 @@ version. The runner also executes a [native control](native.nim) built
 with GCC 15.3.0. The table covers only the interpreters.
 
 ```sh
-node wat/build.mjs
+pnpm build:wat
 tmp=$(mktemp -d)
-npm install --prefix "$tmp" --ignore-scripts --no-save @indent-com/jss@0.2.0
+pnpm --dir "$tmp" add --ignore-scripts @indent-com/jss@0.2.0
 git clone --branch 1.1.6 --depth 1 https://github.com/treeform/jsony.git "$tmp/jsony"
 git clone --local --no-checkout . "$tmp/old"
 (
@@ -84,11 +84,11 @@ nim c -d:release --out:"$tmp/native" benchmarks/vms/native.nim
 mkdir "$tmp/previous"
 git archive d08fc95 | tar -xf - -C "$tmp/previous"
 ln -s "$PWD/node_modules" "$tmp/previous/node_modules"
-node "$tmp/previous/wat/build.mjs"
-node benchmarks/vms/memory.mjs "$tmp/previous/wasm/storm.wasm" wasm/storm.wasm
+pnpm exec node "$tmp/previous/wat/build.mjs"
+pnpm exec node benchmarks/vms/memory.mjs "$tmp/previous/wasm/storm.wasm" wasm/storm.wasm
 
 for run in 1 2 3; do
-  RAW=1 taskset -c 10 node benchmarks/vms/run.mjs "$tmp/old" \
+  RAW=1 taskset -c 10 pnpm exec node benchmarks/vms/run.mjs "$tmp/old" \
     "$tmp/node_modules/@indent-com/jss/dist/node.js" "$tmp/native" "$tmp/previous"
 done
 ```

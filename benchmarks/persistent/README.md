@@ -107,8 +107,8 @@ uses the normal Binaryen `-Oz` build and runs the VM tests and
 [additional checks](check.mjs) for each build.
 
 ```sh
-node benchmarks/persistent/run.mjs --raw
-node benchmarks/persistent/run.mjs --stats
+pnpm exec node benchmarks/persistent/run.mjs --raw
+pnpm exec node benchmarks/persistent/run.mjs --stats
 ```
 
 The timing run uses six warmups and twelve measured samples per workload

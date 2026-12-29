@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
+import { HALT } from "../wat/runtime.js";
 import { createWorkspace } from "../src/beats/session";
 import { barStepLimit, createReader } from "../src/beats/score";
 import { createSynth } from "../src/synth";
@@ -215,7 +216,7 @@ async function layerCompiler() {
     vm.vm.init();
     vm.recv(call("compile", { lines, bar: 0, inspecting: false }));
     vm.advance(barStepLimit);
-    if (vm.vm.status() !== 2) throw Error(JSON.parse(vm.vm.result(0))[1][1]);
+    if (vm.vm.status() !== HALT) throw Error(JSON.parse(vm.vm.result(0))[1][1]);
     return read(vm.vm.result(0), lines.length).score.steps.flat().map(patch => patch[0]);
   };
 }

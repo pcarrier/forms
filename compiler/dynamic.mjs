@@ -1,9 +1,12 @@
 import binaryen from "binaryen";
 
+const f = binaryen.Features;
+export const features = f.BulkMemory | f.BulkMemoryOpt | f.Multivalue | f.SignExt | f.NontrappingFPToInt | f.MutableGlobals;
+
 // Work out the link layout once, after Binaryen has reordered the functions.
 // The WAT compiler copies the shared bytes from a separately loaded template.
 // Only the run body, section lengths and final passive data segment vary.
-export function dynamicTemplate(source, features) {
+export function dynamicTemplate(source) {
   const mod = binaryen.parseText(source, features);
   mod.optimize();
   if (!mod.validate()) throw Error("Invalid STORM runtime");
@@ -75,7 +78,9 @@ export function dynamicTemplate(source, features) {
       call $buffer local.tee $s i32.const ${segments + 1} call $uleb
       ${copy(data, bytes.length)}
       local.get $s i32.const 1 call $byte
-      local.get $s local.get $size call $uleb
+      ;; Prefix the source with the compiler's copy of STORK when requested.
+      local.get $s global.get $bootstrapSize local.get $size i32.add call $uleb
+      local.get $s i32.const 8192 global.get $bootstrapSize call $write
       local.get $s local.get $source local.get $size call $write
       local.get $out i32.const 11 local.get $s call $section
       local.get $out)`;

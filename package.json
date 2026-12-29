@@ -1,15 +1,21 @@
 {
-  "name": "formic.id",
+  "name": "forms",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node wat/build.mjs --debug && vite",
-    "build": "node wat/build.mjs && tsc && vite build",
+    "dev": "pnpm build:wat --debug && vite",
+    "build": "pnpm build:wat && tsc && vite build",
+    "build:wat": "node wat/build.mjs",
+    "build:compiler": "node compiler/build.mjs",
+    "pack:compiler": "pnpm build:wat && pnpm build:compiler && node compiler/npm/pack.mjs",
+    "compile": "node compiler/compile.mjs",
     "preview": "vite preview",
-    "test": "node wat/build.mjs && vitest",
-    "test:wat": "node wat/build.mjs && node --test wat/test*.mjs",
-    "deploy": "npm run build && xmit formic.id"
+    "test": "pnpm build:wat && vitest",
+    "test:wat": "pnpm build:wat && node --test wat/test*.mjs",
+    "test:compiler": "pnpm build:wat && pnpm build:compiler && node --test compiler/*.test.mjs compiler/test.mjs",
+    "bench:compiler": "pnpm build:wat && pnpm build:compiler && node compiler/bench.mjs",
+    "deploy": "pnpm build && xmit forms.pcarrier.com"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",

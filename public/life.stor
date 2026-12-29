@@ -1,3 +1,22 @@
+#c { form-application #u8 1
+  target worker
+  bindings "../src/life.wat"
+  words {
+    life-step #u8 7   yield-frame #u8 0   canvas-event #u8 0
+    life-resize #u8 4 life-edit #u8 3
+  }
+  library "../src/life-step.stor"
+  kernels {
+    tally {
+      inputs { cells "u32[]" cols u32 rows u32 }
+      run [ tally leave ]
+    }
+    transition {
+      inputs { score u32 }
+      run [ score transition leave ]
+    }
+  }
+}
 #c "Conway's Game of Life on a wrapping board."
 
 #c "Install the canvas and input handlers once. Each frame carries only data."

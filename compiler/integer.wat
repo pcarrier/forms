@@ -102,10 +102,12 @@
   local.get $k i32.const 32 i32.ge_u if
     local.get $exponent call $loadLocal local.get $k i64.const 0 call $intConstant
     i32.const 0x53 i32.const 0x48 local.get $k call $wideInt select call $emit ;; lt_s
-    i32.const 0x04 i32.const 0x40 call $indexed ;; if
-    global.get $mixing if global.get $dynFinishIndex call $invoke i32.const 0x0f call $emit
-    else i32.const 0x00 call $emit end ;; unreachable
-    i32.const 0x0b call $emit
+    global.get $mixing if call $bailIf
+    else
+      i32.const 0x04 i32.const 0x40 call $indexed ;; if
+      i32.const 0x00 call $emit ;; unreachable
+      i32.const 0x0b call $emit
+    end
   end
   local.get $k i64.const 1 call $intConstant local.get $k call $capture local.set $product
   i32.const 0x02 i32.const 0x40 call $indexed ;; block

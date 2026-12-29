@@ -1,7 +1,6 @@
-import createVM from "../wat/runtime.js";
-import { barStepLimit, createReader, Fault } from "./beats/score";
-import { drawing } from "./plot/drawing";
-import { penPrelude } from "./plot/series";
+import createVM, { HALT } from "../wat/runtime.js";
+import type { createReader } from "./beats/score";
+import type { penPrelude } from "./plot/series";
 import { inspector, type Debug } from "./inspect";
 
 type Program = { id: number; program: string; mode: "plot" } |
@@ -17,10 +16,12 @@ let ready = createVM().then(vm => {
   // Untrusted edits run in their own worker with browser
   // bindings disabled. Reset all stacks, including the stream after a fault.
   let lastProgram = "";
-  let budget = barStepLimit;
+  let budget = 0;
   let halted = true;
   let plot: [string, string] | undefined;
   let pen: ReturnType<typeof penPrelude> | undefined;
+  let shapes: typeof import("./plot/drawing");
+  let music: typeof import("./beats/score");
   let inspecting = false, compiledPen = false;
   function load(program: string, compiled = false) {
     vm.init();
@@ -31,7 +32,7 @@ let ready = createVM().then(vm => {
 
   function play(count = budget) {
     vm.advance(0, count);
-    halted = vm.status() === 2;
+    halted = vm.status() === HALT;
     refresh();
   }
 
@@ -40,11 +41,14 @@ let ready = createVM().then(vm => {
     const { id, program } = data;
     try {
       if (plot && !pen) {
-        const { getCompiler } = await import("./compiler");
+        const [{ getCompiler }, { penPrelude }, drawing] = await Promise.all([
+          import("./compiler"), import("./plot/series"), import("./plot/drawing"),
+        ]);
+        shapes = drawing;
         pen = penPrelude(await getCompiler(), ...plot);
       }
       lastProgram = program;
-      budget = data.mode === "plot" ? 0x7fffffff : barStepLimit;
+      budget = data.mode === "plot" ? 0x7fffffff : music.barStepLimit;
       load(program, data.mode === "plot" && !inspecting);
       play();
       const result = vm.result(0)!;
@@ -55,14 +59,14 @@ let ready = createVM().then(vm => {
       const [, error, stack] = JSON.parse(result);
       if (data.mode === "plot") {
         if (!halted) throw Error(error[1] || "Too many instructions.");
-        const plot = drawing(stack);
+        const plot = shapes.drawing(stack);
         self.postMessage({ id, drawing: plot }, { transfer: [plot.offsets.buffer] });
         return;
       }
       const index = Array.isArray(stack[1]) ? Math.min(stack[1].length + 1, data.count - 1) : 0;
-      throw new Fault(index, error[1] || "Too many instructions.");
+      throw new music.Fault(index, error[1] || "Too many instructions.");
     } catch (error) {
-      self.postMessage({ id, index: error instanceof Fault ? error.index : 0, error: (error as Error).message });
+      self.postMessage({ id, index: music && error instanceof music.Fault ? error.index : 0, error: (error as Error).message });
     }
   }
 
@@ -77,8 +81,11 @@ let ready = createVM().then(vm => {
         }
       } else if (data.debug === "close") inspecting = false;
       debug(data);
-    } else if ("reader" in data) reader = createReader(await createVM(), ...data.reader);
-    else if ("plot" in data) plot = data.plot;
+    } else if ("reader" in data) {
+      const [score, vm] = await Promise.all([import("./beats/score"), createVM()]);
+      music = score;
+      reader = score.createReader(vm, ...data.reader);
+    } else if ("plot" in data) plot = data.plot;
     else await evaluate(data);
   };
 });

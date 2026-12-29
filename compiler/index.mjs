@@ -1,5 +1,6 @@
 import { parseFloatText } from "../wat/runtime.js";
-export { instantiate } from "./io.mjs";
+import { instantiate } from "./io.mjs";
+export { instantiate };
 
 const kinds = new Map([
   ["bool", 3], ["u64", 16], ["u32", 17], ["u16", 18], ["u8", 19],
@@ -28,7 +29,7 @@ export function createCompiler(bytes) {
     return [ptr, data.length];
   }
 
-  function compile(source, signature = {}) {
+  function compile(source, signature = {}, { stork = true } = {}) {
     const declarations = Object.entries(signature).map(([name, kind]) => {
       if (!name || !name.isWellFormed() || /[\s\p{Cc}\p{Cs}%#"'\\()[\]{}]/u.test(name)) {
         throw new TypeError("Invalid input name " + name);
@@ -36,7 +37,7 @@ export function createCompiler(bytes) {
       if (!kinds.has(kind)) throw new TypeError("Unsupported input type " + kind);
       return name + " #u8 " + kinds.get(kind);
     });
-    wasm.reset();
+    wasm.reset(!stork);
     const result = wasm.compile(...input(source), ...input("{ " + declarations.join(" ") + " }"));
     const bytes = output(result);
     const resultKind = wasm.resultKind.value || Array.from(contents(wasm.resultKinds.value));
@@ -51,24 +52,30 @@ export function createCompiler(bytes) {
     if (!result) throw new CompilerDiagnostic(decode.decode(contents(wasm.error())));
     return contents(result).slice();
   }
-  compile.shader = source => {
-    wasm.reset();
+  compile.callable = (source, signature = {}, options) => {
+    const { bytes, resultKind } = compile(source, signature, options);
+    return instantiate(bytes, signature, resultKind).call;
+  };
+  compile.shader = (source, { stork = true } = {}) => {
+    wasm.reset(!stork);
     return output(wasm.shader(...input(source)));
   };
-  function linked(source, runtime, mixed) {
-    wasm.reset();
-    return output(wasm.dynamic(...input(source), ...store(runtime instanceof Uint8Array ? runtime : new Uint8Array(runtime)), mixed));
-  }
-  compile.dynamic = (source, runtime) => linked(source, runtime, 0);
-  compile.program = async (source, loadRuntime) => {
-    try {
-      return compile(source);
-    } catch (error) {
-      // Only a compiler diagnostic can mean that the stack is dynamic.
-      if (!(error instanceof CompilerDiagnostic)) throw error;
-      const bytes = linked(source, await loadRuntime(), 1);
-      return { bytes, resultKind: 0, nativeRegions: wasm.mixedCount.value };
+  compile.dynamic = (source, runtime, { mixed = false, suspend = false, stork = true } = {}) => {
+    wasm.reset(!stork);
+    const template = runtime instanceof Uint8Array ? runtime : new Uint8Array(runtime);
+    return output(wasm.dynamic(...input(source), ...store(template), mixed, suspend));
+  };
+  compile.program = async (source, loadRuntime, { stork = true, link = false } = {}) => {
+    if (!link) {
+      try {
+        return compile(source, {}, { stork });
+      } catch (error) {
+        // Only a compiler diagnostic can mean that the stack is dynamic.
+        if (!(error instanceof CompilerDiagnostic)) throw error;
+      }
     }
+    const bytes = compile.dynamic(source, await loadRuntime(), { mixed: true, stork });
+    return { bytes, resultKind: 0, nativeRegions: wasm.mixedCount.value };
   };
   return compile;
 }

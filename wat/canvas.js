@@ -1,4 +1,4 @@
-import { UNDEF, YIELD } from "./runtime.js";
+import { RUNNING, UNDEF, YIELD } from "./runtime.js";
 
 // 4096 cells per side at 24 px, plus both grid axes and a background.
 const cells = 4096;
@@ -62,7 +62,7 @@ export function withCanvas(vm) {
     if (count <= 0) return null;
     vm.advance(0, count);
     const status = vm.status();
-    if (!status) return null;
+    if (status === RUNNING) return null;
     const packet = JSON.stringify([statuses[status], vm.error(), { width, height, delay, rects, labels }]);
     rects.length = labels.length = delay = 0;
     return packet;

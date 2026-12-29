@@ -2,6 +2,7 @@
 ;; interner, data stack and copy-on-write vectors are compiler data structures.
 ;; Nothing in the source program executes during compilation.
 (global $stork (mut i32) (i32.const 0))
+(global $bootstrapSize (mut i32) (i32.const 0))
 (global $whileWord (mut i32) (i32.const 0))
 (global $inputs (mut i32) (i32.const 0))
 (global $active (mut i32) (i32.const 0))
@@ -262,7 +263,7 @@
 (func $checkName (param $name i32)
   local.get $name i32.const 8 call $is i32.eqz if return end
   ;; Shader sliders can reuse a STORK spelling, e.g. the test card’s roll.
-  global.get $shading if return end
+  global.get $shading global.get $bootstrapSize i32.eqz i32.or if return end
   global.get $stork local.get $name call $mget
   local.get $name (@text "~while~") call $sym i32.eq i32.or if
     (@fail "cannot shadow STORK in compiled code")
@@ -427,7 +428,7 @@
 
 ;; Reset between translations. The source and signature then live above
 ;; page zero until all emitted bytes have been copied out by the caller.
-(func (export "reset")
+(func (export "reset") (param $bare i32)
   i32.const 65536 global.set $heap
   i32.const 0 global.set $status
   i32.const 0 global.set $faultMsg
@@ -444,7 +445,13 @@
   call $buffer global.set $body
   call $buffer global.set $locals
   call $buffer global.set $params
-  i32.const 8192 global.get $librarySize call $parse i32.const 0 call $vget global.set $stork
+  local.get $bare if
+    i32.const 0 global.set $bootstrapSize
+    call $map global.set $stork
+  else
+    global.get $librarySize global.set $bootstrapSize
+    i32.const 8192 global.get $librarySize call $parse i32.const 0 call $vget global.set $stork
+  end
   global.get $stork (@text "while") call $sym call $mget global.set $whileWord
   call $resetRecursion
   call $resetWords)

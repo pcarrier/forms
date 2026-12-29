@@ -1,6 +1,7 @@
 import { slider, type Slider } from "./slider";
 import createVM from "../wat/runtime.js";
-import { createController, createEvaluator } from "./evaluate";
+import { createController } from "./evaluate";
+import { createEvaluator } from "./worker-client";
 import type { Drawing } from "./plot/drawing";
 import { editor, setPrelude, updateVocabulary } from "./editor";
 import { fullscreen } from "./fullscreen";

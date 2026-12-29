@@ -6,6 +6,9 @@
     <title>Demo</title>
     <style>
       html { color: #fff; background-color: #000; font-family: system-ui; }
+      details { margin-top: 1em; }
+      summary { cursor: pointer; }
+      a { color: #ff0; }
       textarea, [contenteditable=true] { font-family: ui-monospace, monospace; box-sizing: border-box; overflow: auto; }
       span.code { display: inline-block; white-space: pre; }
       span.cont { display: inline-flex; align-items: last baseline; }
@@ -18,6 +21,10 @@
   <body>
     <p><textarea id="src" style="width:100%;height:5em;" spellcheck="false"></textarea></p>
     <div contenteditable="true" spellcheck="false" style="padding: 0.5em;"><span id="dest"></span></div>
+    <details id="sources">
+      <summary>Sources</summary>
+      <p><!-- sources --></p>
+    </details>
     <script type="module">
       import { source } from "./src/sources.ts";
       const src = document.getElementById('src');

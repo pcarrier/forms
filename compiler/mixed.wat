@@ -35,10 +35,10 @@
 (func $loopEnd
   global.get $mixing if i32.const 9 global.set $mixOp end)
 
-;; Emit 'if (bad) return dynFinish()'. No Form has yet been removed.
+;; Leave the original stream intact for the interpreter on a failed guard.
 (func $bailIf
   i32.const 0x04 i32.const 0x40 call $indexed
-  i32.const 0x10 global.get $dynFinishIndex call $indexed
+  call $emitFinish
   i32.const 0x0f call $emit i32.const 0x0b call $emit)
 
 (func $allScalars (result i32)

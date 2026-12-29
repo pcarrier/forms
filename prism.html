@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en" class="prism">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Prism · formic.id</title>
+    <meta name="description" content="Fit falling crystals together and clear rows in Prism, a 3D puzzle game written in Form." />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/prism.css" />
+  </head>
+  <body>
+    <main>
+      <canvas aria-label="Prism game board, 10 columns by 20 rows"></canvas>
+      <header>
+        <a href="/"><span aria-hidden="true">←</span> formic.id</a>
+        <h1 aria-label="Prism">
+          <svg viewBox="0 0 448 84" aria-hidden="true">
+            <defs>
+              <linearGradient id="chrome" x2="0" y2="1">
+                <stop stop-color="#fff"/><stop offset=".46" stop-color="#9ef8ff"/>
+                <stop offset=".49" stop-color="#e4ffff"/><stop offset=".51" stop-color="#807fff"/>
+                <stop offset=".8" stop-color="#e8a7ff"/><stop offset="1" stop-color="#fff"/>
+              </linearGradient>
+              <path id="name" fill-rule="evenodd" d="
+                M62 65L82 11H130L136 19L133 36L120 46H85L79 65Z M93 22L89 34H115L118 32L120 24L118 22Z
+                M134 65L145 11H193L201 19L200 34L190 43H184L201 65H179L163 43H154L151 65Z M158 22L156 32H182L184 30L185 24L183 22Z
+                M209 11H225L226 65H207Z
+                M235 65V52H279L278 42H244L234 33V20L243 11H289L291 22H250V30H284L294 39L296 54L288 65Z
+                M307 65L297 11H315L339 36L349 11H366L386 65H369L358 30L349 55H338L316 30L324 65Z"/>
+              <path id="wing" d="M1 22H72L70 28H14Z M9 35H67L65 41H21Z M17 48H62L60 54H30Z"/>
+            </defs>
+            <g fill="url(#chrome)">
+              <use href="#wing"/>
+              <use href="#wing" transform="translate(448 0) scale(-1 1)"/>
+              <g stroke-linejoin="round">
+                <use href="#name" y="5" stroke="#fd4cff" stroke-width="2" fill="#6131a2"/>
+                <use href="#name" y="3" stroke="#321866" fill="#321866"/>
+                <use href="#name" stroke="#f8fcff" stroke-width="1.3"/>
+              </g>
+            </g>
+            <path fill="white" d="M122 0L124 10L139 12L124 14L122 27L120 14L106 12L120 10Z"/>
+          </svg>
+        </h1>
+        <button id="info" aria-label="How to play" aria-haspopup="dialog"><b>?</b> <span>How to play</span></button>
+      </header>
+
+      <div class="game">
+        <div class="meters pane" role="group" aria-label="Game statistics">
+          <div>Score<output id="score">000000</output></div>
+          <div>Rows<output id="rows">00</output></div>
+          <div>Level
+            <select id="start-level" aria-label="Start level">
+              <option value="1">01</option><option value="2">02</option><option value="3">03</option>
+              <option value="4">04</option><option value="5">05</option><option value="6">06</option>
+              <option value="7">07</option><option value="8">08</option><option value="9">09</option>
+              <option value="10">10</option><option value="11">11</option><option value="12">12</option>
+              <option value="13">13</option><option value="14">14</option><option value="15">15</option>
+            </select>
+            <output id="level">01</output>
+          </div>
+        </div>
+        <div id="board">
+          <section id="message" aria-live="polite" hidden>
+            <h2></h2>
+            <button data-command="7">Restart</button>
+          </section>
+        </div>
+        <button class="hold pane" data-command="10" aria-label="Hold piece, C"><span>Hold <kbd>C</kbd></span><span id="hold"></span></button>
+        <div class="queue pane">Next<div id="preview">
+          <div></div><div></div><div></div>
+          <div></div><div></div>
+        </div></div>
+        <button id="play" data-command="6" disabled><i aria-hidden="true"></i><span>Play</span></button>
+      </div>
+
+      <div class="keys" role="group" aria-label="Game controls">
+        <button aria-label="Move left, J" data-command="1"><kbd>J</kbd>Left</button>
+        <button aria-label="Move right, K" data-command="2"><kbd>K</kbd>Right</button>
+        <button aria-label="Rotate counterclockwise, F" data-command="9"><kbd>F</kbd>CCW</button>
+        <button aria-label="Rotate clockwise, D" data-command="3"><kbd>D</kbd>CW</button>
+        <button aria-label="Soft drop, L" data-command="4"><kbd>L</kbd>Soft drop</button>
+        <button data-command="5"><kbd>Space</kbd>Hard drop</button>
+      </div>
+      <dialog aria-labelledby="help">
+        <form method="dialog">
+          <h2 id="help">How to play</h2>
+          <p>Choose a level and press Play. Fill a row to clear it. Pieces fall faster every ten rows.</p>
+          <p>The outline shows where the piece will land. Hold saves or swaps a piece once per turn. Clear four rows at once, chain clears or try a T-spin for bonus points.</p>
+          <dl>
+            <dt>Move</dt><dd>J K</dd>
+            <dt>Rotate clockwise</dt><dd>D</dd>
+            <dt>Rotate counterclockwise</dt><dd>F</dd>
+            <dt>Soft drop</dt><dd>L</dd>
+            <dt>Hard drop</dt><dd>Space</dd>
+            <dt>Hold</dt><dd>C</dd>
+            <dt>Play or pause</dt><dd>Enter or P</dd>
+            <dt>Restart</dt><dd>R</dd>
+          </dl>
+          <p>Keys use the same physical positions on QWERTY, QWERTZ and AZERTY keyboards.</p>
+          <details>
+            <summary>Gamepad controls</summary>
+            <dl>
+              <dt>Choose start level</dt><dd>D-pad up / down</dd>
+              <dt>Move or soft drop</dt><dd>D-pad or left stick</dd>
+              <dt>Rotate clockwise</dt><dd>X or RB</dd>
+              <dt>Rotate counterclockwise</dt><dd>B or LB</dd>
+              <dt>Hard drop</dt><dd>A</dd>
+              <dt>Hold</dt><dd>Y</dd>
+              <dt>Play or pause</dt><dd>Start</dd>
+              <dt>Restart</dt><dd>Back</dd>
+            </dl>
+          </details>
+          <button>Close</button>
+        </form>
+      </dialog>
+    </main>
+    <!-- sources -->
+    <script type="module" src="/src/prism.ts"></script>
+  </body>
+</html>

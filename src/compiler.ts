@@ -1,4 +1,4 @@
-import { createCompiler, type Compiler } from "../compiler/index.mjs";
+import { createCompiler, type Compiler, type ProgramOptions } from "../compiler/index.mjs";
 export { instantiate, type Compiler, type Signature } from "../compiler/index.mjs";
 
 async function load() {
@@ -16,11 +16,11 @@ export function getCompiler(): Promise<Compiler> {
   });
 }
 
-export async function compileProgram(source: string) {
+export async function compileProgram(source: string, options?: ProgramOptions) {
   const compile = await getCompiler();
   return compile.program(source, async () => {
     const response = await fetch(new URL("../wasm/runtime.wasm", import.meta.url));
     if (!response.ok) throw Error("Could not load the STORM runtime.");
     return response.arrayBuffer();
-  });
+  }, options);
 }

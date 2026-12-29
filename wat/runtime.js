@@ -85,12 +85,33 @@ export function parseFloatText(text, kind) {
   return x * (below ? 1 - Number.EPSILON : 1 + Number.EPSILON);
 }
 
+// vm.status() reports a numeric state. YIELD is a host callback result.
+export const RUNNING = 0, FAULT = 1, HALT = 2, YIELDED = 3;
 export const YIELD = Symbol("yield");
 export const UNDEF = Symbol("undefined form");
 
 // Keep the Form layout private and let bundlers omit the argument reader
 // from workers that only bind numbers or batched commands.
 const bindHost = Symbol("host words");
+
+export function writeBinary(vm, value) {
+  const p = value.length <= 57344 ? 8192 : vm.alloc(value.length);
+  new Uint8Array(vm.memory.buffer, p, value.length).set(value);
+  return vm.bytes(10, p, value.length);
+}
+
+export function readInteger(view, p, kind = view.getUint32(p, true)) {
+  switch (kind) {
+    case 16: return view.getBigUint64(p + 8, true);
+    case 17: case 18: case 19: return view.getUint32(p + 8, true);
+    case 32: return view.getBigInt64(p + 8, true);
+    case 33: return view.getInt32(p + 8, true);
+    case 34: return view.getInt16(p + 8, true);
+    case 35: return view.getInt8(p + 8);
+    default: throw TypeError("expected integer");
+  }
+}
+
 export function bindWords(vm, handlers) {
   const entries = Object.values(handlers);
   for (const [arity, fn] of entries) {
@@ -148,18 +169,7 @@ export function bindWords(vm, handlers) {
         default: return args.integer(i);
       }
     },
-    integer(i) {
-      const p = operand(i);
-      switch (view.getUint32(p, true)) {
-        case 16: return view.getBigUint64(p + 8, true);
-        case 17: case 18: case 19: return view.getUint32(p + 8, true);
-        case 32: return view.getBigInt64(p + 8, true);
-        case 33: return view.getInt32(p + 8, true);
-        case 34: return view.getInt16(p + 8, true);
-        case 35: return view.getInt8(p + 8);
-        default: throw TypeError("expected integer");
-      }
-    },
+    integer(i) { return readInteger(view, operand(i)); },
     string(i) {
       const p = stringOperand(i);
       const data = view.getUint32(p + 8, true), size = view.getUint32(p + 4, true);
@@ -188,11 +198,7 @@ export function bindWords(vm, handlers) {
     if (result === null) return wasm.empty(2);
     if (typeof result === "bigint") return wasm.parseOne(...write((result < 0n ? "#i64 " : "#u64 ") + result));
     if (typeof result === "string") return wasm.bytes(9, ...write(result));
-    if (result instanceof Uint8Array) {
-      const p = result.length <= 57344 ? 8192 : wasm.alloc(result.length);
-      new Uint8Array(wasm.memory.buffer, p, result.length).set(result);
-      return wasm.bytes(10, p, result.length);
-    }
+    if (result instanceof Uint8Array) return writeBinary(wasm, result);
     if (typeof result.stor === "string") return wasm.parseOne(...write(result.stor));
     if (typeof result.json === "string") return wasm.parseJSON(...write(result.json));
     if (result.json?.keep !== undefined) {
@@ -216,7 +222,8 @@ function scalar(result, view) {
   return 0;
 }
 
-export default async function createVM(bytes, imports = {}) {
+// Shared by the low-level VM and the synchronous JavaScript adapter.
+export async function loadVM(bytes, imports = {}) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const read = (p, n) => decoder.decode(new Uint8Array(vm.memory.buffer, p, n));
@@ -243,6 +250,7 @@ export default async function createVM(bytes, imports = {}) {
   bytes ??= await (await fetch(new URL("../wasm/storm.wasm", import.meta.url))).arrayBuffer();
   const { module, instance } = await WebAssembly.instantiate(bytes, { ...imports, host });
   const vm = instance.exports;
+  if (!vm.init) throw TypeError("Expected STORM or a linked Form program");
   vm.init();
 
   // Receivers consume their input synchronously. Above the literal pool,
@@ -302,9 +310,14 @@ export default async function createVM(bytes, imports = {}) {
     return true;
   }
 
+  return { vm, write, readForm, bind, bindHandlers, clearWords() { words = undefined; } };
+}
+
+export default async function createVM(bytes, imports) {
+  const { vm, write, readForm, bind, bindHandlers, clearWords } = await loadVM(bytes, imports);
   return {
     init() {
-      words = undefined;
+      clearWords();
       vm.init();
     },
     memory: vm.memory,
@@ -313,7 +326,7 @@ export default async function createVM(bytes, imports = {}) {
     memoryUsage: () => ({ linear: vm.memory.buffer.byteLength, heap: vm.alloc(0) - 65536 }),
     deFault: vm.deFault,
     status: vm.status,
-    error: () => vm.status() === 1 ? readForm(vm.error()) : "",
+    error: () => vm.status() === FAULT ? readForm(vm.error()) : "",
     recv: (slot, mode, text) => vm.recv(slot, mode, ...write(text)),
     recvJSON: (slot, text) => vm.recvJSON(slot, ...write(text)),
     runJSON(program, json, steps, drain = false) {

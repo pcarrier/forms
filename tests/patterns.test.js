@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { runtime, stork } from "../wat/harness.mjs";
+import { HALT } from "../wat/runtime.js";
 import { unpack } from "../src/sap";
 import { barStepLimit, createReader } from "../src/beats/score";
 import { createWorkspace } from "../src/beats/session";
@@ -108,7 +109,7 @@ function play(pattern, envelope = adsr, bar = 0) {
   vm.vm.init();
   vm.recv(workspace.call("compile", { lines, bar, inspecting: false }));
   vm.advance(barStepLimit);
-  if (vm.vm.status() !== 2) throw Error(vm.vm.error() || "instruction limit");
+  if (vm.vm.status() !== HALT) throw Error(vm.vm.error() || "instruction limit");
   const { score, results } = read(vm.vm.result(0), lines.length);
   return { hits: score.steps.flat(2), preview: results.at(-1).plot.patch };
 }

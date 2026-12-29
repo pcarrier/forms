@@ -240,7 +240,7 @@ th, td {
   color: #fff;
 }
 
-.sources .runtime > summary {
+.sources > details > summary {
   padding-inline: 0;
   color: #ff0;
 }
@@ -256,11 +256,12 @@ th, td {
   white-space: pre;
 }
 
-:where(.editor, .sources, #logs, #choices) pre .comment { color: #a2a2a2; }
-:where(.editor, .sources, #logs, #choices) pre .literal { color: #a2e8ca; }
-:where(.editor, .sources, #logs, #choices) pre .number { color: #ffbd84; }
-:where(.editor, .sources, #logs, #choices) pre .word { color: #ffed50; }
-.sources pre .type { color: #96caff; }
+:where(.editor, .sources, #logs, #choices) pre .comment, .home main .comment { color: #a2a2a2; }
+:where(.editor, .sources, #logs, #choices) pre .literal, .home main .literal { color: #a2e8ca; }
+:where(.editor, .sources, #logs, #choices) pre .number, .home main .number { color: #ffbd84; }
+:where(.editor, .sources, #logs, #choices) pre .word, .home main .word { color: #ffed50; }
+.sources pre .type, .home main .type { color: #96caff; }
+.sources pre .call, .home main .call, .home main .opcode { color: #d7b3ff; }
 
 @media (max-width: 720px) {
   .source-group { grid-template-columns: 100%; }

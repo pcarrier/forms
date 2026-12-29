@@ -1,8 +1,8 @@
 // Pass one preview URL to measure or several to compare in alternating order.
 // Install Playwright outside the project to keep the runtime dependencies unchanged.
 // runner=$(mktemp -d)
-// npm install --prefix "$runner" playwright-core
-// NODE_PATH="$runner/node_modules" CHROMIUM="$(command -v chromium)" node benchmarks/life.cjs
+// pnpm --dir "$runner" add playwright-core
+// NODE_PATH="$runner/node_modules" CHROMIUM="$(command -v chromium)" pnpm exec node benchmarks/life.cjs
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright-core");
 

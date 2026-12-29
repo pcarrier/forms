@@ -1,4 +1,4 @@
-import type { VM } from "../../wat/runtime.js";
+import { HALT, type VM } from "../../wat/runtime.js";
 import type { Compiler } from "../compiler";
 
 // Compile only the shipped Form helper. Each sketch still runs in STORM.
@@ -20,7 +20,7 @@ export function penPrelude(compile: Compiler, stork: string, series: string) {
     if (compiled) {
       // Install the binding above STORK, just like the original definition.
       vm.advance(0, -1);
-      if (vm.status() !== 2) throw Error(vm.error() || "Could not load STORK.");
+      if (vm.status() !== HALT) throw Error(vm.error() || "Could not load STORK.");
       if (!vm.bindFunctions(words)) throw Error("Could not bind the pen's sine series.");
     } else {
       vm.recv(0, 0, replay);

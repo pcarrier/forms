@@ -28,14 +28,18 @@
   i32.const 30 local.get $default call $collection
   i32.const 1)
 
+;; A spelling alone must never trigger STORK lowering in a bare program.
+(func $libraryName (param $name i32) (result i32)
+  global.get $bootstrapSize if (result i32) local.get $name call $sym else i32.const 0 end)
+
 (func $resetWords
   call $resetQuotes
-  (@text "get-or") call $sym global.set $getOrName
-  (@text "+") call $sym global.set $plusName
-  (@text "set") call $sym global.set $setName
+  (@text "get-or") call $libraryName global.set $getOrName
+  (@text "+") call $libraryName global.set $plusName
+  (@text "set") call $libraryName global.set $setName
   ;; A fresh top-level dictionary keeps definitions separate from STORK.
   global.get $contexts call $map call $venqueue
-  (@text "def") call $sym global.set $defName
+  (@text "def") call $libraryName global.set $defName
   global.get $stork (@text "each-index") call $sym call $mget global.set $eachIndexWord
   global.get $stork (@text "do-while") call $sym call $mget global.set $doWhileWord
   i32.const 0 global.set $indexScope)

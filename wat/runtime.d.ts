@@ -1,3 +1,9 @@
+export const RUNNING: 0;
+export const FAULT: 1;
+export const HALT: 2;
+export const YIELDED: 3;
+export type Status = typeof RUNNING | typeof FAULT | typeof HALT | typeof YIELDED;
+/** Return from a binding to pause the VM with status YIELDED. */
 export const YIELD: unique symbol;
 export const UNDEF: unique symbol;
 export function roundHalf(value: number): number;
@@ -31,8 +37,7 @@ export interface VM {
   deFault(slot: number): void;
   /** Synchronous functions take 0–255 F64s (function.length). False if already bound. */
   bindFunctions(words: Record<string, (...args: number[]) => number | boolean | void>): boolean;
-  /** 0 running, 1 fault, 2 halt, 3 yielded. */
-  status(): number;
+  status(): Status;
   error(): string;
   recv(slot: number, mode: number, text: string): void;
   recvJSON(slot: number, text: string): void;

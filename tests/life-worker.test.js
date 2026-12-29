@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
+import { createFrames } from "../wat/frames.js";
 import { life, run, runtime } from "../wat/harness.mjs";
 import { readFrame } from "../src/life";
 import step from "../src/life-step.stor?raw";
@@ -88,6 +89,35 @@ test("one Life module starts at the linked dimensions and matches the interprete
   const live = await seededBoard(sizes);
   expect(live.size).toBeGreaterThan(0);
   checkLifeFrame(first, 33, 17, live, 5);
+});
+
+test("frame calls keep state, isolate returned data and reject overlapping input", async () => {
+  const js = vi.fn();
+  const next = await createFrames(readFileSync("wasm/life.wasm"), {
+    output: "canvas.present", batchSize: 1_000,
+    words: { js: [1, args => js(args.string(0))] },
+  });
+  const first = next([9, 9, 24]);
+  await expect(next(["pause"])).rejects.toThrow("in progress");
+  const packet = await first;
+  expect(js).toHaveBeenCalledOnce();
+  expect(packet.slice(1, 5)).toEqual(Uint32Array.of(9, 9, 24, 0));
+  const copy = packet.slice();
+  expect((await next())[4]).toBe(1);
+  expect(packet).toEqual(copy);
+  expect(js).toHaveBeenCalledOnce();
+});
+
+test("only explicit bindings run and oversized UTF-8 input leaves the frame untouched", async () => {
+  const bytes = readFileSync("wasm/life.wasm");
+  const output = "canvas.present";
+  const unbound = await createFrames(bytes, { output });
+  await expect(unbound([9, 9, 24])).rejects.toThrow("undefined symbol js");
+  const next = await createFrames(bytes, { output, words: { js: [1, () => {}] } });
+  await expect(next("🐜".repeat(127))).rejects.toThrow("508 UTF-8 bytes");
+  expect((await next([9, 9, 24]))[4]).toBe(0);
+  await expect(next(["speed", 10, "x".repeat(508)])).rejects.toThrow("508 UTF-8 bytes");
+  expect((await next())[4]).toBe(1);
 });
 
 test("steady playback crosses from Wasm into JS only to present the frame", async () => {

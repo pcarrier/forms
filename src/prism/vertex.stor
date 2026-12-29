@@ -1,0 +1,137 @@
+#c "Two triangles for the sky and the tray, then one instance per cell.
+    Build each gem from two octagons. Each edge gives a triangle on the
+    crown, two on the bevel and two down the side. The entire scene takes
+    one draw, with no CPU vertex buffers or per-block calls."
+
+{
+  position (
+    wgsl [
+      "return Vertex(" swap %64 ", layer, stone, local, world);" %64 line
+    ] [ 'gl_Position assign "return;" line ] if )
+  #c "Face the board directly. The bevels supply depth without tilting the well."
+  project (
+    'z f 'world.x 'x f 'world.y 'y f
+    'x 'y vec2 'board.z * 'board.xy + '2. * 'size / '1. - 'screen v2
+    'layer '1 = '0.75 'layer '4 = '0.51 'z '-0.54 * choose choose 'd f
+    'screen.x 'screen.y 'd '1. vec4 position )
+} enter
+
+wgsl [
+"diagnostic(off, derivative_uniformity);
+struct Frame {
+  state: array<vec4u, 28>,
+  screen: vec4f,
+  board: vec4f,
+  previews: array<vec4f, 6>,
+}
+@group(0) @binding(0) var<uniform> frame: Frame;
+fn wordAt(n: i32) -> u32 { return frame.state[n / 4][n % 4]; }
+struct Vertex {
+  @builtin(position) pos: vec4f,
+  @location(0) @interpolate(flat) layer: i32,
+  @location(1) @interpolate(flat) stone: u32,
+  @location(2) local: vec3f,
+  @location(3) world: vec2f,
+}
+fn cell(n: i32) -> vec2f {
+"
+] [
+"#version 300 es
+precision highp float;
+precision highp int;
+uniform uint state[112];
+uniform vec2 size;
+uniform vec3 board, preview[6];
+uniform float time;
+flat out int layer;
+flat out uint stone;
+out vec3 local;
+out vec2 world;
+
+vec2 cell(int n) {
+"
+] if
+'n '15 & float 'n '4 >> float vec2 'point v2
+"return point;
+}" line
+wgsl [
+  "@vertex fn vertex(@builtin(instance_index) instance: u32, @builtin(vertex_index) vertexId: u32) -> Vertex {
+   let id = i32(instance);
+   let v = i32(vertexId);
+   let size = frame.screen.xy;
+   let time = frame.screen.z;
+   let board = frame.board;
+   var layer = id;
+   var stone = 0u;
+   var local = vec3f(0.);
+   var world = vec2f(0.);" line
+] [
+  "void main() {" line
+  'gl_InstanceID 'id int
+  'gl_VertexID 'v int
+  'id 'layer assign
+  '0u 'stone assign
+  "vec3(0.)" 'local assign
+  "vec2(0.)" 'world assign
+] if
+"if (id < 2) {" line
+  'v '1 = '3. '-1. choose 'v '2 = '3. '-1. choose vec2 'corner v2
+  "if (v > 2) { corner = vec2(-1.); }
+   if (id == 0) {" line
+    'corner.x 'corner.y '0.95 '1. vec4 position
+    "}" line
+  'corner '5.6 '10.6 vec2 * 'world assign
+  '0. project
+  "}" line
+
+#c "Two hundred settled cells, four active, four ghost, twenty next, four hold."
+'id '2 - 'slot int
+'slot '10 / '20 + 'row int 'slot 'row '20 - '10 * - 'column int
+#c "Select the index before reading. WGSL evaluates both arms of select."
+'slot '200 < 'row
+  'slot '208 < 'slot '200 - '40 + 'slot '208 - '53 + choose
+  choose word-at 'word uint
+'slot '200 < 'word 'column '3 * >> '7u & 'word '16 >> choose 'stone assign
+'slot '200 < 'column float 'row float vec2 'word '65535u & signed 'cell call choose 'place v2
+'slot '200 < '2 'slot '204 < '3 'slot '208 < '4 'slot '228 < '5 '6 choose choose choose choose 'layer assign
+"if (stone == 0u || (layer >= 2 && layer <= 4 && (place.y < 20. || place.y >= 40.))) {" line
+  '2. '2. '2. '1. vec4 position
+"}" line
+
+#c "Bit zero selects the far end of the edge. Higher bits select
+    center, crown, girdle or base."
+wgsl [ "let path = array<i32,15>(" ] [ "const int path[15] = int[15](" ] if
+"0,2,3, 2,4,3, 3,4,5, 4,6,5, 5,6,7);" %64 line
+wgsl [ "let rim = array<vec2f,8>(" ] [ "const vec2 rim[8] = vec2[8](" ] if line
+"
+   vec2(1.,1.), vec2(1.,1.), vec2(-1.,1.), vec2(-1.,1.),
+   vec2(-1.,-1.), vec2(-1.,-1.), vec2(1.,-1.), vec2(1.,-1.));" line
+'path "v % 15" at 'point int
+'point '1 >> 'ring int
+'ring '1 = '0.395 '0.485 choose 'outer f
+'ring '1 = '0.36 '0.402 choose 'inner f
+'v '15 / 'point '1 & + '7 & 'edge int
+'edge '1 + '2 & '0 = 'outer 'inner vec2 'inner 'outer vec2 choose
+'rim 'edge at * 'face v2
+'ring '0 = "vec2(0.)" 'face choose 'face assign
+'ring '3 = '-0.78 'ring '2 = '-0.10 '0. choose choose 'depth f
+'face 'depth extend 'local assign
+
+"if (layer >= 5) {" line
+  'slot '208 - '4 / 'box int
+  wgsl [ 'frame.previews 'box at ] [ 'preview 'box at ] if 'pane v3
+  '53 'box '4 * + 'first int 'first '4 + 'last int
+  "vec2(3.)" 'lo v2 "vec2(0.)" 'hi v2
+  'first 'last cells
+    'j word-at '65535u & signed 'cell call 'p v2
+    'lo 'p min 'lo assign
+    'hi 'p max 'hi assign
+  "}}" line
+  'place 'lo 'hi + '0.5 * - '1. '-1. vec2 * 'face + 'world assign
+  'world.x 'depth '0.34 * 'world.y + vec2
+  'pane.z * 'pane.xy + '2. * 'size / '1. - 'clip v2
+  'clip.x 'clip.y 'depth '-0.4 * '1. vec4 position
+"}" line
+'place '4.5 '29.5 vec2 - '1. '-1. vec2 * 'face + 'world assign
+'depth project
+"}" line

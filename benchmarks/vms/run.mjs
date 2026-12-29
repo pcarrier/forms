@@ -7,7 +7,7 @@ import { runtime } from "../../wat/harness.mjs";
 import { decode, tones, words } from "./workloads.mjs";
 
 const [checkout, jssModule, binary, previous] = process.argv.slice(2);
-if (!binary) throw Error("Usage: node run.mjs <Nim STORM checkout> <JSS dist/node.js> <native executable> [previous WAT checkout]");
+if (!binary) throw Error("Usage: pnpm exec node benchmarks/vms/run.mjs <Nim STORM checkout> <JSS dist/node.js> <native executable> [previous WAT checkout]");
 const batch = Number(process.env.BATCH ?? 8);
 assert.ok(Number.isSafeInteger(batch) && batch > 0);
 const warmups = 10, rounds = 40;

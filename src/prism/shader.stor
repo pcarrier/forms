@@ -1,0 +1,53 @@
+#c "A small vocabulary for writing vertex and fragment shaders in Form.
+    STORM runs this at build time. An expression leaves its GPU spelling
+    on the stack. A declaration consumes it and appends to the source
+    underneath. The %64 opcode joins strings even inside the scope where
+    + denotes GPU addition."
+
+{
+  wrap ( "(" swap %64 ")" %64 )
+  infix ( swap %64 %64 wrap )
+  pair ( ", " swap %64 %64 )
+  call ( swap wrap %64 )
+  line ( %64 "\n" %64 )
+  assign ( " = " %64 swap %64 ";" %64 line )
+  declare ( wgsl [ drop "var " swap ] [ swap ] if %64 assign )
+  f ( "float " declare )
+  v2 ( "vec2 " declare )
+  v3 ( "vec3 " declare )
+  int ( "int " declare )
+  uint ( "uint " declare )
+
+  + ( " + " infix )  - ( " - " infix )
+  * ( " * " infix )  / ( " / " infix )
+  < ( " < " infix )  > ( " > " infix )
+  = ( " == " infix )
+  >> ( wgsl [ 'u32 call ] when " >> " infix )  & ( " & " infix )
+  choose ( wgsl [ swap rot pair pair 'select call ] [ " : " swap %64 %64 " ? " infix ] if )
+  at ( "[" swap %64 "]" %64 %64 )
+  word-at ( wgsl [ 'wordAt call ] [ 'state swap at ] if )
+  cells (
+    wgsl [ "for (var j = " ] [ "for (int j = " ] if
+    rot %64 "; j < " %64 swap %64 "; j++) { if (" %64 'j word-at %64 " != 0u) {" %64 line )
+  float ( wgsl [ 'f32 ] [ 'float ] if call )
+  signed ( wgsl [ 'i32 ] [ 'int ] if call )
+  vec2 ( pair 'vec2 call )
+  vec3 ( pair pair 'vec3 call )
+  extend ( pair 'vec3 call )
+  dFdx ( wgsl [ 'dpdx ] [ 'dFdx ] if call )
+  dFdy ( wgsl [ 'dpdy call '-1. * ] [ 'dFdy call ] if )
+  vec4 ( pair pair pair 'vec4 call )
+  .x ( ".x" %64 )  .y ( ".y" %64 )  .z ( ".z" %64 )
+  .xy ( ".xy" %64 )  .yx ( ".yx" %64 )
+
+  sin ( 'sin call )  cos ( 'cos call )
+  abs ( 'abs call )  fract ( 'fract call )  floor ( 'floor call )
+  sqrt ( 'sqrt call )  exp ( 'exp call )  exp2 ( 'exp2 call )
+  log ( 'log call )  pow ( pair 'pow call )
+  min ( pair 'min call )  max ( pair 'max call )
+  dot ( pair 'dot call )  length ( 'length call )
+  normalize ( 'normalize call )
+  step ( pair 'step call )  smoothstep ( pair pair 'smoothstep call )
+  mix ( pair pair 'mix call )  clamp ( pair pair 'clamp call )
+  sat ( '0. '1. clamp )  sq ( dup * )
+} enter

@@ -1,0 +1,10 @@
+def choose ( dup size >f64 random * >u32 get )
+def greet (
+  "Hello, " swap + "! " +
+  [ "Steal" "Rescue" "Hide" ] choose +
+  [ " a runaway pea" " the royal jelly" " the last crumb" ]
+    choose +
+  [ " before dawn." " without waking the cat." " in disguise." ]
+    choose +
+  show
+)
