@@ -440,21 +440,6 @@ parsing. Drawing and audio playback are excluded. History cases keep 257
 versions of a 4,096-entry collection, then force collection and check the
 edit boundaries outside the timed interval.
 
-To compare Form interpreted by the WAT VM with direct CRuby methods, put
-CRuby 3.1 or later on your path and run the following commands.
-
-```sh
-node wat/build.mjs
-node benchmarks/cruby.mjs
-RUBYOPT=--yjit node benchmarks/cruby.mjs
-```
-
-The last command requires a Ruby build with YJIT. The benchmark alternates
-the two runtimes, discards three warmups and reports ten-sample medians.
-It excludes startup, parsing, definitions and communication between the
-processes. It checks every integer result and compares the complete Life
-JSON frames for generations 3–52 byte for byte. Browser rendering is excluded.
-
 Serve a production build on localhost and run [benchmarks/life.cjs](benchmarks/life.cjs)
 with Chromium and Playwright Core. Setup commands are at the top of the file.
 Pass one preview URL to measure five fresh page loads, or multiple URLs
