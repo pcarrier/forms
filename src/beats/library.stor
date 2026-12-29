@@ -57,16 +57,35 @@
   swing ( dup kind U32Kind = ! [ "Use #u32 for swing." fault ] when
           dup #u32 50 < over #u32 75 > | [ "Use 50 to 75 for swing." fault ] when
           dup >str "% swing" + rot swap say swap 'swing swap set )
-  check-bar ( dup size #i32 16 = ! [ "Expected 16 steps." fault ] when )
-  check-drums ( check-bar zero [ dup sixteen < ] [
-    over over get drum-chars swap has ! [ "Use x, X or . for drums." fault ] when one +
-  ] while drop )
+  #c "The grid counts sixteenths. Try seven eight meter for 7/8."
+  bar-steps #u32 16
+  beat-steps #u32 4
+  rest "................"
+  meter (
+    { } swap 'unit >sym swap set swap 'beats >sym swap set enter
+    beats kind U32Kind = unit kind U32Kind = & !
+      [ "Use a beat count and a note value for meter." fault ] when
+    unit zero = [ "Use a meter denominator of 1, 2, 4, 8 or 16." fault ] when
+    sixteen unit % zero = ! [ "Use a meter denominator of 1, 2, 4, 8 or 16." fault ] when
+    beats zero = beats #u32 64 unit * sixteen / > |
+      [ "Use a meter with 1 to 64 sixteenth notes." fault ] when
+    beats >str "/" + unit >str + say
+    { } 'beat-steps >sym sixteen unit / set
+        'bar-steps >sym sixteen unit / beats * set leave enter
+    { } 'rest >sym [ drop "." ] steps set enter )
+  #c "Validate the entire phrase, including notes in later bars."
+  check-phrase (
+    dup str? ! [ "Use a string for the pattern." fault ] when
+    dup size #i32 0 = [ "Use a nonempty pattern." fault ] when )
   drum-chars { #u8 46 #t #u8 120 #t #u8 88 #t }
-  check-notes ( check-bar zero [ dup sixteen < ] [
-    over over get dup #u8 46 = ! [
+  check-drums ( check-phrase dup >vec frequencies [
+    drop drum-chars swap has ! [ "Use x, X or . for drums." fault ] when
+  ] each-kv )
+  check-notes ( check-phrase dup >vec frequencies [
+    drop dup #u8 46 = ! [
       dup #u8 49 < over #u8 56 > | [ "Use notes 1–8 or . for rests." fault ] when
-    ] when drop one +
-  ] while drop )
+    ] when drop
+  ] each-kv )
   kick  ( check-drums 'kick  swap track )
   snare ( check-drums 'snare swap track )
   hat   ( check-drums 'hat   swap track )
@@ -89,28 +108,30 @@
           #u8 49 "1" #u8 50 "2" #u8 51 "3" #u8 52 "4"
           #u8 53 "5" #u8 54 "6" #u8 55 "7" #u8 56 "8" }
   note ( at chars swap get )
-  #c "Run a quotation for each step from 0 to 15. It returns one character."
+  #c "Run a quotation for each zero-based step. It returns one character."
   steps ( { } swap 'play >sym swap set enter
-          "" zero [ dup sixteen < ] [
+          "" zero [ dup bar-steps < ] [
             swap over play eval + swap one +
           ] while drop leave )
   #c "Shift a pattern left by N steps, wrapping at its end."
-  shift ( { } swap 'offset >sym swap set
+  shift ( swap check-phrase swap
+          { } swap 'offset >sym swap set
               swap 'pattern >sym swap set enter
           [ offset + pattern swap note ] steps leave )
   #c "Spread N pulses evenly over the bar, cycling through the notes."
-  euclid ( { } swap 'pulses >sym swap set
+  euclid ( dup bar-steps > [ drop bar-steps ] when
+           swap check-phrase swap
+           { } swap 'pulses >sym swap set
                swap 'notes >sym swap set enter
-           pulses sixteen > [ "at most 16 pulses per bar" fault ] when
-           [ pulses * dup sixteen % pulses <
-             [ sixteen / notes swap note ] [ drop "." ] if
+           [ pulses * dup bar-steps % pulses <
+             [ bar-steps / notes swap note ] [ drop "." ] if
            ] steps leave )
   #c "Keep playing a phrase across bar lines, even at odd lengths."
-  continuous ( bar sixteen * shift )
+  continuous ( dup size >u32 bar-steps = ! [ bar bar-steps * shift ] when )
   #c "One scale degree per bar. Move a melody with the chord roots."
   progression ( dup size #i32 1 < [ "Progression needs degrees 1–8." fault ] when
                 'progression swap set show-progression )
-  harmony ( over 'progression "1" get-or bar at #u8 49 - >u32
+  harmony ( continuous over 'progression "1" get-or bar at #u8 49 - >u32
             dup seven > [ "progression needs degrees 1 to 8" fault ] when
             { } swap 'transpose >sym swap set
                 swap 'melody >sym swap set enter
@@ -119,16 +140,15 @@
               [ #u8 48 - >u32 transpose +
                 dup eight > [ seven - ] when >str ] if
             ] steps leave )
-  rest "................"
   #c "Silence one voice or all seven. Try 'hat mute or hush."
   mute ( rest track )
   hush ( 'kick mute 'snare mute 'hat mute 'air mute 'bass mute 'chord mute 'pluck mute )
-  #c "Override one step, numbered 1 to 16."
+  #c "Override a step in the current bar, starting at 1."
   hit ( { } swap 'sound >sym swap set
             swap 'position >sym swap set
             swap 'voice >sym swap set enter
-        position one < position sixteen > | [ "Select step 1 to 16." fault ] when
-        dup voice rest get-or
+        position one < position bar-steps > | [ "Step outside the current bar." fault ] when
+        dup voice rest get-or continuous
         { } swap 'pattern >sym swap set enter
         voice [ dup one + position =
                 [ drop sound ] [ pattern swap note ] if
@@ -138,7 +158,7 @@
 #c "Grooves and arpeggios"
 {
   #c "The last bar of each phrase can carry a fill."
-  four-on-the-floor ( "X..." four-times kick )
+  four-on-the-floor ( [ four % zero = [ "X" ] [ "." ] if ] steps kick )
   backbeat     ( "....x..." twice "....x.....x.X.xx" rot fill snare )
   driving-hats ( "x.X." four-times "x.X.x.XXx.X.xxXx" rot fill hat )
   offbeat-hats ( "..X...x." twice hat )

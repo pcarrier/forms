@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runtime, life } from "./harness.mjs";
+import Module from "./runtime.js";
 
 async function evaluate(program) {
   const vm = await runtime();
@@ -110,6 +112,26 @@ test("JavaScript and canvas bindings are opt-in and independent", async () => {
   vm.recv("canvas-event canvas-event");
   vm.advance();
   assert.deepEqual(vm.snapshot()[6], [11, [11, [9, "speed"], [32, "9"]], [1]]);
+});
+
+test("stepFrame keeps partial drawing until yield and shares the nextFrame cursor", async () => {
+  const { cwrap } = await Module(readFileSync(new URL("../wasm/storm.wasm", import.meta.url)));
+  cwrap("enableCanvas", null)();
+  const recv = cwrap("recv", null, ["number", "number", "string"]);
+  const step = cwrap("stepFrame", "string", ["number"]);
+  const next = cwrap("nextFrame", "string", []);
+  recv(0, 0, '#u32 2 #u32 3 canvas-size "#abcdef" canvas-clear #u32 4 frame #u32 5 frame');
+  assert.equal(step(9), null);
+  assert.deepEqual(JSON.parse(step(1)), ["YIELDED", "", {
+    width: 2, height: 3, delay: 4, rects: [[0, 0, 2, 3, "#abcdef"]], labels: [],
+  }]);
+  assert.equal(step(2), null);
+  assert.deepEqual(JSON.parse(next()), ["YIELDED", "", {
+    width: 2, height: 3, delay: 5, rects: [], labels: [],
+  }]);
+  assert.equal(JSON.parse(step(1))[0], "HALT");
+  recv(0, 0, "'oops %7");
+  assert.deepEqual(JSON.parse(step(2)).slice(0, 2), ["FAULT", "oops"]);
 });
 
 test("Life keeps all four corners distinct on a 1024 × 1024 torus", async () => {

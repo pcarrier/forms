@@ -35,18 +35,10 @@
         </div>
         <p>Run a block with <kbd>Ctrl ↵</kbd> or <kbd>⌘ ↵</kbd>. Select an expression to inspect it. Add <kbd>Shift</kbd> to run all.</p>
         <div class="caption">
-          <span>Try <code>D dorian</code> or <code>seven rotating-arp</code>. Edit the sounds below the patterns.</span>
+          <span>Try <code>seven eight meter</code> before the patterns or <code>seven rotating-arp</code> in a new block.</span>
           <output id="status" role="status">loading…</output>
         </div>
         <div id="score"></div>
-        <template id="definition-links">
-          <a href="/stork.stor">stork.stor ↗</a>
-          <a href="/sources/src/beats/notebook.stor">notebook.stor ↗</a>
-          <a href="/sources/src/beats/library.stor" data-split>library.stor ↗</a>
-          <a href="/sources/src/beats/sound.stor" data-split>sound.stor ↗</a>
-          <a href="/sources/src/beats/perform.stor">perform.stor ↗</a>
-          <a href="/sources/src/beats/plots.stor" data-split>plots.stor ↗</a>
-        </template>
         <div class="caption">
           <button id="add">+ block</button>
           <span><b>.</b> rest · <b>x</b> hit · <b>X</b> accent · <b>1–8</b> scale degrees · <b>bar</b> starts at zero</span>
@@ -61,6 +53,10 @@
           <!-- beats runtime -->
         </details>
       </section>
+      <details class="debugger">
+        <summary>Interactive VM debugger</summary>
+        <div></div>
+      </details>
     </main>
     <script type="module" src="/src/beats.ts"></script>
   </body>

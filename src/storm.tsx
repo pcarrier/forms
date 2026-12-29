@@ -12,7 +12,7 @@ export function canAdvance(state: Sap) {
   return status[1] !== "FAULT" && stream[0] === Type.Vec && stream.length > 1;
 }
 
-function storm({ state }: { state: Sap }) {
+function storm({ state, compact = false }: { state: Sap; compact?: boolean }) {
   if (state[0] === Type.Undef) {
     return (
       <p>
@@ -53,13 +53,13 @@ function storm({ state }: { state: Sap }) {
           </tr>
           <tr>
             <td>
-              <Contexts value={state[5] as Sap} />
+              <Contexts value={state[5] as Sap} compact={compact} />
             </td>
             <td>
-              <SapView value={state[6] as Sap} />
+              <SapView value={state[6] as Sap} compact={compact} />
             </td>
             <td>
-              <SapView value={state[7] as Sap} />
+              <SapView value={state[7] as Sap} compact={compact} />
             </td>
           </tr>
         </tbody>

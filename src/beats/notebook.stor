@@ -1,9 +1,23 @@
 #c "Run the blocks and collect their inline results."
 {
-  #c "Each step has a symbol, a printed glyph and a style."
-  marks [ [ "." "" "" ] [ "x" "x" "on soft" ] [ "X" "X" "on" ]
-          [ "1" "1" "on" ] [ "2" "2" "on" ] [ "3" "3" "on" ] [ "4" "4" "on" ]
-          [ "5" "5" "on" ] [ "6" "6" "on" ] [ "7" "7" "on" ] [ "8" "8" "on" ] ]
+  #c "Choose the glyph and style for each cell. Mark the start of each beat."
+  marks { "." [ "" "" ] "x" [ "x" "on soft" ] "X" [ "X" "on" ]
+          "1" [ "1" "on" ] "2" [ "2" "on" ] "3" [ "3" "on" ] "4" [ "4" "on" ]
+          "5" [ "5" "on" ] "6" [ "6" "on" ] "7" [ "7" "on" ] "8" [ "8" "on" ] }
+  cells (
+    [ ] [ dup size notes size < ] [
+      dup size >u32 notes swap note marks swap get
+      over size >u32 beat-steps % zero = [
+        one over one get dup "" = [ drop "beat" ] [ "beat " swap + ] if set
+      ] when rpush
+    ] while )
+  strip (
+    { } swap 'live >sym swap set
+        swap 'notes >sym swap set
+        swap 'voice >sym swap set enter
+    [ ] voice rpush notes rpush live rpush
+        voice " · " + notes + live ! [ " · preview" + ] when rpush
+        voice " " + notes + rpush cells rpush leave )
   #c "Highlight the words entered by the blocks, including new definitions."
   vocabulary (
     <contexts [ "bar" ]
@@ -15,7 +29,7 @@
   #c "Pattern expressions get a strip. Other expressions print as STOR."
   pattern? (
     dup str? [
-      dup size #i32 16 = [
+      dup size #i32 0 > [
         #t swap >vec frequencies [ drop chars swap has & ] each-kv
       ] [ drop #f ] if
     ] [ drop #f ] if )
@@ -45,14 +59,21 @@
       views row get #u8 1 get [ drop row set ] each-kv
       row #i32 1 + leave
     ] while drop )
+  #c "Put the instrument plot next to the block that requested it."
+  instrument-plot (
+    inspecting over "" = | [ drop [ ] ] [
+      { } swap 'instrument >sym swap set enter
+      instruments instrument [ ] get-or plot instrument lpush leave
+    ] if )
   show-row (
     { } swap 'row >sym swap set enter
     views row get dup #u8 0 get [ ] swap rpush
     [ ] over2 #u8 1 get [
+      continuous
       over 'pattern = inspecting | [ #f ] [ owners over2 get row = ] if
-      [ ] swap lpush swap lpush swap lpush rpush
+      strip rpush
     ] each-kv rpush
-    swap #u8 2 get rpush leave )
+    swap #u8 2 get instrument-plot rpush leave )
   previews (
     { } swap 'views >sym swap set enter
     { } 'owners >sym find-owners set enter
@@ -61,12 +82,54 @@
   notebook (
     [ ] { } next-block
     inspecting [ drop previews [ ] ] [
-      perform swap previews swap
+      perform dup 'shapes get { } swap 'instruments >sym swap set enter
+      swap previews swap leave
       [ ] over 'bpm #u32 120 get-or rpush
           over 'seconds get rpush
           over 'events get rpush
-          [ ] over2 'shapes get [ plot swap lpush rpush ] each-kv rpush
           over next-bar rpush master rpush nip
-    ] if marks vocabulary )
+    ] if vocabulary )
+  #c "The editor uses the same evaluator to order blocks and share edits."
+  #c "Run a quotation for each index i below a count."
+  each-index (
+    { } swap 'body >sym swap set swap 'limit >sym swap set enter
+    #u32 0 [ dup limit < ] [
+      { } swap 'i >sym swap set enter
+      body eval i #u32 1 + leave
+    ] while drop leave )
+  #c "Show the piece before its definitions, then any added blocks."
+  layout ( [ ] #u32 64 [
+    i piece-count < [ setup-count i + ] [
+      i setup-count piece-count + < [ i piece-count - ] [ i ] if
+    ] if rpush
+  ] each-index )
+  block-key ( i setup-count < [ "d" i ] [ "p" i setup-count - ] if >str + )
+  edits ( [ ] lines size >u32 [
+    lines i get base i #u get-or = ! [
+      [ ] block-key rpush lines i get rpush rpush
+    ] when
+  ] each-index )
+  #c "Old links had four setup blocks, tempo, progression, groove and lead."
+  legacy-slot (
+    i #u32 4 < [ i ] [
+      i #u32 6 < [ setup-count i + #u32 4 - ] [
+        i #u32 7 = preset "blank" = ! &
+          [ setup-count #u32 9 + ] [ dup size >u32 ] if
+      ] if
+    ] if )
+  write-block (
+    { } swap 'text >sym swap set swap 'slot >sym swap set enter
+    slot #u32 64 < [
+      [ dup slot has ! ] [ "" rpush ] while
+      slot text set
+    ] when leave )
+  restore (
+    base #u32 64 [
+      params i >str has [ legacy-slot params i >str get write-block ] when
+    ] each-index
+    #u32 64 [
+      params block-key has [ i params block-key get write-block ] when
+    ] each-index )
 } enter
-notebook
+#c "Ordinary performance and selection runs always enter through notebook."
+<contexts #u8 1 get 'action >sym [ notebook ] get-or eval

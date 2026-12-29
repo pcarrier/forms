@@ -480,8 +480,11 @@
   global.get $hasCanvas i32.eqz if (@fail "canvas not enabled") return end
   local.get $p local.get $n call $json local.set $input
   global.get $status i32.const 1 i32.ne if local.get $input call $event end)
-(func (export "nextFrame") (result i32)
+(func $stepFrame (export "stepFrame") (param $count i32) (result i32)
+  local.get $count i32.const 0 i32.le_s if i32.const 0 return end
   global.get $hasCanvas i32.eqz if (@fail "canvas not enabled") i32.const 0 return end
-  i32.const 0 i32.const 500000 call $advance
+  i32.const 0 local.get $count call $advance
   global.get $status i32.eqz if i32.const 0 return end
   call $packet)
+(func (export "nextFrame") (result i32)
+  i32.const 500000 call $stepFrame)

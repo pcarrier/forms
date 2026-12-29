@@ -99,10 +99,14 @@ proc canvasInput(event: cstring) {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $
   except CatchableError:
     faulty(VMs[0].addr, getCurrentExceptionMsg())
 
-proc nextFrame(): cstring {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".} =
+proc stepFrame(count: int): cstring {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".} =
+  if count <= 0: return nil
   let vm = VMs[0].addr
-  vm.advance(500_000)
+  vm.advance(count)
   if vm.status == RUNNING: return nil
   let error = if vm.status == FAULT: vm.fault else: ""
   packet = (vm.status, error, surface.takeFrame()).toJson()
   packet.cstring
+
+proc nextFrame(): cstring {.exportc, codegenDecl: "EMSCRIPTEN_KEEPALIVE $# $#$#".} =
+  stepFrame(500_000)

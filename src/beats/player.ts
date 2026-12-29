@@ -28,7 +28,7 @@ export class Player {
     return !!this.bus;
   }
 
-  play(score: Score, nextBar: () => Score, highlight: (step: number) => void) {
+  play(score: Score, nextBar: () => Score | undefined, highlight: (step: number) => void) {
     const { ctx, master } = this.audio();
     const bus = this.bus = ctx.createGain();
     bus.connect(master);
@@ -42,7 +42,11 @@ export class Player {
       if (at < ctx.currentTime) at = ctx.currentTime;
       while (at < ctx.currentTime + 0.09) {
         if (step === score.steps.length) {
-          score = nextBar();
+          const ready = nextBar();
+          // Give the worker another 25 ms tick if there's time. Otherwise
+          // repeat this bar on the beat while the next one finishes.
+          if (!ready && at - ctx.currentTime > 0.035) break;
+          score = ready ?? score;
           const next = JSON.stringify(score.master);
           if (profile !== next) {
             profile = next;

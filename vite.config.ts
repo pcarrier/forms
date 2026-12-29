@@ -37,12 +37,14 @@ export default defineConfig(({ mode }) => {
   const vm = wat
     ? ["wat/storm.wat", "wat/form.wat", "wat/heap.wat", "wat/numeric.wat", "wat/stor.wat", "wat/snapshot.wat"]
     : ["src/wasm/formicid.nim", "src/storm.nim", "src/form.nim"];
+  const debuggerFiles = ["src/debug.ts", "src/debugger.tsx", "src/storm.tsx", "src/sap-view.tsx"];
   const lifeSources = {
     Page: ["life.html", "src/style.css"],
-    Browser: ["src/stor.ts", ...browser],
+    Browser: ["src/stor.ts", "src/sap.ts", ...browser],
+    Debugger: debuggerFiles,
     VM: [...vm, wat ? "wat/canvas.wat" : "src/canvas.nim"],
   };
-  const presets = ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "blank"];
+  const presets = ["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "blank"];
   const programs = ["notebook", "library", "sound", "perform", "plots", ...presets]
     .map(name => `src/beats/${name}.stor`);
   const beatsSources = {
@@ -52,6 +54,7 @@ export default defineConfig(({ mode }) => {
   };
   const beatsRuntime = {
     Browser: ["src/sap.ts", ...browser],
+    Debugger: debuggerFiles,
     VM: wat ? vm : [...vm, "src/stor.nim", "src/snapshot.nim", "src/sap.nim"],
   };
   const files = [lifeSources, beatsSources, beatsRuntime].flatMap(groups => Object.values(groups).flat());
@@ -91,10 +94,7 @@ export default defineConfig(({ mode }) => {
           }
           if (path === "/life.html") return html.replace("<!-- life sources -->", sourceRows(lifeSources));
           if (path !== "/beats.html") return;
-          const buttons = presets.map(name =>
-            `<span><button>${name}</button><a href="/sources/src/beats/${name}.stor" ` +
-            `title="Open ${name}.stor" aria-label="Open ${name}.stor" target="_blank">↗</a></span>`
-          );
+          const buttons = presets.map(name => `<button>${name}</button>`);
           return html.replace("<!-- beats presets -->", buttons.join("\n            "))
             .replace("<!-- beats sources -->", sourceRows(beatsSources, true))
             .replace("<!-- beats runtime -->", sourceRows(beatsRuntime, true));

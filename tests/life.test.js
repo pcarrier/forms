@@ -50,20 +50,22 @@ test("Life links only to original sources", () => {
     .map((match) => match[1])).toEqual(["/life.stor"]);
 });
 
-test("Beats links to each original Form file from the program", () => {
+test("Beats keeps the presets without linking to STOR files", () => {
   const html = files.get("beats.html").source;
   const presets = html.match(/<div id="presets"[^>]*>(.*?)<\/div>/s)[1];
   const buttons = [...presets.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(match => match[1]);
-  const examples = checkLinks(presets);
-  expect(examples).toHaveLength(8);
-  expect(examples).toEqual(buttons.map(name => `sources/src/beats/${name}.stor`));
-  const definitions = checkLinks(html.match(/<template id="definition-links">(.*?)<\/template>/s)[1]);
-  expect(definitions).toEqual(["stork.stor", ...["notebook", "library", "sound", "perform", "plots"]
-    .map(name => `sources/src/beats/${name}.stor`)]);
-  const all = readdirSync("src/beats").filter(file => file.endsWith(".stor"))
-    .map(file => `sources/src/beats/${file}`);
-  expect([...examples, ...definitions].sort()).toEqual([...all, "stork.stor"].sort());
-  expect([...files.keys()].filter(file => file.endsWith(".stor")).sort()).toEqual(all.sort());
+  expect(buttons).toEqual(["techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit", "blank"]);
+  expect(html).not.toMatch(/\bhref\s*=\s*["'][^"']*\.stor[?#"']/i);
+  expect(html).not.toContain("definition-links");
+
+  const programs = ["notebook", "library", "sound", "perform", "plots", ...buttons]
+    .map(name => `src/beats/${name}.stor`);
+  expect([...files.keys()].filter(file => file.endsWith(".stor")).sort())
+    .toEqual(programs.map(path => `sources/${path}`).sort());
+  for (const path of programs) {
+    expect(Buffer.from(files.get(`sources/${path}`).source), path).toEqual(readFileSync(path));
+  }
+  expect(readFileSync("public/stork.stor")).toEqual(readFileSync("src/stork.stor"));
 });
 
 test("Beats shows the page, editor and audio sources and folds the runtime", () => {
@@ -78,16 +80,27 @@ test("Beats shows the page, editor and audio sources and folds the runtime", () 
   ].sort());
   expect(checkLinks(runtime)).toEqual([
     "sources/src/sap.ts", "sources/src/worker.ts", "sources/wat/runtime.js",
+    "sources/src/debug.ts", "sources/src/debugger.tsx", "sources/src/storm.tsx", "sources/src/sap-view.tsx",
     "sources/wat/storm.wat", "sources/wat/form.wat", "sources/wat/heap.wat",
     "sources/wat/numeric.wat", "sources/wat/stor.wat", "sources/wat/snapshot.wat",
   ]);
 });
 
-test("the browser loads the linked Form files without embedding copies in JavaScript", () => {
+test("the browser loads Form files without embedding copies in JavaScript", () => {
   const code = [...files.values()].filter(file => file.fileName.endsWith(".js"))
     .map(file => file.code ?? Buffer.from(file.source).toString()).join("\n");
   expect(code).not.toContain("halt %0  noop %1");
   expect(code).not.toContain("four-on-the-floor (");
   expect(code).not.toContain("layer-defaults {");
   expect(code).toContain("/stork.stor");
+});
+
+test("the optional debugger follows Sources and never embeds a separate playground", () => {
+  for (const page of ["life.html", "beats.html"]) {
+    const html = files.get(page).source;
+    expect(html).toMatch(/<details class="debugger">\s*<summary>Interactive VM debugger<\/summary>/);
+    expect(html.indexOf('class="debugger"')).toBeGreaterThan(html.indexOf('class="sources"'));
+    expect(html).not.toContain("<iframe");
+    expect(sources(html)).toContain('href="/sources/src/debugger.tsx"');
+  }
 });
