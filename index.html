@@ -111,7 +111,8 @@
         <p>
           <a href="#stor">STOR</a> reads <code>#u8 21</code> as one unsigned
           byte. <a href="#stork">STORK</a> supplies words like <code>dup</code>
-          and <code>+</code>. You can <a href="#compiler">compile a program</a>,
+          and <code>+</code>. You can <a href="#npm">install Form from npm</a>,
+          <a href="#compiler">compile a program</a>,
           <a href="#interop">call it from JavaScript</a> or
           <a href="#embedding">run it in an HTML page</a>.
         </p>
@@ -461,6 +462,51 @@ literal ( dup + ) literal #6 [ dup + ] =</code>
         </details>
       </details>
       <details>
+        <summary><h2>npm <span>· Node.js and bundlers</span></h2></summary>
+        <p id="npm">
+          Choose one package for your project. With pnpm, replace
+          <code class="language-sh">npm install</code> with <code class="language-sh">pnpm add</code>.
+        </p>
+        <p>
+          In Node.js 22.3 or later, save either JavaScript example as
+          <code>example.mjs</code> and run <code class="language-sh">node example.mjs</code>.
+        </p>
+        <h3>Run Form with STORM</h3>
+        <p>
+          <a href="https://www.npmjs.com/package/@formic.id/storm">@formic.id/storm</a>
+          runs Form source and <a href="#pnpx">saved Wasm modules</a>.
+          Call the words you define as JavaScript methods.
+        </p>
+        <pre><code class="language-sh">npm install @formic.id/storm</code></pre>
+        <pre><code class="language-js">import { form } from "@formic.id/storm"
+
+const app = await form(
+  "def square ( dup * )"
+)
+console.log(app.square(7)) // 49</code></pre>
+        <h3>Compile a function</h3>
+        <p>
+          <a href="https://www.npmjs.com/package/@formic.id/compiler">@formic.id/compiler</a>
+          includes STORM and adds <code class="language-js">compileFunction</code>.
+          Give each input a type to compile the calculation once and call it
+          synchronously.
+        </p>
+        <pre><code class="language-sh">npm install @formic.id/compiler</code></pre>
+        <pre><code class="language-js">import { compileFunction } from "@formic.id/compiler"
+
+const square = await compileFunction(
+  "x dup *", { x: "f64" }
+)
+console.log(square(7)) // 49</code></pre>
+        <p>
+          You can also import <code class="language-js">form</code> from
+          <code>@formic.id/compiler</code> and pass
+          <code class="language-js">{ compiled: true }</code> as its third
+          argument. See <a href="#interop">JavaScript interop</a> for
+          callbacks, state and typed arrays.
+        </p>
+      </details>
+      <details>
         <summary><h2>Compiler <span>· Form to WebAssembly</span></h2></summary>
         <p id="compiler">
           Paste this loop into the <a href="/toy">interactive VM</a> and choose
@@ -479,9 +525,8 @@ literal ( dup + ) literal #6 [ dup + ] =</code>
           Both kinds of module run independently of the compiler.
         </p>
         <p>
-          To build a file, use <a href="#pnpx">pnpx</a>. To call Form
-          directly from JavaScript, start with
-          <a href="#interop">functions and sessions</a>.
+          To build a file, use <a href="#pnpx">pnpx</a>. To compile from
+          JavaScript, <a href="#npm">install the compiler from npm</a>.
         </p>
         <details>
           <summary>Compile a file with pnpx</summary>
@@ -728,16 +773,8 @@ pnpm compile public/life.stor wasm/life.wasm</code></pre>
         <p id="interop">
           Open Form source with <code class="language-js">form</code> and call
           its words as JavaScript methods. Pass your own functions for Form
-          to call. Run these examples in a browser module.
-        </p>
-        <p>
-          In Node.js or a browser bundle, import <code class="language-js">form</code>
-          from <a href="https://www.npmjs.com/package/@formic.id/storm"><code>@formic.id/storm</code></a>
-          to run source or saved Wasm modules. For
-          <code class="language-js">compileFunction</code> or
-          <code class="language-js">{ compiled: true }</code>, use
-          <a href="https://www.npmjs.com/package/@formic.id/compiler"><code>@formic.id/compiler</code></a>.
-          It includes the same runtime.
+          to call. These examples use a browser module. In Node.js or a
+          browser bundle, use the <a href="#npm">npm imports</a> instead.
         </p>
         <h3>Keep a score across calls</h3>
         <pre><code class="language-js">import { form } from "https://formic.id/form.js"
