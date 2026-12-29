@@ -6,11 +6,6 @@ import react from "@vitejs/plugin-react";
 
 const sourcePath = (file: string) => `sources/${file}`;
 
-function moduleSize(bytes: number, label: string) {
-  const size = (bytes / 1000).toFixed(1);
-  return `<span title="${bytes.toLocaleString("en-US")} bytes ${label}">${size}&nbsp;kB</span>`;
-}
-
 // Compare the standard Brotli modes with a small window and the default one.
 function brotliSize(wasm: Buffer) {
   const c = constants;
@@ -119,7 +114,7 @@ export default defineConfig(() => {
         Shapes: shapes.map(file => "src/plot/" + file),
         Sketches: readdirSync("src/plot").filter(file => file.endsWith(".stor") && !shapes.includes(file))
           .sort().map(file => "src/plot/" + file),
-        Page: ["plot.html", "src/plot.ts", "src/plot.css", "src/beats/editor.ts", "src/editor.css", ...shared],
+        Page: ["plot.html", "src/plot.ts", "src/plot/drawing.ts", "src/plot.css", "src/beats/editor.ts", "src/editor.css", ...shared],
       },
       runtime: programRuntime,
     },
@@ -154,8 +149,7 @@ export default defineConfig(() => {
         transformIndexHtml(html, { path }) {
           if (path === "/index.html") {
             const wasm = readFileSync("wasm/storm.wasm");
-            return html.replace("<!-- wasm size -->", moduleSize(wasm.length, "uncompressed"))
-              .replace("<!-- wasm brotli -->", moduleSize(brotliSize(wasm), "with Brotli at quality 11"));
+            return html.replace("<!-- wasm brotli -->", brotliSize(wasm).toLocaleString("en-US"));
           }
           if (!pages[path]) return;
           if (path === "/beats.html") {

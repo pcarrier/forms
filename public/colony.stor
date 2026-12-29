@@ -9,7 +9,6 @@
   cols ( width cell-size / ) rows ( height cell-size / ) cells ( cols rows * )
   nest-x ( nest-x-slot at@ ) nest-y ( nest-y-slot at@ )
   piles ( piles-slot at@ ) population ( population-slot at@ )
-  ticks ( tick-slot at@ )
   cell ( cell-size / floor cols * swap cell-size / floor + )
   point-x ( dup cols / floor cols * - half + cell-size * )
   point-y ( cols / floor half + cell-size * )
@@ -31,9 +30,9 @@
   current ( ant-base current-slot at! )
 
   seed-slot #f64 33
-  random (
-    seed-slot at@ >u32 #u32 1664525 * #u32 1013904223 + >f64
-    dup seed-slot at! #f64 4294967296 / )
+  #c "draw takes a U32 seed and leaves the next seed and a fraction."
+  draw ( #u32 1664525 * #u32 1013904223 + dup >f64 #f64 4294967296 / )
+  random ( seed-slot at@ >u32 draw swap >f64 seed-slot at! )
   bearing ( ay - swap ax - atan2 )
   from-ant ( ay - square swap ax - square + )
 
@@ -64,33 +63,39 @@
 
   #c "Remove empty piles after all ants have seen the same set of food."
   kept-slot #f64 36
-  compact-food (
-    zero kept-slot at!
-    zero [ dup piles < ] [
+  #c "Carry the number kept under the pile index."
+  keep-piles (
+    dup piles < [
       dup pile-base dup amount@ zero > [
-        kept-slot at@ pile-base #f64 3 copy!
-        kept-slot at@ one + kept-slot at!
-      ] [ drop ] if one +
-    ] while drop kept-slot at@ piles-slot at! )
+        over2 pile-base #f64 3 copy!
+        swap one + swap
+      ] [ drop ] if
+      one + keep-piles
+    ] [ drop ] if )
+  compact-food ( zero zero keep-piles dup kept-slot at! piles-slot at! )
 
   #c "scan saves the chosen pile and heading. Combine its food, scent and
       obstacle bits with carrying (1) and curiosity (16) for the policy."
   viewpoint ( walls cols rows cell-size ax ay )
+  sense-values (
+    { } 'smell >sym smell-slot at@ set  'reach >sym reach-slot at@ set
+        'curiosity >sym curiosity-slot at@ set )
   sense (
     current
-    smell-slot at@ reach-slot at@ scan
+    smell reach scan
     load-slot ant@ +
-    explorer-slot ant@ curiosity-slot at@ < >f64 #f64 16 * +
+    explorer-slot ant@ curiosity < >f64 #f64 16 * +
     mask-slot ant! )
-  inspect ( sense mask-slot ant@ observed-slot at! )
+  inspect ( sense-values enter sense mask-slot ant@ observed-slot at! leave )
   observe ( dup population < [ dup sense one + observe ] [ drop ] if )
 
-  #c "Aim for a visible waypoint while the nest is hidden. Reuse the field until a map edit."
+  #c "The steering noise is immediately below the current random seed."
   noise-slot #f64 41  drift-slot #f64 42
-  wander ( noise-slot at@ rotate )
+  wander ( over rotate )
   steer (
-    angle - dup sin swap cos atan2
-    #f64 0.62 memory-slot at@ #f64 0.004 * - * angle + noise-slot at@ + face )
+    angle swap over - dup sin swap cos atan2
+    gain * + over2 + face )
+  #c "Aim for a visible waypoint while the nest is hidden. Reuse the field until a map edit."
   route (
     route-slot at@ zero = [
       walls cols rows nest-x nest-y cell scratch flood!
@@ -104,42 +109,61 @@
     sin #f64 0.54 * swap #f64 65 / one min * drift-slot at!
     viewpoint nest-x nest-y line-clear? [ nest-x nest-y bearing ] [ route ] if
     drift-slot at@ + steer )
-  toward-food ( food zero > [ food x@ food y@ bearing steer ] [ wander ] if )
+  toward-food ( food dup zero > [ dup x@ swap y@ bearing steer ] [ drop wander ] if )
   follow-trail ( mask-slot ant@ >u32 #u32 4 & #u32 0 > [ heading-slot ant@ steer ] [ wander ] if )
-  turn-angle ( turn-slot at@ pi * #f64 180 / )
   right ( turn-angle rotate )
   left ( angle turn-angle - face )
   leave-trail (
     ax ay cell trail + dup at@
-    dup one swap - strength-slot at@ #f64 100 / * + swap at! )
+    dup one swap - strength * + swap at! )
 
   #c "Deliver and collect immediately, including between consecutive forward actions."
   arrive (
     loaded? [
       nest-x nest-y from-ant #f64 256 < [
         zero load-slot ant! delivered-slot at@ one + delivered-slot at!
-        pi random half - #f64 1.6 * + rotate
+        draw half - #f64 1.6 * pi + rotate
       ] when
     ] [
-      food zero > [
-        food amount@ zero > food x@ food y@ from-ant food-radius square < & [
-          food amount@ one - food amount! one load-slot ant! pi rotate
+      food dup zero > [
+        dup amount@ zero > over x@ over2 y@ from-ant food-radius square < & [
+          dup amount@ one - over amount! one load-slot ant! pi rotate
         ] when
-      ] when
+      ] when drop
     ] if )
   forward (
-    speed-slot ant@ stride-slot at@ * #f64 100 / try-step!
-    [ arrive ] [ random half < [ #f64 1.7 ] [ #f64 -1.7 ] if rotate ] if )
+    speed-slot ant@ stride * #f64 100 / try-step!
+    [ arrive ] [ draw half < [ #f64 1.7 ] [ #f64 -1.7 ] if rotate ] if )
 
-  #c "Each validated policy entry is an executable quotation of action words."
+  #c "Carry the seed across actions and ants. Each policy quotation
+      starts and ends with the steering noise and seed on top of the stack."
   act (
     dup current
-    random half - #f64 0.8 memory-slot at@ #f64 0.006 * - * noise-slot at!
+    swap draw half - noise * swap
     policy mask-slot ant@ >u32 get eval
-    ticks + >u32 #u32 40 % #u32 0 = [ random #f64 100 * explorer-slot ant! ] when )
-  move ( dup population < [ dup act one + move ] [ drop ] if )
+    over2 ticks + >u32 #u32 40 % #u32 0 = [ draw #f64 100 * explorer-slot ant! ] when
+    rot one + )
+  #c "noise seed index -- final-noise final-seed"
+  move ( dup population < [ rot drop act move ] [ drop ] if )
+
+  #c "Read shared settings and dimensions once per tick, before either pass."
+  tick-values (
+    sense-values
+    'population >sym population set  'piles >sym piles set
+    'ticks >sym tick-slot at@ set
+    'cols >sym cols set  'rows >sym rows set
+    'nest-x >sym nest-x set  'nest-y >sym nest-y set
+    'stride >sym stride-slot at@ set
+    'strength >sym strength-slot at@ #f64 100 / set
+    'turn-angle >sym turn-slot at@ pi * #f64 180 / set
+    'noise >sym #f64 0.8 memory-slot at@ #f64 0.006 * - set
+    'gain >sym #f64 0.62 memory-slot at@ #f64 0.004 * - set )
   tick (
+    tick-values enter
     zero observe
     trail cells one evaporation-slot at@ #f64 0.0005 * - scale!
-    zero move compact-food ticks one + tick-slot at! )
+    noise-slot at@ seed-slot at@ >u32 zero move
+    >f64 seed-slot at! noise-slot at!
+    compact-food ticks one + tick-slot at!
+    leave )
 } enter

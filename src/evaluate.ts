@@ -1,7 +1,8 @@
 import type { VM } from "../wat/runtime.js";
 import { attachDebugger } from "./debug";
 import type { Frame } from "./beats/score";
-import { unpack, type Sap } from "./sap";
+import type { Drawing } from "./plot/drawing";
+import { unpack } from "./sap";
 import ProgramWorker from "./worker.ts?worker";
 
 export { unpack };
@@ -9,23 +10,21 @@ export { unpack };
 // Only shipped code runs on the main thread. Send drafts and URL inputs
 // to the VM as inert JSON, separate from the word that handles them.
 export function createController(vm: VM, stork: string, workspace: string) {
-  vm.recv(0, 0, stork);
-  vm.recv(0, 0, workspace);
-  return function run<T>(word: string, data: object = {}): T {
+  vm.recv(0, 0, stork + "\n" + workspace);
+  return function run<T>(word: string, data: object = {}, drain = false): T {
     // A textarea selection can split a surrogate pair. Replace just the
     // unpaired halves before sending a UTF-8 string to the JSON reader.
-    const json = JSON.stringify(data, (_, v) => typeof v === "string" ? v.replace(/[\uD800-\uDFFF]/gu, "�") : v);
-    vm.recv(0, 0, "clear-data");
-    vm.recvJSON(0, json);
-    vm.recv(0, 0, word);
-    vm.advance(0, 500000);
-    const [status, error, stack] = JSON.parse(vm.result(0)!);
+    let json = JSON.stringify(data);
+    if (/\\ud[89a-f]/i.test(json)) {
+      json = JSON.stringify(data, (_, v) => typeof v === "string" ? v.replace(/[\uD800-\uDFFF]/gu, "�") : v);
+    }
+    const [status, error, stack] = JSON.parse(vm.runJSON(word, json, 500000, drain)!);
     if (status[1] !== "HALT") throw Error(error[1] || "Workspace instruction limit.");
-    return (stack[1] && unpack(stack[1])) as T;
+    return (drain ? unpack(stack) : stack[1] && unpack(stack[1])) as T;
   };
 }
 
-type Reply = { id: number; stack?: Sap; frame?: Frame; index?: number; error?: string };
+type Reply = { id: number; drawing?: Drawing; frame?: Frame; index?: number; error?: string };
 
 // Each page evaluates edits in its own worker, keeping the VM for inspection.
 export function createEvaluator(mode: "beats" | "plot", reader?: [string, string]) {

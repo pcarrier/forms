@@ -47,12 +47,13 @@ export function notebook(call: <T>(word: string, data?: object) => T, audio: Aud
   const view = (word: string, fields: object) => element(call<View>(word, fields)) as HTMLElement;
   const firstLine = (s: string) => s.split(/\r?\n/, 1)[0];
 
-  function addPhrase(index: number, name: string, text: string, run: () => void, definition: boolean) {
-    const box = view("block-view", { name, definition, firstLine: firstLine(text) });
+  function addPhrase(index: number, text: string, block: View, run: () => void) {
+    const box = element(block) as HTMLElement;
     const input = box.querySelector("textarea")!;
     const container = input.parentElement!;
     const fold = box.querySelector<HTMLButtonElement>(".fold");
     box.querySelector<HTMLButtonElement>(".eval")!.onclick = run;
+    if (fold) fold.textContent = firstLine(text);
     input.value = text;
     score.append(box);
 

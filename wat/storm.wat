@@ -625,7 +625,7 @@
   i32.const 0 global.set $request
   local.get $slot local.get $steps call $advance
   global.get $request)
-(func (export "recv") (param $slot i32) (param $mode i32) (param $p i32) (param $n i32)
+(func $recv (export "recv") (param $slot i32) (param $mode i32) (param $p i32) (param $n i32)
   (local $forms i32) (local $previous i32)
   local.get $slot if return end
   local.get $mode i32.const 1 i32.gt_u if (@fail "unknown input type") return end
@@ -640,7 +640,7 @@
   else global.get $stream local.get $forms call $vextend end)
 ;; Queue a single literal. JSON cannot introduce symbols, tags or opcodes.
 ;; As with recv, a successful read leaves any earlier fault in place.
-(func (export "recvJSON") (param $slot i32) (param $p i32) (param $n i32)
+(func $recvJSON (export "recvJSON") (param $slot i32) (param $p i32) (param $n i32)
   (local $input i32) (local $previous i32)
   local.get $slot if return end
   global.get $status local.set $previous
@@ -654,7 +654,24 @@
   call $checkHeap call $snapshot)
 (func (export "result") (param $slot i32) (result i32)
   local.get $slot if i32.const 0 return end
-  call $checkHeap call $result)
+  call $checkHeap global.get $data call $result)
+;; A synchronous call starts with fresh data and keeps the loaded scopes.
+;; Parse the literal and the program separately, even when either is empty.
+(func (export "runJSON") (param $p i32) (param $n i32) (param $code i32) (param $len i32)
+    (param $steps i32) (param $drain i32) (result i32)
+  global.get $data i32.const 0 call $setLen
+  i32.const 0 local.get $p local.get $n call $recvJSON
+  global.get $status i32.const 1 i32.ne if
+    i32.const 0 i32.const 0 local.get $code local.get $len call $recv
+    i32.const 0 local.get $steps call $advance
+  end
+  call $checkHeap
+  local.get $drain if
+    global.get $commands i32.eqz if i32.const 0 return end
+    global.get $commands call $result
+    global.get $commands i32.const 0 call $setLen return
+  end
+  global.get $data call $result)
 (func (export "canvasInput") (param $p i32) (param $n i32)
   (local $input i32)
   global.get $binding i32.const 2 i32.ne if (@fail "canvas disabled") return end

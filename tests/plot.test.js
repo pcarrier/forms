@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { createController, unpack } from "../src/evaluate";
+import { drawing } from "../src/plot/drawing";
 import { runtime, stork } from "../wat/harness.mjs";
 
 const source = name => readFileSync("src/plot/" + name + ".stor", "utf8").trim();
@@ -182,4 +183,36 @@ test("a stale reply runs only the latest draft and failures preserve the last dr
   expect(huge.at(-1)).toEqual(["status", "Check code", "Use up to 4 KiB of Form code.", true, false]);
   expect(command(huge, "render")).toBeUndefined();
   expect(send("toggle", { time: 0 })).toEqual([["trace", 0, 280, true, false, "0 / 280", "Pause"]]);
+});
+
+test("the worker packs a seekable path and rejects malformed drawing data", async () => {
+  const { vm, recv, advance } = await runtime();
+  recv(`${stork}\n${files.pen} #u8 1 forward #f64 90 turn #u8 2 forward [ ]`);
+  advance();
+  const [, , stack] = JSON.parse(vm.result(0));
+  const { path, offsets, controls } = drawing(stack);
+  expect(path).toBe("M0 0L0 -10000M0 -10000L20000 -10000");
+  expect(path.slice(0, offsets[0])).toBe("");
+  expect(path.slice(offsets[0], offsets[1])).toBe("M0 0L0 -10000");
+  expect(path.slice(offsets[1], offsets[2])).toBe("M0 -10000L20000 -10000");
+  expect(controls).toEqual([]);
+  const [, lines, pen] = stack;
+  expect(() => drawing([11, [11], pen, [11]])).toThrow("Use forward");
+  expect(() => drawing([11, [11, [9, "M1 2L3 4Z"]], pen, [11]])).toThrow("Expected a line");
+  expect(() => drawing([11, lines, [11, [48, "nan"], ...pen.slice(2)], [11]])).toThrow("Leave just");
+  expect(() => drawing([11, lines, pen, [11, [11]]])).toThrow("Invalid sliders");
+});
+
+test("the gallery fits a batch of thumbnails in order without changing the main drawing", async () => {
+  const { vm } = await runtime();
+  const run = createController(vm, stork, source("workspace"));
+  run("init", { ...files, stork });
+  const point = { x: 4, y: -3, width: 0, height: 0, small: true };
+  const wide = { x: -1, y: 1, width: 50, height: 0, small: true };
+  const main = run("fit", { ...wide, small: false });
+  expect(main).toHaveLength(7);
+  const batch = run("fit-gallery", [point, wide]);
+  expect(batch).toEqual([run("fit", point), run("fit", wide)]);
+  expect(batch.map(row => row.length)).toEqual([2, 2]);
+  expect(run("fit", { ...wide, small: false })).toEqual(main);
 });

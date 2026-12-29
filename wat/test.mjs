@@ -425,6 +425,30 @@ test("Life responds to playback controls and keeps all four corners distinct on 
     [[0, 0], [0, 24552], [24552, 0], [24552, 24552]]);
 });
 
+test("Life distinguishes an isolated cell from an empty cell with eight neighbors", async () => {
+  const vm = await runtime();
+  vm.bootstrap();
+  vm.canvas();
+  vm.enableJS(1);
+  vm.recv(life);
+  vm.frame();
+  vm.event(["clear"]);
+  vm.frame();
+  // At the default scale all cell coordinates are multiples of four.
+  for (const x of [4, 8, 12]) {
+    for (const y of [4, 8, 12]) {
+      if (x === 8 && y === 8) continue;
+      vm.event(["click", x, y]);
+      vm.frame();
+    }
+  }
+  vm.event(["click", 40, 40]);
+  const [status, error, { rects }] = JSON.parse(vm.frame());
+  assert.equal(status, "YIELDED", error);
+  assert(!rects.some(([x, y]) => x === 8 && y === 8));
+  assert.deepEqual(rects.find(([x, y]) => x === 40 && y === 40), [40, 40, 3, 3, "#ffff00"]);
+});
+
 test("lookup checks collisions and inherited keys across scope edits", async () => {
   // x and s33 share a summary bit. y and s75 use bits 0 and 31.
   const vm = await runtime();
@@ -567,4 +591,32 @@ test("single stepping a warmed word exposes the original quotation and primitive
   assert.deepEqual(vm.snapshot()[7], [11, [0, "6", [19, "66"]]]);
   vm.advance();
   assert.deepEqual(vm.snapshot()[6], [11, [19, "12"]]);
+});
+
+test("runJSON keeps code and data separate and reuses the loaded vocabulary", async () => {
+  const { vm } = await runtime();
+  vm.recv(0, 0, "{ extract ( 'draft %31 ) } %8");
+  const run = (value, word = "extract") => JSON.parse(vm.runJSON(word, JSON.stringify({ draft: value }), 100));
+  const result = text => [[9, "HALT"], [1], [11, [9, text]]];
+  for (const text of ["%7 } [", "🐜".repeat(15000), "a".repeat(70000), "x"]) {
+    assert.deepEqual(run(text), result(text));
+    vm.collect();
+  }
+  assert.deepEqual(run("界", " ".repeat(2048) + "extract"), result("界"));
+  assert.deepEqual(JSON.parse(vm.runJSON("never-run", "{} false", 100)),
+    [[9, "FAULT"], [9, "trailing JSON data"], [11]]);
+  vm.deFault(0);
+  assert.deepEqual(run("ok"), result("ok"));
+});
+
+test("runJSON honors the step limit and drains a command batch only on request", async () => {
+  const { vm } = await runtime();
+  vm.bindCommands(["record"]);
+  assert.deepEqual(JSON.parse(vm.runJSON("record", "[1]", 1)), [[9, "RUNNING"], [1], [11, [11, [32, "1"]]]]);
+  vm.advance(0, -1);
+  assert.equal(vm.status(), 2);
+  assert.deepEqual(JSON.parse(vm.runJSON("record", "[2]", 10, true)), [
+    [9, "HALT"], [1], [11, [11, [19, "0"], [32, "1"]], [11, [19, "0"], [32, "2"]]],
+  ]);
+  assert.equal(vm.takeCommands(), "[11]");
 });

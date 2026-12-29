@@ -11,6 +11,9 @@ export interface VM {
   status(): number;
   recv(slot: number, mode: number, text: string): void;
   recvJSON(slot: number, text: string): void;
+  /** Clear data, queue one JSON literal then trusted code, and return [status, error, data].
+   * With drain, return the command batch in place of data and consume it. */
+  runJSON(program: string, json: string, steps: number, drain?: boolean): string | null;
   advance(slot: number, steps: number): string | null;
   displayVM(slot: number): string | null;
   result(slot: number): string | null;

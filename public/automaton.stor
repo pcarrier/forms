@@ -11,16 +11,18 @@
              #u8 1 - swap row over2 >> #u64 1 & [ " " "█" ] swap get + swap
            ] while drop )
     #c "Each three-bit neighborhood selects one bit of the rule."
-    evolve ( #u64 0 width
+    evolve ( { } 'shifted >sym row #u8 1 << set enter
+             #u64 0 width
              [ dup #u8 0 > ] [
                #u8 1 - swap #u8 1 <<
-               row #u8 1 << over2 >> #u64 7 & rule eval | swap
-             ] while drop ) }
+               shifted over2 >> #u64 7 & rule eval | swap
+             ] while drop leave ) }
   enter
     rows "" seed rows #u8 1 - <<
     [ over2 #u8 0 > ] [
       { } swap 'row >sym swap set enter
-        line + "\n" + swap #u8 1 - swap evolve
+        line + "\n" + swap #u8 1 - swap
+        over #u8 0 > [ evolve ] [ #u64 0 ] if
       leave
     ] while drop nip
   leave leave

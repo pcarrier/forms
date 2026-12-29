@@ -23,17 +23,19 @@ function App({ worker }: { worker: Worker }) {
     setStorm(state);
   };
 
+  const validBatch = Number.isInteger(ipf) && ipf >= 1 && ipf <= 0x7fffffff;
+
   // Schedule one batch per snapshot so a slow worker can't accumulate frames.
   useEffect(() => {
     if (!running || batchPending.current || !canAdvance(storm)) return;
     // Wasm takes a signed 32-bit count. A negative count runs without a limit.
-    if (!Number.isInteger(ipf) || ipf < 1 || ipf > 0x7fffffff) return;
+    if (!validBatch) return;
     const frame = requestAnimationFrame(() => {
       batchPending.current = true;
       worker.postMessage([0, [-1, ipf], [-2]]);
     });
     return () => cancelAnimationFrame(frame);
-  }, [running, ipf, storm, worker]);
+  }, [running, ipf, validBatch, storm, worker]);
 
   return (
     <>
@@ -45,7 +47,11 @@ function App({ worker }: { worker: Worker }) {
           setLogs([...logs, streamIn]);
           logsEl.current!.scrollTop = logsEl.current!.scrollHeight;
           setRunning(runImmediately);
-          worker.postMessage([0, [tuck, streamIn], [-2]]);
+          // Fold the first batch into submission. Stepping still shows the
+          // complete, unevaluated stream when run immediately is unchecked.
+          const run = runImmediately && validBatch;
+          batchPending.current = run;
+          worker.postMessage([0, [tuck, streamIn], ...(run ? [[-1, ipf]] : []), [-2]]);
         }}
       >
         <div id="logs" ref={logsEl}>

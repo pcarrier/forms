@@ -29,9 +29,7 @@ async function render() {
   const ws = await editor();
   return (code, bar = 0, extra = [], inspecting = false, settings = {}) => {
     const lines = [...prelude, ...code.split(/\n\n+/), ...extra];
-    vm.deFault();
-    vm.recv("[ [ ] [ ] [ ] ] %12", 1);
-    vm.advance(2);
+    vm.vm.init();
     vm.recv(ws.call("compile", { lines, bar, inspecting, ...settings }));
     vm.advance(500000);
     const result = vm.vm.result(0);
@@ -52,9 +50,9 @@ const command = (commands, name) => commands.find(([type]) => type === name)?.sl
 function page(commands) {
   const [name, rows] = command(commands, "page");
   const lines = [];
-  rows.forEach(([index, label, text, fold], i) => {
-    expect(label).toBe("Block " + (i + 1));
-    expect(fold).toBe(index < prelude.length);
+  rows.forEach(([index, text, view], i) => {
+    expect(view[2][1]).toContain("Run Block " + (i + 1));
+    expect(view[3][1].includes("fold")).toBe(index < prelude.length);
     lines[index] = text;
   });
   return { name, rows, lines };
@@ -813,8 +811,7 @@ test("the trusted score reader rejects cycles even when an edit replaces both ma
 test("each collapsed block previews its literal first line, including unfinished code", async () => {
   const ws = await editor();
   for (const firstLine of ['#c "Grooves and arpeggios"', '  #u32 2', '{', '"unfinished', '']) {
-    const view = ws.call("block-view", { name: "Block 4", definition: true, firstLine });
-    expect(view[3][2]).toBe(firstLine);
+    expect(ws.call("fold-text", { open: true, firstLine })).toBe("collapse");
     expect(ws.call("fold-text", { open: false, firstLine })).toBe(firstLine);
   }
 });

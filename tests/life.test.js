@@ -9,11 +9,10 @@ beforeAll(async () => {
   files = new Map(output.map((file) => [file.fileName, file]));
 });
 
-test("the homepage reports raw and Brotli sizes for the emitted WebAssembly module", () => {
+test("the homepage reports only the exact Brotli byte count for the emitted WebAssembly module", () => {
   const modules = [...files.keys()].filter((path) => path.endsWith(".wasm"));
   expect(modules).toEqual([expect.stringMatching(/^assets\/storm-.*\.wasm$/)]);
   const wasm = files.get(modules[0]).source;
-  const bytes = wasm.byteLength;
   const compressed = Math.min(...[16, 22].flatMap(window =>
     [z.BROTLI_MODE_GENERIC, z.BROTLI_MODE_TEXT, z.BROTLI_MODE_FONT].map(mode =>
       brotliCompressSync(wasm, { params: {
@@ -21,10 +20,8 @@ test("the homepage reports raw and Brotli sizes for the emitted WebAssembly modu
       } }).byteLength)));
   expect(compressed).toBeLessThan(8 * 1024);
   const home = files.get("index.html").source;
-  expect(home).toContain(`${bytes.toLocaleString("en-US")} bytes uncompressed`);
-  expect(home).toContain(`${(bytes / 1000).toFixed(1)}&nbsp;kB`);
-  expect(home).toContain(`${compressed.toLocaleString("en-US")} bytes with Brotli`);
-  expect(home).toContain(`${(compressed / 1000).toFixed(1)}&nbsp;kB</span> with Brotli`);
+  expect(home).toContain(`The WebAssembly module is ${compressed.toLocaleString("en-US")} bytes with Brotli.`);
+  expect(home).not.toContain("bytes uncompressed");
 });
 
 function sources(html) {

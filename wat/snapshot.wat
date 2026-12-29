@@ -166,12 +166,12 @@
 
 ;; A host evaluating a word only needs [status, error, data]. Leave the
 ;; debugger's saved context identities alone, even when scopes changed.
-(func $result (result i32)
+(func $result (param $values i32) (result i32)
   (local $out i32)
   (call $byte (local.tee $out (call $buffer)) (i32.const 91))
   (call $ioSap (local.get $out) (call $ioStatus))
   (call $ioSapItem (local.get $out) (call $ioFault))
-  (call $ioSapItem (local.get $out) (global.get $data))
+  (call $ioSapItem (local.get $out) (local.get $values))
   (call $byte (local.get $out) (i32.const 93))
   (local.get $out))
 

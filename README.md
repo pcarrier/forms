@@ -106,7 +106,9 @@ doubling it with each fold, then draws the curve with one `eval`.
 The [pen library](src/plot/pen.stor) calculates rotations and emits SVG
 path segments in a worker with browser bindings disabled. The
 [workspace](src/plot/workspace.stor) keeps a draft per example, fits the
-drawing, controls playback and prepares shared links. Edits run live with
+drawing, controls playback and prepares shared links. The worker validates
+and joins the strokes into one path and transfers offsets for seeking. The
+workspace fits all the gallery thumbnails in one call. Edits run live with
 limits of 4 KiB and 2,147,483,647 VM instructions per sketch. The browser
 stops an unresponsive drawing worker after two minutes. A failed edit leaves the
 last drawing visible. **Reset** restores the selected example.
@@ -169,6 +171,8 @@ ant records, food and grids. It binds [field operations](src/ants/fields.ts)
 and [grid queries](src/ants/grid.ts) only to the colony VM. One
 [`scan` call](src/ants/world.ts) per ant finds the closest visible food,
 samples scent in three directions and checks for an obstacle ahead.
+The colony reads shared settings once per tick and carries the random
+seed and steering noise on the STORM stack between actions.
 The worker also builds the waypoint map and resamples walls and scent
 when the map changes size. The browser
 sends input and timing changes to the worker and draws snapshots as
@@ -416,10 +420,11 @@ limit counts the UTF-8 bytes in the blocks before the workspace quotes them.
 The music worker evaluates each edit with browser bindings disabled.
 The debugger shows this instance. An isolated instance of the same STORM
 module runs the [score reader](src/beats/score.stor) to check the timing,
-previews and audio graph. The worker passes the result directly to
-`recvJSON` as inert data, so JavaScript can skip decoding and re-encoding
-the whole score. The workspace switches to a successful edit at the next
-bar. If an edit fails, the last good program keeps playing.
+previews and audio graph. The worker passes the result to the reader
+as inert JSON alongside the block count and inspection flag. JavaScript
+can skip decoding and re-encoding the whole score. The workspace switches
+to a successful edit at the next bar. If an edit fails, the last good
+program keeps playing.
 
 Edit `master-nodes` in [sound.stor](src/beats/sound.stor) to change the
 mix. For example, send `'clip` to `'reverb` and `'reverb` to `'speakers`
@@ -431,8 +436,9 @@ feeds an analyser. The workspace uses the spectrum and audio clock to
 draw the SVG meters and highlight the current syllable.
 The [session](src/beats/session.ts) assigns these words consecutive
 opcodes starting at `%128` with `bindCommands`. Each takes a vector of
-arguments. The [Web Audio adapter](src/synth.ts) drains the batch with
-`takeCommands` and schedules it against the audio clock.
+arguments. The session requests the whole batch as the result of the
+workspace call. The [Web Audio adapter](src/synth.ts) schedules it
+against the audio clock.
 
 Expand the blocks below the instruments to edit the words used by the music.
 These definitions run first. A folded block shows its first line of code.
@@ -442,10 +448,12 @@ Expand **Runtime** for the worker and VM.
 
 ### How Life advances
 
-Each live cell stores the nine positions in its wrapping 3 × 3 square.
-Life counts how often each position occurs. This includes the center cell,
-so a live cell survives at totals of 3 or 4, and an empty cell is born at 3.
-Survivors reuse their squares. The same pass draws the three colors and
+Each live cell stores its eight wrapping neighbors once and its own position
+eight times. A single `frequencies` pass gives empty cells a score from 0 to 8
+and live cells a score from 8 to 16. The rules table marks births at 3 and
+survivors at 10 or 11. Only a score of 8 needs a membership check to tell
+an isolated live cell from an empty cell surrounded by eight neighbors.
+Survivors reuse their lists. The same pass draws the three colors and
 builds the next board. The rules and rendering decisions are in [life.stor](public/life.stor).
 
 The kernel provides these general operations for [stork](src/stork.stor).
@@ -477,18 +485,25 @@ copying the input or the growing result at every step.
 The [build script](wat/build.mjs) combines the WAT files into `wasm/storm.wat`
 and packs UTF-8 literals into one data segment. Short strings can share
 storage with longer strings. Binaryen assembles `wasm/storm.wasm` with
-debug names for `pnpm dev` and optimizes for speed with `wasm-opt -O3` for
-production and tests. The homepage reports the Wasm module's
-raw size and the smallest Brotli result from all three modes at quality 11
-with 64 KiB and 4 MiB windows. Both sizes use decimal kB. Hover over
-either number to see the exact byte count. The site tests check that all
-pages share one Wasm module and that it stays under 8 KiB with Brotli.
+debug names for `pnpm dev` and uses `wasm-opt -O3` with limited inlining and
+local coalescing for production and tests. The homepage shows the exact
+Brotli byte count for the smallest result across all three modes at quality
+11 with 64 KiB and 4 MiB windows. The site tests check that all pages
+share one Wasm module and that it stays under 8 KiB with Brotli.
 
 Each worker owns a VM with a [moving heap](wat/heap.wat), [Form values](wat/form.wat), the
 [STOR and JSON readers](wat/stor.wat), [numeric primitives](wat/numeric.wat)
 and [SAP snapshots](wat/snapshot.wat). The [JavaScript host](wat/runtime.js)
 transfers UTF-8 data, forwards script requests, and provides floating-point
 parsing, formatting and exponentiation.
+
+The [workspace controllers](src/evaluate.ts) use
+`vm.runJSON(program, json, steps, drain)` to clear the data stack, queue
+one JSON value followed by trusted code, run up to the step limit and get
+`[status, error, data]` in one call. Loaded definitions persist. With
+`drain` enabled, the call returns and consumes the queued commands in
+place of the data stack. Programs and input have separate scratch buffers
+in the first Wasm memory page. Larger inputs use the heap.
 
 Each instance can bind one host vocabulary until `init()` resets it.
 Fetch, canvas, batched commands and synchronous functions all use

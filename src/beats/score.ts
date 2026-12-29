@@ -38,17 +38,12 @@ export function createReader(vm: VM, stork: string, reader: string) {
   return (result: string, count: number, inspecting = false): Frame => {
     if (!ready) {
       vm.init();
-      vm.recv(0, 0, stork);
-      vm.recv(0, 0, reader);
-    } else vm.recv(0, 0, "clear-data");
+      vm.recv(0, 0, stork + "\n" + reader);
+    }
     ready = false;
-    // The producer's result is [status, error, stack]. Pass that JSON directly
-    // to the isolated reader and attach only the stack to the metadata.
-    vm.recvJSON(0, JSON.stringify({ count, inspecting }));
-    vm.recvJSON(0, result);
-    vm.recv(0, 0, "#u8 2 get 'stack swap set read-frame");
-    vm.advance(0, 4000000);
-    const [status, error, data] = JSON.parse(vm.result(0)!);
+    // The result is already JSON. Pass it to the reader without a JS round trip.
+    const input = `[${count},${inspecting},${result}]`;
+    const [status, error, data] = JSON.parse(vm.runJSON("read-frame", input, 4000000)!);
     if (status[1] !== "HALT") throw new Fault(Number(data[1]?.[1]) || 1, error[1] || "Score too complex.");
     const { spectrum, ...frame } = unpack(data[1], true) as Frame & { spectrum: Plot["spectrum"] };
     for (const result of frame.results) if (result.plot) result.plot.spectrum = spectrum;

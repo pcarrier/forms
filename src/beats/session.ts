@@ -1,4 +1,4 @@
-import { createController, createEvaluator, unpack } from "../evaluate";
+import { createController, createEvaluator } from "../evaluate";
 import type { VM } from "../../wat/runtime.js";
 import type { Frame } from "./score";
 
@@ -15,8 +15,7 @@ export function createWorkspace(vm: VM, workspace: string, setup: string[], piec
       return run("handle", { event, ...input });
     },
     audio<T>(word: string, input: object): T {
-      call(word, input);
-      return unpack(JSON.parse(vm.takeCommands()!)) as T;
+      return run("editor-input " + word + " leave", input, true);
     },
   };
 }

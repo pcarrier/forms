@@ -32,17 +32,17 @@ const { addPhrase, display, meters, tap, stopMeters, sliders } = notebookView(wo
   (key, value) => dispatch("slider", { key, value }));
 const player = createPlayer(workspace.audio, now => dispatch("tick", { now }), highlight, workspace.call("player-settings"), tap);
 
-type Row = [index: number, name: string, text: string, folded: boolean];
+type Row = [index: number, text: string, block: View];
 type Command =
-  | ["page", string, Row[]] | ["add", number, string] | ["changed", number, boolean] | ["dirty", ...boolean[]]
+  | ["page", string, Row[]] | ["add", Row] | ["changed", number, boolean] | ["dirty", ...boolean[]]
   | ["status", string, string] | ["text", string, string] | ["enabled", string, boolean] | ["playing", boolean]
   | ["render", number, number, boolean, string] | ["present"] | ["queue"] | ["advance", boolean] | ["hits", [number, number][]]
   | ["paint", ...number[]] | ["inspect", number] | ["error", number, string]
   | ["meters", ...View[]] | ["hidden", string, boolean] | ["sliders", [number, View[]][]]
   | ["start"] | ["stop"] | ["volume", number] | ["share", [string, string][]];
 
-function append(index: number, name: string, text = "", folded = false) {
-  const input = addPhrase(index, name, text, () => runBlock(index), folded);
+function append([index, text, block]: Row) {
+  const input = addPhrase(index, text, block, () => runBlock(index));
   input.oninput = () => dispatch("input", { index, value: input.value });
   return input;
 }
@@ -75,9 +75,9 @@ function dispatch(event: string, input: object = {}, frame?: Frame): void {
       case "page":
         for (const button of buttons) button.setAttribute("aria-pressed", String(button.textContent === cmd[1]));
         clearNotebook();
-        for (const row of cmd[2]) append(...row);
+        for (const row of cmd[2]) append(row);
         break;
-      case "add": append(cmd[1], cmd[2]).focus(); break;
+      case "add": append(cmd[1]).focus(); break;
       case "changed": rows[cmd[1]].box.classList.toggle("dirty", cmd[2]); break;
       case "dirty": rows.forEach(({ box }, i) => box.classList.toggle("dirty", cmd[i + 1] === true)); break;
       case "status":

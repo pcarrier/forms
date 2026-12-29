@@ -169,27 +169,34 @@
   #c "Use flat indices as keys. Wrap rows and columns independently."
   west  ( cols /% cols + #u32 1 - cols % swap cols * + )
   east  ( cols /% #u32 1 + cols % swap cols * + )
-  north ( up + count % )
-  south ( cols + count % )
   alive ( board swap has )
 
-  #c "Store the 3 by 3 square with each live cell. Survivors reuse it."
-  column ( swap over north rpush over south rpush swap rpush )
-  square ( [ ] over west column over east column swap column )
+  #c "Count each neighbor once and the live center eight times. The 16
+      entries fit in one square's existing vector capacity. Survivors reuse it."
+  column (
+    swap over up + count % rpush over cols + count % rpush swap rpush
+  )
+  square (
+    [ ] over west column over east column over column
+    over rpush over rpush over rpush
+    over rpush over rpush over rpush swap rpush
+  )
   insert ( dup square set )
 
-  #c "Index by the current state and the number of live cells in the square."
-  #c "A live center counts itself, so totals 3 and 4 mean 2 and 3 neighbors."
+  #c "Empty cells score 0..8, live cells 8..16. Only 8 needs a board
+      lookup: draw an isolated live cell yellow but skip an empty center."
   rules [
-    [ drop drop drop born drop drop drop drop drop drop ]
-    [ die  die  die  stay stay die  die  die  die  die  ]
+    drop drop drop born drop drop drop drop
+    isolated
+    die stay stay die die die die die
   ]
-  born ( "#5599ff" over paint insert )
-  stay ( "#ffffff" over paint board over get set )
-  die  ( "#ffff00" swap paint )
+  isolated ( board over has [ die ] [ drop ] if )
+  born ( dup bounds "#5599ff" canvas-rect insert )
+  stay ( dup bounds "#ffffff" canvas-rect board over get set )
+  die  ( bounds "#ffff00" canvas-rect )
   evolve (
-    [ ] board [ nip + ] each-kv frequencies
-    { } swap [ rules board #u8 3 pick has get swap get eval ] each-kv
+    [ ] board [ swap drop + ] each-kv frequencies
+    { } swap [ rules swap get eval ] each-kv
   )
 
   #c "Compile the background and grid once per resize or zoom."
@@ -208,11 +215,8 @@
       ] while drop
     ] when
   )
-  #c "Paint one cell given a color and a flat index."
-  paint (
-    cols /% scale * swap scale * side side
-    #u8 4 pick canvas-rect drop
-  )
+  #c "Compute x, y, width and height from a flat index."
+  bounds ( cols /% scale * swap scale * side dup )
   draw (
     grid evolve
     "population" board size >str canvas-label

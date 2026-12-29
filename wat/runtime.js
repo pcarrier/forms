@@ -105,7 +105,14 @@ export default async function createVM(bytes, post = js => self.postMessage({ js
   const vm = instance.exports;
   vm.init();
 
-  function write(text) {
+  // Receivers consume their input synchronously. Above the F64 arguments,
+  // reserve 2 KiB for the program and the rest of page zero for input.
+  function write(text, start = 8192, end = 65536) {
+    if (text.length <= end - start) {
+      const room = new Uint8Array(vm.memory.buffer, start, end - start);
+      const { read, written } = encoder.encodeInto(text, room);
+      if (read === text.length) return [start, written];
+    }
     // ASCII occupies exactly one byte per code unit. Encode straight into Wasm.
     if (!/[^\x00-\x7f]/.test(text)) {
       const ptr = vm.alloc(text.length);
@@ -156,6 +163,11 @@ export default async function createVM(bytes, post = js => self.postMessage({ js
     status: vm.status,
     recv: (slot, mode, text) => vm.recv(slot, mode, ...write(text)),
     recvJSON: (slot, text) => vm.recvJSON(slot, ...write(text)),
+    runJSON(program, json, steps, drain = false) {
+      const [input, size] = write(json);
+      const [code, length] = write(program, 6144, 8192);
+      return readForm(vm.runJSON(input, size, code, length, steps, drain));
+    },
     advance: (slot, steps) => readForm(vm.advance(slot, steps)),
     displayVM: slot => readForm(vm.displayVM(slot)),
     result: slot => readForm(vm.result(slot)),

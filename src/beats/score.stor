@@ -358,10 +358,10 @@
   scale ( inspecting [ #u ] [ last-scale #u8 1 get ] if )
   #c "The bottom stack entry identifies the block to highlight on a fault."
   read-frame (
-    fields
-    #i32 1
-    { } 'stack >sym 'stack at #i32 3 list set 'count >sym 'count at >i32 set
-        'inspecting >sym 'inspecting at set enter
+    #c "Input is [count, inspecting, [status, error, stack]]."
+    fields #i32 1
+    { } 'stack >sym #u8 2 at #u8 2 get #i32 3 list set
+        'count >sym #u8 0 at >i32 set 'inspecting >sym #u8 1 at set enter
     { } 'outputs >sym stack #u8 0 get #i32 62 list set
         'plan >sym stack #u8 1 get #i32 7 list set enter
     outputs size #i32 2 + count = ! [ "Incomplete notebook result." fault ] when

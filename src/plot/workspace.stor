@@ -194,12 +194,14 @@
     { } 'span >sym w ratio / h larger #f64 1 larger #f64 1.12 * set enter
     [ ] cx span ratio * #f64 2 / - >str " " +
         cy span #f64 2 / - >str + " " + span ratio * >str + " " + span >str + rpush
-        #c "Thin dense paths as their linear resolution increases."
-        span small [ #f64 0.012 ] [
-          #f64 0.0027 total >f64 #f64 8192 / #f64 1 larger #f64 0.5 ^ /
-        ] if * rpush
-        span #f64 0.008 * rpush
-        cx span #f64 0.25 * - rpush cy span #f64 0.44 * - rpush
-        cx span #f64 0.25 * + rpush cy span #f64 0.44 * + rpush
+    #c "Thumbnails need only their view box and stroke width."
+    small [ span #f64 0.012 * rpush ] [
+      #c "Thin dense paths as their linear resolution increases."
+      span #f64 0.0027 total >f64 #f64 8192 / #f64 1 larger #f64 0.5 ^ / * rpush
+      span #f64 0.008 * rpush
+      cx span #f64 0.25 * - rpush cy span #f64 0.44 * - rpush
+      cx span #f64 0.25 * + rpush cy span #f64 0.44 * + rpush
+    ] if
     leave leave leave leave )
+  fit-gallery ( [ fit ] map )
 } enter

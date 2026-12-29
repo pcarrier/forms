@@ -14,9 +14,7 @@ export function prepare(vm: VM, stork: string, source: string, mask: number) {
   if (new TextEncoder().encode(source).length > MAX_SOURCE) throw Error("Use up to 4 KiB of Form code.");
   if (source.includes("\0")) throw Error("Remove the null character from the program.");
   const inputs = sensors.map((word, i) => word + (mask & (1 << i) ? " #t" : " #f")).join(" ");
-  vm.deFault(0);
-  vm.recv(0, 1, "[ [ ] [ ] [ ] ] %12");
-  vm.advance(0, 2);
+  vm.init();
   vm.recv(0, 0, `${stork}\n{ ${vocabulary} } %8 { ${inputs} } %8`);
   vm.advance(0, -1);
   vm.deFault(0); // Mark the VM running again after the bootstrap halted.

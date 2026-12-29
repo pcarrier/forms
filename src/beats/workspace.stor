@@ -19,11 +19,14 @@
       [ dup setup-count piece-count + < ] [ setup-count - ]
     ] cond )
   block-name ( "Block " swap #u32 1 + >str + )
-  layout (
-    [ ] count [
-      [ ] i slot-at rpush i block-name rpush
-          lines i slot-at get rpush i slot-at setup-count < rpush rpush
-    ] each-index )
+  #c "Build the whole notebook in the same response as the page change.
+      Given a slot and display index, return its slot, draft and view."
+  editor-row (
+    { } swap block-name 'name >sym swap set
+        'definition >sym over2 setup-count < set enter
+    dup lines swap "" get-or [ ] swap lpush swap lpush
+    block-view rpush leave )
+  layout ( [ ] count [ i slot-at i editor-row rpush ] each-index )
   block-key ( i setup-count < [ "d" i ] [ "p" i setup-count - ] if >str + )
   #c "Use the same sparse edits for URL fragments and for unsaved drafts."
   edits (
@@ -253,7 +256,7 @@
     [ route link = ! [ open-link ] when ] with-state )
   add-block (
     count max-blocks < [
-      [ "add" ] count rpush count block-name rpush rpush
+      [ "add" ] count count editor-row rpush rpush
       lines "" rpush 'lines put controls
     ] when )
   #c "Only advance once a complete, validated bar is available."
@@ -462,7 +465,7 @@
         "Run " name + rpush rpush "▶" rpush rpush
     definition [
       [ "button" ] [ "class" "fold" "aria-expanded" "false" "aria-label" ]
-          "Toggle " name + rpush rpush firstLine rpush rpush
+          "Toggle " name + rpush rpush rpush
     ] when
     [ "div" ] [ "class" "editor" ] closed [ [ "hidden" "" ] + ] when rpush
         [ "textarea" ] [ "autocorrect" "off" "autocapitalize" "off" "spellcheck" "false"

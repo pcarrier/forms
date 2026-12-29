@@ -1,5 +1,6 @@
 import createVM from "../wat/runtime.js";
 import { createReader, Fault } from "./beats/score";
+import { drawing } from "./plot/drawing";
 import { fetchForm } from "./fetch";
 
 type Debug = { debug: "open" | "close" | "refresh" | "step" | "run"; count?: number };
@@ -32,7 +33,6 @@ let ready = createVM().then((vm) => {
   }
 
   async function playground([slot, ...rest]: Commands) {
-    vm.enableFetch();
     for (const [fmt, payload] of rest) {
       switch (fmt) {
         case -4:
@@ -97,9 +97,7 @@ let ready = createVM().then((vm) => {
   let budget = 500000;
   let halted = true;
   function load(program: string) {
-    vm.deFault(0);
-    vm.recv(0, 1, "[ [ ] [ ] [ ] ] %12");
-    vm.advance(0, 2);
+    vm.init();
     vm.recv(0, 0, program);
   }
 
@@ -124,7 +122,9 @@ let ready = createVM().then((vm) => {
       }
       const [, error, stack] = JSON.parse(result);
       if (data.mode === "plot") {
-        self.postMessage({ id, stack, error: halted ? undefined : error[1] || "Too many instructions." });
+        if (!halted) throw Error(error[1] || "Too many instructions.");
+        const plot = drawing(stack);
+        self.postMessage({ id, drawing: plot }, { transfer: [plot.offsets.buffer] });
         return;
       }
       const index = Array.isArray(stack[1]) ? Math.min(stack[1].length + 1, data.count - 1) : 0;
@@ -150,6 +150,7 @@ let ready = createVM().then((vm) => {
       if (!response.ok) throw Error("Could not load stork.stor");
       vm.recv(0, 0, await response.text());
       vm.advance(0, -1);
+      if (Array.isArray(data)) vm.enableFetch();
       started = true;
     }
     if (Array.isArray(data)) return playground(data);

@@ -1,5 +1,6 @@
 import createVM from "../wat/runtime.js";
-import { createController, createEvaluator, unpack } from "./evaluate";
+import { createController, createEvaluator } from "./evaluate";
+import type { Drawing } from "./plot/drawing";
 import { editor, updateVocabulary } from "./beats/editor";
 import { source } from "./sources";
 
@@ -31,42 +32,39 @@ type Command =
   | ["status", string, string, boolean, boolean] | ["render", number, string] | ["draw", string]
   | ["trace", number, number, boolean, boolean, string, string] | ["share", [string, string][]];
 
-function send(event: string, data = {}, lines?: string[]) {
-  apply(run("handle", { event, ...data }), lines);
+function send(event: string, data = {}, drawing?: Drawing) {
+  apply(run("handle", { event, ...data }), drawing);
 }
 
-// The worker returns SVG strokes as data. Never insert markup from an edit.
 async function plot(id: number, program: string) {
-  const { stack, error } = await evaluate(id, program);
-  if (error || !stack) throw Error(error || "Missing drawing.");
-  const result = unpack(stack) as unknown[];
-  const [lines, cursor, controls] = result;
-  if (result.length !== 3 || !Array.isArray(lines) || !Array.isArray(cursor) ||
-      cursor.length !== 3 || !cursor.every(Number.isFinite)) {
-    throw Error("Leave just the drawing and pen on the stack.");
-  }
-  if (!lines.length) throw Error("Use forward to draw a line.");
-  if (!lines.every(s => typeof s === "string" && /^M-?\d+ -?\d+L-?\d+ -?\d+$/.test(s))) {
-    throw Error("Expected a line from forward.");
-  }
-  if (!Array.isArray(controls) || !controls.every(row => Array.isArray(row) && row.length === 7 &&
-      [row[0], row[4], row[6]].every(v => typeof v === "string") &&
-      [row[1], row[2], row[3], row[5]].every(Number.isFinite))) throw Error("Invalid sliders.");
-  return { lines, controls };
+  const { drawing, error } = await evaluate(id, program);
+  if (!drawing) throw Error(error || "Missing drawing.");
+  return drawing;
 }
 
-function fit(svg: SVGSVGElement, lines: string[]) {
-  const drawing = svg.querySelector("path")!;
-  drawing.setAttribute("d", lines.join(""));
-  const { x, y, width, height } = drawing.getBBox();
-  const [box, stroke, radius, ...ends] = run<[string, number, number, ...number[]]>(
-    "fit", { x, y, width, height, small: svg !== art });
+type Fit = [string, number, ...number[]];
+type Sample = Promise<{ svg: SVGSVGElement; d: string } | undefined>;
+
+function bounds(svg: SVGSVGElement) {
+  const { x, y, width, height } = svg.querySelector("path")!.getBBox();
+  return { x, y, width, height, small: svg !== art };
+}
+
+function fit(svg: SVGSVGElement, [box, stroke, radius, ...ends]: Fit) {
   svg.setAttribute("viewBox", box);
-  drawing.setAttribute("stroke-width", String(stroke));
+  svg.querySelector("path")!.setAttribute("stroke-width", String(stroke));
   if (svg !== art) return;
   pen.setAttribute("r", String(radius));
   const gradient = art.querySelector("linearGradient")!;
   ["x1", "y1", "x2", "y2"].forEach((key, i) => gradient.setAttribute(key, String(ends[i])));
+}
+
+// Set all paths before measuring, then ask the workspace to fit them in one pass.
+async function gallery(samples: Sample[]) {
+  const images = (await Promise.all(samples)).filter(image => image !== undefined);
+  for (const { svg, d } of images) svg.querySelector("path")!.setAttribute("d", d);
+  const sizes = run<Fit[]>("fit-gallery", images.map(({ svg }) => bounds(svg)));
+  images.forEach(({ svg }, i) => fit(svg, sizes[i]));
 }
 
 function select(group: string, key: string) {
@@ -88,9 +86,10 @@ async function copy(params: [string, string][]) {
   }
 }
 
-let strokes: string[] = [];
+let strokes: Drawing = { path: "", offsets: new Uint32Array(1), controls: [] };
 let animation = 0;
-function apply(commands: Command[], lines?: string[]) {
+function apply(commands: Command[], drawing?: Drawing) {
+  const samples: Sample[] = [];
   for (const cmd of commands) {
     switch (cmd[0]) {
       case "words": if (updateVocabulary(cmd[1])) paint(); break;
@@ -114,7 +113,10 @@ function apply(commands: Command[], lines?: string[]) {
         const svg = button.querySelector("svg")!;
         svg.setAttribute("stroke", ink);
         get("examples").append(button);
-        void plot(-get("examples").childElementCount, program).then(result => fit(svg, result.lines), () => svg.remove());
+        samples.push(plot(-get("examples").childElementCount, program).then(
+          result => ({ svg, d: result.path }),
+          () => { svg.remove(); return undefined; },
+        ));
         break;
       }
       case "page":
@@ -141,23 +143,25 @@ function apply(commands: Command[], lines?: string[]) {
       case "render": {
         const [, id, program] = cmd;
         void plot(id, program).then(
-          ({ lines, controls }) => send("resolved", { id, error: "", length: lines.length, controls }, lines),
+          result => send("resolved", { id, error: "", length: result.offsets.length - 1, controls: result.controls }, result),
           problem => send("resolved", { id, error: problem.message }),
         );
         break;
       }
       case "draw":
-        strokes = lines!;
-        fit(art, strokes);
+        strokes = drawing!;
+        path.setAttribute("d", strokes.path);
+        fit(art, run<Fit>("fit", bounds(art)));
         save.value = cmd[1];
         break;
       case "trace": {
         const [, n, total, playing, showPen, progress, label] = cmd;
-        path.setAttribute("d", strokes.slice(0, n).join(""));
+        const { path: d, offsets } = strokes;
+        if (strokes !== drawing || n !== total) path.setAttribute("d", d.slice(0, offsets[n]));
         pen.style.display = showPen ? "" : "none";
         if (showPen) {
           // Each validated stroke ends in Lx y. Avoid measuring the whole path on every frame.
-          const [x, y] = strokes[n - 1].split("L")[1].split(" ");
+          const [x, y] = d.slice(offsets[n - 1], offsets[n]).split("L")[1].split(" ");
           pen.setAttribute("cx", x);
           pen.setAttribute("cy", y);
         }
@@ -173,6 +177,7 @@ function apply(commands: Command[], lines?: string[]) {
       case "share": void copy(cmd[1]); break;
     }
   }
+  if (samples.length) void gallery(samples);
 }
 
 function slider([key, min, max, step, unit, value]: Slider) {
@@ -203,7 +208,7 @@ share.onclick = () => send("share");
 save.onclick = () => {
   const svg = art.cloneNode(true) as SVGSVGElement;
   svg.querySelector("circle")!.remove();
-  svg.querySelector("path")!.setAttribute("d", strokes.join(""));
+  svg.querySelector("path")!.setAttribute("d", strokes.path);
   svg.style.background = "#0e1013";
   const link = document.createElement("a");
   link.download = save.value;

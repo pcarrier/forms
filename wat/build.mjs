@@ -45,6 +45,8 @@ const optimizer = fileURLToPath(import.meta.resolve("binaryen/bin/wasm-opt"));
 execFileSync(process.execPath, [
   optimizer, "storm.wat", "--quiet", "-o", "storm.wasm",
   "--enable-bulk-memory", "--enable-multivalue", "--enable-sign-ext", "--enable-nontrapping-float-to-int",
-  process.argv.includes("--debug") ? "-g" : "-O3",
+  // Limit inlining of larger helpers and reuse locals to keep the optimized VM compact.
+  ...(process.argv.includes("--debug") ? ["-g"] :
+    ["-O3", "--flexible-inline-max-function-size=10", "--coalesce-locals-learning"]),
 ], { cwd: dir, stdio: "inherit" });
 console.log("STORM WAT assembled (" + statSync(new URL("storm.wasm", dir)).size + " bytes)");

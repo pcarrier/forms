@@ -1,6 +1,6 @@
 // node benchmarks/compare.mjs /path/to/other/built/checkout
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -16,8 +16,10 @@ function answer(vm) {
 async function techno(dir, { runtime, stork }) {
   const source = name => readFileSync(new URL("src/beats/" + name + ".stor", dir), "utf8").trim();
   const parts = name => source(name).split(/\n\n+/);
-  const lines = [stork, source("notebook"), ...parts("library"), ...parts("sound"),
-    source("perform"), ...parts("plots"), ...parts("techno")];
+  const vocals = existsSync(new URL("src/beats/lyrics.stor", dir));
+  const controls = vocals ? source("../plot/sliders") + "\n" : "";
+  const lines = [stork, controls + source("notebook"), ...parts("library"), ...parts("sound"),
+    source("perform"), ...parts("plots"), ...(vocals ? parts("lyrics") : []), ...parts("techno")];
   const editor = await runtime();
   editor.bootstrap();
   editor.recv(source("workspace"));
@@ -64,9 +66,14 @@ async function workloads(dir) {
     jobs.set("JSON round trip", () => {
       vm.vm.init();
       const start = performance.now();
-      vm.vm.recvJSON(0, input);
-      vm.advance();
-      const result = JSON.parse(vm.vm.result(0));
+      let packet;
+      if (vm.vm.runJSON) packet = vm.vm.runJSON("", input, -1);
+      else {
+        vm.vm.recvJSON(0, input);
+        vm.advance();
+        packet = vm.vm.result(0);
+      }
+      const result = JSON.parse(packet);
       const elapsed = performance.now() - start;
       assert.equal(result[0][1], "HALT", result[1][1]);
       assert.equal(result[2][1].length, 1001);
