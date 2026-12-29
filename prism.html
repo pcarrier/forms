@@ -43,7 +43,7 @@
           </svg>
         </h1>
         <div class="tools">
-          <button data-music aria-label="Music" aria-pressed="true" title="Toggle music (M)">
+          <button data-command="music" aria-label="Music" aria-pressed="true" title="Toggle music (M)">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M7 5l13-3v14a3.5 3 0 1 1-2-2.7V7L9 9v9a3.5 3 0 1 1-2-2.7Z"/>
               <path class="slash" d="M2 2l20 20" fill="none" stroke="currentColor" stroke-width="2.5"/>
@@ -72,35 +72,35 @@
           <section id="message" aria-live="polite" hidden>
             <h2></h2>
             <div id="pause-menu" hidden>
-              <button data-music aria-label="Music" aria-pressed="true">
+              <button data-command="music" aria-label="Music" aria-pressed="true">
                 Music <strong id="music-state">On</strong> <small>M / X</small>
               </button>
               <div class="jump" role="group" aria-label="Resume level">
                 Level
-                <button id="lower" aria-label="Lower resume level">←</button>
+                <button id="lower" data-command="lower" aria-label="Lower resume level">←</button>
                 <strong id="resume-level"></strong>
-                <button id="higher" aria-label="Raise resume level">→</button>
+                <button id="higher" data-command="higher" aria-label="Raise resume level">→</button>
               </div>
-              <button data-command="6">Resume <small>Enter / Start</small></button>
+              <button data-command="toggle">Resume <small>Enter / Start</small></button>
             </div>
-            <button data-command="7">Restart <small>R / Back</small></button>
+            <button data-command="restart">Restart <small>R / Back</small></button>
           </section>
         </div>
-        <button class="hold pane" data-command="10" aria-label="Hold piece, C"><span>Hold <kbd>C</kbd></span><span id="hold"></span></button>
+        <button class="hold pane" data-command="hold" aria-label="Hold piece, C"><span>Hold <kbd>C</kbd></span><span id="hold"></span></button>
         <div class="queue pane">Next<div id="preview">
           <div></div><div></div><div></div>
           <div></div><div></div>
         </div></div>
-        <button id="play" data-command="6" disabled><i aria-hidden="true"></i><span>Play</span></button>
+        <button id="play" data-command="toggle" disabled><i aria-hidden="true"></i><span>Play</span></button>
       </div>
 
       <div class="keys" role="group" aria-label="Game controls">
-        <button aria-label="Move left, J" data-command="1"><kbd>J</kbd>Left</button>
-        <button aria-label="Move right, K" data-command="2"><kbd>K</kbd>Right</button>
-        <button aria-label="Rotate counterclockwise, F" data-command="9"><kbd>F</kbd>CCW</button>
-        <button aria-label="Rotate clockwise, D" data-command="3"><kbd>D</kbd>CW</button>
-        <button aria-label="Soft drop, L" data-command="4"><kbd>L</kbd>Soft drop</button>
-        <button data-command="5"><kbd>Space</kbd>Hard drop</button>
+        <button aria-label="Move left, J" data-command="left"><kbd>J</kbd>Left</button>
+        <button aria-label="Move right, K" data-command="right"><kbd>K</kbd>Right</button>
+        <button aria-label="Rotate counterclockwise, F" data-command="counterclockwise"><kbd>F</kbd>CCW</button>
+        <button aria-label="Rotate clockwise, D" data-command="clockwise"><kbd>D</kbd>CW</button>
+        <button aria-label="Soft drop, L" data-command="soft-drop"><kbd>L</kbd>Soft drop</button>
+        <button data-command="hard-drop"><kbd>Space</kbd>Hard drop</button>
       </div>
       <dialog aria-labelledby="help">
         <form method="dialog">

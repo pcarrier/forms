@@ -253,14 +253,62 @@ test("the interactive VM lists its examples and inspector", () => {
   ]));
 });
 
-test("Prism ships a standalone game and both shaders generated from Form", () => {
+test("Prism's standalone Wasm carries the Form programs, controls, shaders and score", () => {
   expect(files.get("index.html").source).toContain('<a href="/prism">Play Prism →</a>');
   const links = checkLinks(sources(files.get("prism.html").source));
   for (const file of readdirSync("src/prism")) expect(links).toContain("sources/src/prism/" + file);
-  expect(WebAssembly.Module.imports(new WebAssembly.Module(wasmAsset("prism")))).toEqual([]);
+  const module = new WebAssembly.Module(wasmAsset("prism"));
+  expect(WebAssembly.Module.imports(module)).toEqual([]);
+  const section = name => {
+    const data = WebAssembly.Module.customSections(module, "prism." + name);
+    expect(data, name).toHaveLength(1);
+    return new TextDecoder().decode(data[0]);
+  };
+  const { exports } = new WebAssembly.Instance(module);
+  for (const name of ["run", "gamepad", "layout", "transport", "frame", "view"]) {
+    expect(exports[name], name).toBeTypeOf("function");
+  }
+  expect(WebAssembly.Module.customSections(module, "form.signature")).toHaveLength(1);
+  expect(section("wgsl")).toContain("@vertex fn vertex(");
+  expect(section("wgsl")).toContain("wordAt(");
+  expect(section("vert")).toContain("gl_InstanceID");
+  for (const stage of ["vert", "frag"]) {
+    expect(section(stage)).toContain("layout(std140) uniform Frame");
+    expect(section(stage)).toContain("uvec4 state[28]");
+  }
+  const { keys, order, commands } = JSON.parse(section("controls"));
+  const buttons = files.get("prism.html").source.matchAll(/data-command="([^"]+)"/g);
+  for (const [, name] of buttons) expect(commands[name], name).toBeTypeOf("number");
+  expect(keys.KeyJ).toEqual([1, 1, 1, 1]);
+  expect(keys.Space).toEqual([5, 0, 5, 0]);
+  expect(keys.ArrowRight).toEqual([null, null, 13, 13]);
+  expect(keys.KeyM[0]).toBe(commands.music);
+  expect(order.indexOf(commands.higher)).toBeLessThan(order.indexOf(commands.toggle));
+  const track = JSON.parse(section("music"));
+  expect(track.duration).toBe(64);
+  expect(track.notes.flat()).toContainEqual([0, "source", "oscillator", "square"]);
+  expect(track.steps).toHaveLength(track.offsets.length);
+  expect(track.offsets[0]).toBe(0);
+  expect(track.offsets.at(-1)).toBeLessThan(track.duration);
+  expect(track.offsets.every((t, i) => !i || track.offsets[i - 1] < t)).toBe(true);
+  expect(track.steps.flat().every(id => track.notes[id]?.length)).toBe(true);
   const chunks = [...files.values()].filter(file => file.type === "chunk");
-  expect(chunks.some(file => file.code.includes("@vertex fn vertex(") && file.code.includes("wordAt("))).toBe(true);
-  expect(chunks.some(file => file.code.includes("gl_InstanceID") && file.code.includes("uniform uint state"))).toBe(true);
+  expect(chunks.some(file => /wordAt\(|uniform Frame/.test(file.code))).toBe(false);
+  expect([...files.keys()].some(path => path.startsWith("assets/prism-music-"))).toBe(false);
+});
+
+test("Prism throttles the idle sky and advances gravity only while playing", () => {
+  const { frame } = new WebAssembly.Instance(new WebAssembly.Module(wasmAsset("prism"))).exports;
+  const tick = (mode, now, dirty = false, reduced = false) =>
+    frame(0, 0, mode, now, 90, 70, Number(dirty), Number(reduced));
+  // Results are gravity milliseconds (-1 skips the tick), paint flag and shader clock.
+  expect(tick(0, 100)).toEqual([-1, 0, 100]);
+  expect(tick(0, 102)).toEqual([-1, 1, 102]);
+  expect(tick(0, 102, false, true)).toEqual([-1, 0, 0]);
+  expect(tick(1, 106)).toEqual([16, 1, 106]);
+  expect(tick(1, 1000, false, true)).toEqual([250, 1, 0]);
+  expect(tick(2, 1000)).toEqual([-1, 0, 1000]);
+  expect(tick(2, 1000, true)).toEqual([-1, 1, 1000]);
 });
 
 test("Life links only to original sources", () => {

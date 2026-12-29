@@ -1,94 +1,72 @@
 import { createOutput } from "../beats/audio";
-import scoreURL from "../../wasm/prism-music.json?url";
 import type { Soundtrack } from "./soundtrack";
 
-// Schedule on the audio clock so a slow frame can't delay the next beat.
-// Suspending the device also freezes its clock and any notes in flight.
-async function loop(context: AudioContext, failed: (error: unknown) => void) {
-  const response = await fetch(scoreURL);
-  if (!response.ok) throw Error("Could not load Prism music");
-  const { master, buses, duration, steps, notes }: Soundtrack = await response.json();
-  if (context.state === "closed") return;
-  const output = context.createGain();
-  output.gain.value = 0.6;
-  output.connect(context.destination);
-  const { apply } = createOutput(context, output, master);
-  apply(buses, 0);
-  let start = context.currentTime + 0.03, index = 0, timer = 0;
-  function schedule() {
-    clearTimeout(timer);
-    if (context.state !== "running") return;
-    try {
-      const now = context.currentTime;
-      while (start + steps[index][0] < now + 0.3) {
-        const [offset, voices] = steps[index++];
-        const at = start + offset;
-        if (at >= now) for (const id of voices) apply(notes[id], at);
-        if (index === steps.length) {
-          index = 0;
-          start += duration;
-        }
-      }
-      timer = window.setTimeout(schedule, 100);
-    } catch (error) { failed(error); }
-  }
-  context.onstatechange = schedule;
-  schedule();
-}
+type Transport = (...args: number[]) => number[];
 
-export function music() {
-  const buttons = document.querySelectorAll<HTMLButtonElement>("[data-music]");
-  const label = document.querySelector<HTMLElement>("#music-state")!;
-  let enabled = true, playing = false;
+export function music(memory: WebAssembly.Memory, transport: Transport, score: () => string, failed: (error: unknown) => void) {
   let device: AudioContext | undefined;
-  try { enabled = localStorage.getItem("prism.music") !== "off"; } catch { /* Storage is optional. */ }
+  let playing = false, timer = 0;
 
-  function failed(error: unknown) {
-    console.warn("Prism music unavailable", error);
-    device?.close().catch(() => {});
+  function stop(error: unknown) {
+    playing = false;
+    clearTimeout(timer);
+    if (device) {
+      device.onstatechange = null;
+      device.close().catch(() => {});
+    }
     device = undefined;
-    enabled = false;
-    update();
+    failed(error);
   }
 
-  function update() {
-    label.textContent = enabled ? "On" : "Off";
-    for (const button of buttons) button.setAttribute("aria-pressed", String(enabled));
+  function loop(context: AudioContext) {
+    const { master, buses, duration, steps, notes, offsets }: Soundtrack = JSON.parse(score());
+    // The second 16 KiB of the game module holds the read-only F64 offsets.
+    const table = 16384;
+    new Float64Array(memory.buffer, table + 8, offsets.length).set(offsets);
+    new DataView(memory.buffer).setUint32(table, offsets.length, true);
+    const output = context.createGain();
+    output.gain.value = 0.5;
+    output.connect(context.destination);
+    const { apply } = createOutput(context, output, master);
+    apply(buses, 0);
+    let start = -1, index = 0;
+    function schedule() {
+      clearTimeout(timer);
+      if (context.state !== "running") return;
+      try {
+        const now = context.currentTime;
+        for (;;) {
+          let step: number, at: number;
+          [start, index, step, at] = transport(0, 0, table, duration, now, start, index);
+          if (at < 0) break;
+          for (const id of steps[step]) apply(notes[id], at);
+        }
+        timer = window.setTimeout(schedule, 100);
+      } catch (error) { stop(error); }
+    }
+    context.onstatechange = schedule;
+    schedule();
+  }
+
+  function play(active: boolean) {
+    playing = active;
     try {
-      if (!playing || !enabled) {
-        device?.suspend().catch(failed);
+      if (!active) {
+        // Suspending freezes the audio clock and all scheduled voices.
+        device?.suspend().catch(stop);
         return;
       }
-      // Open the device in the same gesture as Play, before fetching the score.
       if (!device || device.state === "closed") {
         device = new AudioContext();
-        loop(device, failed).catch(failed);
+        loop(device);
       }
-      device.resume().catch(failed);
-    } catch (error) { failed(error); }
+      device?.resume().catch(stop);
+    } catch (error) { stop(error); }
   }
-  // A gamepad can start play before the browser accepts a sound gesture.
-  function unlock() {
-    if (playing && enabled && device?.state === "suspended") device.resume().catch(failed);
-  }
-  window.addEventListener("keydown", unlock);
-  window.addEventListener("pointerup", unlock);
 
-  function toggle() {
-    enabled = !enabled;
-    try { localStorage.setItem("prism.music", enabled ? "on" : "off"); } catch { /* Session only. */ }
-    update();
-  }
-  for (const button of buttons) button.onclick = () => {
-    button.blur();
-    toggle();
-  };
-  update();
   return {
-    toggle,
-    play(active: boolean) {
-      playing = active;
-      update();
-    },
+    play,
+    // A gamepad may start play before the first sound gesture.
+    unlock() { if (playing && device?.state === "suspended") play(true); },
   };
 }

@@ -25,7 +25,7 @@
   >> ( wgsl [ 'u32 call ] when " >> " infix )  & ( " & " infix )
   choose ( wgsl [ swap rot pair pair 'select call ] [ " : " swap %64 %64 " ? " infix ] if )
   at ( "[" swap %64 "]" %64 %64 )
-  word-at ( wgsl [ 'wordAt call ] [ 'state swap at ] if )
+  word-at ( 'wordAt call )
   cells (
     wgsl [ "for (var j = " ] [ "for (int j = " ] if
     rot %64 "; j < " %64 swap %64 "; j++) { if (" %64 'j word-at %64 " != 0u) {" %64 line )
@@ -50,4 +50,24 @@
   step ( pair 'step call )  smoothstep ( pair pair 'smoothstep call )
   mix ( pair pair 'mix call )  clamp ( pair pair 'clamp call )
   sat ( '0. '1. clamp )  sq ( dup * )
+} enter
+
+#c "Both GPU APIs read the same 36 four-word vectors. GLSL needs the
+    uniform block in each stage. WGSL shares one declaration."
+{
+  glsl-frame "#version 300 es
+precision highp float;
+precision highp int;
+layout(std140) uniform Frame {
+  uvec4 state[28];
+  vec4 screen;
+  vec4 board;
+  vec4 previews[6];
+} frame;
+uint wordAt(int n) { return frame.state[n / 4][n % 4]; }
+"
+  frame-values (
+    'frame.screen.xy 'size v2
+    'frame.screen.z 'time f
+    'frame.board.xyz 'board v3 )
 } enter

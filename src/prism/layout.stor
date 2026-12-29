@@ -1,0 +1,35 @@
+#c "Each rectangle stores left, top, width and height in CSS pixels.
+    The canvas is first, then the board, five previews and the hold box."
+{
+  left   ( rects swap get )
+  width  ( #u32 2 + left )
+  height ( #u32 3 + left )
+  bottom ( dup #u32 1 + left swap height + )
+  min ( over over > [ swap ] when drop )
+  half ( #f64 0.5 * )
+
+  #c "Cap the pixel ratio at 2 and the frame at 2.4 megapixels.
+      Above budget, use Newton's method for the square root."
+  scale (
+    ratio #f64 2 min
+    #u32 0 width #u32 0 height *
+    over dup * over * #f64 2400000 > [
+      #f64 2400000 swap / swap
+      #u32 16 [ over over / + half ] each-index nip
+    ] [ drop ] if )
+  pixels ( over * #f64 0.5 + >u32 swap )
+
+  #c "Emit a GPU coordinate, keeping the scale and rectangle offset on top."
+  emit ( over2 * rot rot )
+  center (
+    dup left over width half + #u32 0 left - emit
+    #u32 0 bottom over bottom - over height half + emit )
+  board ( center dup width #f64 11.5 / over height #f64 21.1 / min emit drop )
+  icon  ( center dup width #f64 4.5 / over height #f64 3 / min emit drop )
+  pad ( #f64 0 swap )
+} enter
+#c "Write a vec4 per rectangle in GPU order. Reserve screen.z for time."
+scale #u32 0 width pixels #u32 0 height pixels pad pad
+#u32 4 board pad
+[ #u32 8 #u32 12 #u32 16 #u32 20 #u32 24 #u32 28 ] [ icon pad ] each
+drop leave

@@ -1,68 +1,50 @@
-#c "Prism. One command in, 112 U32s out. Forty packed rows hold ten
-    three-bit cells each. Rows 0–19 are the hidden buffer and rows 20–39
-    are visible. Sprites hold four cells as (color << 16) | (16*y + x)."
+#c "Apply one command to the state described in state.stor."
 {
-  active #u32 40    ghost #u32 44    queue #u32 48    preview #u32 53
-  held #u32 73      status #u32 77   score #u32 78    lines #u32 79
-  level #u32 80     cleared #u32 81  origin #u32 82   piece #u32 83
-  rotation #u32 84  bag #u32 85      bag-left #u32 86 clock #u32 87
-  random #u32 88    landing #u32 89  lock-clock #u32 90
-  lock-resets #u32 91 hold-piece #u32 92 hold-used #u32 93
-  combo #u32 94     b2b #u32 95      turned #u32 96   last-kick #u32 97
-  burst #u32 98
-
   #c "Scratch keys only live for one command."
-  proposed #u32 99  removed #u32 100 marked #u32 101 spin #u32 102
-  temp #u32 103     kind-scratch #u32 104    angle #u32 105   slot #u32 106
-  tint #u32 107    commit #u32 108
-
-  ready #u32 0      playing #u32 1   paused #u32 2    ended #u32 3
-
-  pulse #u32 0      left #u32 1      right #u32 2     clockwise #u32 3
-  soft-drop #u32 4  hard-drop #u32 5 toggle #u32 6    restart #u32 7
-  suspend #u32 8    counterclockwise #u32 9           hold #u32 10
-  select-level #u32 11
+  old-rotation #u32 99   removed #u32 100  marked #u32 101  spin #u32 102
+  kicks #u32 103         corners #u32 104  rotated #u32 105
+  icon-slot #u32 106     tint #u32 107
 
   fetch ( over swap get )
   put ( swap set )
   add ( over2 over2 get + set )
 
-  #c "The seven spawn shapes, packed as four bytes in a four by four box.
-    JLSTZ rotate around a three by three box; I uses all four rows."
+  #c "index table -- entry. The compiler unrolls a literal table.
+      Start with the last entry as the default, then count down to zero."
+  lookup (
+    rpop swap [
+      over2 #u32 0 = [ nip ] [ drop ] if
+      [ #u32 1 - ] dip
+    ] each nip )
+
+  #c "Each spawn shape packs four cell offsets in a four by four box.
+      JLSTZ rotate around a three by three box. I uses all four rows."
   shape (
-    dup #u32 1 = [ #u32 117835012 ] [
-    dup #u32 2 = [ #u32 100992002 ] [
-    dup #u32 3 = [ #u32 100991232 ] [
-    dup #u32 4 = [ #u32 100992001 ] [
-    dup #u32 5 = [ #u32 100992000 ] [
-    dup #u32 6 = [ #u32 84148737 ] [ #u32 100991489 ] if
-    ] if ] if ] if ] if ] if nip )
-  #c "type rotation index -- padded local cell"
+    #u32 1 - [ #u32 117835012 #u32 100992002 #u32 100991232 #u32 100992001
+               #u32 100992000 #u32 84148737  #u32 100991489 ] lookup )
+  #c "type rotation index -- padded local cell. O never rotates."
+  edge ( #u8 3 pick #u32 1 = [ #u32 3 ] [ #u32 2 ] if )
   local (
     over2 #u32 7 = [ swap drop #u32 0 swap ] when
-    over2 shape swap #u32 8 * >> #u32 255 &
-    dup #u32 4 / swap #u32 4 %
-    #u8 2 pick dup #u32 1 = [
-      drop #u8 3 pick #u32 1 = [ #u32 3 ] [ #u32 2 ] if
-      rot -
-    ] [ dup #u32 2 = [
-      drop #u8 3 pick #u32 1 = [ #u32 3 ] [ #u32 2 ] if
-      swap over swap - swap rot - swap
-    ] [ dup #u32 3 = [
-      drop #u8 3 pick #u32 1 = [ #u32 3 ] [ #u32 2 ] if
-      swap - swap
-    ] [ drop ] if ] if ] if
+    over2 shape swap #u32 8 * >> #u32 255 & #u32 4 /%
+    [ [ over2 #u32 1 = ] [ edge rot - ]
+      [ over2 #u32 2 = ] [ edge swap over swap - swap rot - swap ]
+      [ over2 #u32 3 = ] [ edge swap - swap ]
+    ] cond
     swap #u32 16 * + nip swap drop )
   cell ( local + )
   xy ( #u32 16 /% #u32 2 - swap #u32 2 - )
 
+  #c "Both collision and T-spin tests count the walls as occupied."
+  occupied (
+    dup #u32 40 < over2 #u32 10 < & [
+      over2 swap get swap #u32 3 * >> #u32 7 & #u32 0 >
+    ] [ drop drop #t ] if )
   #c "game position -- game position fits?"
   fits (
     #t #u32 4 [
       over2 over2 #u8 4 pick piece get #u8 5 pick rotation get i cell
-      xy dup #u32 40 < over2 #u32 10 < & [
-        #u8 2 pick swap get swap #u32 3 * >> #u32 7 & #u32 0 = swap drop
-      ] [ drop drop drop #f ] if &
+      xy occupied nip ! &
     ] each-index )
   moved (
     origin fetch #u32 16 + fits [ drop ] [
@@ -77,68 +59,50 @@
   #c "SRS kick data packs five (x,y) pairs as three-bit values biased by 2.
     Positive table Y points up, so it is subtracted from padded board Y."
   kick-data (
-    over proposed get #u32 2 * command clockwise = [ #u32 0 ] [ #u32 1 ] if +
-    #u8 2 pick piece get #u32 1 = [
-      dup #u32 0 = [ #u32 589378578 ] [
-      dup #u32 1 = [ #u32 210060370 ] [
-      dup #u32 2 = [ #u32 210060370 ] [
-      dup #u32 3 = [ #u32 24188178 ] [
-      dup #u32 4 = [ #u32 403506386 ] [
-      dup #u32 5 = [ #u32 24188178 ] [
-      dup #u32 6 = [ #u32 589378578 ] [ #u32 403506386 ] if
-      ] if ] if ] if ] if ] if ] if
+    old-rotation fetch #u32 2 * command counterclockwise = >u32 +
+    over piece get #u32 1 = [
+      [ #u32 589378578 #u32 210060370 #u32 210060370 #u32 24188178
+        #u32 403506386 #u32 24188178  #u32 589378578 #u32 403506386 ] lookup
     ] [
-      dup #u32 0 = [ #u32 17405010 ] [
-      dup #u32 1 = [ #u32 50967762 ] [
-      dup #u32 2 = [ #u32 596161746 ] [
-      dup #u32 3 = [ #u32 596161746 ] [
-      dup #u32 4 = [ #u32 17405010 ] [
-      dup #u32 5 = [ #u32 50967762 ] [
-      dup #u32 6 = [ #u32 562598994 ] [ #u32 562598994 ] if
-      ] if ] if ] if ] if ] if ] if
-    ] if nip )
+      [ #u32 17405010 #u32 50967762 #u32 596161746 #u32 596161746
+        #u32 17405010 #u32 50967762 #u32 562598994 #u32 562598994 ] lookup
+    ] if )
   kick (
-    drop kick-data i #u32 6 * >> #u32 63 &
+    kicks fetch i #u32 6 * >> #u32 63 &
     dup #u32 7 & #u32 2 - swap #u32 3 >> #u32 2 - #u32 16 * - )
   rotate (
-    rotation fetch proposed put origin fetch temp put
+    rotation fetch old-rotation put kick-data kicks put
     rotation fetch command clockwise = [ #u32 1 + ] [ #u32 3 + ] if
-    #u32 4 % rotation put angle #u32 0 set
+    #u32 4 % rotation put rotated #u32 0 set
     #u32 5 [
-      temp fetch i kick + fits [
-        over angle get #u32 0 = [
-          slot put turned #u32 1 set last-kick i set angle #u32 1 set
+      rotated fetch #u32 0 = [
+        kick over origin get + fits [
+          origin put turned #u32 1 set last-kick i set rotated #u32 1 set
         ] [ drop ] if
-      ] [ drop ] if
+      ] [ ] if
     ] each-index
-    angle fetch #u32 0 = [ proposed fetch rotation put ] [
-      slot fetch origin put origin fetch #u32 16 + fits [ drop ] [
-        drop lock-resets fetch #u32 15 < [
-          lock-clock #u32 0 set lock-resets #u32 1 add
-        ] when
-      ] if
-    ] if )
+    rotated fetch #u32 0 = [ old-rotation fetch rotation put ] [ moved ] if )
 
   project (
     origin fetch [ #u32 16 + fits ] do-while
     #u32 16 - landing put )
   sprite ( cell xy #u32 16 * + over tint get #u32 16 << | nip )
+  #c "game piece first-slot -- game"
   icon (
+    [ tint put ] dip icon-slot put
     #u32 4 [
-      dup #u32 34 over kind-scratch get #u32 0 i sprite
-      i over2 angle get + put
+      dup #u32 34 over tint get #u32 0 i sprite i over2 icon-slot get + put
     ] each-index )
-  render (
+  place-piece (
     project piece fetch tint put
     #u32 4 [
       dup origin fetch over piece get #u8 3 pick rotation get i sprite i active + put
       dup landing fetch over piece get #u8 3 pick rotation get i sprite i ghost + put
-    ] each-index
-    #u32 5 [
-      i temp put i queue + fetch kind-scratch put i queue + fetch tint put
-      preview over temp get #u32 4 * + angle put icon
-    ] each-index
-    hold-piece fetch kind-scratch put hold-piece fetch tint put held angle put icon
+    ] each-index )
+  render (
+    place-piece
+    #u32 5 [ i queue + fetch preview i #u32 4 * + icon ] each-index
+    hold-piece fetch held icon
     status fetch playing = ! [
       #u32 8 [ i active + #u32 0 set ] each-index
     ] when )
@@ -148,14 +112,12 @@
       i ghost + fetch dup #u32 16 >> swap #u32 65535 & #u32 16 /%
       #u32 3 * rot swap << over2 over2 get | set
     ] each-index )
-  full (
-    #t #u32 10 [ over i #u32 3 * >> #u32 7 & #u32 0 > & ] each-index )
+  full? (
+    #t #u32 10 [ over i #u32 3 * >> #u32 7 & #u32 0 > & ] each-index nip )
   mark (
     marked #u32 0 set
     #u32 20 [
-      i #u32 20 + fetch full [
-        #u32 1 i << over2 marked get | swap drop marked put
-      ] [ drop ] if
+      i #u32 20 + fetch full? [ marked fetch #u32 1 i << | marked put ] when
     ] each-index )
   collapse (
     removed #u32 0 set
@@ -169,245 +131,187 @@
       ] if
     ] each-index
     removed fetch [ i #u32 0 set ] each-index
-    marked fetch cleared put marked fetch #u32 0 > [ burst #u32 430 set ] when
-    #t #u32 40 [ i over2 swap get #u32 0 = & ] each-index
-    [ kind-scratch #u32 1 set ] [ kind-scratch #u32 0 set ] if )
+    marked fetch cleared put marked fetch #u32 0 > [ burst burst-ms set ] when )
 
-  #c "A corner is occupied when it lies outside the well or contains a cell."
-  occupied (
-    dup #u32 40 < over2 #u32 10 < & [
-      over2 swap get swap #u32 3 * >> #u32 7 & #u32 0 >
-    ] [ drop drop #t ] if )
   bits ( #u32 0 #u32 4 [ over i >> #u32 1 & + ] each-index nip )
-  spinning (
-    spin #u32 0 set removed #u32 0 set
+  #c "Count occupied corners clockwise from the top left. The front
+      pair depends on the T's orientation. Kick five upgrades a mini."
+  check-corners (
+    corners #u32 0 set
     #u32 4 [
-      origin fetch #u32 17 +
-      i #u32 0 = [ #u32 17 - ] [
-      i #u32 1 = [ #u32 15 - ] [
-      i #u32 2 = [ #u32 17 + ] [ #u32 15 + ] if ] if ] if
-      xy occupied [ removed fetch #u32 1 i << | removed put ] when
+      origin fetch i [ #u32 0 #u32 2 #u32 34 #u32 32 ] lookup +
+      xy occupied [ corners fetch #u32 1 i << | corners put ] when
     ] each-index
-    removed fetch bits spin put
-    removed fetch over rotation get
-    dup #u32 0 = [ #u32 3 ] [
-    dup #u32 1 = [ #u32 6 ] [
-    dup #u32 2 = [ #u32 12 ] [ #u32 9 ] if ] if ] if nip & bits
-    over spin get #u32 3 >= over2 piece get #u32 4 = & over2 turned get #u32 1 = & [
+    corners fetch bits #u32 3 >= [
+      corners fetch over rotation get [ #u32 3 #u32 6 #u32 12 #u32 9 ] lookup & bits
       #u32 2 = over last-kick get #u32 4 = |
       [ spin #u32 2 set ] [ spin #u32 1 set ] if
-    ] [ drop spin #u32 0 set ] if )
-  award (
-    removed fetch #u32 0 = [
-      combo #u32 0 set
-      spin fetch #u32 0 > [
-        spin fetch #u32 1 = [ #u32 100 ] [ #u32 400 ] if kind-scratch put
-        kind-scratch fetch over level get * score swap add
-      ] when
-    ] [
-      b2b fetch slot put
-      combo fetch #u32 50 * over level get * score swap add
-      combo #u32 1 add
-      removed fetch #u32 4 = over spin get #u32 0 > | [ #u32 1 ] [ #u32 0 ] if angle put
-      spin fetch #u32 0 > [
-        spin fetch #u32 1 = [
-          removed fetch dup #u32 0 = [ #u32 100 ] [
-          dup #u32 1 = [ #u32 200 ] [ #u32 400 ] if ] if nip
-        ] [
-          removed fetch dup #u32 0 = [ #u32 400 ] [
-          dup #u32 1 = [ #u32 800 ] [
-          dup #u32 2 = [ #u32 1200 ] [ #u32 1600 ] if ] if ] if nip
-        ] if
-      ] [
-        removed fetch dup #u32 1 = [ #u32 100 ] [
-        dup #u32 2 = [ #u32 300 ] [
-        dup #u32 3 = [ #u32 500 ] [ #u32 800 ] if ] if ] if nip
-      ] if kind-scratch put
-      angle fetch #u32 1 = over b2b get #u32 1 = & [
-        kind-scratch fetch #u32 3 * #u32 2 / kind-scratch put
-      ] when
-      kind-scratch fetch over level get * score swap add
-      angle fetch #u32 1 = [ b2b #u32 1 set ] [ b2b #u32 0 set ] if
-      #c "Each ten-row boundary advances the current level, including a manual jump."
-      lines fetch #u32 10 % over removed get + #u32 10 / level swap add
-      removed fetch lines swap add
-    ] if
-    removed fetch #u32 4 = over slot get #u32 1 = & [ angle #u32 1 set ] [ angle #u32 0 set ] if
-    removed fetch #u32 0 > over kind-scratch get #u32 1 = & [
-      removed fetch dup #u32 1 = [ #u32 800 ] [
-      dup #u32 2 = [ #u32 1200 ] [
-      dup #u32 3 = [ #u32 1800 ] [ #u32 2000 ] if ] if ] if nip
-      over angle get #u32 1200 * + over level get * score swap add
     ] when )
+  spinning (
+    spin #u32 0 set
+    piece fetch #u32 4 = over turned get #u32 1 = & [ check-corners ] [ ] if )
+
+  #c "Base points by number of lines, including zero-line spins."
+  points (
+    removed fetch
+    [ [ over spin get #u32 1 = ] [ [ #u32 100 #u32 200 #u32 400 ] lookup ]
+      [ over spin get #u32 2 = ] [ [ #u32 400 #u32 800 #u32 1200 #u32 1600 ] lookup ]
+      [ [ #u32 0 #u32 100 #u32 300 #u32 500 #u32 800 ] lookup ]
+    ] cond )
+  difficult? ( removed fetch #u32 4 = swap spin get #u32 0 > | )
+  award (
+    points
+    over removed get #u32 0 = [
+      [ combo #u32 0 set ] dip
+    ] [
+      over b2b get #u32 1 = over2 difficult? & [ #u32 3 * #u32 2 / ] when
+      over combo get #u32 50 * +
+      [ combo #u32 1 add dup difficult? >u32 b2b put ] dip
+    ] if
+    over level get * score swap add
+    #c "Each ten-row boundary advances the current level, including a manual jump."
+    lines fetch #u32 10 % over removed get + #u32 10 / level swap add
+    removed fetch lines swap add )
   above (
     #t #u32 4 [ i ghost + over2 swap get #u32 65535 & #u32 16 / #u32 20 < & ] each-index )
 
-  #c "Fisher–Yates shuffle of a fresh seven-piece bag."
+  #c "Fisher–Yates shuffle of a fresh seven-piece bag. Exchange slot i
+      with the given slot by flipping the bits that differ."
   exchange (
-    bag fetch over removed get #u32 3 * >> #u32 7 & spin put
-    bag fetch over proposed get #u32 3 * >> #u32 7 & temp put
-    #u32 7 over removed get #u32 3 * <<
-    #u32 7 over2 proposed get #u32 3 * << | ! over bag get &
-    over temp get over2 removed get #u32 3 * << |
-    over spin get over2 proposed get #u32 3 * << | bag put )
+    #u32 3 *
+    over bag get over >> over2 bag get i #u32 3 * >> xor #u32 7 &
+    dup i #u32 3 * << rot rot swap << | over bag get xor bag put )
   shuffle (
     bag #u32 2054353 set
     #u32 7 [
       i #u32 0 > [
         random fetch #u32 1664525 * #u32 1013904223 + random put
-        i removed put
-        random fetch #u32 8 >> over removed get #u32 1 + % proposed put
-        exchange
+        random fetch #u32 8 >> i #u32 1 + % exchange
       ] when
     ] each-index
     bag-left #u32 7 set )
   draw (
-    bag fetch kind-scratch put random fetch tint put bag-left fetch angle put shuffle
-    angle fetch #u32 0 > [
-      kind-scratch fetch bag put tint fetch random put angle fetch bag-left put
-    ] when
-    bag-left fetch #u32 1 - bag-left put
-    bag fetch #u32 7 & kind-scratch put bag fetch #u32 3 >> bag put
-    kind-scratch fetch queue #u32 4 + put )
+    bag-left fetch #u32 0 = [ shuffle ] [ ] if
+    bag fetch #u32 7 & queue #u32 4 + put
+    bag fetch #u32 3 >> bag put
+    bag-left fetch #u32 1 - bag-left put )
   refill (
     #u32 4 [ i queue + #u32 1 + fetch i queue + put ] each-index draw )
-  check-spawn (
-    origin fetch fits [ drop ] [ drop status ended set
-      #u32 4 [ i active + #u32 0 set ] each-index ] if )
   reset-piece (
     origin #u32 341 set rotation #u32 0 set clock #u32 0 set
     lock-clock #u32 0 set lock-resets #u32 0 set turned #u32 0 set
-    last-kick #u32 0 set check-spawn )
+    last-kick #u32 0 set
+    origin fetch fits [ drop ] [ drop status ended set ] if )
   advance ( queue fetch piece put refill hold-used #u32 0 set )
   spawn-next ( advance reset-piece )
   settle (
     stamp spinning mark collapse award spawn-next
-    above [ status ended set #u32 4 [ i active + #u32 0 set ] each-index ] when )
+    above [ status ended set ] when )
   swap-hold (
-    hold-piece fetch last-kick put piece fetch hold-piece put
-    #u32 4 [ i queue + fetch i active + put ] each-index
-    queue #u32 4 + fetch ghost put
-    bag fetch ghost #u32 1 + put random fetch ghost #u32 2 + put
-    bag-left fetch ghost #u32 3 + put advance
-    last-kick fetch #u32 0 > [
-      #u32 4 [ i active + fetch i queue + put ] each-index
-      ghost fetch queue #u32 4 + put
-      ghost #u32 1 + fetch bag put ghost #u32 2 + fetch random put
-      ghost #u32 3 + fetch bag-left put last-kick fetch piece put
-    ] when
+    hold-piece fetch [ piece fetch hold-piece put ] dip
+    dup #u32 0 = [ drop advance ] [ piece put ] if
     reset-piece hold-used #u32 1 set )
 
+  #c "Milliseconds per row, capped at level 19."
   period (
-    level get dup #u32 1 = [ #u32 1000 ] [
-    dup #u32 2 = [ #u32 793 ] [
-    dup #u32 3 = [ #u32 618 ] [
-    dup #u32 4 = [ #u32 473 ] [
-    dup #u32 5 = [ #u32 355 ] [
-    dup #u32 6 = [ #u32 262 ] [
-    dup #u32 7 = [ #u32 190 ] [
-    dup #u32 8 = [ #u32 135 ] [
-    dup #u32 9 = [ #u32 94 ] [
-    dup #u32 10 = [ #u32 64 ] [
-    dup #u32 11 = [ #u32 43 ] [
-    dup #u32 12 = [ #u32 28 ] [
-    dup #u32 13 = [ #u32 18 ] [
-    dup #u32 14 = [ #u32 11 ] [
-    dup #u32 15 = [ #u32 7 ] [
-    dup #u32 16 = [ #u32 5 ] [
-    dup #u32 17 = [ #u32 3 ] [
-    dup #u32 18 = [ #u32 2 ] [ #u32 1 ] if
-    ] if ] if ] if ] if ] if ] if ] if ] if ] if
-    ] if ] if ] if ] if ] if ] if ] if ] if nip )
+    level get #u32 1 -
+    [ #u32 1000 #u32 793 #u32 618 #u32 473 #u32 355 #u32 262 #u32 190
+      #u32 135  #u32 94  #u32 64  #u32 43  #u32 28  #u32 18  #u32 11
+      #u32 7    #u32 5   #u32 3   #u32 2   #u32 1 ] lookup )
+  #c "game requested-rows -- game rows-descended"
   descend (
     over landing get over2 origin get - #u32 16 / over over <
-    [ drop ] [ nip ] if removed put
-    removed fetch #u32 16 * origin swap add
-    removed fetch #u32 0 > [ lock-clock #u32 0 set ] when )
-  tick (
+    [ drop ] [ nip ] if
+    dup [ #u32 16 * origin swap add ] dip
+    dup #u32 0 > [ [ lock-clock #u32 0 set ] dip ] when )
+  gravity (
     clock elapsed add
-    burst fetch elapsed > [ burst fetch elapsed - burst put ] [ burst #u32 0 set ] if )
+    burst fetch elapsed > [ burst fetch elapsed - burst put ] [ burst #u32 0 set ] if
+    clock fetch over period /% swap [ clock put ] dip descend drop
+    origin fetch over landing get = [
+      lock-clock elapsed add
+      lock-clock fetch #u32 500 >= [ commit #u32 1 set ] when
+    ] [ lock-clock #u32 0 set ] if )
   play (
-    command pulse = [ tick ] when
-    command left = command right = | [ slide ] [
-      command clockwise = command counterclockwise = | [ rotate ] [
-        command hold = over hold-used get #u32 0 = & [ swap-hold ] [
-          command pulse = command soft-drop = | command hard-drop = | [
-            command pulse = [
-              clock fetch over period / temp put
-              clock fetch over temp get over2 period * - clock put
-              temp fetch descend
-              origin fetch over landing get = [
-                lock-clock elapsed add
-              ] [ lock-clock #u32 0 set ] if
-              lock-clock fetch #u32 500 >= over origin get over2 landing get = & [ commit #u32 1 set ] when
-            ] [
-              command hard-drop = [ #u32 40 ] [ #u32 1 ] if descend
-              command soft-drop = [ removed fetch score swap add ] when
-              command hard-drop = [
-                removed fetch #u32 2 * score swap add commit #u32 1 set
-              ] when
-            ] if
-          ] [ ] if
-        ] if
-      ] if
-    ] if )
+    [ [ command pulse = ] [ gravity ]
+      [ command left = command right = | ] [ slide ]
+      [ command clockwise = command counterclockwise = | ] [ rotate ]
+      [ command hold = over hold-used get #u32 0 = & ] [ swap-hold ]
+      [ command soft-drop = ] [ #u32 1 descend score swap add ]
+      [ command hard-drop = ] [
+        #u32 40 descend #u32 2 * score swap add commit #u32 1 set
+      ]
+    ] cond )
 
+  #c "The start level and music preference survive both restart and replay."
   fresh (
-    #u32 224 [ i #u32 0 set ] each-index
-    score #u32 0 set lines #u32 0 set level #u32 1 set status ready set
-    random seed set shuffle refill refill refill refill refill spawn-next
-    cleared #u32 0 set burst #u32 0 set render )
+    state-size [ i #u32 0 set ] each-index
+    state start-level get dup #u32 0 = [ drop #u32 1 ] when
+    start-level put start-level fetch level put
+    state muted get muted put
+    random seed set #u32 5 [ refill ] each-index spawn-next
+    command toggle = [ status playing set ] when )
+
+  #c "A paused selection is a preview until Resume. Higher gravity starts
+      with a fresh clock, and the score and line counter stay untouched."
+  jump (
+    level fetch over resume-level get < [
+      resume-level fetch level put clock #u32 0 set
+    ] [ ] if )
+  choose (
+    status fetch ready = [
+      level fetch
+      command higher = [ dup max-start-level < [ #u32 1 + ] when ]
+                       [ dup #u32 1 > [ #u32 1 - ] when ] if
+      level put level fetch start-level put
+    ] [ ] if
+    status fetch paused = [
+      resume-level fetch
+      command higher = [ dup max-jump-level < [ #u32 1 + ] when ]
+                       [ dup over2 level get > [ #u32 1 - ] when ] if
+      resume-level put
+    ] [ ] if )
+  pause ( status paused set level fetch resume-level put )
+  resume (
+    status fetch paused = [ jump ] [ ] if
+    status playing set )
+  set-level (
+    status fetch ready = elapsed #u32 0 > & elapsed max-start-level <= & [
+      level elapsed set start-level elapsed set
+    ] when
+    status fetch paused = over level get elapsed < & elapsed max-jump-level <= & [
+      resume-level elapsed set jump
+    ] [ ] if )
   control (
-    #c "A pause or level change immediately after a lock must not lock another piece."
     commit #u32 0 set
-    command select-level = [
-      status fetch ready = elapsed #u32 0 > & elapsed #u32 15 <= & [
-        level elapsed set
-      ] when
-      status fetch paused = over level get elapsed < & elapsed #u32 19 <= & [
-        level elapsed set clock #u32 0 set
-      ] when
-    ] [
-      command toggle = [
-      status fetch playing = [ status paused set ] [ status playing set ] if
-    ] [
-      command suspend = [
-        status fetch playing = [ status paused set ] when
-      ] [
+    [ [ command music = ] [ muted fetch #u32 0 = >u32 muted put ]
+      [ command silence = ] [ muted #u32 1 set ]
+      [ command lower = command higher = | ] [ choose ]
+      [ command select-level = ] [ set-level ]
+      [ command toggle = ] [ status fetch playing = [ pause ] [ resume ] if ]
+      [ command suspend = ] [ status fetch playing = [ pause ] when ]
+      [ command hard-drop <= command counterclockwise = | command hold = | ] [
         status fetch ready = command pulse = ! & [ status playing set ] when
         status fetch playing = [ play ] [ ] if
-      ] if
-    ] if ] if
-    render #u32 112 [ i over swap get i #u32 112 + put ] each-index
-    settle commit fetch #u32 0 = [ #u32 112 [ i #u32 112 + fetch i put ] each-index ] when
-    render )
-  emit ( over swap get swap )
+      ]
+    ] cond
+    commit fetch #u32 1 = [ place-piece settle ] [ ] if )
 } enter
 
-{ } status ready set cleared #u32 0 set burst #u32 0 set
+{ } status ready set
 command restart = command toggle = state status get ended = & | [
-  fresh command toggle = [ status playing set ] when
+  fresh
 ] [
-  #u32 224 [ i state i get set ] each-index
+  state-size [ i state i get set ] each-index
   control
 ] if
+render
 
-#u32 0 emit #u32 1 emit #u32 2 emit #u32 3 emit #u32 4 emit #u32 5 emit
-#u32 6 emit #u32 7 emit #u32 8 emit #u32 9 emit #u32 10 emit #u32 11 emit
-#u32 12 emit #u32 13 emit #u32 14 emit #u32 15 emit #u32 16 emit #u32 17 emit
-#u32 18 emit #u32 19 emit #u32 20 emit #u32 21 emit #u32 22 emit #u32 23 emit
-#u32 24 emit #u32 25 emit #u32 26 emit #u32 27 emit #u32 28 emit #u32 29 emit
-#u32 30 emit #u32 31 emit #u32 32 emit #u32 33 emit #u32 34 emit #u32 35 emit
-#u32 36 emit #u32 37 emit #u32 38 emit #u32 39 emit #u32 40 emit #u32 41 emit
-#u32 42 emit #u32 43 emit #u32 44 emit #u32 45 emit #u32 46 emit #u32 47 emit
-#u32 48 emit #u32 49 emit #u32 50 emit #u32 51 emit #u32 52 emit #u32 53 emit
-#u32 54 emit #u32 55 emit #u32 56 emit #u32 57 emit #u32 58 emit #u32 59 emit
-#u32 60 emit #u32 61 emit #u32 62 emit #u32 63 emit #u32 64 emit #u32 65 emit
-#u32 66 emit #u32 67 emit #u32 68 emit #u32 69 emit #u32 70 emit #u32 71 emit
-#u32 72 emit #u32 73 emit #u32 74 emit #u32 75 emit #u32 76 emit
-status emit score emit lines emit level emit cleared emit origin emit piece emit
-rotation emit bag emit bag-left emit clock emit random emit landing emit lock-clock emit
-lock-resets emit hold-piece emit hold-used emit combo emit b2b emit turned emit last-kick emit
-burst emit proposed emit removed emit marked emit spin emit temp emit kind-scratch emit angle emit
-slot emit tint emit commit emit #u32 109 emit #u32 110 emit #u32 111 get
-leave
+#c "Return the 112 words in slot order. Both literal loops unroll into
+    Wasm results, keeping the game and the group offset on top."
+[ #u32 0 #u32 8 #u32 16 #u32 24 #u32 32 #u32 40 #u32 48
+  #u32 56 #u32 64 #u32 72 #u32 80 #u32 88 #u32 96 #u32 104 ] [
+  [ #u32 0 #u32 1 #u32 2 #u32 3 #u32 4 #u32 5 #u32 6 #u32 7 ] [
+    over + over2 swap get rot rot
+  ] each drop
+] each drop leave

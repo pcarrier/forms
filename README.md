@@ -3,7 +3,7 @@
 [Notes](notes.md) · [Language reference on formic.id](https://formic.id/)
 
 - [A first program](https://formic.id/#form) · [STOR syntax](https://formic.id/#stor) · [STORK vocabulary](https://formic.id/#stork)
-- [Compiler](https://formic.id/#compiler) · [JavaScript interop](https://formic.id/#interop) · [Embedding in HTML](https://formic.id/#embedding)
+- [npm](https://formic.id/#npm) · [Compiler](https://formic.id/#compiler) · [JavaScript interop](https://formic.id/#interop) · [Embedding in HTML](https://formic.id/#embedding)
 - [Host bindings](https://formic.id/#host) · [STORM virtual machine](https://formic.id/#storm) · [BEST text tokens](https://formic.id/#best) · [BEAST binary tokens](https://formic.id/#beast)
 
 ## Running Form in the browser
@@ -34,12 +34,26 @@ Prism keeps the current game local too.
   rotations, hold, five-piece preview, T-spins, combos and back-to-back
   scoring. Use **J** and **K** to move, **F** and **D** to rotate, **L**
   to soft drop, **C** to hold and **Space** to hard drop. Choose a start level
-  from 1–15 before playing. Gamepads support the D-pad, left stick, face
-  buttons, shoulders, Start and Back. At build
-  time the [rules](src/prism/game.stor) compile
-  to a standalone Wasm module. STORM runs the [shader vocabulary](src/prism/shader.stor)
-  to generate WGSL for WebGPU and GLSL for WebGL 2. Both renderers read
-  the same 112-word public game state and draw the entire scene in one call.
+  from 1–15 before playing. On a gamepad, **A** and **B** rotate, **Up**
+  drops and either trigger holds. Pause with **Enter** or **Start**, then
+  use left and right to choose a higher level. **M** or gamepad **X**
+  toggles music. The browser remembers that choice. The original theme,
+  *Five Colours*, loops every 40 bars at 150 BPM.
+
+  The [Prism build](src/prism/build.mjs) links six typed Form functions
+  into one standalone `prism.wasm`. The [rules](src/prism/game.stor),
+  [gamepad](src/prism/gamepad.stor), [frame clock](src/prism/frame.stor),
+  [layout](src/prism/layout.stor), [menu state](src/prism/view.stor) and
+  [music scheduler](src/prism/transport.stor) share one memory.
+  [State and command definitions](src/prism/state.stor) keep the game,
+  menu, buttons and input bindings in sync.
+  STORM generates the [keyboard bindings](src/prism/controls.stor),
+  [WGSL and GLSL shaders](src/prism/shader.stor) and
+  [Beats score](src/prism/music.stor) at build time. They travel in Wasm
+  custom sections. JavaScript connects the module to browser events, the DOM,
+  Web Audio and the [renderer](src/prism/renderer.ts). WebGPU and WebGL read
+  the same 576-byte buffer containing the game state, clock and layout, then
+  draw the entire scene in one call.
 - [`/concert`](https://formic.id/concert) pairs the Beats notebook with a
   live shader. Load [Jam](https://formic.id/concert#preset=jam) and press
   **play** to watch the kick drum open a spiral of petals.

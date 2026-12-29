@@ -1,0 +1,16 @@
+#c "Read the visible controls from a game snapshot. The browser only needs
+    to update them on an input or a lock, never on a gravity tick alone."
+{
+  read-slot ( state swap get )
+  mode ( status read-slot )
+  current ( level read-slot )
+  target ( resume-level read-slot )
+  enabled ( muted read-slot #u32 0 = )
+} enter
+command pulse = ! commit read-slot #u32 1 = |
+mode mode ready = mode playing = mode paused = mode ended =
+score read-slot lines read-slot current start-level read-slot
+target target current > target max-jump-level <
+hold-piece read-slot #u32 0 =
+enabled enabled mode playing = &
+leave

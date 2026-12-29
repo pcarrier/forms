@@ -38,14 +38,19 @@ function bindNative(mod, words) {
   throw Error("Missing host.word import");
 }
 
-// Typed functions normally own their memory. In an application their
-// arguments and results are addresses in the interpreter's heap.
-function shareMemory(bytes) {
+// Typed functions normally own their memory. In a bundle, their arguments
+// and results are addresses in the main module's memory.
+function shareMemory(bytes, name = "run") {
   const mod = binaryen.readBinary(bytes);
   try {
     const memory = binaryen.getExportInfo(mod.getExport("memory")).value;
     mod.removeExport("memory");
     mod.addMemoryImport(memory, "form", "memory");
+    if (name !== "run") {
+      const run = binaryen.getExportInfo(mod.getExport("run")).value;
+      mod.removeExport("run");
+      mod.addFunctionExport(run, name);
+    }
     return mod.emitBinary();
   } finally {
     mod.dispose();
@@ -71,6 +76,26 @@ function merge(modules) {
     ], { maxBuffer: Infinity });
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// Keep the entry point's typed signature and add named Form functions
+// without linking the interpreter. Only the main module owns memory.
+export function bundleFunctions(main, functions, sections) {
+  const modules = new Map([["form", main]]);
+  for (const [name, bytes] of Object.entries(functions)) {
+    if (["form", "memory", "run"].includes(name)) throw Error("Reserved export " + name);
+    modules.set(name, shareMemory(bytes, name));
+  }
+  const linked = binaryen.readBinary(merge(modules));
+  try {
+    linked.setFeatures(features);
+    linked.optimize();
+    for (const [name, data] of Object.entries(sections)) linked.addCustomSection(name, data);
+    if (!linked.validate()) throw Error("Invalid linked functions");
+    return linked.emitBinary();
+  } finally {
+    linked.dispose();
   }
 }
 

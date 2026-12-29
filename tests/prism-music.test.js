@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
+import { createCompiler } from "../compiler/index.mjs";
+import { prismProgram } from "../src/prism/build.mjs";
 import { createOutput } from "../src/beats/audio";
 import { music } from "../src/prism/music";
+
+const compile = createCompiler(readFileSync("wasm/compiler.wasm"));
+const { source, signature } = prismProgram("transport");
+const { bytes } = compile(source, signature);
+const transport = new WebAssembly.Module(bytes);
 
 vi.mock("../src/beats/audio", () => ({ createOutput: vi.fn() }));
 afterEach(() => {
@@ -11,57 +18,72 @@ afterEach(() => {
 
 function setup() {
   vi.useFakeTimers();
-  const storage = new Map(), label = {}, button = { setAttribute: vi.fn() };
   const ctx = {
     currentTime: 0, state: "suspended",
     async resume() { this.state = "running"; this.onstatechange?.(); },
     async suspend() { this.state = "suspended"; this.onstatechange?.(); },
+    async close() { this.state = "closed"; this.onstatechange?.(); },
     createGain: () => ({ gain: {}, connect() {} }),
   };
-  vi.stubGlobal("window", { setTimeout, addEventListener() {} });
-  vi.stubGlobal("document", { querySelectorAll: () => [button], querySelector: () => label });
-  vi.stubGlobal("localStorage", { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) });
+  vi.stubGlobal("window", { setTimeout });
   vi.stubGlobal("AudioContext", vi.fn(function () { return ctx; }));
-  const track = JSON.parse(readFileSync("wasm/prism-music.json", "utf8"));
-  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => track })));
-  const apply = vi.fn();
+  const score = vi.fn(() => JSON.stringify({
+    master: {}, buses: ["bus"], duration: 1, notes: [["a"], ["b"], ["c"], ["d"]],
+    offsets: [0, 0.25, 0.5, 0.75], steps: [[0], [1], [2], [3]],
+  }));
+  const apply = vi.fn(), failed = vi.fn();
   createOutput.mockReturnValue({ apply });
-  return { ctx, label, button, track, apply };
+  const { memory, run } = new WebAssembly.Instance(transport).exports;
+  const player = music(memory, run, score, failed);
+  return { ctx, score, apply, player, failed };
 }
 
-test("music defaults on, waits for Play and remembers muting while paused", () => {
-  const { ctx, label, button } = setup();
-  const player = music();
-  expect(label.textContent).toBe("On");
+test("the audio device and score open on play and are reused on resume", () => {
+  const { ctx, score, player } = setup();
+  player.play(false);
   expect(AudioContext).not.toHaveBeenCalled();
+  expect(score).not.toHaveBeenCalled();
   player.play(true);
   expect(ctx.state).toBe("running");
   player.play(false);
-  player.toggle();
-  expect(label.textContent).toBe("Off");
-  expect(button.setAttribute).toHaveBeenLastCalledWith("aria-pressed", "false");
-  player.play(true);
   expect(ctx.state).toBe("suspended");
-  music().play(true);
+  expect(vi.getTimerCount()).toBe(0);
+  player.play(true);
   expect(AudioContext).toHaveBeenCalledOnce();
-  expect(fetch).toHaveBeenCalledOnce();
+  expect(score).toHaveBeenCalledOnce();
 });
 
-test("a late score waits for resume and repeats on the same audio clock", async () => {
-  const { ctx, track, apply } = setup();
-  const player = music();
+test("the transport skips missed attacks and schedules each upcoming step just once", () => {
+  const { ctx, apply, player } = setup();
+  ctx.currentTime = 2;
   player.play(true);
-  player.play(false);
-  await vi.advanceTimersByTimeAsync(500);
-  expect(apply.mock.calls).toEqual([[track.buses, 0]]);
-  player.play(true);
-  const [, first] = apply.mock.calls;
-  expect(first[0]).toBe(track.notes[track.steps[0][1][0]]);
-  expect(track.notes.flat()).toContainEqual([0, "source", "oscillator", "square"]);
+  expect(apply.mock.calls).toEqual([[["bus"], 0], [["a"], 2.03], [["b"], 2.28]]);
   apply.mockClear();
-  ctx.currentTime += track.duration;
+  ctx.currentTime = 4.7;
+  vi.advanceTimersByTime(200);
+  expect(apply.mock.calls).toEqual([[["d"], expect.closeTo(4.78)]]);
+  ctx.currentTime = 4.8;
   vi.advanceTimersByTime(100);
-  expect(apply.mock.calls[0]).toEqual([first[0], first[1] + track.duration]);
+  expect(apply.mock.calls.at(-1)).toEqual([["a"], expect.closeTo(5.03)]);
+});
+
+test("a gesture retries blocked playback but never unmutes a suspended game", () => {
+  const { ctx, player } = setup();
+  vi.spyOn(ctx, "resume").mockResolvedValueOnce();
+  player.play(true);
+  expect(ctx.state).toBe("suspended");
+  player.unlock();
+  expect(ctx.state).toBe("running");
   player.play(false);
-  expect(vi.getTimerCount()).toBe(0);
+  player.unlock();
+  expect(ctx.state).toBe("suspended");
+});
+
+test("failed score loading closes the device and notifies the controller", () => {
+  const { ctx, player, score, failed } = setup();
+  const error = Error("Missing score");
+  score.mockImplementation(() => { throw error; });
+  player.play(true);
+  expect(ctx.state).toBe("closed");
+  expect(failed).toHaveBeenCalledWith(error);
 });

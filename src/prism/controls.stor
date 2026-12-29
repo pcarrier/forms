@@ -1,0 +1,22 @@
+#c "Each key has normal and paused bindings, with a second value in each
+    mode for auto-repeat. Zero consumes a repeat. An unbound key stays with
+    the browser. Physical codes use the same positions on all keyboards."
+{
+  once ( [ ] swap rpush #u32 0 rpush dup + )
+  repeat ( [ ] over rpush swap rpush dup + )
+  arrow ( [ #u #u ] over rpush swap rpush )
+} enter
+{ }
+  'KeyJ left repeat set       'KeyK right repeat set
+  'KeyD clockwise once set    'KeyL soft-drop repeat set
+  'Space hard-drop once set   'Enter toggle once set
+  'KeyP toggle once set       'KeyR restart once set
+  'Escape suspend once set    'KeyF counterclockwise once set
+  'KeyC hold once set         'KeyM music once set
+  'ArrowLeft lower arrow set  'ArrowRight higher arrow set
+#c "Simultaneous gamepad commands in order. Select the level before Start
+    and lock the current piece before rotating the next one."
+[ lower higher hard-drop music clockwise counterclockwise hold
+  restart toggle left right soft-drop ] [ eval ] map
+{ } commands [ [ >str ] dip set ] each-kv
+leave

@@ -1,0 +1,20 @@
+#c "The cursor is a loop start time and a step index. Use the audio clock
+    for both the 30 ms initial delay and the 300 ms scheduling window."
+{
+  onset ( over offsets over2 get + )
+  advance (
+    #u32 1 + dup offsets size >u32 = [
+      drop duration + #u32 0
+    ] when )
+} enter
+start #f64 0 < [ now #f64 0.03 + ] [ start ] if index
+[ onset now < ] [ advance ] while
+
+#c "Return the next cursor followed by the step and its absolute time.
+    A negative time means to wait for the next poll."
+onset dup now #f64 0.3 + < [
+  [ dup [ advance ] dip ] dip
+] [
+  drop #u32 0 #f64 -1
+] if
+leave

@@ -1,0 +1,62 @@
+#c "Poll one standard gamepad. Keep four U32s between frames: buttons,
+    directions, next horizontal repeat time and next soft drop time.
+    The fifth result is a bit set with one bit per command."
+{
+  held? ( buttons swap >> #u32 1 & #u32 0 > )
+  pressed ( buttons history #u32 0 get ! & swap >> #u32 1 & #u32 0 > )
+  was ( history #u32 1 get & #u32 0 > )
+  flag ( swap >u32 swap << | )
+
+  #c "Left, right and soft drop use their command bits. Track Up across
+      modes and suppress movement until the level selector is released."
+  bit ( #u32 1 swap << )
+  sides ( left bit right bit | )
+  up #u32 1   selecting #u32 8
+  directions (
+    #u32 0
+    #u32 14 held? x #f64 -0.5 < | left flag
+    #u32 15 held? x #f64 0.5 > | right flag
+    dup sides = [ drop #u32 0 ] when
+    dup #u32 0 > mode paused = selecting was | & [ selecting | ] when
+    #u32 12 held? y #f64 -0.5 < | [ up | ] when
+    #u32 13 held? y #f64 0.5 > | mode playing = & [ soft-drop bit | ] when )
+
+  #c "direction deadline -- next-deadline command. Compare times modulo
+      2^32 so passing the clock wrap cannot trigger an extra movement."
+  repeat (
+    over #u32 0 = [ drop #u32 0 ] [
+      over was [
+        now over - #u32 2147483648 <
+        [ drop now #u32 80 + swap ] [ nip #u32 0 ] if
+      ] [ drop now #u32 250 + swap ] if
+    ] if )
+} enter
+
+buttons directions
+dup sides & over selecting & #u32 0 > [ drop #u32 0 ] when
+history #u32 2 get repeat
+over2 soft-drop bit & history #u32 3 get repeat
+rot |
+
+mode ready = [
+  #u32 12 pressed lower flag
+  #u32 13 pressed higher flag
+] when
+#c "New directions since the last poll."
+#u8 3 pick history #u32 1 get ! & swap
+over up & #u32 0 > mode playing = & hard-drop flag
+mode paused = [
+  over left bit & #u32 0 > lower flag
+  over right bit & #u32 0 > higher flag
+] when
+nip
+
+#c "A/RB and B/LB rotate. Y and either trigger hold. Back restarts,
+    Start toggles play, and X toggles music."
+#u32 0 pressed #u32 5 pressed | clockwise flag
+#u32 1 pressed #u32 4 pressed | counterclockwise flag
+#u32 3 pressed #u32 6 pressed | #u32 7 pressed | hold flag
+#u32 8 pressed restart flag
+#u32 9 pressed toggle flag
+#u32 2 pressed music flag
+leave

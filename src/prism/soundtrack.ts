@@ -2,16 +2,20 @@ import createVM, { HALT } from "../../wat/runtime.js";
 import type { AudioCommand, Master } from "../beats/audio";
 import { barStepLimit, createReader } from "../beats/score.ts";
 import { blocks, createWorkspace, prelude } from "../beats/workspace.ts";
+import type { Patch } from "../synth";
 
 export type Soundtrack = {
   master: Master;
   buses: AudioCommand[];
   notes: AudioCommand[][];
-  steps: [number, number[]][];
+  steps: number[][];
+  offsets: number[];
   duration: number;
 };
 
-// Run the Beats notebook at build time. Repeated notes share synth commands.
+// Only round timestamps when exporting them. Each bar starts on the Beats clock.
+const timestamp = (seconds: number) => Math.round(seconds * 1e6) / 1e6;
+
 export async function soundtrack(wasm: BufferSource, read: (path: string) => string): Promise<Soundtrack> {
   const beats = (name: string) => read("beats/" + name + ".stor");
   const stork = read("stork.stor");
@@ -21,34 +25,49 @@ export async function soundtrack(wasm: BufferSource, read: (path: string) => str
   const { call, audio } = createWorkspace(await createVM(wasm), beats("workspace"), setup, {});
   const frame = createReader(await createVM(wasm), stork, beats("score"));
   const vm = await createVM(wasm);
-  const ids = new Map<string, number>();
-  let track: Soundtrack | undefined;
-  for (let bar = 0; bar < 32; bar++) {
+
+  function compileBar(bar: number) {
     vm.init();
     vm.recv(0, 0, call("compile", { lines, bar, inspecting: false }));
     vm.advance(0, barStepLimit);
     if (vm.status() !== HALT) throw Error(`Prism music, bar ${bar}: ${vm.error() || "instruction limit"}`);
-    const { score } = frame(vm.result(0)!, lines.length);
-    const { master } = score, { graph } = master;
-    track ??= { master, buses: audio("audio-buses", { graph }), notes: [], steps: [], duration: 0 };
-    for (const [index, step] of score.steps.entries()) {
-      const voices = [];
-      for (const patch of step) {
-        const key = JSON.stringify(patch);
-        if (!ids.has(key)) {
-          ids.set(key, track.notes.length);
-          // Beats uses the rate to cap filter frequencies. All of these
-          // patches fit below the Nyquist limit even at 32 kHz.
-          track.notes.push(audio("audio-step", {
-            graph, patches: [patch], rate: 32000, "tape-seconds": master.noise.seconds,
-          }));
-        }
-        voices.push(ids.get(key)!);
-      }
-      if (voices.length) track.steps.push([track.duration, voices]);
-      track.duration += score.seconds[index];
-    }
+    return frame(vm.result(0)!, lines.length).score;
   }
-  if (!track?.steps.length) throw Error("Prism music is empty");
-  return track;
+
+  // Chords and variations of the lead can share individual synth layers.
+  const ids = new Map<string, number>();
+  const notes: AudioCommand[][] = [];
+  function noteId(layer: Patch[number], { graph, noise }: Master) {
+    const key = JSON.stringify(layer);
+    const existing = ids.get(key);
+    if (existing !== undefined) return existing;
+    const id = notes.length;
+    // At a 32 kHz sample rate all the patch filters still fit below Nyquist.
+    notes.push(audio("audio-step", { graph, patches: [[layer]], rate: 32000, "tape-seconds": noise.seconds }));
+    ids.set(key, id);
+    return id;
+  }
+
+  let score = compileBar(0);
+  const { master } = score;
+  const buses = audio<AudioCommand[]>("audio-buses", { graph: master.graph });
+  const steps: number[][] = [], offsets: number[] = [];
+  let elapsed = 0, ticks = 0;
+  for (;;) {
+    // Room for 2,047 timestamps and the vector header in the 16 KiB
+    // reserved for the transport. Bound silent loops at build time too.
+    ticks += score.steps.length;
+    if (ticks > 2047) throw Error("Prism music must loop within 2,047 steps");
+    for (const [index, step] of score.steps.entries()) {
+      const layers = step.flat();
+      if (!layers.length) continue;
+      offsets.push(timestamp(elapsed + score.clock.offsets[index]));
+      steps.push(layers.map(layer => noteId(layer, score.master)));
+    }
+    elapsed += score.clock.offsets[score.steps.length];
+    if (!score.next) break;
+    score = compileBar(score.next);
+  }
+  if (!steps.length) throw Error("Prism music is empty");
+  return { master, buses, notes, steps, offsets, duration: timestamp(elapsed) };
 }

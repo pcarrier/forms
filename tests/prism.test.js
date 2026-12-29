@@ -1,20 +1,19 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { createCompiler } from "../compiler/index.mjs";
+import { prismProgram } from "../src/prism/build.mjs";
 import { run as interpret } from "../wat/harness.mjs";
 
 const compile = createCompiler(readFileSync("wasm/compiler.wasm"));
-const source = readFileSync("src/prism/game.stor", "utf8");
-const { bytes } = compile(source, {
-  state: "u32[]", command: "u32", elapsed: "u32", seed: "u32",
-});
+const { source, signature } = prismProgram("game");
+const { bytes } = compile(source, signature);
 const game = new WebAssembly.Module(bytes);
 
 function start() {
   const { memory, run } = new WebAssembly.Instance(game).exports;
-  const state = new Uint32Array(memory.buffer, 8, 224);
+  const state = new Uint32Array(memory.buffer, 8, 112);
   new Uint32Array(memory.buffer)[0] = state.length;
-  const send = (command, elapsed = 0) => state.set(run(2048, 1000, 0, command, elapsed, 123));
+  const send = (command, elapsed = 0) => state.set(run(2048, 128, 0, command, elapsed, 123));
   const cells = (start = 40) => Array.from(state.slice(start, start + 4), cell => cell & 65535);
   const place = (piece, rotation = 0, origin = 325) => {
     state[77] = 1;
@@ -33,14 +32,14 @@ function start() {
 test("the standalone module matches STORM for a sequence of commands", async () => {
   expect(WebAssembly.Module.imports(game)).toEqual([]);
   const { state, send } = start();
-  for (const command of [7, 5, 3, 0, 1, 4, 10, 5, 6, 11, 6]) {
+  for (const command of [7, 13, 5, 3, 0, 1, 4, 10, 5, 6, 11, 13, 12, 14, 6, 7]) {
     const elapsed = command === 11 ? 12 : 996;
     const cells = Array.from(state, n => "#u32 " + n).join(" ");
     const inputs = `{ state [ ${cells} ] command #u32 ${command} elapsed #u32 ${elapsed} seed #u32 123 } enter`;
     const { status, error, data } = await interpret(inputs + "\n" + source + " leave", 20_000_000);
     expect(status, error).toBe("HALT");
     send(command, elapsed);
-    expect(Array.from(state.slice(0, 112))).toEqual(data.map(([, value]) => Number(value)));
+    expect(Array.from(state)).toEqual(data.map(([, value]) => Number(value)));
   }
 });
 
@@ -91,10 +90,13 @@ test("hold swaps once per piece and preserves the queue", () => {
   send(5);
   expect(state[93]).toBe(0);
   const queue = state.slice(48, 53), beforeSwap = state[83];
+  const bag = state.slice(85, 87), seed = state[88];
   send(10);
   expect(state[83]).toBe(current);
   expect(state[92]).toBe(beforeSwap);
   expect(state.slice(48, 53)).toEqual(queue);
+  expect(state.slice(85, 87)).toEqual(bag);
+  expect(state[88]).toBe(seed);
 });
 
 test("soft and hard drops score by distance and stamp the ghost", () => {
@@ -140,6 +142,18 @@ test("a vertical I clears four rows for 800 points", () => {
   expect(state[95]).toBe(1);
   expect(state[39]).toBe(5 << 27);
   expect(state[81]).toBe(0b1111 << 16);
+});
+
+test("back-to-back clears multiply the base score before the combo bonus", () => {
+  const { state, send, place, occupy } = start();
+  for (let i = 0; i < 2; i++) {
+    for (let row = 36; row < 40; row++) occupy(row, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    occupy(35, [9]);
+    place(1, 1, 608);
+    send(5);
+  }
+  expect(state[78]).toBe(800 + 1200 + 50);
+  expect(state[79]).toBe(8);
 });
 
 test("a three-corner T-spin scores 400 without clearing a row", () => {
@@ -236,4 +250,46 @@ test("clears preserve the start level and advance a jumped level across ten rows
   send(5);
   expect(state[79]).toBe(12);
   expect(state[80]).toBe(13);
+});
+
+test("pause previews respect the current level and only take effect on resume", () => {
+  const { state, send } = start();
+  for (let i = 0; i < 20; i++) send(13);
+  expect(state[80]).toBe(15);
+  send(12);
+  send(5);
+  const board = state.slice(0, 40), score = state[78];
+  send(8);
+  send(12);
+  expect(state[110]).toBe(14);
+  for (let i = 0; i < 12; i++) send(13);
+  expect(state[110]).toBe(19);
+  expect(state[80]).toBe(14);
+  send(12);
+  send(6);
+  expect(state[80]).toBe(18);
+  expect(state[78]).toBe(score);
+  expect(state.slice(0, 40)).toEqual(board);
+  state[77] = 3;
+  send(6);
+  expect(state[77]).toBe(1);
+  expect(state[80]).toBe(14);
+  expect(state[78]).toBe(0);
+});
+
+test("muting never starts play and the choice survives restart and replay", () => {
+  const { state, send } = start();
+  expect(state[111]).toBe(0);
+  send(14);
+  expect(state[77]).toBe(0);
+  expect(state[111]).toBe(1);
+  send(7);
+  expect(state[111]).toBe(1);
+  state[77] = 3;
+  send(6);
+  expect(state[111]).toBe(1);
+  send(6);
+  send(14);
+  expect(state[77]).toBe(2);
+  expect(state[111]).toBe(0);
 });
