@@ -109,7 +109,7 @@
   }
 
   function draw() {
-    let {width, height, rects} = latest;
+    let {width, height} = latest;
     let left = 0, top = 0;
     if (windowed) {
       // One extra pixel covers fractional scroll positions at browser zoom.
@@ -122,14 +122,7 @@
     }
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    if (latest.cells) return drawCells(latest, left, top);
-    // The debugger uses individual canvas commands from the Form program.
-    let fill;
-    for (const [x, y, w, h, color] of rects) {
-      if (windowed && (x + w <= left || y + h <= top || x >= left + width || y >= top + height)) continue;
-      if (fill !== color) ctx.fillStyle = fill = color;
-      ctx.fillRect(x - left, y - top, w, h);
-    }
+    drawCells(latest, left, top);
   }
   let pending = null;
   board.addEventListener('scroll', () => { if (windowed && pending === null) draw(); });
@@ -158,7 +151,7 @@
     latest = frame;
     // Unbounded playback can generate many boards between screen refreshes.
     // Display their latest preview and matching labels together.
-    if (frame.cells && frame.delay === 0) {
+    if (frame.delay === 0) {
       if (pending === null) pending = requestAnimationFrame(present);
     } else {
       if (pending !== null) cancelAnimationFrame(pending);
@@ -186,13 +179,6 @@
         'scale >sym dimensions #u8 2 get >u32 set
     leave )
 
-  #c "Scale is pixels per cell. Leave a one-pixel gap when there is room."
-  size-canvas (
-    dup enter
-    cols scale * rows scale * canvas-size
-    'side >sym scale scale #u32 3 >= >u32 - set
-    leave
-  )
 
   #c "The cell brush toggles. All other brushes add just the Xs."
   templates {
@@ -221,59 +207,11 @@
     'r-pentomino [ ".XX" "XX." ".X." ]
   }
 
-  #c "Playback carries a packed sequence of live U32 indices. The debugger
-      can expand it to a map and step through the same rules in Form."
-  packed? ( life-compiled? board bin? & )
-  board-map ( board dup bin? [ life-map ] when )
-  board-size ( board size board bin? [ #i32 4 / ] when )
+  #c "Scattering and clearing produce maps. Each step returns packed U32 indices."
   insert ( #t set )
-
-  #c "The debugger runs the same tally and transition words in STORM."
-  interpreted-step (
-    { } 'cells >sym [ ] board-map [ drop rpush ] each-kv set
-        'population >sym board-size >u32 set enter
-    { } tally [
-      transition dup #u32 0 = [ drop drop ] [ set ] if
-    ] each-kv leave
-  )
-
-  #c "Preview the transition and collect the next board in one pass."
-  rules [ drop born die stay ]
-  born ( dup bounds "#5599ff" canvas-rect insert )
-  die  ( bounds "#ffff00" canvas-rect )
-  stay ( dup bounds "#ffffff" canvas-rect insert )
-  evolve (
-    life-compiled? [ board cols rows scale life-step ] [
-      draw-grid interpreted-step
-      { } swap [ rules swap get eval ] each-kv
-    ] if
-  )
-
-  #c "Only the debugger needs individual grid lines."
-  draw-grid (
-    "#111111" canvas-clear
-    scale #u32 3 >= [
-      scale #u32 1 -
-      [ dup cols scale * < ] [
-        dup #u32 0 #u32 1 rows scale * "#222222" canvas-rect scale +
-      ] while drop
-      scale #u32 1 -
-      [ dup rows scale * < ] [
-        #u32 0 over cols scale * #u32 1 "#222222" canvas-rect scale +
-      ] while drop
-    ] when
-  )
-  #c "Compute x, y, width and height from a flat index."
-  bounds ( cols /% scale * swap scale * side dup )
   draw (
-    evolve
-    "population" board-size >str canvas-label
-    "generation" generation >str canvas-label
-    "pause" running [ "pause" ] [ "play" ] if canvas-label
-    "width" cols >str canvas-label
-    "height" rows >str canvas-label
-    "scale" scale >str " px" + canvas-label
-    "fps" unbounded [ "∞" ] [ fps >str "/s" + ] if canvas-label
+    board cols rows scale generation fps
+    running [ interval ] [ #i32 -1 ] if life-step yield-frame
   )
 
   current ( <contexts #u8 0 get )
@@ -285,15 +223,14 @@
   resize (
     { } 'rows >sym rot set 'cols >sym rot set
     current over + swap 'old-cols >sym cols set enter
-    'board >sym packed? [ board old-cols cols rows life-resize ] [
-      { } board-map [
+    'board >sym board bin? [ board old-cols cols rows life-resize ] [
+      { } board [
         drop old-cols /%
         dup cols < over2 rows < & [
           swap cols * + insert
         ] [ drop drop ] if
       ] each-kv
     ] if set leave
-    size-canvas
   )
 
   #c "A click queued during a resize can still refer to the larger board."
@@ -354,14 +291,14 @@
     'speed ( nip #u8 1 get >u32 current 'fps >sym rot set )
     'width  ( nip #u8 1 get >u32 rows resize )
     'height ( nip #u8 1 get >u32 cols swap resize )
-    'scale ( nip #u8 1 get >u32 current 'scale >sym rot set size-canvas )
+    'scale ( nip #u8 1 get >u32 current 'scale >sym rot set )
     'template ( nip #u8 1 get brushes swap get current 'brush >sym rot set )
     'click (
-      nip index packed? [
+      nip index board bin? [
         board swap { } swap brush undef? [ insert ] [ stamp ] if
         brush undef? life-edit
       ] [
-        board-map swap
+        board swap
         [
           [ brush undef? ! ] [ stamp ]
           [ over over has ]  [ dissoc ]
@@ -373,7 +310,6 @@
   #c "The current game state is a temporary scope. A negative delay waits for input."
   tick (
     enter draw
-    running [ interval ] [ #i32 -1 ] if frame
     canvas-event [
       [ dup undef? ! ] [ dup #u8 0 get events swap get eval ]
       [ running ]      [ drop advance ]
@@ -383,4 +319,4 @@
   )
 } enter
 defaults canvas-event dup undef? [ drop ] [ initial-size + ] if
-'brushes >sym prepare-brushes set size-canvas enter start leave tick
+'brushes >sym prepare-brushes set enter start leave tick

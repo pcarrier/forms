@@ -33,11 +33,22 @@ async function runWithStorm(bytes: Uint8Array<ArrayBuffer>) {
   return { text: text.slice(2, -2), multiline };
 }
 
-function runTyped(bytes: Uint8Array<ArrayBuffer>, kind: number) {
+function runTyped(bytes: Uint8Array<ArrayBuffer>, kind: number | number[]) {
   const program = instantiate(bytes, {}, kind);
   const { run, read } = program.prepare({}, { capacity: 65536 });
   const raw = run();
   const value = read(raw);
+  if (Array.isArray(kind)) {
+    if (!kind.length) return "Empty stack";
+    if (!Array.isArray(raw) || !Array.isArray(value)) throw Error("Invalid Wasm result stack");
+    return "Stack [ " + kind.map((k, i) => format(k, raw[i], value[i], program.exports)).join(" ") + " ]";
+  }
+  return format(kind, raw as number | bigint, value as Result, program.exports);
+}
+
+type Result = number | bigint | boolean | number[] | Record<string, number>;
+
+function format(kind: number, raw: number | bigint, value: Result, exports: WebAssembly.Exports) {
   if (typeof value === "boolean") return value ? "#t" : "#f";
   if (Array.isArray(value)) {
     return value.length ? "[ " + value.map(n => "#f64 " + floatText(n, 64)).join(" ") + " ]" : "[ ]";
@@ -45,7 +56,7 @@ function runTyped(bytes: Uint8Array<ArrayBuffer>, kind: number) {
   if (typeof value === "object") {
     // JS object keys lose both the U32 tag and insertion order. Recover
     // numeric keys from the packed pairs when the header marks them.
-    const map = new DataView((program.exports.memory as WebAssembly.Memory).buffer, Number(raw));
+    const map = new DataView((exports.memory as WebAssembly.Memory).buffer, Number(raw));
     const header = map.getUint32(0, true);
     const keys = header >>> 31
       ? Array.from({ length: header & 0x7fffffff }, (_, i) => map.getUint32(4 + i * 8, true))

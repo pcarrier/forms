@@ -82,14 +82,30 @@
   local.get $map local.get $key local.get $numeric call $find local.tee $pair i32.eqz if unreachable end
   local.get $pair i32.load offset=4)
 
-(func $set (param $map i32) (param $key i32) (param $numeric i32) (param $value i32) (result i32)
+(func $insert (param $map i32) (param $key i32) (result i32)
   (local $pair i32) (local $n i32)
+  local.get $map i32.load local.tee $n global.get $capacity i32.ge_u if unreachable end
+  local.get $map i32.const 4 i32.add local.get $n i32.const 3 i32.shl i32.add local.set $pair
+  global.get $lastSlot local.get $pair i32.store
+  local.get $pair local.get $key i32.store
+  local.get $map local.get $n i32.const 1 i32.add i32.store
+  local.get $pair)
+
+(func $set (param $map i32) (param $key i32) (param $numeric i32) (param $value i32) (result i32)
+  (local $pair i32)
   local.get $map local.get $key local.get $numeric call $find local.tee $pair i32.eqz if
-    local.get $map i32.load local.tee $n global.get $capacity i32.ge_u if unreachable end
-    local.get $map i32.const 4 i32.add local.get $n i32.const 3 i32.shl i32.add local.set $pair
-    global.get $lastSlot local.get $pair i32.store
-    local.get $pair local.get $key i32.store
-    local.get $map local.get $n i32.const 1 i32.add i32.store
+    local.get $map local.get $key call $insert local.set $pair
   end
   local.get $pair local.get $value i32.store offset=4
+  local.get $map)
+
+(func $accumulate (param $map i32) (param $key i32) (param $numeric i32)
+    (param $delta i32) (param $default i32) (result i32)
+  (local $pair i32)
+  local.get $map local.get $key local.get $numeric call $find local.tee $pair if
+    local.get $pair i32.load offset=4 local.set $default
+  else
+    local.get $map local.get $key call $insert local.set $pair
+  end
+  local.get $pair local.get $default local.get $delta i32.add i32.store offset=4
   local.get $map)

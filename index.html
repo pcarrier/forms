@@ -606,10 +606,13 @@ dup 'error has [ 'error get ] [ 'body get size ] if</code></pre>
         </details>
         <details>
           <summary>Canvas and input</summary>
-          <p>The <a href="/life">Life</a> worker binds six <a href="/sources/wat/canvas.js">canvas words</a>.
-            The worker queues input and collects rectangles and labels until <code>frame</code> yields.
-            During compiled playback the worker sends the canvas one packed
-            32-bit word per colored cell. The debugger draws with rectangles.</p>
+          <p>In <a href="/life">Life</a>, <code>canvas-event</code> reads the
+            next click or control change directly from Wasm memory.
+            <code>life-step</code> sends the preview and counters to the worker in
+            one call. The page reads one 32-bit word per colored cell.
+            <code>yield-frame</code> pauses the program until the next turn.</p>
+          <p>For programs running directly in STORM, the optional
+            <a href="/sources/wat/canvas.js">canvas adapter</a> also supports rectangles and labels.</p>
           <dl>
             <dt><code>canvas-size</code></dt><dd><samp>width height →</samp> Set the dimensions in pixels, up to 98,304 per side.</dd>
             <dt><code>canvas-clear</code></dt><dd><samp>color →</samp> Fill the canvas with a <code>"#rrggbb"</code> color.</dd>
@@ -736,30 +739,35 @@ dup 'error has [ 'error get ] [ 'body get size ] if</code></pre>
         <details>
           <summary>What fits in a typed module?</summary>
           <p>
-            A typed program returns one result. The
+            A typed program returns its whole stack in order, from zero to
+            1,000 values. Try <code>#u64 42 xorshift64*</code> for a new
+            state and a random value. The
             <a href="https://github.com/pcarrier/forms/tree/main/compiler#try-it">command-line tools</a>
             also let you declare typed inputs. The module exports
             <code>memory</code> and
             <code>run(out, capacity, …inputs)</code>. The first two arguments
             give the output buffer’s byte address and capacity in elements.
-            Pass zeros for a scalar.
+            Pass zeros if the program builds no collections.
           </p>
           <ul>
             <li>Scalars include booleans, signed and unsigned 8-, 16-, 32-
               and 64-bit integers, <code>#f32</code> and <code>#f64</code>.
               Arithmetic and comparisons require matching types. Integer
               <code>+</code>, <code>-</code> and <code>*</code> wrap at the
-              declared width. Use <code>/</code> on floats or <code>#u32</code>
-              values, and <code>%</code> or <code>/%</code> on <code>#u32</code> values.</li>
-            <li>Use <code>enter</code> and <code>leave</code> with static
+              declared width. All integer widths support division, remainder,
+              powers, bitwise operations and shifts. <code>kind</code> returns
+              a <code>#u8</code> code. <code>cast</code> accepts a known target code.</li>
+            <li>Use <code>def</code> or <code>enter</code> and <code>leave</code> with static
               maps to define words. The compiler inlines known quotations.
               STORK names are reserved. <code>pick</code> and <code>roll</code>
               need a literal <code>#u8</code> depth.</li>
             <li>Both arms of <code>if</code> must leave the same stack types.
               A <code>while</code> test must preserve its inputs and add a
-              boolean. Its body must preserve stack height and types.</li>
-            <li><code>get</code> reads vectors of doubles, strings or <code>#u32</code> values by
-              <code>#u32</code> index. Build one output vector of doubles
+              boolean. Its body must preserve stack height and types.
+              <code>each-index</code> and <code>do-while</code> compile to loops too.</li>
+            <li><code>get</code> and <code>has</code> take any integer width for
+              indices into vectors of doubles, strings or <code>#u32</code> values.
+              <code>size</code> counts elements or bytes. Build one vector of doubles
               with <code>rpush</code> or a map from strings or <code>#u32</code> keys to
               <code>#u32</code> values with <code>set</code>. A write requires
               that no other reference to the old collection survives.</li>
@@ -770,14 +778,16 @@ dup 'error has [ 'error get ] [ 'body get size ] if</code></pre>
           </p>
         </details>
         <details>
-          <summary>Compiling a single word</summary>
+          <summary>Compiling parts of a program</summary>
           <p>
-            In <a href="/life">Life</a>, the worker compiles the
-            <a href="/sources/src/life-step.stor">neighbor tally and rule</a>.
+            The build <a href="/sources/compiler/bundle.mjs">links</a>
+            <a href="/life">Life</a>, STORM, STORK and the compiled
+            <a href="/sources/src/life-step.stor">neighbor tally and rule</a>
+            into one <code>life.wasm</code> with one shared heap.
             Each live cell gives itself nine points and each wrapping neighbor one.
             A score of three means birth, eleven or twelve means survival.
-            The worker computes all eighteen possible outcomes once. Open the
-            debugger to step through the same Form definitions in STORM.
+            The <a href="/sources/src/life.wat">Wasm code</a> computes all
+            eighteen possible outcomes once, then looks up each cell’s score.
           </p>
           <p>
             In <a href="/plot">Shapes</a>, every pen move needs a sine

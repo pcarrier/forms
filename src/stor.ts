@@ -1,30 +1,20 @@
-import { attachDebugger } from "./debug";
+import "./sources";
+import { readFrame } from "./life";
 import { fullscreen } from "./fullscreen";
 import { connect } from "./script";
-import { source } from "./sources";
 import { urlSync } from "./url";
 import Worker from "./canvas-worker.ts?worker";
 
 type Input = [string, ...(string | number)[]];
 type Control = { args: Input; replace: boolean };
-type Frame = { delay: number; width: number; labels: [string, string][] };
-type Packet = [string, string, Frame];
-type Preview = { packet: string; scale: number; cells: Uint32Array };
+type Preview = { packet: Uint32Array };
 
-// Only run programs explicitly embedded by the page. These sources have the
-// same privileges as a normal script, including access to the page's DOM.
 async function start() {
-  const scripts = document.querySelectorAll<HTMLScriptElement>(
-    'script[type="application/x-stor"][src]'
-  );
-  if (!scripts.length) return;
   fullscreen(document.querySelector(".viewer")!, document.querySelector(".board")!);
-  const sources = await Promise.all(Array.from(scripts, script => source(script.src)));
 
   const worker = connect<Preview>(new Worker(), onFrame, () => true);
   const inputs: Input[] = [];
   let busy = true;
-  let debugging = false;
   let timer = 0;
   let deadline = 0;
   const sizes = ["width", "height", "scale"].map(name => {
@@ -83,7 +73,6 @@ async function start() {
   }
 
   function stop(error?: string) {
-    detach();
     worker.terminate();
     document.removeEventListener("stor-input", onInput);
     window.removeEventListener("hashchange", navigate);
@@ -91,15 +80,10 @@ async function start() {
   }
 
   function onFrame(data: string | Preview) {
-    const [status, error, frame]: Packet = JSON.parse(typeof data === "string" ? data : data.packet);
-    if (status === "FAULT") return stop(error);
-    if (frame.width || frame.labels.length) {
-      if (typeof data !== "string") Object.assign(frame, { scale: data.scale, cells: data.cells });
-      document.dispatchEvent(new CustomEvent("stor-frame", { detail: frame }));
-    }
-    if (status === "HALT") return stop();
+    if (typeof data === "string") return stop(data);
+    const frame = readFrame(data.packet);
+    document.dispatchEvent(new CustomEvent("stor-frame", { detail: frame }));
     busy = false;
-    if (debugging && !inputs.length) return;
     // Zero delay resumes immediately, independent of the display refresh rate.
     if (inputs.length || frame.delay === 0) resume();
     else if (frame.delay > 0) {
@@ -113,12 +97,7 @@ async function start() {
   worker.onerror = (event) => stop(event.message);
   document.addEventListener("stor-input", onInput);
   window.addEventListener("hashchange", navigate);
-  worker.postMessage({ sources, sizes: readSizes() });
-  const detach = attachDebugger(worker, "life", open => {
-    debugging = open;
-    clearTimeout(timer);
-    if (!open) resume();
-  });
+  worker.postMessage({ sizes: readSizes() });
 }
 
 function fail(error: unknown) {

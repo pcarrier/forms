@@ -5,6 +5,8 @@
 (global $params (mut i32) (i32.const 0))
 (global $locals (mut i32) (i32.const 0))
 (global $resultKind (export "resultKind") (mut i32) (i32.const 0))
+(global $resultKinds (export "resultKinds") (mut i32) (i32.const 0))
+(global $helperCount (mut i32) (i32.const 0))
 
 (func $uleb (param $dst i32) (param $n i32)
   loop $more
@@ -19,6 +21,10 @@
 (func $indexed (param $op i32) (param $index i32)
   local.get $op call $emit global.get $body local.get $index call $uleb)
 (func $invoke (param $index i32)
+  ;; Helper bodies follow their dependencies in the typed template.
+  local.get $index global.get $helperCount i32.ge_u if
+    local.get $index i32.const 1 i32.add global.set $helperCount
+  end
   i32.const 0x10 local.get $index call $indexed)
 (func $sleb (param $n i64)
   loop $more
@@ -82,34 +88,48 @@
 
 (data (i32.const 512) "\00asm\01\00\00\00")
 (data (i32.const 520) "\02\06memory\02\00\03run\00")
+(data (i32.const 535) "\20\00\24\20\01\24") ;; local.get 0 / 1, global.set
 (func $functionBody (result i32)
   (local $function i32)
   call $buffer local.tee $function global.get $locals call $len i32.const 1 i32.shr_u call $uleb
   local.get $function global.get $locals call $append
+  global.get $output if
+    local.get $function i32.const 535 i32.const 3 call $write
+    local.get $function global.get $idxOut call $uleb
+    local.get $function i32.const 538 i32.const 3 call $write
+    local.get $function global.get $idxCapacity call $uleb
+  end
   local.get $function global.get $body call $append
   local.get $function)
 
-(func $moduleBytes (param $kind i32) (result i32)
-  (local $out i32) (local $s i32)
+(func $moduleBytes (param $types i32) (result i32)
+  (local $out i32) (local $s i32) (local $runType i32)
+  global.get $helperCount if global.get $nTypes local.set $runType end
   i32.const 512 i32.const 8 call $str local.set $out
-  call $buffer local.tee $s global.get $nTypes i32.const 1 i32.add call $uleb
-  local.get $s call $copyTypes
+  call $buffer local.tee $s local.get $runType i32.const 1 i32.add call $uleb
+  local.get $runType if local.get $s call $copyTypes end
   local.get $s i32.const 0x60 call $byte
   local.get $s global.get $params call $sized
-  local.get $s i32.const 1 call $byte
-  local.get $s local.get $kind call $wasmType call $byte
+  local.get $s local.get $types call $sized
   local.get $out i32.const 1 local.get $s call $section
 
-  call $buffer local.tee $s global.get $nFuncs i32.const 1 i32.add call $uleb
+  call $buffer local.tee $s global.get $helperCount i32.const 1 i32.add call $uleb
   local.get $s call $copyFunctions
-  local.get $s global.get $nTypes call $uleb
+  local.get $s local.get $runType call $uleb
   local.get $out i32.const 3 local.get $s call $section
-  local.get $out call $copyStorage
-  i32.const 520 i32.const 15 call $str local.tee $s global.get $nFuncs call $uleb
+  local.get $out call $copyMemory
+  global.get $output if local.get $out call $copyGlobals end
+  i32.const 520 i32.const 15 call $str local.tee $s global.get $helperCount call $uleb
   local.get $out i32.const 7 local.get $s call $section
 
-  call $buffer local.tee $s global.get $nFuncs i32.const 1 i32.add call $uleb
+  call $buffer local.tee $s global.get $helperCount i32.const 1 i32.add call $uleb
   local.get $s call $copyCode
   local.get $s call $functionBody call $sized
   local.get $out i32.const 10 local.get $s call $section
+  ;; Even a program returning a scalar may have built a temporary map.
+  global.get $output if
+    call $buffer local.tee $s (@text "form.scratch") call $sized
+    local.get $s global.get $output call $byte
+    local.get $out i32.const 0 local.get $s call $section
+  end
   local.get $out)

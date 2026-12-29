@@ -1,5 +1,5 @@
 // The inspector shares the page's worker. Load React only on first expansion.
-export function attachDebugger(worker: Worker, mode: "life" | "beats" | "plot", hold?: (open: boolean) => void) {
+export function attachDebugger(worker: Worker, mode: "beats" | "plot") {
   const panel = document.querySelector<HTMLDetailsElement>("details.debugger");
   if (!panel) return () => {};
   const container = panel.querySelector("div")!;
@@ -10,13 +10,11 @@ export function attachDebugger(worker: Worker, mode: "life" | "beats" | "plot", 
     if (!panel.open) {
       unmount?.();
       unmount = undefined;
-      hold?.(false);
       return;
     }
     if (unmount) return;
     const { mount } = await import("./debugger");
     if (revision !== id || !panel.open) return;
-    hold?.(true);
     unmount = mount(container, worker, mode);
   };
   panel.addEventListener("toggle", toggle);

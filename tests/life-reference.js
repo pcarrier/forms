@@ -49,7 +49,7 @@ export function checkLifeFrame(frame, cols, rows, live, scale = 4) {
   const actual = { born: new Set(), stay: new Set(), die: new Set() };
   if (frame.cells) {
     assert.equal(frame.scale, scale);
-    assert.deepEqual(frame.rects, []);
+    assert.equal(frame.rects, undefined);
     const groups = [null, actual.born, actual.die, actual.stay];
     for (const packed of frame.cells) {
       const cells = groups[packed & 3], index = packed >>> 2;
@@ -59,7 +59,7 @@ export function checkLifeFrame(frame, cols, rows, live, scale = 4) {
     }
   }
   const side = scale >= 3 ? scale - 1 : scale;
-  for (const [x, y, w, h, color] of frame.rects) {
+  for (const [x, y, w, h, color] of frame.rects ?? []) {
     if (color === "#111111" || color === "#222222") continue;
     const cells = actual[colors[color]];
     assert.ok(cells, `Unexpected cell color ${color}`);

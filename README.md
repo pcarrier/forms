@@ -16,7 +16,7 @@ it with Binaryen. Run `pnpm build` for the static site in `dist/` and
 The [experimental Form compiler](compiler/README.md) is a separate Wasm
 module. It compiles [programs in the interactive VM](#compiling-form-to-webassembly),
 the pen’s sine function in Shapes, distance calculations in the ant colony,
-[Life’s neighbor counts and rules](#how-life-advances), spectrograms in
+[Life](#how-life-advances), spectrograms in
 Beats and Concert, and WebAssembly shaders in Picture and Concert.
 
 The [homepage](https://formic.id/) lists ten playgrounds. The language
@@ -116,19 +116,18 @@ Expand a file in **Sources** to see it with syntax highlighting. The arrow
 opens the original file. **Page** counts the main file list, examples and
 editable STOR blocks. **Runtime** counts the files in the folded list,
 including the debugger and any optional modules. It counts compiled Wasm
-in place of WAT source. The bars on `/toy`, `/life`, `/plot`, `/ants`,
+in place of WAT source. Life counts its linked `life.wasm` once.
+The bars on `/toy`, `/plot`, `/ants`,
 `/beats`, `/picture` and `/concert` include both `storm.wasm` and
 `compiler.wasm`. Only `/toy` also counts the `runtime.wasm` template for
 programs that include STORM. Each bar shows the language mix within that
 group. TS/JS includes TSX. The build compresses each original file separately
 with Brotli at quality 11 and excludes third-party dependencies.
 
-Open **Interactive VM debugger** at the bottom of `/life`, `/beats`, `/concert` or `/plot` to
+Open **Interactive VM debugger** at the bottom of `/beats`, `/concert` or `/plot` to
 inspect the running page’s VM. Expand entries in **Contexts**, **Data**
 and **Stream**. Set an instruction count and press **step** to advance.
-On `/life`, opening the debugger holds the simulation between frames.
-Press **run** to advance to the next frame or close the debugger to
-resume normal timing. On `/beats` and `/concert`, the debugger shows the most recent
+On `/beats` and `/concert`, the debugger shows the most recent
 bar. **Step** replays a finished bar from the start. **Run** finishes it.
 On `/plot`, step through the most recent sketch to see SVG strokes accumulate
 on the data stack beside the pen's position and heading.
@@ -328,15 +327,12 @@ the display refreshes. The worker keeps at most one snapshot in flight.
 
 ### Running Life
 
-[The page](life.html) names [life.stor](public/life.stor) as its entry point.
-The [worker](src/canvas-worker.ts) loads STORK and the
-[Life rules](src/life-step.stor) before it runs that program.
-
-```html
-<canvas></canvas>
-<script src="/life.stor" type="application/x-stor"></script>
-<script type="module" src="/src/stor.ts"></script>
-```
+The [worker](src/canvas-worker.ts) loads one `life.wasm`. The
+[build](compiler/build.mjs) compiles [life.stor](public/life.stor) with
+STORM and STORK, compiles the [Life rules](src/life-step.stor) as typed
+functions, then [links them](compiler/bundle.mjs) into one module with
+one memory. The worker needs no compiler or separate Form source files.
+The originals are still available under **Sources**.
 
 The [browser adapter](wat/browser.js) binds `js` in Life and the interactive VM.
 The word consumes one source string and posts it to the page for execution.
@@ -344,28 +340,29 @@ On `/toy`, check **allow page JavaScript** to enable it for **submit to STORM**.
 Calling it while disabled faults. The separate compilation worker has no
 `js` binding.
 
-The embedded worker enables JavaScript and the optional [canvas words](wat/canvas.js)
-separately. The first `js` instruction in [life.stor](public/life.stor) installs
-the canvas and input handlers once through the [STOR runner](src/stor.ts).
-The worker queues scripts, frames and snapshots in order and continues
-without waiting for a script result. Only embed trusted programs or enable
-JavaScript for trusted input, since scripts run with the page’s privileges.
+The first `js` instruction in [life.stor](public/life.stor) installs the
+canvas and input handlers once through the [page](src/stor.ts). Scripts
+run with the page’s privileges, so only enable them for trusted input.
 
-The worker calls `withCanvas(withBrowser(vm))` to add the canvas adapter. It validates
-drawing commands and keeps the input queue, dimensions and unfinished frame
-outside Wasm. Each `canvas-event` reads one event as a JSON value. A `frame`
-yields and delivers the rectangles and labels in a single packet. Partial
-drawings survive debugger steps and garbage collection.
+The page sends one control event or click at a time. The worker writes
+each event as a length and UTF-8 JSON bytes at offset 512. The
+[linked words](src/life.wat) read it directly from memory. During normal
+playback the only Wasm call into JavaScript is `canvas.present`. The
+worker transfers one buffer containing seven 32-bit fields (population,
+columns, rows, scale, generation, speed and signed delay) followed by
+the colored cells. The [page](src/life.ts) formats the labels from the
+header and reads the cells in place.
 
-| Word | Stack effect | Behavior |
+| Linked word | Stack effect | Behavior |
 | --- | --- | --- |
-| `canvas-size` | `width height →` | Set integer dimensions in pixels, up to 98,304 per side. |
-| `canvas-clear` | `color →` | Fill the canvas with a `"#rrggbb"` color. |
-| `canvas-rect` | `x y width height color →` | Fill a rectangle. |
-| `canvas-label` | `name text →` | Update a matching `data-stor-label` element. |
-| `canvas-event` | `→ event` | Read a click or a `data-stor-event` control as a vector, or `#u` if empty. |
-| `frame` | `milliseconds →` | Present the batch. Zero resumes immediately and −1 waits for input. |
-| `js` | `source →` | Send source text to the page for execution. |
+| `canvas-event` | `→ event` | Take the waiting event or return `#u`. |
+| `life-step` | `board cols rows scale generation fps delay → next` | Compute the next board and send the preview of this transition. |
+| `yield-frame` | `→` | Suspend until the worker resumes the program. A delay of zero resumes immediately and −1 waits for input. |
+| `life-resize` | `board old-cols cols rows → board` | Crop the packed board and translate live indices. |
+| `life-edit` | `board stamp toggle? → board` | Add a pattern or toggle a single cell. |
+
+The [general canvas adapter](wat/canvas.js) still supports rectangles and
+labels for programs run directly in STORM, including the test reference.
 
 ### How Life advances
 
@@ -376,10 +373,9 @@ Rows and columns wrap independently. Empty cells score 0–8 and live cells
 score 9–17. An empty cell surrounded by eight neighbors scores 8, while an
 isolated live cell scores 9.
 
-The [worker](src/canvas-worker.ts) compiles `tally` and `transition` once.
-The [Wasm adapter](src/life.ts) runs `transition` on all 18 possible scores
-to build a lookup table. For each preview, `board cols rows scale life-step`
-passes the live indices to the compiled tally as a `u32[]`. The adapter
+The [Wasm adapter](src/life.wat) runs `transition` on all 18 possible scores
+to build a lookup table. For each preview, `life-step` passes the live
+indices to the compiled tally as a `u32[]`. The adapter
 looks up each score and returns the next board as a binary sequence of
 live indices. It reuses the tally’s hash buckets as temporary storage.
 
@@ -393,10 +389,9 @@ Other scores leave the cell empty and produce no entry. The worker transfers
 one 32-bit word per colored cell to the page. The low two bits encode the
 state and the remaining bits hold the cell index. At unbounded speed the
 canvas draws the latest preview once per display refresh. The population
-label counts the current board. Opening the
-debugger makes `life-compiled?` return `#f`, so you can step through the
-same `tally` and `transition` definitions in STORM. The
-[worker tests](tests/life-worker.test.js) check both paths against a
+label counts the current board. The
+[worker tests](tests/life-worker.test.js) compare the starting board with
+a [Form implementation](wat/life-reference.stor) and each generation with a
 [cell-by-cell reference](tests/life-reference.js).
 
 ### Fetching programs in the playground
@@ -1150,9 +1145,14 @@ This program returns a scalar, so it needs no buffer. Try
 [squares](src/examples/squares.stor) for a vector result. The playground
 reserves 65,536 slots for a typed collection.
 
-The typed compiler checks both branches of `if` for matching stack types.
+The typed compiler returns the whole stack in order, from zero to 1,000
+values. Try `#u64 42 xorshift64*` for a new state and a random value.
+It supports `def`, `kind`, fixed-target numeric casts, integer division,
+remainder, bit operations and shifts at every integer width. Both branches
+of `if` must produce matching stack types.
 A `while` test must preserve its inputs and add a boolean. Its body must
-preserve stack height and types. Use balanced `enter` and `leave` with
+preserve stack height and types, as must `each-index` and the loop state
+of `do-while`. Use balanced `enter` and `leave` with
 static dictionaries. The command line accepts named inputs such as
 `samples=f64[]` and `count=u32`. Declaring inputs on the command line
 or calling `compile(source, signature)` in JavaScript selects the typed
@@ -1207,9 +1207,9 @@ local coalescing for production and tests. The homepage shows the exact
 Brotli byte count for the smallest result across all three modes at quality
 11 with 64 KiB and 4 MiB windows. The site tests check that the shared
 STORM module stays under 8 KiB with Brotli. Vite runs the separate
-[compiler build](compiler/build.mjs) to produce `wasm/compiler.wasm` and
-its matching `wasm/runtime.wasm` template. Rebuild them together after
-editing STORK or shared WAT files.
+[compiler build](compiler/build.mjs) to produce `wasm/compiler.wasm`,
+its matching `wasm/runtime.wasm` template and `wasm/life.wasm`. Rebuild
+them together after editing STORK, shared WAT files or Life's program.
 
 Each STORM instance has a [moving heap](wat/heap.wat), [Form values](wat/form.wat), the
 [STOR and JSON readers](wat/stor.wat), [numeric primitives](wat/numeric.wat)

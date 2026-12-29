@@ -42,10 +42,11 @@ test("the separate compiler loads on demand and produces standalone Wasm", async
   const modules = [...files.keys()].filter(path => path.endsWith(".wasm")).sort();
   expect(modules).toEqual([
     expect.stringMatching(/^assets\/compiler-.*\.wasm$/),
+    expect.stringMatching(/^assets\/life-.*\.wasm$/),
     expect.stringMatching(/^assets\/runtime-.*\.wasm$/),
     expect.stringMatching(/^assets\/storm-.*\.wasm$/),
   ]);
-  const [compiler, runtime] = modules;
+  const [compiler, , runtime] = modules;
   expect(Buffer.from(wasmAsset("runtime"))).toEqual(readFileSync("wasm/runtime.wasm"));
   for (const [name, file] of files) {
     if (!/\.html$|^assets\/.*\.js$/.test(name)) continue;
@@ -124,10 +125,11 @@ test("each demo has separate Brotli bars for page sources and runtime", { timeou
         }
       }
       const compiles = i === 1 && ["picture", "concert", "toy", "plot", "beats", "ants", "life"].includes(page);
-      const linksRuntime = i === 1 && page === "toy";
+      const linksRuntime = i === 1 && ["toy", "life"].includes(page);
       expect(paths.has("sources/compiler/compile.wat"), page).toBe(compiles);
       expect(paths.has("sources/compiler/dynamic-runtime.wat"), page).toBe(linksRuntime);
-      const bytes = (i ? wasm : 0) + (compiles ? compiler : 0) + (linksRuntime ? runtime : 0);
+      const bytes = i && page === "life" ? brotliBytes(wasmAsset("life"))
+        : (i ? wasm : 0) + (compiles ? compiler : 0) + (linksRuntime ? runtime : 0);
       const totals = { WASM: bytes, HTML: 0, CSS: 0, "TS/JS": 0, STOR: 0 };
       for (const path of paths) {
         const ext = path.split(".").at(-1);
@@ -173,12 +175,12 @@ test("Life links only to original sources", () => {
   const links = checkLinks(sources(html));
   expect(links).toEqual(expect.arrayContaining([
     "stork.stor", "life.stor", "sources/life.html", "sources/src/canvas-worker.ts", "sources/src/script.ts",
-    "sources/src/life-step.stor", "sources/src/life.ts", "sources/src/compiler.ts", "sources/compiler/compile.wat",
-    "sources/wat/storm.wat", "sources/wat/canvas.js", "sources/wat/runtime.js",
+    "sources/src/life-step.stor", "sources/src/life.wat", "sources/compiler/bundle.mjs", "sources/compiler/compile.wat",
+    "sources/wat/storm.wat", "sources/src/life.ts", "sources/wat/runtime.js",
   ]));
   expect(links.some((path) => path.includes("beats"))).toBe(false);
-  expect([...html.matchAll(/<script src="([^"]+)" type="application\/x-stor"/g)]
-    .map((match) => match[1])).toEqual(["/life.stor"]);
+  expect(html).not.toContain("application/x-stor");
+  expect(html).not.toContain("debugger");
 });
 
 test.each([
@@ -289,17 +291,33 @@ test("the canvas worker excludes playground, plot and music code", () => {
   const chunks = [...files.values()].filter(file => /^assets\/canvas-worker-.*\.js$/.test(file.fileName));
   expect(chunks).toHaveLength(1);
   const code = Buffer.from(chunks[0].source ?? chunks[0].code).toString();
-  expect(code).toContain("canvas-event");
-  expect(code).toContain("life-step");
-  expect(code).toMatch(/assets\/compiler-[\w-]+\.wasm/);
+  expect(code).not.toContain("canvas-event");
+  expect(code).not.toContain("life-step");
+  expect(code).not.toMatch(/assets\/(?:compiler|runtime)-[\w-]+\.wasm/);
+  expect(code).toMatch(/assets\/life-[\w-]+\.wasm/);
   for (const other of ["expected a same-origin URL", "Too many instructions.", "application/cbor+form"]) {
     expect(code).not.toContain(other);
   }
 });
 
-test("canvas bindings ship only in the Life worker", () => {
+test("Life links its own memory, native words and runtime without the debugger", () => {
+  const life = new WebAssembly.Module(wasmAsset("life"));
+  const exports = WebAssembly.Module.exports(life);
+  expect(exports.filter(item => item.kind === "memory")).toHaveLength(1);
+  expect(exports.map(item => item.name)).not.toContain("displayVM");
+  expect(WebAssembly.Module.imports(life).map(item => item.module + "." + item.name).sort()).toEqual([
+    "canvas.present", "host.formatFloat", "host.parseFloat", "host.pow", "host.word",
+  ]);
+  const [words] = WebAssembly.Module.customSections(life, "form.words");
+  expect(Object.fromEntries(JSON.parse(new TextDecoder().decode(words)))).toEqual({
+    "life-step": 7, "life-edit": 3, "life-resize": 4, "canvas-event": 0, "yield-frame": 0,
+  });
+});
+
+test("canvas bindings ship only with Life", () => {
   for (const [name, file] of files) {
     if (!name.startsWith("assets/") || name.startsWith("assets/canvas-worker-")) continue;
+    if (/^assets\/life-.*\.wasm$/.test(name)) continue;
     expect(file.code ?? Buffer.from(file.source).toString(), name).not.toContain("canvas-event");
   }
   const wasm = new WebAssembly.Module(wasmAsset("storm"));
@@ -326,7 +344,7 @@ test("the browser loads Form files without embedding copies in JavaScript", () =
 });
 
 test("the optional debugger follows Sources and never embeds a separate playground", () => {
-  for (const page of ["life.html", "beats.html", "plot.html"]) {
+  for (const page of ["beats.html", "plot.html"]) {
     const html = files.get(page).source;
     expect(html).toMatch(/<details class="debugger">\s*<summary>Interactive VM debugger<\/summary>/);
     expect(html.indexOf('class="debugger"')).toBeGreaterThan(html.indexOf('class="sources"'));

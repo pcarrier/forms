@@ -38,13 +38,18 @@ export function createCompiler(bytes) {
     });
     wasm.reset();
     const result = wasm.compile(...input(source), ...input("{ " + declarations.join(" ") + " }"));
-    return { bytes: output(result), resultKind: wasm.resultKind.value };
+    const bytes = output(result);
+    const resultKind = wasm.resultKind.value || Array.from(contents(wasm.resultKinds.value));
+    return { bytes, resultKind };
+  }
+  function contents(ptr) {
+    const header = new DataView(wasm.memory.buffer, ptr, 12);
+    const p = header.getUint32(8, true), n = header.getUint32(4, true);
+    return new Uint8Array(wasm.memory.buffer, p, n);
   }
   function output(result) {
-    const header = new DataView(wasm.memory.buffer, result || wasm.error(), 12);
-    const p = header.getUint32(8, true), n = header.getUint32(4, true);
-    if (!result) throw new CompilerDiagnostic(read(p, n));
-    return new Uint8Array(wasm.memory.buffer, p, n).slice();
+    if (!result) throw new CompilerDiagnostic(decode.decode(contents(wasm.error())));
+    return contents(result).slice();
   }
   compile.shader = source => {
     wasm.reset();

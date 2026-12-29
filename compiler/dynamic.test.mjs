@@ -53,11 +53,11 @@ test("only dynamic programs load the runtime and a failed link leaves the compil
   await assert.rejects(compile.program(null, unused), TypeError);
   assert.throws(() => compile.dynamic('"unfinished', template), /unclosed string/);
   assert.throws(() => compile.dynamic("#u8 3", template.subarray(1)), /runtime template/);
-  const program = await compile.program("#u8 3 #t", async () => template);
+  const program = await compile.program("#u8 3 'ok", async () => template);
   assert.equal(program.resultKind, 0);
   const vm = await createVM(program.bytes);
   vm.runCompiled();
-  assert.equal(vm.compiledStack(), "[ #u8 3 #t ]");
+  assert.equal(vm.compiledStack(), "[ #u8 3 'ok ]");
 });
 
 test("literal, numeric, stack and primitive calls track live bindings", async () => {

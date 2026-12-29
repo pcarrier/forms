@@ -173,5 +173,5 @@ test("shader target compiles the entire pixel loop and keeps standalone modules 
   assert.throws(() => compile.shader("[ ] #f64 1 rpush x y"), /collection/);
   assert.throws(() => compile("x y t"), /undefined/);
   assert.equal(execute("#t #f ! & #f |"), true);
-  assert.throws(() => compile("#u32 1 !"), /kind/);
+  assert.equal(execute("#u32 1 !"), 0xfffffffe);
 });

@@ -45,8 +45,9 @@ function sourceChart(label: string, files: string[]) {
   const vm = files.includes("wat/storm.wat") ? brotliSize("wasm/storm.wasm") : 0;
   const compiler = files.includes("compiler/compile.wat") ? brotliSize("wasm/compiler.wasm") : 0;
   const template = files.includes(dynamicRuntime) ? brotliSize("wasm/runtime.wasm") : 0;
+  const wasm = files.includes("compiler/bundle.mjs") ? brotliSize("wasm/life.wasm") : vm + compiler + template;
   const parts = ([
-    ["WASM", "#be9aff", vm + compiler + template],
+    ["WASM", "#be9aff", wasm],
     ["HTML", "#ff9478", sum(/\.html$/)],
     ["CSS", "#76bbff", sum(/\.css$/)],
     ["TS/JS", "#65e9c5", sum(/\.(tsx?|m?js)$/)],
@@ -132,9 +133,10 @@ export default defineConfig(() => {
   const shapes = ["series.stor", "pen.stor", "sliders.stor", "workspace.stor"];
   const studios = ["picture", "text", "yourself"];
   const studioRuntime = { Browser: ["src/evaluate.ts", "src/sap.ts", "wat/runtime.js"], VM: vm };
-  const compiler = ["src/compiler.ts", "compiler/index.mjs", "compiler/io.mjs",
+  const compilerSources = ["compiler/index.mjs", "compiler/io.mjs",
     ...readdirSync("compiler").filter(name => name.endsWith(".wat")).sort()
       .map(name => "compiler/" + name).filter(file => file !== dynamicRuntime)];
+  const compiler = ["src/compiler.ts", ...compilerSources];
   const pages: Record<string, SourcePage> = {
     "/toy.html": {
       main: {
@@ -161,13 +163,13 @@ export default defineConfig(() => {
     "/life.html": {
       main: {
         Form: ["/stork.stor", "src/life-step.stor", "/life.stor"],
-        Page: ["life.html", "src/life.ts", "src/fullscreen.ts", ...workspace],
+        Page: ["life.html", "src/life.ts", "src/life.wat", "src/fullscreen.ts", ...workspace],
       },
       runtime: {
-        Browser: ["src/stor.ts", "src/canvas-worker.ts", "src/script.ts", "wat/browser.js", "wat/canvas.js", ...browser],
-        Debugger: debuggerFiles,
+        Browser: ["src/stor.ts", "src/canvas-worker.ts", "src/script.ts", "wat/browser.js", "wat/runtime.js"],
         VM: vm,
-        Compiler: compiler,
+        Compiler: [...compilerSources, dynamicRuntime, "compiler/build.mjs", "compiler/bundle.mjs",
+          "compiler/link.mjs", "compiler/dynamic.mjs", "compiler/shader.mjs", "wat/assemble.mjs"],
       },
     },
     "/beats.html": {
@@ -241,6 +243,7 @@ export default defineConfig(() => {
   }
   // Absolute URLs already point at files served from public/.
   const files = Object.values(pages).flatMap(page => Object.values(pageFiles(page)).flat());
+  files.push("wat/canvas.js"); // The language reference also links the optional canvas adapter.
   const sources = new Map(files.filter(file => !file.startsWith("/"))
     .map(file => [sourcePath(file), file]));
   return {

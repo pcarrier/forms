@@ -5,7 +5,7 @@ It reads STOR and emits a Wasm binary directly. The browser playground and
 the command line choose between two outputs.
 
 - A [typed module](#typed-programs) exports `run` and `memory`, has no imports
-  and returns a single result.
+  and returns the final Form stack as zero or more Wasm results.
 - A [general module](#general-programs) links STORM into the program. It
   has four host imports and can leave any number of results.
 
@@ -28,15 +28,23 @@ console.log(instance.exports.run(0, 0)); // 2432902008176640000n
 JS
 ```
 
-Specify named inputs in argument order to compile the existing audio program.
+The [CLI](compile.mjs) takes a source file, an output file and optional
+`name=type` arguments. With no arguments after the output file, it tries
+typed compilation first and links STORM if needed. Declaring inputs
+requires typed compilation. Give each input a distinct name in argument
+order and quote vector types to keep the shell from expanding brackets.
 
 ```sh
 node compiler/compile.mjs benchmarks/vms/tones.stor wasm/tones.wasm \
   'samples=f64[]' count=u32 'coefficients=f64[]' bands=u32
 ```
 
-Alternatively, compile and run from JavaScript. Reuse a compiler for multiple
-programs and a program for multiple inputs.
+The CLI validates the module and prints its path, byte count and result
+kind or list of kinds. Keep the signature and the reported kinds to use
+the [JavaScript adapter](io.mjs) with the saved binary.
+
+To compile and run the same audio program from JavaScript, create a compiler
+once and reuse it across programs. Each program can run on multiple inputs.
 
 ```js
 import { readFileSync } from "node:fs";
@@ -102,40 +110,121 @@ call `vm.init()` and bind them again. To resume after a yield, use
 
 ## Typed programs
 
-Calling `compile(source, signature)` directly or declaring CLI inputs
-requires a single result and a fixed input signature. This path accepts
-booleans, signed and unsigned 8/16/32/64-bit integers, F32 and F64 scalars,
-and read-only vectors of F64s, U32s or strings. Use `bool`, `i8`, `u16`, `f32`,
-`f64[]`, `u32[]`, `str[]`, etc. as input types. The host checks input ranges.
-Use BigInt for 64-bit values outside JavaScript's safe integer range.
+`compile(source, signature = {})` requires a known final stack of up to
+1,000 values. The [API](index.d.mts) returns `{ bytes, resultKind }`.
+Pass both fields and the same signature to `instantiate`. The
+[Form kind codes](../src/stork.stor) follow stack order, with the top
+value last. The linked runtime has its own marker, `resultKind === 0`.
 
-- Numeric `+`, `-`, `*`, floating-point `/`, and comparisons `<`, `<=`, `=`
-  require matching input kinds. Narrow arithmetic wraps at its declared width.
-  U32 also supports `/`, `%` and `/%`. Booleans support `&`, `|` and `!`.
-- Literal U8 `pick` and `roll` and the STORK words built on them rearrange
-  the compiler's stack. No runtime stack operations survive.
-- Static maps can define words with balanced `enter` and `leave`. The
-  compiler inlines immediate quotations and supports `eval` of known vectors.
-  It reserves STORK names. It lowers the library's `while` to a Wasm loop.
-  Its test must preserve the operands and add a boolean. Its body must
-  preserve stack height and types. Both arms of `if` must agree on their
-  result stack. Branches may change the height.
-- `get` reads vectors by U32 index. The result can be a scalar, a single
-  F64 vector built with `rpush`, or a single map with Str or U32 keys and
-  U32 values built with `has`, `get` and `set`. All accesses must agree
-  on the key type. Updates require exclusive ownership of the output.
-  The compiler rejects writes that would change a live earlier version.
+| Final stack | `resultKind` | `run()` in JavaScript | `read(run())` |
+| --- | --- | --- | --- |
+| Empty | `[]` | `undefined` | `[]` |
+| One value | One numeric kind code | A number or BigInt | The decoded value |
+| Several values | Array of kind codes | Array of raw results | Array of decoded values |
 
-The typed entry point rejects continuations, runtime code construction,
-recursion and host calls. Bounds errors, missing keys, integer division by
-zero and exhausted output capacity trap at runtime. Compiled loops have no
-step budget. Run untrusted programs in a disposable worker as in the
-[playground](../src/toy-compiler.ts).
+For example, this program returns the sum of squares and the sample count.
+It uses the same `compile` and `instantiate` as the audio example.
 
-[Life](../src/life.ts) uses `u32[]` for the live cells and a U32-to-U32
-map for the sparse tally. It [compiles the same Form words](../src/life-step.stor)
-that the debugger interprets. The worker precomputes the eighteen possible
-transitions once and reuses the tally module's memory across frames.
+```js
+const sampleTypes = { xs: "f64[]" };
+const sum = compile(`
+  def square ( dup * )
+  #f64 0 xs size >u32 [ xs i get square + ] each-index
+  xs size
+`, sampleTypes);
+const stats = instantiate(sum.bytes, sampleTypes, sum.resultKind);
+const job = stats.prepare({ xs: [3, 4] });
+console.log(sum.resultKind);       // [48, 33] (F64, I32)
+console.log(job.read(job.run()));  // [25, 2]
+```
+
+### Inputs and operations
+
+The signature maps names to `bool`, `i8`, `i16`, `i32`, `i64`, `u8`, `u16`,
+`u32`, `u64`, `f32`, `f64`, or read-only vectors `f64[]`, `u32[]`, `str[]`.
+`prepare` checks the supplied names, types and integer ranges. Use BigInt
+for 64-bit integers outside JavaScript's safe range. Numeric vectors accept
+ordinary arrays or the corresponding `Float64Array` or `Uint32Array`.
+
+- Numbers of the same kind support `+`, `-`, `*`, `/`, `<`, `<=`, `=`, `>` and
+  `>=`. [Integers](integer.wat) wrap at their declared width. Integer
+  division truncates toward zero. `%` gives the remainder and `/%` leaves the
+  quotient followed by the remainder. Integer `^` requires a nonnegative exponent.
+- Integers and booleans support `&`, `|`, `!` and `=`. Shift counts for
+  `<<` and `>>` can have any integer kind and wrap modulo the value's width.
+  Signed right shifts preserve the sign.
+- `kind` produces a U8 code. [`cast`](cast.wat) takes a statically known U8
+  target, including the codes used by `>u32`, `>f64` and the other typed
+  numeric conversions. Narrowing an integer preserves its low bits. Float
+  conversions to integers truncate, saturate at the destination bounds and
+  map NaN to zero. Booleans convert to zero or one. Only a boolean can cast
+  to Bool.
+- The compiler handles `pick` and `roll` with literal U8 depths, `drop` and
+  derived words such as `dup`, `swap` and `rot` on its own stack.
+
+### Definitions and control flow
+
+[`def`](words.wat) binds the next name and form at top level or in a map
+entered in the current quotation. Balance `enter` and `leave` in each
+quotation. Words resolve names in the scopes active at the call site.
+The compiler reserves STORK names, inlines immediate quotations and
+accepts `eval` on statically known vectors.
+
+Both arms of `if` must leave the same stack height and kinds. Loops must
+carry the same stack height and kinds from one iteration to the next.
+All conditions take `#t` or `#f`.
+
+- `while` runs a test that preserves its operands and adds a boolean.
+- `do-while` runs the body once and repeats while its extra result is `#t`.
+- `each-index` takes a U32 limit and a quotation. Inside the quotation,
+  `i` runs from zero up to the limit, exclusive. Nested loops restore the
+  outer bindings of `i`, `limit` and `body`.
+
+### Collections and limits
+
+[`get` and `has`](access.wat) accept any integer width for vector indices.
+For strings taken from `str[]`, indices address UTF-8 bytes and `get`
+returns a U8. `size` returns an I32 element count or string byte length.
+For numbers, `size` returns the byte width as a U8. The compiler resolves
+literal vector and map lookups with known keys at compile time, including
+nested lookups such as `[ { #u8 1 #u32 42 } ] #u8 0 get #u8 1 get`.
+
+A program can build one writable collection, use it for temporary storage
+or return it alongside scalars. Start with `[ ]` and append F64 values
+with `rpush`, or start with `{ }` and use `set`, `get` and `has` with U32
+values. All accesses to the map must agree on U32 keys or Str keys from
+an input vector. A write requires exclusive ownership. Consume references
+to the previous version before updating it.
+
+Use the [linked runtime](#general-programs) for recursion, continuations,
+host calls, F16, runtime code construction, dynamic cast targets, changes
+to a caller's scope or variable stack shapes. A missing literal key or
+invalid literal index in `get` produces a compiler diagnostic. Failed
+runtime lookups, integer division by zero, negative integer exponents and
+exhausted collection capacity trap in Wasm. Compiled loops have no step
+budget. The [playground](../src/toy-compiler.ts) runs them in a disposable worker.
+
+## Linking an application
+
+[Life](../public/life.stor) uses both compilation paths in one module.
+The [build](build.mjs) compiles its event loop with STORM, then compiles
+[the tally and the transition rule](../src/life-step.stor) as typed
+functions. The tally takes a vector of live indices and uses a U32 map
+for the scores. When `get-or + set` reads and writes the same map and
+key, the compiler combines those operations into one table lookup.
+
+The [linker](bundle.mjs) gives every function access to STORM's memory.
+Binaryen merges the program, the [bindings](../src/life.wat) and the
+typed functions. The `form.words` custom section lists each linked
+word and its arity. The host reserves the first binding slots for
+them. The generated dispatcher calls those functions directly in Wasm.
+Their argument is the address of the first stack slot. The result is a
+Form pointer, zero for no result or −1 to yield.
+
+Life suspends after the generated top-level calls. Its worker resumes
+the remaining stream in batches with `advance`. Each generation makes
+one call to `canvas.present` with the preview and counters. The page
+loads only `life.wasm` and needs no compiler or additional VM download.
 
 ## Pixel shaders
 
@@ -180,32 +269,46 @@ The compiler stores constants, references to Wasm locals and static
 quotations on an abstract stack. At a loop it gives each live value a
 local. On the back edge it reads all changed values before assigning their
 destinations, so a swap cannot clobber either input. [The emitter](emit.wat)
-writes standard Wasm sections and links the [vector](vector.wat) and
-[map](map.wat) helpers assembled at build time. Output code includes
-these helpers even in programs that use only scalars.
+writes standard Wasm sections. The [linker](link.mjs) orders the
+[vector](vector.wat) and [map](map.wat) helpers by dependency. The emitter
+copies through the last helper the program calls. Scalar arithmetic needs
+only `run` and `memory`.
 
 ### Typed calling convention
 
-`run(out, capacity, ...args)` receives an eight-byte-aligned output address,
-a capacity in elements and one argument per declared input in order.
-Scalars use their Wasm types. Booleans and integers up to 32 bits use
-i32. Supply narrow values already sign- or zero-extended. Scalar results
-use the same conventions. For scalar-only programs pass zero for both
-output arguments. The [host adapter](io.mjs) handles allocation and decoding.
+`run(out, capacity, ...args)` takes two i32 parameters for scratch storage,
+then one argument per declared input in signature order. Each result uses
+its native Wasm type. Booleans use i32 zero or one. Integers through 32 bits
+use i32 with narrow values sign- or zero-extended. The remaining scalar
+types use i64, f32 or f64. The [host adapter](io.mjs) decodes signed Wasm
+bit patterns for U32 and U64 and returns both 64-bit integer kinds as BigInt.
 
-Collections use byte offsets into the module's memory. Use disjoint input
-and output storage, and grow memory before calling `run` if needed.
+Collection arguments and results are i32 byte offsets in the exported
+memory. Use little-endian fields, keep inputs and scratch storage disjoint
+and grow memory before calling `run` if necessary. Input vectors start with
+a U32 length and four padding bytes, then F64s, U32s or U32 string pointers.
+Each string starts with its U32 byte length followed by UTF-8 bytes.
 
-- A vector has a U32 length, four padding bytes, then F64s, U32s or U32 string
-  pointers. Each string starts with its U32 byte length followed by UTF-8.
-- Vector outputs need `8 + capacity * 8` bytes. A map needs a power-of-two
-  capacity and `4 + capacity * 12` bytes. It stores a U32 count, space for
-  insertion-ordered pairs of keys and U32 values, then a hash table.
-  Bit 31 of the count marks U32 keys. Otherwise keys point at the original
-  input strings.
-- Collection results return the output address. Read them before another
-  run. Each call to `prepare` replaces the previous inputs. Set the optional
-  second argument to `{ capacity: n }` to reserve a larger output.
+The `form.scratch` custom section describes the writable collection, even
+when the program returns only a scalar such as `{ } #u32 7 #u32 1 set size`.
+If the section is absent, pass zero for `out` and `capacity`. Otherwise
+its single byte selects the layout at the eight-byte-aligned address `out`.
+
+| Byte | Layout | Bytes to reserve |
+| --- | --- | --- |
+| 11 | U32 length, four padding bytes, then `capacity` F64 slots | `8 + 8 * capacity` |
+| 12 | U32 count, then `capacity` pairs of U32 key and value, then `capacity` U32 hash buckets | `4 + 12 * capacity` |
+
+Map capacity must be a positive power of two. Pairs follow insertion order.
+On return, bit 31 of the count marks U32 keys. Otherwise the keys are
+pointers to input strings. A collection result is the address `out`.
+
+The adapter reads the section and allocates storage in `prepare`. Pass
+`{ capacity: n }` as its second argument to specify the number of elements
+or distinct keys. It rounds map capacity up to a power of two. Decode
+collection results before the next run. Vectors become arrays and maps
+become objects with string property names. Calling `prepare` again
+replaces the inputs.
 
 ## Check and measure
 

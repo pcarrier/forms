@@ -1,100 +1,48 @@
 import { withBrowser } from "../wat/browser.js";
 import createVM from "../wat/runtime.js";
-import { withCanvas } from "../wat/canvas.js";
-import { getCompiler } from "./compiler";
-import { inspector } from "./inspect";
-import { compileLife } from "./life";
-import step from "./life-step.stor?raw";
-import { Type } from "./sap";
-import { bootstrap } from "./script";
 
-function packed(value: unknown) {
-  if (!(value instanceof Uint8Array) || value.byteLength % 4) throw TypeError("Invalid packed board.");
-  return new Uint32Array(value.buffer, value.byteOffset, value.byteLength / 4);
-}
-
-const ready = Promise.all([bootstrap(createVM()), getCompiler()]).then(([instance, compile]) => {
-  // Keep the Form definitions visible to the debugger. Canvas bindings
-  // shadow only the switch and supply the compiled implementation.
-  instance.recv(0, 0, step);
-  instance.advance(0, -1);
-  if (instance.status() !== 2) throw Error(instance.error() || "Could not load the Life rules.");
-  const evolve = compileLife(compile);
-  const vm = withCanvas(withBrowser(instance));
-  let debugging = false;
-  let preview: { cells: Uint32Array<ArrayBuffer>; scale: number } | undefined;
-  vm.enableJavaScript(1);
-  vm.enableCanvas({
-    "life-compiled?": [0, () => !debugging],
-    "life-step": [4, args => {
-      const indices = args.kind(0) === Type.Bin ? packed(args.value(0)) : args.u32Keys(0);
-      const { next, cells } = evolve(indices, Number(args.integer(1)), Number(args.integer(2)));
-      preview = { cells, scale: Number(args.integer(3)) };
-      return next;
-    }],
-    // Keep edits on a running board binary too. The VM gives us an owned
-    // copy, so we can compact in place without touching the displayed board.
-    "life-resize": [4, args => {
-      const cells = packed(args.value(0));
-      const old = Number(args.integer(1)), cols = Number(args.integer(2)), rows = Number(args.integer(3));
-      let n = 0;
-      for (const index of cells) {
-        const x = index % old, y = Math.floor(index / old);
-        if (x < cols && y < rows) cells[n++] = y * cols + x;
-      }
-      return new Uint8Array(cells.buffer, 0, n * 4);
-    }],
-    "life-edit": [3, args => {
-      const cells = packed(args.value(0)), stamp = args.u32Keys(1);
-      if (args.value(2)) {
-        const at = cells.indexOf(stamp[0]);
-        if (at >= 0) {
-          cells.copyWithin(at, at + 1);
-          return new Uint8Array(cells.buffer, 0, (cells.length - 1) * 4);
-        }
-      }
-      const result = new Uint32Array(cells.length + stamp.length);
-      result.set(cells);
-      let n = cells.length;
-      for (const index of stamp) if (!cells.includes(index)) result[n++] = index;
-      return new Uint8Array(result.buffer, 0, n * 4);
-    }],
-    "life-map": [1, args => {
-      let stor = "{";
-      for (const index of packed(args.value(0))) stor += " #u32 " + index + " #t";
-      return { stor: stor + " }" };
-    }],
+const ready = fetch(new URL("../wasm/life.wasm", import.meta.url)).then(async response => {
+  if (!response.ok) throw Error("Unable to load Life (" + response.status + ")");
+  let packet: Uint32Array<ArrayBuffer> | undefined;
+  const instance = await createVM(await response.arrayBuffer(), {
+    canvas: {
+      present(ptr: number, length: number, population: number, cols: number, rows: number,
+              scale: number, generation: number, fps: number, delay: number) {
+        // Copy once before Wasm reuses its scratch space. One transferable
+        // buffer carries the header and the visible cells to the page.
+        packet = new Uint32Array(7 + length);
+        packet.set([population, cols, rows, scale, generation, fps, delay]);
+        packet.set(new Uint32Array(instance.memory.buffer, ptr, length), 7);
+      },
+    },
   });
-  let continuing = false;
-  const { debug, refresh } = inspector(vm, count => { if (!continuing) run(count); });
+  const vm = withBrowser(instance);
+  vm.enableJavaScript(1);
+  vm.bindPage({});
+  const encoder = new TextEncoder();
 
-  function run(count?: number) {
-    const packet = count === undefined ? vm.nextFrame() : vm.stepFrame(count);
-    // Keep partial drawings in the worker until the next complete frame.
-    continuing = !packet && count === undefined;
-    if (continuing) return void setTimeout(run, 0);
-    if (packet && preview) {
-      self.postMessage({ packet, ...preview }, { transfer: [preview.cells.buffer] });
-      preview = undefined;
-    } else if (packet) self.postMessage(packet);
-    refresh();
+  function run() {
+    vm.advance(0, 500_000);
+    const status = vm.status();
+    if (!status) return void setTimeout(run, 0);
+    if (status !== 3 || !packet) return self.postMessage(vm.error() || "Life stopped");
+    self.postMessage({ packet }, { transfer: [packet.buffer] });
+    packet = undefined;
   }
 
   return ({ data }: MessageEvent) => {
-    if (data?.debug) {
-      if (data.debug === "open") debugging = true;
-      if (data.debug === "close") debugging = false;
-      return debug(data);
+    if (data) {
+      // Only a resize, control change or click needs a JSON literal.
+      const bytes = encoder.encode(JSON.stringify(data.sizes ?? data));
+      const input = new Uint8Array(vm.memory.buffer, 512, 512);
+      input.set(bytes, 4);
+      new DataView(input.buffer, 512, 4).setUint32(0, bytes.length, true);
     }
-    if (data?.sources) {
-      if (data.sizes) vm.canvasInput(JSON.stringify(data.sizes));
-      for (const source of data.sources) vm.recv(0, 0, source);
-    } else if (data) vm.canvasInput(JSON.stringify(data));
-    if (!continuing) run();
+    if (data?.sizes) vm.runCompiled();
+    run();
   };
 });
 
-// Queue startup messages in order until the kernel is ready.
 onmessage = async event => {
   const handle = await ready;
   onmessage = handle;

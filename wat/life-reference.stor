@@ -1,0 +1,26 @@
+#c "Test the program on plain STORM using a map and one rectangle per cell.
+    The browser links a native life-step instead."
+{
+  bounds ( cols /% scale * swap scale * scale scale #u32 3 >= >u32 - dup )
+  colors [ "" "#5599ff" "#ffff00" "#ffffff" ]
+  yield-frame ( running [ interval ] [ #i32 -1 ] if frame )
+  life-step (
+    drop drop drop drop drop drop
+    cols scale * rows scale * canvas-size
+    "population" board size >str canvas-label
+    "generation" generation >str canvas-label
+    "pause" running [ "pause" ] [ "play" ] if canvas-label
+    "width" cols >str canvas-label
+    "height" rows >str canvas-label
+    "scale" scale >str " px" + canvas-label
+    "fps" unbounded [ "∞" ] [ fps >str "/s" + ] if canvas-label
+    [ ] swap [ drop rpush ] each-kv
+    { } 'cells >sym rot set enter
+    { } tally [
+      transition dup #u32 0 = [ drop drop ] [
+        over bounds colors #u8 5 pick get canvas-rect
+        #u32 2 = [ drop ] [ insert ] if
+      ] if
+    ] each-kv leave
+  )
+} enter

@@ -7,7 +7,7 @@ import { withCanvas } from "./canvas.js";
 const read = name => readFileSync(new URL("../" + name, import.meta.url));
 export const example = name => read("src/examples/" + name + ".stor").toString().trimEnd();
 export const stork = read("src/stork.stor").toString();
-export const life = [read("src/life-step.stor"), read("public/life.stor")].join("\n");
+export const life = [read("src/life-step.stor"), read("wat/life-reference.stor"), read("public/life.stor")].join("\n");
 const binary = read("wasm/storm.wasm");
 
 export async function runtime(bytes = binary) {

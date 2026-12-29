@@ -67,3 +67,27 @@ test("key types must agree across reads, writes and both arms of a branch", () =
   assert.throws(() => compile("{ } #i32 -1 #u32 3 set"), /map key/);
   assert.throws(() => compile("{ } #u32 1 #u64 3 set"), /kind mismatch/);
 });
+
+test("same-key additions honor the default, wrap U32, and trap on excess insertions", () => {
+  const update = build("{ } #u32 5 #u32 4294967294 set k delta over2 over2 fallback get-or + set",
+    { k: "u32", delta: "u32", fallback: "u32" });
+  const apply = (k, capacity) => {
+    const { run, read } = update.prepare({ k, delta: 3, fallback: 8 }, { capacity });
+    return read(run());
+  };
+  assert.deepEqual(apply(5, 1), { 5: 1 });
+  assert.deepEqual(apply(6, 2), { 5: 4294967294, 6: 11 });
+  assert.throws(() => apply(6, 1), WebAssembly.RuntimeError);
+});
+
+test("matching string keys and distinct read/write keys preserve map update semantics", () => {
+  const histogram = build("{ } words size >u32 [ words i get #u32 2 over2 over2 #u32 10 get-or + set ] each-index",
+    { words: "str[]" });
+  const counts = histogram.prepare({ words: ["a", "🐜", "a", "b", "🐜", "a"] });
+  assert.deepEqual(counts.read(counts.run()), { a: 16, "🐜": 14, b: 12 });
+
+  const other = build("{ } #u32 4 #u32 10 set k #u32 3 over2 source #u32 99 get-or + set",
+    { k: "u32", source: "u32" });
+  const { read, run } = other.prepare({ k: 7, source: 4 });
+  assert.deepEqual(read(run()), { 4: 10, 7: 13 });
+});

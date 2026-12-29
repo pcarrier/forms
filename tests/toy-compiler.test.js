@@ -53,6 +53,15 @@ test("the toy worker downloads a standalone module and displays its exact Form r
   expect(await submit("#u8 255 #u8 1 +")).toEqual({ text: "#u8 0" });
 });
 
+test("fixed result stacks download as native Wasm and retain the original Form widths", async () => {
+  const { submit, replies } = await worker();
+  const result = await submit("#i16 -21 #i16 4 /% #t #f32 0.1 #u64 18446744073709551615");
+  expect(result).toEqual({ text: "Stack [ #i16 -5 #i16 -1 #t #f32 0.1 #u64 18446744073709551615 ]" });
+  expect(replies[0].includesStorm).toBe(false);
+  expect(await submit("#u8 3 drop")).toEqual({ text: "Empty stack" });
+  expect(replies[0].includesStorm).toBe(false);
+});
+
 test("dynamic downloads include STORM and distinguish one result from a stack", async () => {
   const { submit, replies } = await worker();
   const vector = "[ #i8 -2 'green ]";

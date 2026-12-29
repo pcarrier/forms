@@ -21,10 +21,17 @@ function scalar(name, type, value) {
 // read the result before the next run. A new preparation replaces the inputs.
 export function instantiate(bytes, signature, resultKind) {
   const params = Object.entries(signature);
-  if (![3, 11, 12, 16, 17, 18, 19, 32, 33, 34, 35, 48, 49].includes(resultKind)) {
-    throw new TypeError(`Unsupported result kind ${resultKind}`);
+  const many = Array.isArray(resultKind);
+  const kinds = many ? resultKind : [resultKind];
+  for (const kind of kinds) {
+    if (![3, 11, 12, 16, 17, 18, 19, 32, 33, 34, 35, 48, 49].includes(kind)) {
+      throw new TypeError("Unsupported result kind " + kind);
+    }
   }
-  const { exports } = new WebAssembly.Instance(new WebAssembly.Module(bytes));
+  const module = new WebAssembly.Module(bytes);
+  const [layout] = WebAssembly.Module.customSections(module, "form.scratch");
+  const scratch = layout ? new Uint8Array(layout)[0] : kinds.find(k => k === 11 || k === 12);
+  const { exports } = new WebAssembly.Instance(module);
   const { memory } = exports;
 
   function prepare(inputs, options = {}) {
@@ -59,10 +66,10 @@ export function instantiate(bytes, signature, resultKind) {
     if (Object.keys(inputs).length !== params.length) throw new TypeError("Unexpected input");
 
     const out = align(size);
-    let capacity = options.capacity ?? Math.max(16, resultKind === 12 ? 2 * longest + 1 : longest);
+    let capacity = options.capacity ?? Math.max(16, scratch === 12 ? 2 * longest + 1 : longest);
     if (!Number.isSafeInteger(capacity) || capacity < 0) throw new RangeError("Invalid output capacity");
-    if (resultKind === 12) capacity = 2 ** Math.ceil(Math.log2(Math.max(1, capacity)));
-    const end = out + (resultKind === 12 ? 4 + 12 * capacity : resultKind === 11 ? 8 + 8 * capacity : 0);
+    if (scratch === 12) capacity = 2 ** Math.ceil(Math.log2(Math.max(1, capacity)));
+    const end = out + (scratch === 12 ? 4 + 12 * capacity : scratch === 11 ? 8 + 8 * capacity : 0);
     if (end > 2 ** 32) throw new RangeError("Data exceeds Wasm32 memory");
     const extra = end - memory.buffer.byteLength;
     if (extra > 0) memory.grow(Math.ceil(extra / 65536));
@@ -85,7 +92,7 @@ export function instantiate(bytes, signature, resultKind) {
     }
 
     const u32 = p => view.getUint32(p, true);
-    function read(raw) {
+    function decodeResult(resultKind, raw) {
       if (resultKind === 3) return Boolean(raw);
       if (resultKind === 16) return BigInt.asUintN(64, raw);
       if (resultKind === 17) return raw >>> 0;
@@ -98,6 +105,9 @@ export function instantiate(bytes, signature, resultKind) {
         return [numeric ? key : decoder.decode(new Uint8Array(view.buffer, key + 4, u32(key))), u32(p + 8 + i * 8)];
       }));
     }
+    const read = raw => many
+      ? kinds.map((kind, i) => decodeResult(kind, raw[i]))
+      : decodeResult(resultKind, raw);
     return { run: () => exports.run(out, capacity, ...args), read };
   }
   return { exports, prepare };

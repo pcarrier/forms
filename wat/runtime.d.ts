@@ -23,6 +23,7 @@ interface Arguments {
 export function bindWords(vm: VM, words: Record<string, [number, (args: Arguments) => Result]>): boolean;
 
 export interface VM {
+  readonly memory: WebAssembly.Memory;
   init(): void;
   collect(): void;
   /** Wasm linear memory and heap bytes in use, including uncollected allocations. */
@@ -51,4 +52,4 @@ export interface VM {
   takeCommands(): string | null;
 }
 
-export default function createVM(bytes?: BufferSource): Promise<VM>;
+export default function createVM(bytes?: BufferSource, imports?: WebAssembly.Imports): Promise<VM>;

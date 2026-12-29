@@ -74,10 +74,6 @@ test("unbounded playback presents only the latest cells and labels, then pause p
   expect(generation.textContent).toBe("3");
   expect(ctx.createPattern).toHaveBeenCalledTimes(1);
   expect([...pixels.putImageData.mock.lastCall[0].data.slice(4, 8)]).toEqual([17, 17, 17, 255]);
-  frame(4, { rects: [[4, 8, 3, 3, "#ffff00"]] });
-  expect(ctx.fillRect.mock.lastCall).toEqual([4, 8, 3, 3]);
-  expect(ctx.fillStyle).toBe("#ffff00");
-  expect(generation.textContent).toBe("4");
 });
 
 test("a paused 4096² board keeps only visible cells and aligns partial edges while scrolling", async () => {

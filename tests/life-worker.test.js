@@ -1,22 +1,23 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
-import { run, stork } from "../wat/harness.mjs";
+import { life, run, runtime } from "../wat/harness.mjs";
+import { readFrame } from "../src/life";
 import step from "../src/life-step.stor?raw";
 import { checkLifeFrame, generation, randomBoard } from "./life-reference";
 
 afterEach(() => {
-  vi.doUnmock("../src/life");
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.resetModules();
 });
 
-test("the debugger's sparse tally counts each wrapped neighbor", async () => {
+test("The Form tally counts each wrapped neighbor", async () => {
   for (const [cols, rows, density] of [[11, 9, 0], [9, 13, .14], [23, 11, .43], [9, 9, 1]]) {
     const live = randomBoard(cols, rows, cols + rows, density);
     const cells = [...live].map(i => "#u32 " + i).join(" ");
     const { status, error, data } = await run(`${step}
       { cols #u32 ${cols} rows #u32 ${rows}
-        cells [ ${cells} ] population #u32 ${live.size} } enter tally`);
+        cells [ ${cells} ] } enter tally`);
     expect(status, error).toBe("HALT");
     const [scores] = data;
     const counts = new Uint8Array(cols * rows);
@@ -28,23 +29,42 @@ test("the debugger's sparse tally counts each wrapped neighbor", async () => {
   }
 });
 
-async function worker(sizes) {
-  // Spy on the real compiled step to distinguish it from the debugger's path.
-  let compiled;
-  vi.doMock("../src/life", async importOriginal => {
-    const { compileLife } = await importOriginal();
-    return { compileLife: compile => (compiled = vi.fn(compileLife(compile))) };
+// Read the seeded board from the interpreter's rectangles, independently
+// of the packed worker preview. Only yellow and white are currently alive.
+async function seededBoard(sizes, ...events) {
+  const vm = await runtime();
+  vm.bootstrap();
+  vm.canvas();
+  vm.enableJS(1);
+  vm.recv(life);
+  let frame;
+  for (const event of [sizes, ...events]) {
+    vm.event(event);
+    const [status, error, result] = JSON.parse(vm.frame());
+    expect(status, error).toBe("YIELDED");
+    frame = result;
+  }
+  const scale = parseInt(Object.fromEntries(frame.labels).scale);
+  const live = new Set();
+  for (const [x, y, , , color] of frame.rects) {
+    if (color === "#ffff00" || color === "#ffffff") live.add(y / scale * (frame.width / scale) + x / scale);
+  }
+  return live;
+}
+
+async function worker(sizes = [128, 128, 4]) {
+  const requests = [];
+  vi.stubGlobal("fetch", async url => {
+    requests.push(url.pathname);
+    return new Response(readFileSync("wasm/life.wasm"), { headers: { "Content-Type": "application/wasm" } });
   });
-  vi.stubGlobal("fetch", async url => new Response(url === "/stork.stor" ? stork :
-    readFileSync("wasm/" + new URL(url).pathname.split("/").pop())));
-  let packet, snapshot;
+  let packet;
   vi.stubGlobal("self", { postMessage(message, transfer) {
     if (typeof message === "string") packet.resolve(message);
-    else if (message.debug) snapshot = message.debug;
     else if (message.packet) {
       // Simulate postMessage detaching the buffer on the worker side.
       packet.resolve(structuredClone(message, transfer));
-      expect(message.cells.buffer.detached).toBe(true);
+      expect(message.packet.buffer.detached).toBe(true);
     }
   } });
   vi.stubGlobal("onmessage", null);
@@ -53,32 +73,55 @@ async function worker(sizes) {
     packet = Promise.withResolvers();
     await onmessage({ data });
     const message = await packet.promise;
-    const [status, error, result] = JSON.parse(message.packet ?? message);
-    expect(status, error).toBe("YIELDED");
-    if (data?.debug === "run") {
-      expect(typeof message).toBe("string");
-      return result;
-    }
-    expect(message.cells).toBeInstanceOf(Uint32Array);
-    return { ...result, cells: message.cells, scale: message.scale };
+    expect(requests).toEqual([expect.stringMatching(/\/life\.wasm$/)]);
+    expect(message.packet, typeof message === "string" ? message : "").toBeInstanceOf(Uint32Array);
+    return readFrame(message.packet);
   }
 
-  const first = await frame({ sizes, sources: [readFileSync("public/life.stor", "utf8")] });
-  return { frame, first, compiled, snapshot: () => snapshot };
+  const first = await frame({ sizes });
+  return { frame, first };
 }
 
-test("linked dimensions apply to the very first generation", async () => {
-  const { first, compiled } = await worker([33, 17, 5]);
-  expect(compiled).toHaveBeenCalledTimes(1);
-  const live = new Set(compiled.mock.lastCall[0]);
+test("one Life module starts at the linked dimensions and matches the interpreted seed", async () => {
+  const sizes = [33, 17, 5];
+  const { first } = await worker(sizes);
+  const live = await seededBoard(sizes);
   expect(live.size).toBeGreaterThan(0);
   checkLifeFrame(first, 33, 17, live, 5);
 });
 
-test("Life runs compiled previews, steps in Form and resumes from the same board", async () => {
-  const { frame, first, compiled, snapshot } = await worker();
-  expect(compiled).toHaveBeenCalledTimes(1);
-  checkLifeFrame(first, 128, 128, new Set(compiled.mock.lastCall[0]));
+test("steady playback crosses from Wasm into JS only to present the frame", async () => {
+  const instantiate = WebAssembly.instantiate;
+  const calls = [];
+  vi.spyOn(WebAssembly, "instantiate").mockImplementation((bytes, imports) => {
+    for (const [module, words] of Object.entries(imports)) {
+      for (const [name, fn] of Object.entries(words)) {
+        words[name] = (...args) => {
+          calls.push(module + "." + name);
+          return fn(...args);
+        };
+      }
+    }
+    return instantiate(bytes, imports);
+  });
+  const { frame } = await worker();
+  for (let i = 0; i < 10; i++) {
+    calls.length = 0;
+    await frame(null);
+    expect(calls).toEqual(["canvas.present"]);
+  }
+  const slow = await frame(["speed", 10]);
+  expect(slow.delay).toBe(100);
+  expect(Object.fromEntries(slow.labels).fps).toBe("10/s");
+  expect((await frame(["pause"])).delay).toBe(-1);
+  expect((await frame(["step"])).delay).toBe(-1);
+  expect((await frame(["pause"])).delay).toBe(100);
+  expect((await frame(["speed", 21])).delay).toBe(0);
+});
+
+test("compiled previews match the reference for sparse, dense and wrapping boards", async () => {
+  const { frame, first } = await worker();
+  checkLifeFrame(first, 128, 128, await seededBoard([128, 128, 4]));
   for (const [cols, rows, scale, density] of [
     [9, 13, 1, .2], [15, 11, 4, .45], [9, 9, 24, 1], [512, 192, 2, .0002],
   ]) {
@@ -93,25 +136,17 @@ test("Life runs compiled previews, steps in Form and resumes from the same board
     for (let t = 0; t < 5; t++) {
       expect(Object.fromEntries(preview.labels).generation).toBe(String(t));
       const { next } = checkLifeFrame(preview, cols, rows, live, scale);
-      compiled.mockClear();
-      await onmessage({ data: { debug: "open" } });
-      await onmessage({ data: { debug: "step", count: 1 } });
-      expect(snapshot()[1][1]).toBe("RUNNING");
-      const interpreted = await frame({ debug: "run" });
-      checkLifeFrame(interpreted, cols, rows, live, scale);
-      expect(compiled).not.toHaveBeenCalled();
-      await onmessage({ data: { debug: "close" } });
       preview = await frame(["step"]);
-      expect(compiled).toHaveBeenCalledTimes(1);
-      expect(new Set(compiled.mock.lastCall[0])).toEqual(next);
       live = next;
     }
+    checkLifeFrame(preview, cols, rows, live, scale);
   }
 });
 
-test("transferred previews stay independent of playback, editing and debugging", async () => {
-  const { frame, first, compiled } = await worker();
-  let live = new Set(compiled.mock.lastCall[0]);
+test("transferred previews stay independent of playback and editing", async () => {
+  const sizes = [128, 128, 4];
+  const { frame, first } = await worker(sizes);
+  let live = await seededBoard(sizes);
   let preview = first;
   for (let t = 0; t < 24; t++) {
     expect(Object.fromEntries(preview.labels).generation).toBe(String(t));
@@ -120,10 +155,7 @@ test("transferred previews stay independent of playback, editing and debugging",
     preview = await frame(null);
   }
   const { next } = checkLifeFrame(preview, 128, 128, live);
-  await onmessage({ data: { debug: "open" } });
-  const interpreted = await frame({ debug: "run" });
-  live = checkLifeFrame(interpreted, 128, 128, next).next;
-  await onmessage({ data: { debug: "close" } });
+  live = checkLifeFrame(await frame(null), 128, 128, next).next;
   checkLifeFrame(await frame(null), 128, 128, live);
 
   const paused = await frame(["pause"]);
@@ -143,7 +175,7 @@ test("transferred previews stay independent of playback, editing and debugging",
   const reset = await frame(["reset"]);
   expect(reset.delay).toBe(0);
   expect(Object.fromEntries(reset.labels).generation).toBe("0");
-  checkLifeFrame(reset, 87, 128, new Set(compiled.mock.lastCall[0]), 2);
+  checkLifeFrame(reset, 87, 128, await seededBoard(sizes, ["width", 87], ["reset"]), 2);
 });
 
 test("a wrapped stamp on a packed board adds each cell only once and a click can remove it", async () => {
@@ -160,4 +192,21 @@ test("a wrapped stamp on a packed board adds each cell only once and a click can
   corners.delete(80);
   checkLifeFrame(await frame(stamp), 9, 9, corners, 24);
   checkLifeFrame(await frame(["height", 10]), 9, 10, corners, 24);
+});
+
+test("the largest board preserves all four packed corner indices through a step and crop", async () => {
+  const { frame } = await worker([9, 9, 24]);
+  await frame(["clear"]);
+  await frame(["step"]);
+  const side = 4096, edge = side * 24 - 1;
+  await frame(["width", side]);
+  await frame(["height", side]);
+  await frame(["template", "block"]);
+  const stable = [0, side - 1, side * (side - 1), side * side - 1].map(i => i * 4 + 3);
+  for (const event of [["click", edge, edge], ["step"]]) {
+    const preview = await frame(event);
+    expect([...preview.cells].sort((a, b) => a - b)).toEqual(stable);
+  }
+  await frame(["width", 9]);
+  checkLifeFrame(await frame(["height", 9]), 9, 9, new Set([0]), 24);
 });

@@ -216,7 +216,7 @@ function scalar(result, view) {
   return 0;
 }
 
-export default async function createVM(bytes) {
+export default async function createVM(bytes, imports = {}) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const read = (p, n) => decoder.decode(new Uint8Array(vm.memory.buffer, p, n));
@@ -241,7 +241,7 @@ export default async function createVM(bytes) {
     },
   };
   bytes ??= await (await fetch(new URL("../wasm/storm.wasm", import.meta.url))).arrayBuffer();
-  const { instance } = await WebAssembly.instantiate(bytes, { host });
+  const { module, instance } = await WebAssembly.instantiate(bytes, { ...imports, host });
   const vm = instance.exports;
   vm.init();
 
@@ -289,6 +289,13 @@ export default async function createVM(bytes) {
   }
 
   function bindHandlers(names, arities, invoke) {
+    // The linker dispatches this prefix in Wasm and renumbers host calls.
+    const [section] = WebAssembly.Module.customSections(module, "form.words");
+    if (section) {
+      const entries = JSON.parse(decoder.decode(section));
+      names = entries.map(([name]) => name).concat(names);
+      arities = entries.map(([, arity]) => arity).concat(arities);
+    }
     if (!bind(0, names)) return false;
     new Uint8Array(vm.memory.buffer, 256, names.length).set(arities);
     words = invoke;
@@ -300,6 +307,7 @@ export default async function createVM(bytes) {
       words = undefined;
       vm.init();
     },
+    memory: vm.memory,
     collect: vm.collect,
     // alloc(0) reads the current frontier. The first page is reserved for I/O.
     memoryUsage: () => ({ linear: vm.memory.buffer.byteLength, heap: vm.alloc(0) - 65536 }),
