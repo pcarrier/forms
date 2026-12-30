@@ -108,6 +108,80 @@ test("frame calls keep state, isolate returned data and reject overlapping input
   expect(js).toHaveBeenCalledOnce();
 });
 
+test("manual grants preserve the event and any output until the frame yields", async () => {
+  const js = vi.fn();
+  const next = await createFrames(readFileSync("wasm/life.wasm"), {
+    output: "canvas.present", words: { js: [1, js] },
+  });
+  await expect(next.step()).rejects.toThrow(RangeError);
+  const first = next.step(2, [9, 9, 24]);
+  await expect(next()).rejects.toThrow("in progress");
+  expect(await first).toEqual({ done: false, steps: 2 });
+  expect(js).not.toHaveBeenCalled();
+  await expect(next.step(0)).rejects.toThrow(RangeError);
+  await expect(next.step(5, ["pause"])).rejects.toThrow("partial frame");
+  await expect(next(["pause"])).rejects.toThrow("partial frame");
+  expect(await next.step(1)).toEqual({ done: false, steps: 1 });
+  expect(js).toHaveBeenCalledOnce();
+  const start = await next.step(40_000);
+  expect(start.done).toBe(true);
+  expect(start.steps).toBeGreaterThan(0);
+  expect(start.steps).toBeLessThan(40_000);
+  expect(start.value.slice(1, 5)).toEqual(Uint32Array.of(9, 9, 24, 0));
+
+  // Stop between the native presentation and yield-frame.
+  let result;
+  for (let i = 0; i < 1_000 && !result?.done; i++) {
+    result = await next.step(1);
+    expect(result.steps).toBe(1);
+  }
+  expect(result.done).toBe(true);
+  expect(result.value[4]).toBe(1);
+  expect((await next.step(1, ["pause"])).done).toBe(false);
+  expect(readFrame(await next()).delay).toBe(-1);
+  expect(js).toHaveBeenCalledOnce();
+});
+
+test("the frame cap spans grants and also applies when finishing automatically", async () => {
+  for (const manual of [true, false]) {
+    const js = vi.fn();
+    const next = await createFrames(readFileSync("wasm/life.wasm"), {
+      output: "canvas.present", words: { js: [1, js] }, steps: 2,
+    });
+    expect(await next.step(1, [9, 9, 24])).toEqual({ done: false, steps: 1 });
+    await expect(manual ? next.step(100) : next()).rejects.toThrow("step budget");
+    await expect(next.step(1)).rejects.toThrow("step budget");
+    expect(js).not.toHaveBeenCalled();
+  }
+});
+
+test("the first frame's step budget includes startup and spans batches", async () => {
+  const bytes = readFileSync("wasm/life.wasm");
+  const js = vi.fn();
+  const options = { output: "canvas.present", words: { js: [1, js] } };
+  await expect(createFrames(bytes, { ...options, steps: 0 })).rejects.toThrow(RangeError);
+  // Two steps push the first string and resolve js, but cannot call it.
+  const next = await createFrames(bytes, { ...options, batchSize: 1, steps: 2 });
+  await expect(next([9, 9, 24])).rejects.toThrow("step budget");
+  await expect(next()).rejects.toThrow("step budget");
+  expect(js).not.toHaveBeenCalled();
+
+  // Each frame fits, but the whole sequence costs more than 40,000 steps.
+  const play = await createFrames(bytes, { ...options, steps: 40_000, maxMemoryBytes: 16 * 1024 * 1024 });
+  expect((await play([9, 9, 24]))[4]).toBe(0);
+  for (let generation = 1; generation <= 100; generation++) expect((await play())[4]).toBe(generation);
+  expect(js).toHaveBeenCalledOnce();
+});
+
+test("a frame memory cap applies before startup and a trap stops the instance", async () => {
+  const bytes = readFileSync("wasm/life.wasm");
+  const options = { output: "canvas.present", words: { js: [1, () => {}] } };
+  await expect(createFrames(bytes, { ...options, maxMemoryBytes: 65536 })).rejects.toThrow(RangeError);
+  const next = await createFrames(bytes, { ...options, maxMemoryBytes: 2 * 65536 });
+  await expect(next([9, 9, 24])).rejects.toThrow(WebAssembly.RuntimeError);
+  await expect(next()).rejects.toThrow(WebAssembly.RuntimeError);
+});
+
 test("only explicit bindings run and oversized UTF-8 input leaves the frame untouched", async () => {
   const bytes = readFileSync("wasm/life.wasm");
   const output = "canvas.present";

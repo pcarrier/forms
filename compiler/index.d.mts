@@ -13,7 +13,7 @@ export type ProgramOptions = CompilerOptions & {
 };
 export interface Compiler {
   /** Compile once and reuse the typed program as a JavaScript function. */
-  callable(source: string, signature?: Signature, options?: CompilerOptions): TypedFunction;
+  callable(source: string, signature?: Signature, options?: CompilerOptions & { maxMemoryBytes?: number }): TypedFunction;
   (source: string, signature?: Signature, options?: CompilerOptions): { bytes: Uint8Array<ArrayBuffer>; resultKind: ResultKind };
   /** Link STORM unconditionally. */
   dynamic(source: string, runtime: ArrayBuffer | Uint8Array, options?: CompilerOptions & {
@@ -37,12 +37,20 @@ type NumericVector = Uint8Array | Uint16Array | Uint32Array | BigUint64Array
   | Int8Array | Int16Array | Int32Array | BigInt64Array | Float32Array | Float64Array;
 type CallResult = Scalar | boolean[] | NumericVector | Map<string | number, number>;
 
+type Output = CallResult | CallResult[];
+
 /** Accept positional arguments in declaration order or an object of named inputs.
  * The returned typed arrays and maps remain valid across calls. */
-export interface TypedFunction {
-  (...args: Input[]): CallResult | CallResult[];
-  (inputs?: Record<string, Input>, options?: { capacity?: number }): CallResult | CallResult[];
+interface Callable<R> {
+  (...args: Input[]): R;
+  (inputs?: Record<string, Input>, options?: { capacity?: number }): R;
 }
+
+export type TypedFunction = Callable<Output>;
+export type TimedFunction = Callable<Promise<Output>> & {
+  /** Stop the worker and reject any pending call. */
+  close(): void;
+};
 
 /** Whether the module carries a typed Form signature. */
 export function isTypedProgram(bytes: BufferSource | WebAssembly.Module): boolean;

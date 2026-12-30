@@ -1,5 +1,5 @@
 ;; STORM state lives in one Wasm instance per worker.
-;; Status codes are 0 running, 1 fault, 2 halt and 3 yielded.
+;; Status codes are 0 running, 1 fault, 2 halt, 3 yielded and 4 out of memory after a trap.
 (global $data (mut i32) (i32.const 0))
 (global $stream (mut i32) (i32.const 0))
 (global $contexts (mut i32) (i32.const 0))
@@ -280,7 +280,7 @@
     local.get $op call $pop call $integer call $stackOp return
   end
   local.get $op i32.const 48 i32.eq if
-    i32.const 1 call $need if global.get $data global.get $data call $len i32.const 1 i32.sub call $setLen end
+    call $pop drop
     return
   end
   local.get $op i32.const 31 i32.sub i32.const 1 i32.le_u if
@@ -452,10 +452,13 @@
       end
       global.get $primitive call $dispatch return
     end
-    ;; Explicit eval of an untagged vector counts its expansion too.
-    local.get $v call $kind i32.const 11 i32.eq
-    if call $tick local.get $v local.get $stop call $execute return end
-    i64.const 0 local.set $stop br $again
+    ;; The selected operand costs a separate step. A vector needs its
+    ;; code tag whether we execute it now or on the next advance.
+    local.get $v call $kind i32.const 11 i32.eq if
+      i64.const 6 local.get $v call $tag local.set $v
+    end
+    global.get $step local.get $stop i64.lt_u br_if $again
+    global.get $stream local.get $v call $vunshift
   end)
 
 ;; Read contiguous quotations in place. Keep the stack height and step count
@@ -751,15 +754,22 @@
 
 ;; Named calls own a fresh stack and stream. The saved scopes stay rooted
 ;; across collection, even while a host promise suspends the instruction.
-(func (export "invoke") (param $name i32) (param $args i32) (param $steps i32) (result i32)
+(func (export "invoke") (param $name i32) (param $args i32) (param $steps i32) (param $defer i32) (result i32)
   i32.const 0 global.set $status
   i32.const 0 global.set $faultMsg
   local.get $args global.set $data
   call $vec global.set $stream
   global.get $stream local.get $name call $venqueue
   global.get $contexts call $vclone global.set $callContexts
+  ;; A sliced call uses resumeProgram and the host enforces its total budget.
+  local.get $defer if i32.const 0 return end
   global.get $step local.get $steps i64.extend_i32_u i64.add global.set $callStop
   i32.const 0 call $resumeCall)
+
+;; HALT leaves the checkpoint rooted until the host has decoded the stack.
+;; If conversion fails, cancelCall can still restore the previous scopes.
+(func (export "commitCall")
+  global.get $status i32.const 2 i32.eq if i32.const 0 global.set $callContexts end)
 
 (func $rollbackCall
   global.get $callContexts global.set $contexts
@@ -777,19 +787,21 @@
 ;; Host results are already data. Only the named word and the remaining
 ;; stream can execute. A resume keeps the original absolute step limit.
 (func $resumeCall (export "resumeCall") (param $value i32) (result i32)
-  global.get $callContexts i32.eqz if unreachable end
+  global.get $callContexts i32.eqz global.get $status i32.const 2 i32.eq i32.or if unreachable end
   local.get $value if local.get $value call $push end
   global.get $callStop call $advanceUntil
-  global.get $status i32.const 2 i32.eq if
-    i32.const 0 global.set $callContexts
-  else
-    global.get $status i32.const 3 i32.ne if call $rollbackCall end
-  end
+  ;; RUNNING (budget exhausted) and FAULT both end the call immediately.
+  global.get $status i32.const 2 i32.lt_u if call $rollbackCall end
   global.get $data)
 
-(func (export "resumeProgram") (param $value i32) (param $steps i32)
+;; Return the current stack address, which can move during an advance.
+(func (export "resumeProgram") (param $value i32) (param $steps i32) (result i32)
   local.get $value if local.get $value call $push end
-  i32.const 0 local.get $steps call $advance)
+  i32.const 0 local.get $steps call $advance
+  global.get $data)
+
+;; The host tracks the remaining program budget across yields.
+(func (export "steps") (result i64) global.get $step)
 
 ;; A synchronous call starts with fresh data and keeps the loaded scopes.
 ;; Parse the literal and the program separately, even when either is empty.

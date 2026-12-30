@@ -136,7 +136,7 @@ export function bundleFunctions(main, functions, sections, { bindings, data = []
 
 // A frame-driven application only needs the VM entry points used by
 // the worker. Removing the rest lets Binaryen discard the debugger.
-const workerExports = new Set(["memory", "init", "run", "advance", "status", "error", "fail",
+const workerExports = new Set(["memory", "init", "run", "deferStart", "advance", "steps", "status", "error", "fail",
   "alloc", "empty", "bind", "parseJSON"]);
 
 export function compileApplication(compiler, runtime, { source, bindings, kernels, words, stork = true }) {

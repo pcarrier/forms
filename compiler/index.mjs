@@ -1,3 +1,4 @@
+import { limitMemory } from "../wat/limits.js";
 import { parseFloatText } from "../wat/runtime.js";
 import { instantiate } from "./io.mjs";
 export { instantiate };
@@ -85,8 +86,12 @@ export function createCompiler(bytes) {
     return contents(result).slice();
   }
   compile.callable = (source, signature = {}, options) => {
+    if (options?.timeoutMs !== undefined) throw TypeError("Use compileFunction for timeoutMs");
+    if (options?.steps !== undefined || options?.startupSteps !== undefined || options?.manual) {
+      throw TypeError("Typed functions do not count STORM steps");
+    }
     const { bytes, resultKind } = compile(source, signature, options);
-    return instantiate(bytes, signature, resultKind).call;
+    return instantiate(limitMemory(bytes, options?.maxMemoryBytes), signature, resultKind).call;
   };
   compile.shader = (source, { stork = true } = {}) => {
     wasm.reset(!stork);

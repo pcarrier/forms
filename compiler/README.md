@@ -136,7 +136,7 @@ const first = squares(Float64Array.of(2, 3));
 console.log(squares(first)); // Float64Array [16, 81]
 ```
 
-After compilation, calls run synchronously on the same instance. Pass
+By default, calls run synchronously on the same instance. Pass
 arguments in declaration order or supply one object with named inputs,
 such as `squares({ xs: first })`. The same conventions apply to typed
 modules opened with `form`. Numeric vectors come back as owned typed arrays,
@@ -215,7 +215,7 @@ const app = await form("def fileSize ( readBytes size )", {
 console.log(await app.fileSize()); // Byte count of package.json
 ```
 
-Calls are synchronous until a callback returns a Promise. The caller
+By default, calls are synchronous until a callback returns a Promise. The caller
 then receives a Promise. Form waits for the callback, pushes the resolved
 value as data and continues with the next instruction. Here `size` sees
 the file bytes. A single call can wait several times. Startup also awaits
@@ -226,12 +226,94 @@ Each session handles one call at a time. Await a pending call before
 starting another. Overlapping calls and reentrant callbacks throw.
 Callbacks may call other sessions.
 
-The `steps` option defaults to one million interpreted steps per named
-call, shared across every suspension. A VM fault, exhausted budget or
-rejected callback restores the previous Form definitions. Synchronous
-failures throw and asynchronous failures reject the call's Promise.
-JavaScript side effects persist. The budget does not limit startup,
-native loops or JavaScript callbacks.
+A VM fault, exhausted budget or rejected callback restores the previous
+Form definitions. JavaScript side effects persist.
+
+### Resource limits
+
+Pass options to `form(program, words, options)`, `form(words, options)`
+for HTML scripts, or `compileFunction(source, signature, options)`.
+Only ordinary sessions have a default step budget. For untrusted Form
+source, use a trusted compiler and runtime and expose only the host words it needs.
+Load saved Wasm only from trusted sources.
+
+| Option | Applies to | Scope |
+|---|---|---|
+| `startupSteps` | Sessions | All program initialization after STORK, including scripts loaded together |
+| `steps` | Sessions | Each named call, default 1,000,000 outside manual mode |
+| [`manual`](#manual-stepping) | Sessions | Pause before startup and let the caller grant steps |
+| `maxMemoryBytes` | Sessions and typed functions | Wasm linear memory per instance |
+| `timeoutMs` | Sessions and typed functions | Wall-clock deadline per operation, including each manual slice |
+
+Use integers from 1 through 2,147,483,647 for step counts and milliseconds.
+STORM checks steps between instructions. Awaiting a callback preserves
+the remaining budget. With `startupSteps` or `manual: true`, a linked program
+queues its startup stream for STORM to interpret, including loops that would
+otherwise run as native Wasm. Rebuild older linked modules to use these
+options. Typed functions reject step budgets and manual mode.
+
+`maxMemoryBytes` accepts whole bytes from 64 KiB through 4 GiB, rounded
+down to 64 KiB pages. The limit must fit the initial memory (two pages
+for STORM) and cannot raise the module's own maximum. Leave room for the library,
+inputs, outputs and garbage collection. JavaScript allocations are
+separate. Pass Wasm bytes or a response to set the maximum before
+instantiation. A `WebAssembly.Module` already has its memory layout.
+A Wasm trap closes the session.
+
+`timeoutMs` runs the program in a dedicated worker. Loading assets and
+compiling source are outside the deadline. Waiting for a host callback
+counts toward it. A timeout rejects the operation and terminates the
+worker. The host callback itself can keep running.
+
+```js
+import { form } from "@formic.id/compiler";
+
+const app = await form("def square ( dup * )", {}, {
+  startupSteps: 10_000, steps: 1_000,
+  maxMemoryBytes: 8 * 1024 * 1024, timeoutMs: 1_000,
+});
+try {
+  console.log(await app.square(7)); // 49
+} finally {
+  app.close();
+}
+```
+
+Timed calls always return Promises. Close the session or typed function
+when finished to release its worker. Use `app.call("close")` to invoke a
+Form word named `close` in a timed session.
+
+### Manual stepping
+
+Pass `manual: true` to get a controller paused after STORK, before the
+first instruction of your program. Use `resume(steps)` to run startup,
+then `invoke(name, args, steps)` to start a word. Each grant is an integer
+from 1 through 2,147,483,647. You decide when to resume and how many
+steps to grant each time.
+
+```js
+import { form } from "@formic.id/compiler";
+
+const app = await form("def square ( dup * )", {}, { manual: true });
+let r = await app.resume(100);
+while (!r.done) r = await app.resume(50);
+
+r = await app.invoke("square", [7], 1);
+while (!r.done) r = await app.resume(2);
+console.log(r.value); // 49
+```
+
+Each operation awaits host callbacks and returns the steps used in that
+slice. `{ done: false, steps }` means execution has paused until you resume
+it. `{ done: true, steps, value }` gives the result, or `undefined` for
+startup. To abandon a paused named call, use `await app.cancel()`. Form
+restores the previous definitions. Host side effects persist.
+
+Manual mode has no default total step limit. Explicit `startupSteps` and
+`steps` remain hard limits across all slices of startup or a named call.
+With `timeoutMs`, each slice gets its own deadline. Time spent waiting for
+host callbacks counts. The timer stops between slices. Close the timed
+controller with `app.close()` when finished.
 
 ## General programs
 
@@ -428,8 +510,8 @@ to a caller's scope or variable stack shapes. A missing literal key or
 invalid literal index in `get` produces a compiler diagnostic. Failed
 runtime lookups, integer division by zero and negative integer exponents
 trap in Wasm. Running out of collection space also traps for callers
-that set a fixed capacity. Compiled loops have no step
-budget. The [playground](../src/toy-compiler.ts) runs them in a disposable worker.
+that set a fixed capacity. Use [`timeoutMs`](#resource-limits) to limit
+compiled loops. The [playground](../src/toy-compiler.ts) runs them in a disposable worker.
 
 ## Linking an application
 
@@ -480,6 +562,26 @@ starting the next one. Each result is an independent, transferable
 `Uint32Array`. The native output passes a U32 data pointer and element
 count followed by header fields. The adapter puts the fields first in the
 returned array and copies the data immediately after them.
+
+`createFrames(bytes, { output, batchSize, steps, maxMemoryBytes })` can
+limit [Wasm memory](#resource-limits) and the interpreter steps per frame.
+`batchSize` controls how often the worker yields to the event loop.
+`steps` covers every batch in one frame, including program initialization
+in the first frame after STORK. Rebuild older worker modules to use it.
+Exceeding the budget stops the frame loop. Native kernels run outside the
+step count. For a wall-clock deadline, terminate the worker from the host.
+
+To control execution within a frame, grant steps to the returned function.
+Pass the event only once, at the beginning of the frame.
+
+```js
+let frame = await next.step(100, event);
+while (!frame.done) frame = await next.step(250);
+draw(frame.value);
+```
+
+Each result includes the number of steps used in that slice. Calling
+`next()` also finishes a partial frame. The per-frame limit spans all slices.
 
 ## Pixel shaders
 
@@ -639,10 +741,19 @@ buffers and reuse output storage, while STORM uses general Form values.
 through automatic compilation. It compares typed stacks, checks traps
 and compares full VM snapshots for linked programs.
 
-The final benchmark uses the [sum example](../src/examples/sum.stor) to
+The mixed benchmark uses the [sum example](../src/examples/sum.stor) to
 compare two linked modules. Both parse the same JSON and return the same
 map. One uses STORM for every operation, the other compiles the loop into
 `run`. Timing includes the entire `runCompiled()` call on an existing
 instance, including VM initialization, STORK, source parsing and the
 returned SAP text. It excludes compilation, instantiation and validation
 of the result.
+
+The manual stepping benchmark reports runs per second for automatic
+execution and three step grants on the same linked Wasm. The startup
+case opens a fresh session on a precompiled module and passes the sum
+to a host callback. The named-call case reuses a session and sums the
+indices from 0 to 999. After six warmup batches, the benchmark takes
+the median of 20 batches of five startups or 100 calls. It includes
+JavaScript calls, immediate resumes and a result check per run. Neither
+case uses a worker or adds delays between grants.

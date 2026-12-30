@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import createVM, { bindWords, YIELDED } from "../wat/runtime.js";
+import createVM, { bindWords, RUNNING, YIELDED } from "../wat/runtime.js";
 import { applicationHeader, readApplication } from "./application.mjs";
 
 const runtime = readFileSync(new URL("../wasm/runtime.wasm", import.meta.url));
@@ -67,4 +67,17 @@ test("formc resolves a worker's sibling files and links its typed kernel", async
   vm.runCompiled();
   assert.equal(vm.status(), YIELDED);
   assert.deepEqual(sent, [49]);
+
+  vm.init();
+  assert(bindWords(vm, {}));
+  vm.deferStart();
+  assert.equal(vm.runCompiled(), null);
+  const start = vm.steps();
+  vm.advance(0, 1);
+  assert.equal(vm.steps(), start + 1n);
+  assert.equal(vm.status(), RUNNING);
+  assert.deepEqual(sent, [49]);
+  vm.advance(0, 2);
+  assert.equal(vm.status(), YIELDED);
+  assert.deepEqual(sent, [49, 49]);
 });

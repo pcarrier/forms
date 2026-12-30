@@ -18,7 +18,7 @@
     (then
       (local.set $pages (i32.shr_u (i32.add (local.get $end) (i32.const 65535)) (i32.const 16)))
       (if (i32.eq (memory.grow (i32.sub (local.get $pages) (memory.size))) (i32.const -1))
-        (then unreachable))))
+        (then i32.const 4 global.set $status unreachable))))
   (global.set $heap (local.get $end))
   (local.get $p))
 

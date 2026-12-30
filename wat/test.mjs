@@ -906,17 +906,19 @@ test("non-boolean tests fault before if or when schedules a branch", async () =>
   }
 });
 
-test("stepping a branch exposes the selected quotation's instructions", async () => {
+test("stepping a branch exposes the selected quotation before its expansion", async () => {
   const vm = await runtime();
   vm.bootstrap();
   vm.recv("#t [ 'yes ] [ 'no ] %39 #f [ 'unused ] when 'end");
   vm.advance(3);
   vm.advance(1);
-  assert.deepEqual(vm.snapshot()[7][1], [9, "yes"]);
+  assert.deepEqual(vm.snapshot()[7][1], [0, "6", [11, [9, "yes"]]]);
   vm.vm.collect();
+  vm.advance(1);
+  assert.deepEqual(vm.snapshot()[7][1], [9, "yes"]);
   vm.advance(5);
   assert.deepEqual(vm.snapshot()[7], [11, [11], [8, "if"], [9, "end"]]);
-  vm.advance(3);
+  vm.advance(4);
   assert.deepEqual(vm.snapshot()[7], [11, [9, "end"]]);
   vm.advance(1);
   assert.deepEqual(vm.snapshot()[6], [11, [9, "yes"], [9, "end"]]);
@@ -1018,7 +1020,7 @@ test("direct quotation execution agrees with stepping at every instruction budge
   for (let budget = 0; budget < 100; ++budget) {
     const { vm } = await ready();
     vm.advance(budget);
-    // A branch and its expansion can cross the budget in one operation.
+    // A branch and its expansion each have their own instruction boundary.
     while (Number(reference.snapshot()[2][1]) < start + budget && reference.vm.status() === RUNNING) {
       reference.advance(1);
     }

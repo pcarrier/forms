@@ -86,7 +86,17 @@ export function parseFloatText(text, kind) {
 }
 
 // vm.status() reports a numeric state. YIELD is a host callback result.
-export const RUNNING = 0, FAULT = 1, HALT = 2, YIELDED = 3;
+export const RUNNING = 0, FAULT = 1, HALT = 2, YIELDED = 3, OUT_OF_MEMORY = 4;
+
+// Allocation may fail during collection, when creating a Form fault would
+// itself need memory. The allocator marks the trap before unwinding.
+export function trapError(vm, error) {
+  if (error instanceof WebAssembly.RuntimeError && vm.status() === OUT_OF_MEMORY) {
+    return new WebAssembly.RuntimeError("Form exceeded its Wasm memory limit", { cause: error });
+  }
+  return error;
+}
+
 export const YIELD = Symbol("yield");
 export const UNDEF = Symbol("undefined form");
 
@@ -234,6 +244,7 @@ export async function loadVM(bytes, imports = {}) {
       try {
         return words(index, base, vm, write);
       } catch (error) {
+        if (vm.status() === OUT_OF_MEMORY) throw error;
         vm.fail(...write(String(error?.message ?? error)));
         return 0;
       }
@@ -327,6 +338,8 @@ export default async function createVM(bytes, imports) {
     memoryUsage: () => ({ linear: vm.memory.buffer.byteLength, heap: vm.alloc(0) - 65536 }),
     deFault: vm.deFault,
     status: vm.status,
+    steps: vm.steps,
+    deferStart: vm.deferStart,
     error: () => vm.status() === FAULT ? readForm(vm.error()) : "",
     recv: (slot, mode, text) => vm.recv(slot, mode, ...write(text)),
     recvJSON: (slot, text) => vm.recvJSON(slot, ...write(text)),

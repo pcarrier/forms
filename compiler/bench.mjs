@@ -4,6 +4,7 @@ import createVM from "../wat/runtime.js";
 import { example, runtime } from "../wat/harness.mjs";
 import { tones, words, decode } from "../benchmarks/vms/workloads.mjs";
 import { createCompiler, instantiate } from "./index.mjs";
+import { form } from "./npm/index.mjs";
 
 const compile = createCompiler(readFileSync(new URL("../wasm/compiler.wasm", import.meta.url)));
 const median = values => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
@@ -80,3 +81,49 @@ async function measureMixed() {
   console.log(`  linked STORM ${a.toFixed(5)} ms, with native loop ${b.toFixed(5)} ms (${(a / b).toFixed(1)}x)`);
 }
 await measureMixed();
+
+// Use the same linked module with and without manual stepping.
+// Startup can include native regions. Later named calls always use STORM.
+async function measureGrants(source, startup) {
+  const template = readFileSync(new URL("../wasm/runtime.wasm", import.meta.url));
+  const { bytes, nativeRegions } = await compile.program(source, () => template, { link: true });
+  assert.equal(nativeRegions, startup ? 1 : 0);
+  const module = await WebAssembly.compile(bytes);
+  const cases = [], batch = startup ? 5 : 100;
+  for (const grant of [0, 1_000_000, 1_000, 100]) {
+    let output;
+    const words = startup ? { emitSum: map => { output = map.get("sum"); } } : {};
+    const open = () => form(module, words, { manual: grant > 0 });
+    const session = startup ? undefined : await open();
+    if (session && grant) assert((await session.resume(1_000_000)).done);
+    cases.push({
+      grant, samples: [],
+      async run() {
+        for (let i = 0; i < batch; i++) {
+          output = undefined;
+          const app = session ?? await open();
+          if (grant) {
+            let r = startup ? await app.resume(grant) : await app.invoke("sumIndices", [1000], grant);
+            while (!r.done) r = await app.resume(grant);
+            if (!startup) output = r.value;
+          } else if (!startup) output = app.sumIndices(1000);
+          assert.equal(output, startup ? 333283335000n : 499500);
+        }
+      },
+    });
+  }
+  for (let i = 0; i < 26; i++) {
+    for (const job of cases) {
+      const start = performance.now();
+      await job.run();
+      if (i >= 6) job.samples.push((performance.now() - start) / batch);
+    }
+    cases.reverse();
+  }
+  console.log(`${startup ? "Linked startup" : "Named call"} (${bytes.length} bytes)`);
+  for (const { grant, samples } of cases) {
+    console.log(`  ${grant ? grant + " steps per grant" : "automatic"}: ${Math.round(1000 / median(samples))} runs/s`);
+  }
+}
+await measureGrants(example("sum") + " emitSum", true);
+await measureGrants("def sumIndices ( #u32 0 swap >u32 [ i + ] each-index )", false);

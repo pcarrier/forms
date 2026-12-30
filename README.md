@@ -1136,11 +1136,20 @@ Each call starts with a fresh stack and keeps the program's definitions.
 A JavaScript callback that returns `undefined` pushes nothing. Return
 `form.undef` to push Form's `#u`.
 
-Calls return synchronously until a JavaScript word returns a Promise.
+By default, calls return synchronously until a JavaScript word returns a Promise.
 Then the call returns a Promise too. Form continues with the resolved
 value on its stack. Await that call before starting another on the same
 session. See the [interop guide](compiler/README.md#javascript-interop)
 for value conversions, asynchronous callbacks and typed functions.
+
+Use `form(source, words, options)` to set [resource limits](compiler/README.md#resource-limits).
+`startupSteps` limits initialization after STORK. Ordinary sessions default
+to 1,000,000 `steps` per named call. With [`manual: true`](compiler/README.md#manual-stepping),
+you choose how many steps to grant each time you invoke or resume a word.
+Both sessions and typed functions accept
+`maxMemoryBytes` for Wasm memory and `timeoutMs` for a dedicated worker
+with a fresh deadline per operation. Await timed calls and use `.close()`
+when finished.
 
 ### Compiling Form to WebAssembly
 
@@ -1286,7 +1295,7 @@ The host resumes the suspended module with the response map. Page JavaScript
 stays disabled, even if enabled in the interactive VM.
 **download .wasm** appears before execution and survives a fault or timeout.
 The worker allows 30 seconds to compile and five seconds to run. Downloaded
-programs have no instruction budget.
+programs carry no instruction budget. Set [limits when loading them](compiler/README.md#resource-limits).
 
 See the [compiler guide](compiler/README.md) for the supported types,
 collection layout and JavaScript API. Run `pnpm bench:compiler` to
@@ -1327,8 +1336,8 @@ the instance. Wasm linear memory can grow but cannot shrink.
 The [workspace controllers](src/evaluate.ts) use
 `vm.runJSON(program, json, steps, drain)` to clear the data stack, queue
 one JSON value followed by trusted code and run it. STORM checks the
-step budget between instructions. `eval` and `if` can count an extra step
-when they dispatch a quotation. Loaded definitions persist.
+step budget between instructions. When `eval` or `if` selects a quotation,
+its expansion takes a separate step. Loaded definitions persist.
 
 Parse the returned JSON string to get three SAP values
 `[status, error, data]`. For example, on a fresh VM,

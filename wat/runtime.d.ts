@@ -2,7 +2,8 @@ export const RUNNING: 0;
 export const FAULT: 1;
 export const HALT: 2;
 export const YIELDED: 3;
-export type Status = typeof RUNNING | typeof FAULT | typeof HALT | typeof YIELDED;
+export const OUT_OF_MEMORY: 4;
+export type Status = typeof RUNNING | typeof FAULT | typeof HALT | typeof YIELDED | typeof OUT_OF_MEMORY;
 /** Return from a binding to pause the VM with status YIELDED. */
 export const YIELD: unique symbol;
 export const UNDEF: unique symbol;
@@ -38,6 +39,10 @@ export interface VM {
   /** Synchronous functions take 0–255 F64s (function.length). False if already bound. */
   bindFunctions(words: Record<string, (...args: number[]) => number | boolean | void>): boolean;
   status(): Status;
+  /** Total executed STORM steps since init. Older modules may omit this. */
+  steps?(): bigint;
+  /** Queue the next linked run for advance() without executing user instructions. */
+  deferStart?(): void;
   error(): string;
   recv(slot: number, mode: number, text: string): void;
   recvJSON(slot: number, text: string): void;

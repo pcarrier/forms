@@ -691,8 +691,9 @@ console.log(app.greet("Ada"))</code></pre>
             values also work this way. Load a linked program with
             <a href="#link"><code class="language-js">form</code></a> and call
             its words as methods.
-            Compiled loops have no instruction budget. The browser demo stops
-            a run after five seconds. Use the interpreter for single stepping.
+            The browser demo stops a run after five seconds.
+            Set <a href="#limits">your own deadline</a> when loading a program.
+            Use the interpreter for single stepping.
           </p>
         </details>
         <details>
@@ -825,13 +826,65 @@ console.log(first)          // [4, 9]
 console.log(squares(first)) // [16, 81]</code></pre>
         <p>
           For a calculation with known types, compile once and pass arguments
-          in declaration order. The function runs synchronously. It copies
+          in declaration order. The function runs synchronously by default. It copies
           inputs and returns numeric vectors as typed arrays and maps as
           JavaScript <code class="language-js">Map</code> objects. Earlier results stay
           valid across calls. You can also <a href="#pnpx">load a saved function</a>
           or pass it to Form as a word. See the
           <a href="https://github.com/pcarrier/forms/tree/main/compiler#javascript-interop">interop guide</a>
           for value conversions and limits.
+        </p>
+        <h3 id="limits">Limit a program’s resources</h3>
+        <p>
+          Pass options to <code class="language-js">form(source, words, options)</code>.
+          Use <code class="language-js">startupSteps</code> to limit initialization
+          after STORK and <code class="language-js">steps</code> to limit each
+          named call (default 1,000,000 outside manual mode).
+        </p>
+        <p>
+          To choose when to run and how many steps to grant, pass
+          <code class="language-js">{ manual: true }</code>. The controller
+          starts paused before your program. Use
+          <code class="language-js">await app.resume(100)</code> for startup and
+          <code class="language-js">await app.invoke("square", [7], 1)</code>
+          to start a word. If <code class="language-js">done</code> is false,
+          resume when ready. See the
+          <a href="https://github.com/pcarrier/forms/tree/main/compiler#manual-stepping">manual stepping example</a>.
+          Typed functions accept neither step budgets nor manual mode.
+        </p>
+        <p>
+          Both <code class="language-js">form</code> and
+          <code class="language-js">compileFunction</code> accept
+          <code class="language-js">maxMemoryBytes</code> for Wasm memory and
+          <code class="language-js">timeoutMs</code> for a dedicated worker
+          with a separate deadline for each operation. Await timed calls
+          and use <code class="language-js">.close()</code> when finished.
+          See the <a href="https://github.com/pcarrier/forms/tree/main/compiler#resource-limits">resource limits guide</a>
+          for examples and the scope of each limit.
+        </p>
+        <h3 id="worker-cost">What does a timeout cost?</h3>
+        <p>
+          With <code class="language-js">timeoutMs</code>, Wasm and its memory
+          stay in the worker. Reading memory there is local. Pausing and
+          resuming never copies the whole heap. The deadline includes time
+          spent waiting for page callbacks. It stops while you’re paused
+          between manual step grants.
+        </p>
+        <p>
+          Even on the page, the API copies binary results and typed arrays
+          out of Wasm so you can keep them across calls. A worker adds
+          another copy when those results travel back to the page. Ordinary
+          input buffers are also copied into the worker. Each call, resume
+          and page callback requires a round trip, so large arrays and
+          frequent small requests can slow execution.
+        </p>
+        <p>
+          For better throughput, keep intermediate data in Form, batch
+          callbacks and grant more steps per resume. Setting
+          <code class="language-js">manual: true</code> or
+          <code class="language-js">startupSteps</code> also makes STORM
+          interpret startup loops that would otherwise run as native Wasm.
+          This can slow compute-heavy startup even without a worker.
         </p>
       </details>
       <details>
@@ -1125,9 +1178,8 @@ greet leave</code>
           and step through a program. Watch <code>dup</code> turn into
           <code>( #u8 0 %49 )</code> in Stream. The quotation pushes
           the depth and <code>%49</code> copies the value at that depth.
-          STORM checks the step budget between instructions. <code>eval</code>
-          and <code>if</code> can expand a quotation in the same instruction,
-          counting an extra step.
+          STORM checks the step budget between instructions. When <code>eval</code>
+          or <code>if</code> selects a quotation, expanding it takes a separate step.
         </p>
         <p>
           An empty stream halts the machine. A step budget can leave it running,

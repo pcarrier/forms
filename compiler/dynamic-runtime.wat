@@ -1,9 +1,16 @@
+;; A metered host takes over the next run after bootstrap and parsing.
+;; Consume the request here so a subsequent run uses its usual entry point.
+(global $deferStart (mut i32) (i32.const 0))
+(func (export "deferStart") i32.const 1 global.set $deferStart)
+(func $dynStart (export "dynStart") (param $src i32) (param $size i32) (result i32)
+  global.get $status i32.eqz if
+    i32.const 0 i32.const 0 local.get $src local.get $size call $recv
+  end
+  global.get $deferStart
+  i32.const 0 global.set $deferStart)
+
 ;; The generated calls predict the next instruction. The stream itself
 ;; stays authoritative: a quotation, literal, halt or become can change it.
-(func $dynStart (export "dynStart") (param $src i32) (param $size i32)
-  global.get $status if return end
-  i32.const 0 i32.const 0 local.get $src local.get $size call $recv)
-
 (func $dynNext (result i32)
   global.get $status if i32.const 0 return end
   global.get $stream call $len i32.eqz if i32.const 0 return end

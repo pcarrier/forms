@@ -15,7 +15,7 @@ async function start(source) {
   vm.advance(0, -1);
   return {
     vm,
-    invoke: (word, steps = 1000) => vm.invoke(vm.bytes(8, ...write(word)), vm.empty(11), steps),
+    invoke: (word, steps = 1000, defer) => vm.invoke(vm.bytes(8, ...write(word)), vm.empty(11), steps, defer),
     stack: () => JSON.parse(readForm(vm.result(0)))[2],
   };
 }
@@ -52,6 +52,55 @@ test("successive yields share the named call's step budget", async () => {
   const result = vm.resumeCall(vm.double(42));
   assert.equal(vm.status(), HALT);
   assert.equal(vm.real(vm.item(result, 0)), 42);
+});
+
+test("deferred calls keep the checkpoint across slices, host yields and collection", async () => {
+  const { vm, invoke } = await start("def work ( pause #f64 3 + )");
+  const startStep = vm.steps();
+  assert.equal(invoke("work", 0, true), 0);
+  assert.equal(vm.steps(), startStep);
+  vm.resumeProgram(0, 3);
+  assert.equal(vm.status(), RUNNING);
+  vm.collect();
+  vm.resumeProgram(0, 1);
+  assert.equal(vm.status(), YIELDED);
+  vm.resumeProgram(vm.double(2), 0);
+  assert.equal(vm.status(), RUNNING);
+  assert.equal(vm.steps() - startStep, 4n);
+  const stack = vm.resumeProgram(0, 3);
+  assert.equal(vm.status(), HALT);
+  assert.equal(vm.real(vm.item(stack, 0)), 5);
+  vm.commitCall();
+});
+
+test("eval and if cannot call the host beyond a named call's slice", async () => {
+  for (const [body, beforeHost] of [
+    ["%19 %128 %2", 4],
+    ["#t %19 %128 #f %39", 6],
+    ["%19 %128 %19 %2 %2", 6],
+  ]) {
+    const { vm, invoke } = await start(`def work ( ${body} )`);
+    const startStep = vm.steps();
+    invoke("work", 0, true);
+    vm.resumeProgram(0, beforeHost);
+    assert.equal(vm.status(), RUNNING, body);
+    assert.equal(vm.steps() - startStep, BigInt(beforeHost), body);
+    vm.resumeProgram(0, 1);
+    assert.equal(vm.status(), YIELDED, body);
+    vm.resumeProgram(0, 0);
+    assert.equal(vm.status(), HALT, body);
+  }
+});
+
+test("a deferred call can roll back its edits after a partial advance", async () => {
+  const { vm, invoke } = await start("def x #f64 1 def edit ( def x #f64 2 pause #t missing )");
+  invoke("edit", 0, true);
+  vm.resumeProgram(0, 1000);
+  assert.equal(vm.status(), YIELDED);
+  vm.resumeProgram(0, 1);
+  assert.equal(vm.status(), RUNNING);
+  vm.cancelCall();
+  assert.equal(vm.real(vm.item(invoke("x"), 0)), 1);
 });
 
 test("cancelling a suspended scope restores definitions across inspection and GC", async () => {

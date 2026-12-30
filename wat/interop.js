@@ -1,4 +1,5 @@
-import { loadVM, readInteger, writeBinary, RUNNING, FAULT, HALT, YIELDED, UNDEF } from "./runtime.js";
+import { loadVM, trapError, readInteger, writeBinary, RUNNING, FAULT, HALT, YIELDED, UNDEF } from "./runtime.js";
+import { limitMemory, validateMemory, validateSteps } from "./limits.js";
 
 // Store the original integer or floating-point bits, including narrow signed
 // values. Uint8Array is the binary type and is handled separately.
@@ -32,30 +33,50 @@ export function formLoader({ interpreter, library, link }) {
     if (proto === Object.prototype || proto === null) {
       options = words;
       words = program;
-      program = scriptSource();
+      program = undefined;
     }
-    const { compiled = false, stork = true, steps } = options;
-    program = await program;
+    const { compiled = false, stork = true, steps, startupSteps, manual = false, maxMemoryBytes, timeoutMs } = options;
+    if (typeof manual !== "boolean") throw TypeError("Expected a boolean manual option");
+    validateSteps(steps, "steps");
+    validateSteps(startupSteps, "startupSteps");
+    validateMemory(maxMemoryBytes);
+    if (timeoutMs !== undefined && (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 0x7fffffff)) {
+      throw RangeError("Expected timeoutMs between 1 and 2147483647 whole milliseconds");
+    }
+    program = await (program === undefined ? scriptSource() : program);
+    let interpreted;
     if (typeof program === "string") {
-      if (compiled) return openSession(await link(program, stork), words, steps);
-      const [bytes, dictionary] = await Promise.all([interpreter(), stork ? library() : null]);
-      return openSession(bytes, words, steps, { source: program, dictionary });
+      if (compiled) program = await link(program, stork);
+      else {
+        const [bytes, dictionary] = await Promise.all([interpreter(maxMemoryBytes), stork ? library() : null]);
+        interpreted = { source: program, dictionary };
+        program = bytes;
+      }
     }
     if (typeof Response !== "undefined" && program instanceof Response) program = await checked(program).arrayBuffer();
-    const module = program instanceof WebAssembly.Module ? program : await WebAssembly.compile(program);
-    if (WebAssembly.Module.exports(module).some(e => e.name === "invoke")) {
-      return openSession(module, words, steps);
+    const bytes = limitMemory(program, maxMemoryBytes);
+    const module = bytes instanceof WebAssembly.Module ? bytes : await WebAssembly.compile(bytes);
+    const typed = !interpreted && !WebAssembly.Module.exports(module).some(e => e.name === "invoke");
+    if (typed) {
+      if (Object.keys(words).length) throw TypeError("Typed functions do not accept host words");
+      if (steps !== undefined || startupSteps !== undefined || manual) {
+        throw TypeError("Typed functions do not count STORM steps. Use timeoutMs instead");
+      }
     }
-    if (Object.keys(words).length) throw TypeError("Typed functions do not accept host words");
-    const { loadFunction } = await import("../compiler/index.mjs");
-    return loadFunction(module);
+    const config = { module, typed, steps, startupSteps, manual, interpreted };
+    if (timeoutMs !== undefined) {
+      const { timedProgram } = await import("./remote.js");
+      return timedProgram(config, words, timeoutMs, methods);
+    }
+    return openProgram(config, words);
   }
   return Object.defineProperty(form, "undef", { value: UNDEF });
 }
 
 // Cache the wrappers, never a binding. Form can redefine a word between calls.
-function methods(call) {
+function methods(call, close) {
   const target = Object.assign(Object.create(null), { call });
+  if (close) target.close = close;
   return new Proxy(target, {
     get(target, name) {
       // Promise resolution and JSON serialization probe these names implicitly.
@@ -67,12 +88,30 @@ function methods(call) {
 
 // Values cross the moving heap only between instructions. No JS caller
 // keeps a pointer into Wasm after a callback or call has returned.
-async function openSession(bytes, words, steps = 1_000_000, interpreted) {
-  if (!Number.isInteger(steps) || steps < 1 || steps > 0x7fffffff) {
-    throw RangeError("Expected a positive call budget up to 2147483647 steps");
+export async function openProgram(config, words) {
+  const { module, typed } = config;
+  if (typed) {
+    const { loadFunction } = await import("../compiler/index.mjs");
+    return loadFunction(module);
   }
-  const { vm, write, readForm, bindHandlers } = await loadVM(bytes);
+  const instance = await loadVM(module);
+  try {
+    return await openSession(instance, words, config);
+  } catch (error) {
+    throw trapError(instance.vm, error);
+  }
+}
+
+async function openSession({ vm, write, readForm, bindHandlers }, words, options) {
+  const { steps, startupSteps, manual, interpreted } = options;
+  const metered = startupSteps !== undefined || manual;
   if (!vm.invoke || (!interpreted && !vm.run)) throw TypeError("Expected a linked Form program with session support");
+  if (metered && (!vm.steps || (!interpreted && !vm.deferStart))) {
+    throw TypeError("Recompile this program to use startupSteps or manual execution");
+  }
+  if (manual && (vm.invoke.length < 4 || !vm.resumeProgram || !vm.cancelCall || !vm.commitCall)) {
+    throw TypeError("Recompile this program to use manual execution");
+  }
   const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
   const active = new Set();
 
@@ -220,26 +259,105 @@ async function openSession(bytes, words, steps = 1_000_000, interpreted) {
 
   if (interpreted) {
     vm.recv(0, 0, ...write(interpreted.source));
-    vm.advance(0, 100_000);
+    vm.advance(0, 0); // Clear the previous HALT without spending a step.
   } else {
+    // Defer even the first native loop when the host meters startup.
+    if (metered) vm.deferStart();
     vm.run();
   }
-  while (vm.status() === RUNNING || (vm.status() === YIELDED && pending)) {
-    if (pending) vm.resumeProgram(resultForm(await takePromise()), 100_000);
-    else {
-      await new Promise(resolve => setTimeout(resolve, 0));
-      vm.advance(0, 100_000);
+
+  // A grant spans any number of host waits. Applying a final result with
+  // zero remaining steps can complete a call without running another word.
+  async function advance(count) {
+    const start = vm.steps();
+    let stack = vm.resumeProgram(0, count);
+    while (vm.status() === YIELDED && pending) {
+      const value = resultForm(await takePromise());
+      const left = count - Number(vm.steps() - start);
+      stack = vm.resumeProgram(value, Math.max(0, left));
     }
+    return { stack, used: Number(vm.steps() - start) };
+  }
+
+  if (manual) {
+    if (vm.status() === FAULT) check();
+    let phase = "startup", remaining = startupSteps ?? Infinity, busy = false;
+
+    function available() {
+      if (phase === "closed") throw Error("Form session closed");
+      if (busy) throw Error("Cannot reenter a Form session");
+    }
+
+    async function run(count, call) {
+      available();
+      validateSteps(count ?? null, "steps");
+      if (call) {
+        if (phase) throw Error("Resume or cancel the pending Form operation first");
+        if (typeof call.name !== "string" || !call.name) throw TypeError("Expected a word name");
+        if (!Array.isArray(call.args)) throw TypeError("Expected an array of Form arguments");
+        phase = "call";
+        remaining = steps ?? Infinity;
+      } else if (!phase) throw Error("No Form operation to resume");
+
+      busy = true;
+      try {
+        if (call) vm.invoke(text(8, call.name), store(call.args), 0, true);
+        const { stack, used } = await advance(Math.min(remaining, count));
+        remaining -= used;
+        if (remaining < 0 || (remaining === 0 && vm.status() === RUNNING)) {
+          throw RangeError(`Form ${phase} exceeded its step budget`);
+        }
+        if (vm.status() === RUNNING) return { done: false, steps: used };
+        const value = phase === "call" ? unpack(stack) : check();
+        phase = undefined;
+        return { done: true, steps: used, value };
+      } catch (error) {
+        if (phase === "startup" || error instanceof WebAssembly.RuntimeError) phase = "closed";
+        else {
+          vm.cancelCall();
+          phase = undefined;
+        }
+        throw trapError(vm, error);
+      } finally {
+        busy = false;
+      }
+    }
+
+    return {
+      invoke: (name, args, count) => run(count, { name, args }),
+      resume: count => run(count),
+      async cancel() {
+        available();
+        if (phase !== "call") throw Error("No paused Form call to cancel");
+        vm.cancelCall();
+        phase = undefined;
+      },
+    };
+  }
+
+  // Older linked modules can still run automatically without a step counter.
+  let remaining = startupSteps;
+  while (vm.status() === RUNNING || (vm.status() === YIELDED && pending)) {
+    if (remaining !== undefined) {
+      const { used } = await advance(Math.min(remaining, 100_000));
+      remaining -= used;
+      if (remaining < 0 || (remaining === 0 && vm.status() === RUNNING)) {
+        throw RangeError("Form startup exceeded its step budget");
+      }
+    } else if (pending) vm.resumeProgram(resultForm(await takePromise()), 100_000);
+    else vm.advance(0, 100_000);
+    if (vm.status() === RUNNING) await new Promise(resolve => setTimeout(resolve, 0));
   }
   check();
 
   function unpack(stack) {
     check();
+    vm.commitCall?.();
     const results = read(new DataView(vm.memory.buffer), stack);
     return results.length > 1 ? results : results[0];
   }
 
-  let busy = false;
+  let busy = false, trapped = false;
   async function resume() {
     try {
       let stack;
@@ -249,21 +367,27 @@ async function openSession(bytes, words, steps = 1_000_000, interpreted) {
       return unpack(stack);
     } catch (error) {
       if (vm.status() === YIELDED) vm.cancelCall();
-      throw error;
+      else if (error instanceof WebAssembly.RuntimeError) trapped = true;
+      throw trapError(vm, error);
     } finally {
       busy = false;
     }
   }
 
   return methods((name, ...args) => {
+    if (trapped) throw Error("Form session closed after a Wasm trap");
     if (busy) throw Error("Cannot reenter a Form session");
     if (typeof name !== "string" || !name) throw TypeError("Expected a word name");
     busy = true;
     let suspended = false;
     try {
-      const stack = vm.invoke(text(8, name), store(args), steps);
+      const stack = vm.invoke(text(8, name), store(args), steps ?? 1_000_000);
       suspended = vm.status() === YIELDED && !!pending;
       return suspended ? resume() : unpack(stack);
+    } catch (error) {
+      // A trap during collection can leave a partially relocated heap.
+      if (error instanceof WebAssembly.RuntimeError) trapped = true;
+      throw trapError(vm, error);
     } finally {
       if (!suspended) busy = false;
     }

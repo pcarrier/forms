@@ -116,7 +116,8 @@ test("the embedding guide uses stable cross-origin copies of the same modules", 
     .find(block => block.includes('name = "access-control-allow-origin"'));
   expect(headers).toContain('value = "*"');
   const allowed = new RegExp(headers.match(/on = '([^']+)'/)[1]);
-  const assets = ["form.js", "wat/runtime.js", "wat/interop.js", "compiler/index.mjs", "compiler/io.mjs",
+  const assets = ["form.js", "wat/runtime.js", "wat/interop.js", "wat/limits.js", "wat/remote.js", "wat/session-worker.js",
+    "compiler/index.mjs", "compiler/io.mjs",
     "wasm/storm.wasm", "wasm/compiler.wasm", "wasm/runtime.wasm"];
   for (const path of assets) {
     expect("/" + path).toMatch(allowed);
@@ -433,7 +434,7 @@ test("Beats shows the page, editor and audio sources and folds the runtime", () 
     "sources/src/debug.ts", "sources/src/debugger.tsx", "sources/src/storm.tsx", "sources/src/sap-view.tsx",
     "sources/wat/storm.wat", "sources/wat/form.wat", "sources/wat/heap.wat",
     "sources/wat/numeric.wat", "sources/wat/stor.wat", "sources/wat/snapshot.wat",
-    "sources/src/compiler.ts", "sources/compiler/index.mjs", "sources/compiler/io.mjs",
+    "sources/src/compiler.ts", "sources/wat/limits.js", "sources/compiler/index.mjs", "sources/compiler/io.mjs",
     ...readdirSync("compiler").filter(name => name.endsWith(".wat") && name !== "dynamic-runtime.wat")
       .sort().map(name => "sources/compiler/" + name),
   ]);

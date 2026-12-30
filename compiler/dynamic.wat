@@ -63,6 +63,9 @@
   global.get $bootstrapSize local.get $size call $initSegment
   i32.const 0x20 i32.const 0 call $indexed local.get $size call $emitI32
   global.get $dynStartIndex call $invoke
+  ;; A deferred run leaves even the first native region to advance.
+  i32.const 0x04 i32.const 0x40 call $indexed
+  i32.const 0 call $emitI32 i32.const 0x0f call $emit i32.const 0x0b call $emit
 
   local.get $suspend global.set $suspendRun
   i32.const 0 global.set $mixedCount

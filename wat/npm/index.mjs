@@ -9,16 +9,18 @@ async function load(url) {
   return response.arrayBuffer();
 }
 
-function asset(url, decode) {
+function once(start) {
   let pending;
-  return () => pending ??= load(url).then(decode).catch(error => {
+  return () => pending ??= start().catch(error => {
     pending = undefined;
     throw error;
   });
 }
 
+const storm = once(() => load(new URL("../../wasm/storm.wasm", import.meta.url)));
+const compiled = once(async () => WebAssembly.compile(await storm()));
 export const form = formLoader({
-  interpreter: asset(new URL("../../wasm/storm.wasm", import.meta.url), bytes => WebAssembly.compile(bytes)),
-  library: asset(new URL("../../src/stork.stor", import.meta.url), bytes => new TextDecoder().decode(bytes)),
+  interpreter: maxMemoryBytes => maxMemoryBytes === undefined ? compiled() : storm(),
+  library: once(async () => new TextDecoder().decode(await load(new URL("../../src/stork.stor", import.meta.url)))),
   link() { throw TypeError("Use @formic.id/compiler to compile Form source"); },
 });

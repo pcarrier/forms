@@ -126,7 +126,8 @@ function sourceSection(page: SourcePage) {
 // The public ES modules keep their relative imports and URLs. Playground
 // bundles still use Vite's hashed filenames and source previews stay text.
 const embeds = new Set([
-  "form.js", "wat/runtime.js", "wat/interop.js", "compiler/index.mjs", "compiler/io.mjs",
+  "form.js", "wat/runtime.js", "wat/interop.js", "wat/limits.js", "wat/remote.js", "wat/session-worker.js",
+  "compiler/index.mjs", "compiler/io.mjs",
   "wasm/storm.wasm", "wasm/compiler.wasm", "wasm/runtime.wasm",
 ]);
 
@@ -176,7 +177,7 @@ export default defineConfig(() => {
   const compilerSources = ["compiler/index.mjs", "compiler/io.mjs",
     ...readdirSync("compiler").filter(name => name.endsWith(".wat")).sort()
       .map(name => "compiler/" + name).filter(file => file !== dynamicRuntime)];
-  const compiler = ["src/compiler.ts", ...compilerSources];
+  const compiler = ["src/compiler.ts", "wat/limits.js", ...compilerSources];
   // The modules that run in the browser determine the Wasm totals. Build
   // dependencies may include a whole compiler that never ships to that page.
   const vmBuild = { Site: ["vite.config.ts"], STORM: ["wat/build.mjs", "wat/assemble.mjs"] };
@@ -222,7 +223,7 @@ export default defineConfig(() => {
       main: {
         Form: ["/stork.stor", "src/life-step.stor", "/life.stor"],
         Page: ["life.html", "src/life.ts", "src/life.wat", "src/fullscreen.ts", ...workspace],
-        Browser: ["src/stor.ts", "src/canvas-worker.ts", "src/script.ts", "wat/frames.js", "wat/runtime.js"],
+        Browser: ["src/stor.ts", "src/canvas-worker.ts", "src/script.ts", "wat/frames.js", "wat/limits.js", "wat/runtime.js"],
         VM: [...vm, dynamicRuntime],
       },
     },

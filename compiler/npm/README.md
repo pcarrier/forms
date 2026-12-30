@@ -45,7 +45,7 @@ const app = await form("def fileSize ( readBytes size )", {
 console.log(await app.fileSize()); // Byte count of package.json
 ```
 
-Calls are synchronous until a word returns a Promise. The caller then
+By default, calls are synchronous until a word returns a Promise. The caller then
 receives a Promise and Form resumes with the resolved value. A rejection
 rejects the call. Await the result before making another call in this
 session. The [browser example](https://formic.id/#async) uses the same
@@ -151,18 +151,86 @@ console.log(game.score());  // 14
 Use `game.call(name, ...args)` for names chosen at runtime or the reserved
 names `then`, `call` and `toJSON`. Numbers become F64, `Uint8Array` becomes
 binary data and maps return as JavaScript `Map` objects. Results are
-independent of later calls. The interpreter budget defaults to one million
-steps per call, configurable with `steps` in the options.
+independent of later calls.
+
+## Set resource limits
+
+```js
+import { compileFunction } from "@formic.id/compiler";
+
+const square = await compileFunction("x dup *", { x: "f64" }, {
+  maxMemoryBytes: 8 * 1024 * 1024,
+  timeoutMs: 1_000,
+});
+try {
+  console.log(await square(7)); // 49
+} finally {
+  square.close();
+}
+```
+
+Both `compileFunction(source, signature, options)` and
+`form(program, words, options)` accept these limits.
+
+- `timeoutMs` runs the program in a dedicated worker. Startup and each call
+  get separate deadlines, excluding loading and compilation. Await every
+  call and use `.close()` when done. A timeout rejects the operation and
+  terminates the worker. A host callback already in progress can continue.
+- `maxMemoryBytes` caps Wasm memory per instance, rounded down to whole
+  64 KiB pages. JavaScript allocations are separate. For saved programs,
+  pass bytes or a response. A `WebAssembly.Module` already has its memory
+  layout. A Wasm trap closes a Form session.
+
+Sessions also accept `startupSteps` for initialization after STORK and
+`steps` per named call (default 1,000,000 outside manual mode). Neither
+budget resets when a host word returns a Promise. Setting `startupSteps` runs the program's
+initialization in the interpreter even for linked modules. Rebuild older
+linked modules to use this option. Typed functions reject both step options.
+
+Use these limits with a trusted runtime and compiler. Only load Wasm you trust.
 
 For applications like [Life](https://formic.id/life), `createFrames` wraps
-a compiled worker module in an async function. Await each frame before
-sending another event. See the [interop guide](https://github.com/pcarrier/forms/tree/main/compiler#javascript-interop)
+a compiled worker module in an async function. It accepts `maxMemoryBytes`
+and a `steps` budget per frame across batches. Rebuild older worker modules
+to limit steps. Await each frame before sending another event.
+To pause within a frame, use `let r = await next.step(100, event)` on the
+returned function. While `!r.done`, resume with `r = await next.step(250)`.
+The completed frame is in `r.value`.
+See the [interop guide](https://github.com/pcarrier/forms/tree/main/compiler#javascript-interop)
 for value conversions and the worker input and output format.
+
+## Choose how many steps to run
+
+`manual: true` returns a controller paused after STORK, before startup.
+
+```js
+import { form } from "@formic.id/compiler";
+
+const app = await form("def square ( dup * )", {}, { manual: true });
+let r = await app.resume(100);
+while (!r.done) r = await app.resume(50);
+
+r = await app.invoke("square", [7], 1);
+while (!r.done) r = await app.resume(2);
+console.log(r.value); // 49
+```
+
+Each `invoke` or `resume` awaits host callbacks and reports the steps used
+in that slice. When you get `{ done: false, steps }`, resume when ready.
+`{ done: true, steps, value }` gives the result, or `undefined` for startup.
+`await app.cancel()` rolls back a paused named call. Host side effects persist.
+
+Grant 1 to 2,147,483,647 steps at a time. Manual mode has no default total.
+Explicit `steps` and `startupSteps` still cap the whole call or startup.
+`timeoutMs` covers each slice including callback waits, excluding idle
+pauses. Use `app.close()` when done with a timed controller. Rebuild older
+linked modules for manual mode. Typed functions cannot be stepped.
 
 ## Saving and loading modules
 
 Preserve the `form.signature` and `form.scratch` custom sections when
 optimizing a typed module. Recompile older modules to include a signature.
+
 For a linked program, rebuild with `--link` to support asynchronous callbacks.
 
 `compileProgram` tries typed compilation first. When a program needs
@@ -187,5 +255,4 @@ exports `./compiler.wasm` and `./runtime.wasm` for these loaders.
 
 See the [compiler guide](https://github.com/pcarrier/forms/tree/main/compiler)
 for supported types, pixel shaders and the Wasm calling conventions.
-Compiled loops have no execution budget. Run untrusted code in a worker
-you can terminate.
+For compiled loops, use [`timeoutMs`](#set-resource-limits) to bound execution time.

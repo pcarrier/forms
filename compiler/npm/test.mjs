@@ -53,10 +53,24 @@ await testArchive(manifest.name, async (api, asset, dir) => {
   assert.deepEqual(module, (await compileProgram(library, { link: true })).bytes);
   const session = await form(module);
   assert.equal(session.square(7), 49);
+  const manual = await form(module, {}, { manual: true, timeoutMs: 2000 });
+  try {
+    assert.equal((await manual.resume(100)).done, true);
+    assert.equal((await manual.invoke("square", [7], 1)).done, false);
+    assert.equal((await manual.resume(100)).value, 49);
+  } finally {
+    manual.close();
+  }
   const squares = await api.compileFunction("xs [ dup * ] map", { xs: "f64[]" });
   assert.deepEqual(squares({ xs: [2, 3] }), Float64Array.of(4, 9));
   assert.equal(typeof api.createFrames, "function");
   assert.equal(session.square(9), 81);
+  const timed = await api.compileFunction("x dup *", signature, { timeoutMs: 2000, maxMemoryBytes: 65536 });
+  try {
+    assert.equal(await timed(7), 49);
+  } finally {
+    timed.close();
+  }
   assert.deepEqual(formc(product, "--link", "--no-stork"), bare.bytes);
 
   const linked = await compileProgram("input json> [ dup * ] map show");

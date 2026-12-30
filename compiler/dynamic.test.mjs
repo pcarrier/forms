@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { example, runtime } from "../wat/harness.mjs";
-import createVM, { bindWords, RUNNING, HALT, FAULT, YIELD } from "../wat/runtime.js";
+import createVM, { bindWords, loadVM, RUNNING, HALT, FAULT, YIELD, YIELDED } from "../wat/runtime.js";
 import { createCompiler } from "./index.mjs";
 
 const compile = createCompiler(readFileSync(new URL("../wasm/compiler.wasm", import.meta.url)));
@@ -114,6 +114,7 @@ test("run contains direct calls to the selected runtime operations", async () =>
     const target = name => binaryen.getExportInfo(mod.getExport(name)).value;
     const { body } = binaryen.getFunctionInfo(mod.getFunction(target("run")));
     const calls = binaryen.getExpressionInfo(body).children.map(binaryen.getExpressionInfo)
+      .map(x => x.id === binaryen.IfId ? binaryen.getExpressionInfo(x.condition) : x)
       .filter(x => x.id === binaryen.CallId);
     assert.deepEqual(calls.map(x => x.target), [
       "dynStart", "dynLiteral", "dynLiteral", "dynStack", "dynNumeric",
@@ -164,6 +165,50 @@ test("inspecting a faulted stack preserves the diagnostic", async () => {
   const vm = await parity("#u8 42 missing", "undefined symbol missing");
   assert.equal(vm.compiledStack(), "[ #u8 42 ]");
   assert.equal(vm.error(), "undefined symbol missing");
+});
+
+test("deferred startup leaves mixed loops to the interpreter for exactly one run", async () => {
+  const source = "'hello #u32 0 [ dup #u32 500 < ] [ #u32 1 + ] while";
+  const { bytes, nativeRegions } = await compile.program(source, () => template);
+  assert.equal(nativeRegions, 1);
+  const vm = await createVM(bytes);
+  const reference = await runtime();
+  reference.bootstrap();
+  reference.recv(source);
+  vm.deferStart();
+  assert.equal(vm.runCompiled(), null);
+  assert.equal(vm.status(), RUNNING);
+  assert.equal(vm.steps(), reference.vm.steps());
+  for (const steps of [1, 25, 100_000]) {
+    reference.advance(steps);
+    vm.advance(0, steps);
+    assert.deepEqual(JSON.parse(vm.displayVM(0)), reference.snapshot());
+  }
+  assert.equal(vm.status(), HALT);
+  assert.equal(vm.runCompiled(), reference.vm.result(0));
+});
+
+test("deferring a bare program preserves host words and leaves the first callback pending", async () => {
+  for (const suspend of [true, false]) {
+    const bytes = compile.dynamic("pause #f64 3 %64", template, { stork: false, suspend });
+    const { vm, bindHandlers, readForm } = await loadVM(bytes);
+    let calls = 0;
+    assert.ok(bindHandlers(["pause"], [0], () => { calls++; return -1; }));
+    vm.deferStart();
+    assert.equal(vm.run(), 0);
+    assert.equal(vm.steps(), 0n);
+    assert.equal(calls, 0);
+    vm.advance(0, 2);
+    assert.equal(calls, 1);
+    assert.equal(vm.status(), YIELDED);
+    assert.equal(vm.steps(), 2n);
+    vm.resumeProgram(vm.double(2), 1);
+    assert.equal(vm.status(), RUNNING);
+    vm.advance(0, 1);
+    assert.equal(vm.status(), HALT);
+    assert.equal(vm.steps(), 4n);
+    assert.equal(readForm(vm.compiledStack()), "[ #f64 5.0 ]");
+  }
 });
 
 test("suspended programs leave the pending stream for the host to advance", async () => {

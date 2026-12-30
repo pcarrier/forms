@@ -23,6 +23,18 @@ await testArchive(manifest.name, async (api, asset) => {
   assert.equal(app.nothing(), undefined);
   assert.throws(() => app.recurse(), /step budget/);
   assert.equal(app.square(3), 9);
+  const timed = await form("def square ( dup * )", {}, {
+    startupSteps: 100, timeoutMs: 2000, maxMemoryBytes: 524288,
+  });
+  try {
+    assert.equal(await timed.square(7), 49);
+  } finally {
+    timed.close();
+  }
+  const manual = await form("def square ( dup * )", {}, { manual: true });
+  assert.equal((await manual.resume(100)).done, true);
+  assert.deepEqual(await manual.invoke("square", [7], 1), { done: false, steps: 1 });
+  assert.equal((await manual.resume(100)).value, 49);
 
   const bare = { stork: false };
   await assert.rejects(form("#u32 6 #u32 7 *", {}, bare), /undefined symbol \*/);

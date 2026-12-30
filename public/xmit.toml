@@ -13,12 +13,12 @@ on = '^/assets/'
 [[headers]]
 name = "access-control-allow-origin"
 value = "*"
-on = '^/(form\.js|wat/(runtime|interop)\.js|compiler/(index|io)\.mjs|wasm/(storm|compiler|runtime)\.wasm|(stork|hello)\.stor)$'
+on = '^/(form\.js|wat/(runtime|interop|limits|remote|session-worker)\.js|compiler/(index|io)\.mjs|wasm/(storm|compiler|runtime)\.wasm|(stork|hello)\.stor)$'
 
 [[headers]]
 name = "content-type"
 value = "text/javascript; charset=utf-8"
-on = '^/(form\.js|wat/(runtime|interop)\.js|compiler/(index|io)\.mjs)$'
+on = '^/(form\.js|wat/(runtime|interop|limits|remote|session-worker)\.js|compiler/(index|io)\.mjs)$'
 
 [[headers]]
 name = "content-type"

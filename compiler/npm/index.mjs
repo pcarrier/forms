@@ -35,5 +35,6 @@ export async function compileProgram(source, options) {
 }
 
 export async function compileFunction(source, signature, options) {
-  return (await getCompiler()).callable(source, signature, options);
+  const compile = await getCompiler();
+  return form(compile(source, signature, options).bytes, {}, options);
 }
