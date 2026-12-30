@@ -155,6 +155,29 @@ for (const mode of ["interpreted", "compiled", "saved"]) {
     assert.deepEqual(await app.blob(), new Uint8Array(300_000).fill(127));
   });
 
+  test(mode + " methods roll back definitions when a tagged result cannot be decoded", async () => {
+    const app = await open(`
+      def x #u8 0
+      def save ( def x #u8 1 x )
+      def tagged ( def x #u8 2 literal %66 )
+    `, {});
+    assert.equal(app.save(), 1);
+    assert.throws(() => app.tagged(), /Unsupported Form result kind 0/);
+    assert.equal(app.x(), 1);
+  });
+
+  test(mode + " resumed methods roll back definitions when result map keys collide", async () => {
+    const app = await open(`
+      def x #u8 1
+      def collide ( def x #u8 2 pause { #u8 1 #t #u16 1 #f } )
+      def recover ( pause def x #u8 3 x )
+    `, { pause: async () => {} });
+    await assert.rejects(app.collide(), /same JavaScript key/);
+    assert.equal(app.x(), 1);
+    assert.equal(await app.recover(), 3);
+    assert.equal(app.x(), 3);
+  });
+
   test(mode + " rejected or overlapping calls preserve the last successful state", async () => {
     const error = Error("offline");
     const app = await open(`

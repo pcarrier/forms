@@ -153,6 +153,12 @@ names `then`, `call` and `toJSON`. Numbers become F64, `Uint8Array` becomes
 binary data and maps return as JavaScript `Map` objects. Results are
 independent of later calls.
 
+If a method faults, runs out of steps, or calls a JavaScript function
+that throws or rejects, the session restores the previous Form definitions.
+This also applies if the result cannot be converted to JavaScript.
+For example, if `award` returns an unsupported tagged value after updating
+`score`, the score stays unchanged. JavaScript side effects persist.
+
 ## Set resource limits
 
 ```js
@@ -231,7 +237,10 @@ linked modules for manual mode. Typed functions cannot be stepped.
 Preserve the `form.signature` and `form.scratch` custom sections when
 optimizing a typed module. Recompile older modules to include a signature.
 
-For a linked program, rebuild with `--link` to support asynchronous callbacks.
+Linked modules include their own STORM runtime. Rebuild older programs
+with `--link` to support asynchronous callbacks. If you linked a module
+with 0.0.1, rebuild it with 0.0.2 or later so failed result conversions
+also restore the previous definitions.
 
 `compileProgram` tries typed compilation first. When a program needs
 STORM, the compiler links the runtime into the output. Pass JavaScript

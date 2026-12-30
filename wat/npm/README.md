@@ -44,6 +44,11 @@ runs inline and external `application/x-stor` scripts in document order.
 Pass options after `words` to skip the standard library (`stork: false`)
 or limit the program's resources.
 
+If a method faults, runs out of steps, or calls a JavaScript function
+that throws or rejects, the session restores the previous Form definitions.
+This also applies if the result cannot be converted to JavaScript, for
+example when a method returns a tagged value. JavaScript side effects persist.
+
 ## Limit a session
 
 ```js
@@ -110,6 +115,10 @@ linked modules for manual mode. Typed functions cannot be stepped.
 
 Pass bytes or a fetch response to `form`. A linked program opens a
 session. A typed module loads as a function.
+
+Linked modules include their own STORM runtime. If you linked a module
+with 0.0.1, rebuild it with `@formic.id/compiler` 0.0.2 or later so failed
+result conversions also restore the previous definitions.
 
 ```js
 import { form } from "@formic.id/storm";

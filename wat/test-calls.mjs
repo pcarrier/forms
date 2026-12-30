@@ -117,3 +117,19 @@ test("cancelling a suspended scope restores definitions across inspection and GC
   assert.throws(() => vm.resumeCall(0), WebAssembly.RuntimeError);
   assert.equal(vm.real(vm.item(invoke("x"), 0)), 1);
 });
+
+test("a halted call can be rolled back across GC until its result is accepted", async () => {
+  const { vm, invoke } = await start("def x #f64 1 def edit ( def x #f64 2 x )");
+  invoke("edit");
+  assert.equal(vm.status(), HALT);
+  vm.collect();
+  assert.throws(() => vm.resumeCall(0), WebAssembly.RuntimeError);
+  vm.cancelCall();
+  assert.equal(vm.real(vm.item(invoke("x"), 0)), 1);
+  vm.commitCall();
+
+  assert.equal(vm.real(vm.item(invoke("edit"), 0)), 2);
+  vm.commitCall();
+  vm.cancelCall();
+  assert.equal(vm.real(vm.item(invoke("x"), 0)), 2);
+});

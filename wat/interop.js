@@ -352,9 +352,15 @@ async function openSession({ vm, write, readForm, bindHandlers }, words, options
 
   function unpack(stack) {
     check();
-    vm.commitCall?.();
-    const results = read(new DataView(vm.memory.buffer), stack);
-    return results.length > 1 ? results : results[0];
+    try {
+      const results = read(new DataView(vm.memory.buffer), stack);
+      // Older linked runtimes already committed at HALT.
+      vm.commitCall?.();
+      return results.length > 1 ? results : results[0];
+    } catch (error) {
+      vm.cancelCall?.();
+      throw error;
+    }
   }
 
   let busy = false, trapped = false;

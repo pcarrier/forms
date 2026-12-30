@@ -1,6 +1,6 @@
 {
   "name": "@formic.id/storm",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Run Form source and saved WebAssembly programs with the STORM virtual machine and STORK standard library.",
   "license": "ISC",
   "homepage": "https://formic.id/#embedding",

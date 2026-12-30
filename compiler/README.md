@@ -226,8 +226,19 @@ Each session handles one call at a time. Await a pending call before
 starting another. Overlapping calls and reentrant callbacks throw.
 Callbacks may call other sessions.
 
-A VM fault, exhausted budget or rejected callback restores the previous
-Form definitions. JavaScript side effects persist.
+A named call commits changes to Form definitions only after its result
+converts to JavaScript. The session restores the previous definitions if
+the VM faults, the step budget runs out, a callback throws or rejects, or
+result conversion fails. Synchronous failures throw and asynchronous
+failures reject the call's Promise.
+
+For example, if `award` updates `score` and then returns an unsupported
+tagged value, `game.score()` still returns the previous score. Any
+JavaScript side effects of `bonus` persist.
+
+Linked modules include their own STORM runtime. If you linked a module
+with 0.0.1, rebuild it with `--link` in 0.0.2 or later so failed result
+conversions also restore the previous definitions.
 
 ### Resource limits
 
