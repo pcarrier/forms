@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { brotliCompressSync, constants as z } from "node:zlib";
 import { build, parseSync } from "vite";
-import { unpack } from "../src/prism/music";
+import { parse, serialize } from "parse5";
 import { beforeAll, expect, test, vi } from "vitest";
 
 // Both the build and the independent size check compress every source six ways at quality 11.
@@ -10,7 +10,12 @@ const brotliTimeout = 30_000;
 let files;
 beforeAll(async () => {
   const { output } = await build({ build: { write: false }, logLevel: "silent" });
-  files = new Map(output.map((file) => [file.fileName, file]));
+  files = new Map(output.map(file => {
+    // Normalize only the rendered pages. HTML permits unquoted attributes
+    // and optional end tags. Source previews must remain byte-for-byte copies.
+    const page = /^[^/]+\.html$/.test(file.fileName);
+    return [file.fileName, page ? { ...file, source: serialize(parse(file.source)), raw: file.source } : file];
+  }));
 }, brotliTimeout);
 
 function brotliBytes(data) {
@@ -61,6 +66,14 @@ test("Demos groups all eleven playgrounds under one folded disclosure", () => {
   expect(urls).toHaveLength(11);
   expect(new Set(urls).size).toBe(11);
   expect(demos).not.toContain('id="interop"');
+});
+
+test("the production build minifies rendered pages and leaves sources readable", () => {
+  const page = files.get("prism.html").raw;
+  expect(page).toMatch(/^<!doctype html>\s*<html lang=en>/i);
+  expect(page).not.toMatch(/>\s*\n\s*</);
+  expect(page).toContain('viewBox="0 0 24 24"');
+  expect(Buffer.from(files.get("sources/prism.html").source)).toEqual(readFileSync("prism.html"));
 });
 
 test("Prism has a dedicated stylesheet and all other pages share one", () => {
@@ -281,6 +294,7 @@ test("Prism boots without the source viewer or highlighter", () => {
   const imports = browserFiles("prism");
   for (const file of ["src/sources.ts", "src/syntax.ts", "src/style.css"]) expect(imports.has(file)).toBe(false);
   expect(imports.has("src/prism.css")).toBe(true);
+  expect(imports.has("src/beats/audio.ts")).toBe(false);
 });
 
 test.each([
@@ -314,7 +328,7 @@ test("Prism's standalone Wasm carries the Form programs, controls, shaders and s
   };
   const { exports } = new WebAssembly.Instance(module);
   for (const name of ["run", "dispatch", "turn", "resolve", "view", "events", "frame", "layout", "viewport",
-    "gamepad", "devices", "buttons", "menu", "panel", "settings", "link", "decimal", "volume", "room", "mixer", "transport"]) {
+    "gamepad", "devices", "buttons", "menu", "panel", "settings", "link", "decimal", "volume", "room", "noise", "mixer", "transport", "sequence"]) {
     expect(exports[name], name).toBeTypeOf("function");
   }
   expect(WebAssembly.Module.customSections(module, "form.signature")).toHaveLength(1);
@@ -339,16 +353,33 @@ test("Prism's standalone Wasm carries the Form programs, controls, shaders and s
   expect(keys.KeyM).toBeUndefined();
   expect(keys.KeyS).toEqual([commands.sfx, 0, commands.sfx, 0]);
   expect(keys.KeyO).toEqual([commands.options, 0, commands.options, 0]);
-  const track = unpack(JSON.parse(section("music")), exports.room);
-  expect(track.master.reflections).toHaveLength(129);
-  expect(track.duration).toBe(64);
-  expect(track.notes.flat()).toContainEqual([0, "source", "oscillator", "square"]);
-  expect(track.steps).toHaveLength(track.offsets.length);
-  expect(track.offsets[0]).toBe(0);
-  expect(track.offsets.at(-1)).toBeLessThan(track.duration);
-  expect(track.offsets.every((t, i) => !i || track.offsets[i - 1] < t)).toBe(true);
-  expect(track.effects.map(ids => ids.length)).toEqual([2, 3, 2, 3, 4, 5]);
-  expect([...track.steps, ...track.effects].flat().every(id => track.notes[id]?.length)).toBe(true);
+  expect(WebAssembly.Module.customSections(module, "prism.music")).toHaveLength(0);
+  // Step through Five Colours as the scheduler does, including the loop boundary.
+  const address = 8192;
+  const chord = step => {
+    const notes = [];
+    for (let part = 0; part < 7; part++) {
+      let [layers, pitches] = exports.sequence(0, 0, address, step, part);
+      while (layers) {
+        notes.push([layers & 255, pitches & 255]);
+        layers >>>= 8;
+        pitches >>>= 8;
+      }
+    }
+    return notes;
+  };
+  expect(Array.from({ length: 6 }, (_, i) => chord(i).length)).toEqual([2, 3, 2, 3, 4, 5]);
+  let start = 0, index = 0;
+  const steps = Array.from({ length: 640 }, (_, i) => {
+    let step, at;
+    [start, index, step, at] = exports.transport(0, 0, address, i / 10, start, index);
+    expect([step, at]).toEqual([i, (100 * i + 4 * (i % 2)) / 1000]);
+    return chord(16 + step);
+  });
+  expect([start, index]).toEqual([64, 0]);
+  expect(steps.filter(s => s.length)).toHaveLength(428);
+  expect(steps.flat()).toHaveLength(2174);
+  expect(steps.flat(2).every(id => id > 0)).toBe(true);
   const chunks = [...files.values()].filter(file => file.type === "chunk");
   expect(chunks.some(file => /wordAt\(|uniform Frame/.test(file.code))).toBe(false);
   expect([...files.keys()].some(path => path.startsWith("assets/prism-music-"))).toBe(false);

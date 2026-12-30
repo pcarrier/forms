@@ -1,4 +1,14 @@
-#c "Recreate the cubic room envelope in Beats sound.stor, including
-    the delay before the first reflection. The build compares every sample."
-index >f64 last >f64 /
-dup #f64 0.0075 < [ drop #f64 0 ] [ #f64 1 swap - dup dup * * ] if
+#c "Beats samples its two master curves at 129 points. The exponential
+    on the last 16 points advances by 1/8 per step. Check both curves
+    against the original score at build time."
+{
+  x ( index >f64 #f64 128 / )
+  distance ( index #u32 64 < [ #u32 64 index - ] [ index #u32 64 - ] if )
+} enter
+x dup #f64 0.0075 < [ drop #f64 0 ] [ #f64 1 swap - dup dup * * ] if
+distance #u32 48 > [
+  #f64 1 distance #u32 48 - [ #f64 1.1331484530668263 * ] each-index
+  dup #f64 1 - swap #f64 1 + / #f64 0.25 * #f64 0.75 +
+  index #u32 64 < [ #f64 -1 * ] when
+] [ x #f64 2 * #f64 1 - ] if
+leave

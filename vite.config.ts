@@ -4,6 +4,7 @@ import { basename, dirname } from "node:path";
 import { brotliCompressSync, constants } from "node:zlib";
 import { defineConfig, type Connect } from "vite";
 import react from "@vitejs/plugin-react";
+import { minify as minifyHtml } from "html-minifier-terser";
 import { buildPrism } from "./src/prism/build.mjs";
 import { highlightReference } from "./src/home.ts";
 
@@ -318,6 +319,8 @@ export default defineConfig(() => {
     test: { dir: "tests" },
     worker: { format: "es" },
     build: {
+      minify: "oxc",
+      cssMinify: "lightningcss",
       rolldownOptions: { input: [...Object.keys(standalone), ...Object.keys(pages)].map(page => page.slice(1)) },
     },
     plugins: [
@@ -383,6 +386,26 @@ export default defineConfig(() => {
             html = html.replace("<!-- beats presets -->", options.join("\n          "));
           }
           return html.replace("<!-- sources -->", sourceSection(pages[path]));
+        },
+      },
+      {
+        name: "minify-html",
+        apply: "build",
+        transformIndexHtml: {
+          order: "post",
+          handler: html => minifyHtml(html, {
+            useShortDoctype: true,
+            collapseWhitespace: true,
+            // Preserve SVG names and literal spaces in inline Form examples.
+            caseSensitive: true,
+            conservativeCollapse: true,
+            minifyCSS: true,
+            minifyJS: true,
+            minifyURLs: true,
+            removeAttributeQuotes: true,
+            removeComments: true,
+            removeRedundantAttributes: true,
+          }),
         },
       },
       react(),

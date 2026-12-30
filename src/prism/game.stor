@@ -347,20 +347,13 @@
     commit fetch #u32 1 = [ place-piece settle ] [ ] if )
 } enter
 
-{ } status ready set
+#c "Start a U32 map at slot zero so both branches populate the first
+    state-size entries in board order. Scratch entries follow them."
+{ } #u32 0 #u32 0 set
 command restart = command toggle = state status get ended = & | [
   fresh
 ] [
   state-size [ i state i get set ] each-index
   control
 ] if
-render
-
-#c "Return the 112 words in slot order. Both literal loops unroll into
-    Wasm results, keeping the game and the group offset on top."
-[ #u32 0 #u32 8 #u32 16 #u32 24 #u32 32 #u32 40 #u32 48
-  #u32 56 #u32 64 #u32 72 #u32 80 #u32 88 #u32 96 #u32 104 ] [
-  [ #u32 0 #u32 1 #u32 2 #u32 3 #u32 4 #u32 5 #u32 6 #u32 7 ] [
-    over + over2 swap get rot rot
-  ] each drop
-] each drop leave
+render leave

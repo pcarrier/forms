@@ -24,6 +24,8 @@
     "@vitejs/plugin-react": "^6.4.0",
     "@xmit.co/xmit": "0.5.4-1",
     "binaryen": "134.0.0",
+    "html-minifier-terser": "8.0.0",
+    "parse5": "8.1.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

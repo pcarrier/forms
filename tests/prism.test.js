@@ -15,7 +15,12 @@ function start(seed = 123, options = {}) {
   new Uint32Array(memory.buffer)[0] = state.length;
   const send = (command, elapsed = 0, nextSeed = seed) => {
     const { showGhost = true, previewCount = 5, randomPieces = false, allowHold = true } = options;
-    state.set(run(2048, 128, 0, command, elapsed, nextSeed, showGhost, previewCount, randomPieces, allowHold));
+    const map = run(2048, 128, 0, command, elapsed, nextSeed, showGhost, previewCount, randomPieces, allowHold);
+    const pairs = new Uint32Array(memory.buffer, map + 4, state.length * 2);
+    for (let i = 0; i < state.length; i++) {
+      if (pairs[2 * i] !== i) throw Error("Game returned out-of-order state slot " + i);
+      state[i] = pairs[2 * i + 1];
+    }
   };
   const cells = (start = 40) => Array.from(state.slice(start, start + 4), cell => cell & 65535);
   const place = (piece, rotation = 0, origin = 325) => {
@@ -39,13 +44,14 @@ test.each([
   expect(WebAssembly.Module.imports(game)).toEqual([]);
   const { showGhost, previewCount, randomPieces, allowHold } = options;
   const { state, send } = start(123, options);
+  const board = "#u32 112 [ dup i get swap ] each-index drop";
   for (const command of [7, 13, 5, 3, 0, 1, 4, 10, 21, 5, 6, 11, 13, 12, 14, 16, 15, 6, 22, 7]) {
     const elapsed = command === 11 ? 12 : command === 21 ? 3 : 996;
     const cells = Array.from(state, n => "#u32 " + n).join(" ");
     const inputs = `{ state [ ${cells} ] command #u32 ${command} elapsed #u32 ${elapsed} seed #u32 123
       show-ghost ${showGhost ? "#t" : "#f"} preview-count #u32 ${previewCount}
       random-pieces ${randomPieces ? "#t" : "#f"} allow-hold ${allowHold ? "#t" : "#f"} } enter`;
-    const { status, error, data } = await interpret(inputs + "\n" + source + " leave", 20_000_000);
+    const { status, error, data } = await interpret(`${inputs}\n${source}\n${board} leave`, 20_000_000);
     expect(status, error).toBe("HALT");
     send(command, elapsed);
     expect(Array.from(state)).toEqual(data.map(([, value]) => Number(value)));

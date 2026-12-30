@@ -3,7 +3,7 @@ import { bundleFunctions } from "../../compiler/bundle.mjs";
 import { createCompiler } from "../../compiler/index.mjs";
 import createVM from "../../wat/runtime.js";
 import { unpack } from "../sap.ts";
-import { soundtrack, pack } from "./soundtrack.ts";
+import { soundtrack, encode } from "./soundtrack.ts";
 
 const source = path => readFileSync("src/" + path, "utf8");
 const program = name => source("prism/" + name + ".stor");
@@ -15,7 +15,8 @@ const signatures = {
     "show-ghost": "bool", "preview-count": "u32", "random-pieces": "bool", "allow-hold": "bool",
   },
   viewport: { width: "u32", players: "u32" },
-  room: { index: "u32", last: "u32" },
+  room: { index: "u32" },
+  noise: { length: "u32", index: "u32" },
   mixer: { "old-song": "f64", "old-sfx": "f64", song: "f64", sfx: "f64" },
   link: { rules: "u32[]", state: "u32[]", action: "u32" },
   events: { rules: "u32[]", state: "u32[]", command: "u32", previous: "u32", published: "u32", opened: "bool" },
@@ -32,7 +33,8 @@ const signatures = {
   layout: { rects: "f64[]", ratio: "f64" },
   frame: { mode: "u32", now: "u32", previous: "u32", rendered: "u32", dirty: "bool", reduced: "bool" },
   view: { state: "u32[]", command: "u32" },
-  transport: { offsets: "f64[]", duration: "f64", now: "f64", start: "f64", index: "u32" },
+  sequence: { score: "u32[]", step: "u32", part: "u32" },
+  transport: { score: "u32[]", now: "f64", start: "f64", index: "u32" },
 };
 
 function withState(name) {
@@ -40,17 +42,37 @@ function withState(name) {
 }
 
 export function prismProgram(name) {
-  const source = ["layout", "transport", "mixer", "room"].includes(name) ? program(name) : withState(name);
+  const source = ["layout", "sequence", "transport", "mixer", "room", "noise"].includes(name) ? program(name) : withState(name);
   return { source, signature: signatures[name] };
 }
 
-// Preserve the GLSL version directive, token boundaries and separate signs.
-function shader(text) {
-  return Buffer.from(text.replace(/#.*\n|\s+/g, (space, i) => {
-    if (space.startsWith("#")) return space;
-    const left = text[i - 1], right = text[i + space.length];
-    return /[\w.)]/.test(left) && /[\w.]/.test(right) || /[+-]/.test(left) && left === right ? " " : "";
-  }));
+// Allocate short names once across both languages and both GLSL stages.
+// Keep entry points, builtins, swizzles and already-used names intact.
+function shaders(...stages) {
+  const text = stages.join("\n");
+  const taken = new Set(text.match(/\w+/g));
+  const names = new Map();
+  let next = 0;
+  for (const [, name] of text.matchAll(/\b(?:var|let|float|int|uint|vec[234])\s+(\w\w+)(?=\s*[=;:])/g)) {
+    if (names.has(name)) continue;
+    let alias;
+    do {
+      alias = String.fromCharCode(97 + next % 26) + (next < 26 ? "" : Math.floor(next / 26));
+      next++;
+    } while (taken.has(alias));
+    names.set(name, alias);
+  }
+
+  return stages.map(stage => Buffer.from(stage
+    .replace(/\b\w+\b/g, word => names.get(word) ?? word)
+    .replace(/\b0\.(?=\d)/g, ".")
+    .replace(/(\.\d*?[1-9])0+\b/g, "$1")
+    // Preserve preprocessor lines, token boundaries and separate signs.
+    .replace(/#.*\n|\s+/g, (space, i, source) => {
+      if (space.startsWith("#")) return space;
+      const left = source[i - 1], right = source[i + space.length];
+      return /[\w.)]/.test(left) && /[\w.]/.test(right) || /[+-]/.test(left) && left === right ? " " : "";
+    })));
 }
 
 export async function buildPrism() {
@@ -73,19 +95,21 @@ export async function buildPrism() {
     if (status[1] !== "HALT") throw Error("Prism build failed: " + (error[1] ?? status[1]));
     return unpack(stack, true);
   }
-  const shaders = [program("state"), "enter", program("shader"), program("vertex"),
+  const shaderSource = [program("state"), "enter", program("shader"), program("vertex"),
     program("horizon"), program("fragment")].join("\n");
-  const [vertex, fragment] = evaluate("{ wgsl #f } enter\n" + shaders);
-  const wgsl = evaluate("{ wgsl #t } enter\n" + shaders).join("");
+  const [vertex, fragment] = evaluate("{ wgsl #f } enter\n" + shaderSource);
+  const wgsl = evaluate("{ wgsl #t } enter\n" + shaderSource).join("");
   const [keys, commands, fields, labels, shortcuts] = evaluate(withState("controls"));
-  const room = new WebAssembly.Instance(new WebAssembly.Module(functions.room)).exports.run;
+  const kernel = bytes => new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports.run;
+  const track = await soundtrack(storm, source, { room: kernel(functions.room), noise: kernel(functions.noise) });
+  const [gpu, vert, frag] = shaders(wgsl, vertex, fragment);
   const sections = {
-    "prism.wgsl": shader(wgsl),
-    "prism.vert": shader(vertex),
-    "prism.frag": shader(fragment),
     "prism.controls": Buffer.from(JSON.stringify({ keys, commands, fields, labels, shortcuts })),
-    "prism.music": Buffer.from(JSON.stringify(pack(await soundtrack(storm, source), room))),
+    "prism.wgsl": gpu,
+    "prism.vert": vert,
+    "prism.frag": frag,
   };
   const bindings = evaluate(withState("dispatch")).join("");
-  writeFileSync("wasm/prism.wasm", bundleFunctions(game, functions, sections, bindings));
+  const data = [{ offset: 8192, bytes: encode(track) }];
+  writeFileSync("wasm/prism.wasm", bundleFunctions(game, functions, sections, { bindings, data }));
 }

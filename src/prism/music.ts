@@ -1,22 +1,82 @@
-import { createOutput } from "../beats/audio";
-import type { Room, Soundtrack, pack } from "./soundtrack";
-
 type Kernel = (...args: number[]) => number[];
+type AudioModule = {
+  memory: WebAssembly.Memory;
+  transport: Kernel;
+  sequence: Kernel;
+  mixer: Kernel;
+  room: Kernel;
+  noise: (...args: number[]) => number;
+};
 
-export function unpack(track: ReturnType<typeof pack>, room: Room): Soundtrack {
-  const { templates, voices, samples, gaps, master, ...score } = track;
-  const notes = voices.map(([id, ...args]) => {
-    let i = 0;
-    return templates[id].map(command => command.map(value => value ?? args[i++]));
-  }) as Soundtrack["notes"];
-  const reflections = Array.from({ length: samples }, (_, i) => room(0, 0, i, samples - 1));
-  let elapsed = 0;
-  const offsets = gaps.map(gap => (elapsed += gap) / 1e6);
-  return { ...score, notes, offsets, master: { ...master, reflections, graph: [] } };
+// The score is a Form vector in shared memory. Its first five words
+// describe the clock and locate the instrument and pitch banks.
+const score = 8192;
+const waves: OscillatorType[] = ["sine", "triangle", "square", "sawtooth"];
+const filters: BiquadFilterType[] = ["allpass", "lowpass", "highpass", "bandpass"];
+
+export function instruments(context: BaseAudioContext, { room, noise, memory, sequence }: AudioModule) {
+  const { buffer } = memory;
+  const [shapes, tones] = new Uint32Array(buffer, score + 20, 2);
+  const data = new DataView(buffer);
+  const curves = Array.from({ length: 129 }, (_, i) => room(0, 0, i));
+  const curve = curves.map(point => point[1]);
+  const tables = [43, 47, 53, 59].map(n => Array.from({ length: n }, (_, i) => noise(0, 0, n, i)));
+  const tape = context.createBuffer(1, context.sampleRate * 4, context.sampleRate);
+  const impulse = context.createBuffer(2, context.sampleRate * 2, context.sampleRate);
+  [tape.getChannelData(0), impulse.getChannelData(0), impulse.getChannelData(1)].forEach((data, c) => {
+    for (let i = 0; i < data.length; i++) {
+      let sample = 0;
+      for (const t of tables) sample ^= t[(c * 2097152 + i) % t.length];
+      data[i] = sample / 32768 * (c ? curves[Math.floor(129 * i / data.length)][0] : 1);
+    }
+  });
+
+  // Independent buses let a mute stop just the notes and reverb on that bus.
+  return (output: AudioNode) => {
+    const clip = new WaveShaperNode(context, { curve });
+    const reverb = new ConvolverNode(context, { buffer: impulse });
+    reverb.connect(clip).connect(output);
+    function play(shape: number, tone: number, at: number) {
+      const [wave, sweep, filter, cutoff, target, glide, peak, attack, hold, end, room, pan, delay] =
+        new Float32Array(buffer, score + shapes + 52 * shape, 13);
+      const pos = score + tones + 8 * tone;
+      const [hz, bend] = new Float32Array(buffer, pos, 2);
+      const start = at + delay / 1000;
+      function pitch<T extends OscillatorNode | BiquadFilterNode>(node: T, from: number, to: number, ms: number) {
+        node.frequency.setValueAtTime(from, start);
+        if (to) node.frequency.exponentialRampToValueAtTime(to, start + ms / 1000);
+        return node;
+      }
+      const source = wave ? pitch(new OscillatorNode(context, { type: waves[wave] }), hz, bend, sweep)
+        : new AudioBufferSourceNode(context, { buffer: tape, loop: true });
+      const node = filter ? source.connect(pitch(new BiquadFilterNode(context,
+        { type: filters[filter], Q: 0.7 }), cutoff, target, glide)) : source;
+      const level = new GainNode(context);
+      node.connect(level);
+      level.gain.setValueAtTime(0, start);
+      level.gain.linearRampToValueAtTime(peak, start + attack / 1000);
+      if (hold) level.gain.setValueAtTime(peak, start + hold / 1000);
+      level.gain.exponentialRampToValueAtTime(0.0001, start + end / 1000);
+      if (room) level.connect(new GainNode(context, { gain: room })).connect(reverb);
+      (pan ? level.connect(new StereoPannerNode(context, { pan })) : level).connect(clip);
+      source.start(start, wave ? 0 : data.getFloat64(pos, true));
+      source.stop(start + end / 1000);
+    }
+    return (step: number, at: number) => {
+      for (let part = 0; part < 7; part++) {
+        let [layers, pitches] = sequence(0, 0, score, step, part);
+        while (layers) {
+          play(layers & 255, pitches & 255, at);
+          layers >>>= 8;
+          pitches >>>= 8;
+        }
+      }
+    };
+  };
 }
 
-type AudioModule = { memory: WebAssembly.Memory; transport: Kernel; mixer: Kernel; room: Room };
-export function music({ memory, transport, mixer, room }: AudioModule, score: () => string, failed: (error: unknown) => void) {
+export function music(wasm: AudioModule, failed: (error: unknown) => void) {
+  const { mixer, transport } = wasm;
   let device: AudioContext | undefined;
   let mix: ReturnType<typeof loop> | undefined;
   let musicGain = 0, sfxGain = 0, timer = 0, pauseTimer = 0;
@@ -36,24 +96,14 @@ export function music({ memory, transport, mixer, room }: AudioModule, score: ()
   }
 
   function loop(context: AudioContext) {
-    const { master, buses, duration, steps, notes, offsets, effects } = unpack(JSON.parse(score()), room);
-    // The second 16 KiB of the game module holds the read-only F64 offsets.
-    const table = 16384;
-    new Float64Array(memory.buffer, table + 8, offsets.length).set(offsets);
-    new DataView(memory.buffer).setUint32(table, offsets.length, true);
-    // Independent buses keep queued notes and reverb on their own mute
-    // switches. Both share the audio clock and Beats' sample buffers.
+    const bus = instruments(context, wasm);
     function channel(level: number) {
       const output = context.createGain();
       const { gain } = output;
       gain.value = level;
       output.connect(context.destination);
-      const { apply } = createOutput(context, output, master);
-      apply(buses, 0);
       return {
-        trigger(ids: number[], at: number) {
-          for (const id of ids) apply(notes[id], at);
-        },
+        trigger: bus(output),
         fade(level: number, seconds: number) {
           // Reverse a pending fade from the instantaneous gain.
           const now = context.currentTime, current = gain.value;
@@ -73,9 +123,9 @@ export function music({ memory, transport, mixer, room }: AudioModule, score: ()
         const now = context.currentTime;
         for (;;) {
           let step: number, at: number;
-          [start, index, step, at] = transport(0, 0, table, duration, now, start, index);
+          [start, index, step, at] = transport(0, 0, score, now, start, index);
           if (at < 0) break;
-          song.trigger(steps[step], at);
+          song.trigger(16 + step, at);
         }
         timer = window.setTimeout(schedule, 100);
       } catch (error) { stop(error); }
@@ -85,8 +135,8 @@ export function music({ memory, transport, mixer, room }: AudioModule, score: ()
       song, sfx, schedule,
       land(first: number, second: number) {
         const now = context.currentTime;
-        if (first >= 0) sfx.trigger(effects[first], now);
-        if (second >= 0) sfx.trigger(effects[second], now);
+        if (first >= 0) sfx.trigger(first, now);
+        if (second >= 0) sfx.trigger(second, now);
       },
     };
   }

@@ -129,7 +129,7 @@ async function start() {
   new ResizeObserver(resize).observe(main);
   resize();
   const draw = await renderer(boards.map(board => board.frame), section, failed, wasm.viewport);
-  const sound = music(wasm, () => section("music"), error => {
+  const sound = music(wasm, error => {
     console.warn("Prism audio unavailable", error);
     send(cmd.silence);
   });

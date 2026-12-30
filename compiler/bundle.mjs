@@ -91,7 +91,7 @@ function compileBindings(bindings) {
 
 // Keep the entry point's typed signature and add named Form functions
 // without linking the interpreter. Only the main module owns memory.
-export function bundleFunctions(main, functions, sections, bindings) {
+export function bundleFunctions(main, functions, sections, { bindings, data = [] } = {}) {
   const modules = new Map([["form", main]]);
   if (bindings) modules.set("bindings", compileBindings(bindings));
   for (const [name, bytes] of Object.entries(functions)) {
@@ -101,6 +101,14 @@ export function bundleFunctions(main, functions, sections, bindings) {
   const linked = binaryen.readBinary(merge(modules));
   try {
     linked.setFeatures(features);
+    if (data.length) {
+      // Only typed functions with an empty initial memory take static data.
+      if (linked.getNumDataSegments()) throw Error("The entry point has static data");
+      const { initial, max } = linked.getMemoryInfo();
+      const name = binaryen.getExportInfo(linked.getExport("memory")).value;
+      linked.setMemory(initial, max ?? -1, null, data.map(({ offset, bytes }) =>
+        ({ offset: linked.i32.const(offset), data: bytes })), false, false, name);
+    }
     // Linking the native bindings exposes more dead code after inlining.
     linked.optimize();
     if (bindings) linked.optimize();

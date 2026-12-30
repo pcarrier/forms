@@ -1,0 +1,16 @@
+#c "A voice selects a rhythm (low half) and a melody (high half) for
+    each bar. The high byte of a hit counts earlier attacks in the bar.
+    Return the three layers and their pitches, low byte first."
+{
+  fetch ( score swap get )
+  bars ( #u32 0 fetch #u32 1 + )
+  phrase ( part bars * step #u32 16 / + #u32 5 + fetch )
+} enter
+phrase dup #u32 65535 & step #u32 16 % + fetch
+dup #u32 0 = [
+  swap drop #u32 0
+] [
+  swap #u32 16 >> over #u32 24 >> + fetch
+  [ #u32 16777215 & ] dip
+] if
+leave

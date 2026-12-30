@@ -82,10 +82,12 @@ Prism keeps the current game local too.
   Form also handles [controllers](src/prism/devices.stor),
   [settings](src/prism/settings.stor), [challenge links](src/prism/link.stor),
   [layout](src/prism/layout.stor) and [music timing](src/prism/transport.stor).
-  STORM generates the [keyboard bindings](src/prism/controls.stor),
-  [WGSL and GLSL shaders](src/prism/shader.stor) and
-  [Beats score](src/prism/music.stor) at build time. They travel in Wasm
-  custom sections. JavaScript connects the module to browser events, the DOM,
+  STORM generates the [keyboard bindings](src/prism/controls.stor) and
+  [WGSL and GLSL shaders](src/prism/shader.stor) in Wasm custom sections.
+  At build time, [Five Colours](src/prism/music.stor) and the effects run
+  through Beats. A [sequencer](src/prism/sequence.stor) in Wasm combines
+  reusable rhythm and pitch patterns for seven voices on a swung clock.
+  JavaScript connects the module to browser events, the DOM,
   Web Audio and the [renderer](src/prism/renderer.ts). WebGPU and WebGL read
   a 576-byte buffer containing the game state, clock and layout for each
   board, drawing both halves of a Versus match on one canvas.
@@ -176,6 +178,11 @@ Use **×** to clear it.
 Expand a file in **Sources** to see it with syntax highlighting. The arrow
 opens the original file. The VM playground previews `rule30.cbor` as a
 STOR byte literal.
+
+Production builds minify bundled JavaScript with Oxc and CSS with Lightning
+CSS. After Vite inserts examples and source links, `html-minifier-terser`
+minifies each page, including inline styles and scripts. Source previews
+and the public ES modules for embedding keep their original contents.
 
 Life shows a single bar for the whole application. It counts the compiled
 Form program once, in `life.wasm`. Prism uses its own [stylesheet](src/prism.css)
