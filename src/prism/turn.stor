@@ -1,5 +1,5 @@
 #c "Route one input to each board and say whether to deal a fresh seed.
-    A piece action starts its own board. Start the idle opponent with it."
+    A first move starts the shared countdown. Neither player moves early."
 {
   mode ( state status get )
   fresh ( command restart = command toggle = mode ended = & | )
@@ -7,8 +7,7 @@
     command left >= command hard-drop <= &
     command counterclockwise = | command hold = | )
   blocked ( skip skip #f )
-  idle ( mode ready = [ toggle ] [ skip ] if )
-  route ( targets & #u32 0 > [ command ] [ idle ] if )
+  route ( targets & #u32 0 > [ command ] [ skip ] if )
 } enter
 [ [ command hold = allow-hold ! & ] [ blocked ]
   [ duel ! ] [ command skip fresh ]
@@ -16,8 +15,9 @@
   [ fresh ] [ command mirror #t ]
   [ personal ! ] [ command command #f ]
   #c "With one pad the keyboard controls P1. Two pads take both boards."
-  [ pads #u32 1 = ] [ command idle targets #u32 0 > [ swap ] when #f ]
-  [ pads #u32 0 = targets #u32 0 = | ] [ blocked ]
+  [ pads #u32 0 = pads #u32 2 = targets #u32 0 = & | ] [ blocked ]
+  [ mode ready = ] [ toggle toggle #f ]
+  [ pads #u32 1 = ] [ command skip targets #u32 0 > [ swap ] when #f ]
   [ #u32 1 route #u32 2 route #f ]
 ] cond
 leave

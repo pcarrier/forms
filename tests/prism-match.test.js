@@ -49,10 +49,10 @@ test("versus waits for a pad to start, resume or replay", () => {
   expect(route(hold, { mode: ready, allowHold: false })).toEqual(blocked);
 });
 
-test("a first move starts both boards without moving the opponent", () => {
-  expect(route(drop, { mode: ready })).toEqual([drop, toggle, false]);
-  expect(route(drop, { mode: ready, targets: 1 })).toEqual([toggle, drop, false]);
-  expect(route(drop, { mode: ready, pads: 2, targets: 3 })).toEqual([drop, drop, false]);
+test("a first move starts the countdown for both boards with no movement", () => {
+  expect(route(drop, { mode: ready })).toEqual([toggle, toggle, false]);
+  expect(route(drop, { mode: ready, targets: 1 })).toEqual([toggle, toggle, false]);
+  expect(route(drop, { mode: ready, pads: 2, targets: 3 })).toEqual([toggle, toggle, false]);
   expect(route(drop, { mode: ready, pads: 2 })).toEqual(blocked);
 });
 
@@ -86,4 +86,31 @@ test("a top-out overrides attacks and finishes the winner only once", () => {
   expect(resolve(lost, lost, pulse, pulse, true, playing)).toEqual([skip, skip, 0, 3]);
   expect(resolve(lost, lost, pulse, pulse, true, ended)).toEqual(none);
   expect(resolve(lost, live, drop, skip, false, playing)).toEqual(none);
+});
+
+const series = kernel("series");
+test.each([1, 2, 3])("first to %i wins, with draws and instant rematches", goal => {
+  const play = (a, b, result, reset = false) => series(goal - 1, a, b, result, reset);
+  const tie = goal - 1;
+  expect(play(tie, tie, 3)).toEqual([tie, tie, false, goal]);
+  expect(play(tie, tie, 1)).toEqual([goal, tie, true, goal]);
+  expect(play(tie, tie, 2)).toEqual([tie, goal, true, goal]);
+  expect(play(goal, tie, 0)).toEqual([0, 0, false, goal]);
+  expect(play(tie, tie, 0)).toEqual([tie, tie, false, goal]);
+  expect(play(tie, tie, 0, true)).toEqual([0, 0, false, goal]);
+});
+
+test("music follows the faster board and either high stack in Versus", () => {
+  const intensity = kernel("intensity"), a = board(), b = board();
+  a[80] = 4;
+  b[80] = 12;
+  b[24] = 1;
+  expect(intensity(a, b, false)).toEqual([4, false]);
+  expect(intensity(a, b, true)).toEqual([12, true]);
+  b[24] = 0;
+  b[25] = 42;
+  expect(intensity(a, b, true)).toEqual([12, false]);
+  a[20] = 1;
+  expect(intensity(a, b, false)).toEqual([4, true]);
+  expect(intensity(b, a, true)).toEqual([12, true]);
 });

@@ -10,7 +10,7 @@ choices enter
   fixed ( editable [ fixed-link ] [ fixed? ] if )
   chosen ( editable [ number proposed ] [ number current ] if )
   changed ( dup current swap proposed = ! )
-  mode-change ( versus changed repeats changed | )
+  mode-change ( versus changed repeats changed | best changed versus proposed #u32 1 = & | )
   new-order ( mode-change resuming ! & fixed fixed? = ! | fixed number changed editable & & | )
   redeal ( loading action restart = | new-order | )
   option ( defaults [ current ] [ proposed ] if )
@@ -19,7 +19,7 @@ choices enter
 } enter
 #c "Committed rules and seed. Local key hints never travel through a link."
 versus locked outline option reserve option count option
-resuming [ repeats current ] [ repeats option ] if
+repeats resuming [ current ] [ option ] if best locked
 loading [ hide-bar current ] [ hide-bar proposed ] if
 fixed >u32 fixed [ chosen ] [ #u32 0 ] if
 
@@ -34,5 +34,5 @@ fixed >u32 fixed [ chosen ] [ #u32 0 ] if
   [ entropy ]
 ] cond
 loading fixed & [ valid-level ] [ #u32 0 ] if
-loading ! outline changed reserve changed | count changed | repeats changed resuming ! & | &
+loading ! outline changed reserve changed | count changed | repeats changed best changed | resuming ! & | &
 leave leave

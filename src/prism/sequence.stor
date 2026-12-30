@@ -4,13 +4,24 @@
 {
   fetch ( score swap get )
   bars ( #u32 0 fetch #u32 1 + )
-  phrase ( part bars * step #u32 16 / + #u32 5 + fetch )
+  phrase ( part bars * step #u32 16 / + #u32 6 + fetch )
+  #c "The seven original parts always play. The second pass is in
+      Beats order: shaker, warning bass, arpeggio and offbeat chords."
+  audible (
+    [ [ part #u32 7 < ] [ #t ]
+      [ part #u32 7 = ] [ speed #u32 12 >= ]
+      [ part #u32 8 = ] [ danger ]
+      [ part #u32 9 = ] [ speed #u32 8 >= ]
+      [ speed #u32 4 >= ]
+    ] cond )
 } enter
-phrase dup #u32 65535 & step #u32 16 % + fetch
-dup #u32 0 = [
-  swap drop #u32 0
-] [
-  swap #u32 16 >> over #u32 24 >> + fetch
-  [ #u32 16777215 & ] dip
-] if
+audible [
+  phrase dup #u32 65535 & step #u32 16 % + fetch
+  dup #u32 0 = [
+    swap drop #u32 0
+  ] [
+    swap #u32 16 >> over #u32 24 >> + fetch
+    [ #u32 16777215 & ] dip
+  ] if
+] [ #u32 0 #u32 0 ] if
 leave

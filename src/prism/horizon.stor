@@ -10,9 +10,7 @@
     "{" line
       'uv 'size * 'size.y / 'density * 'cell v2
       'cell floor 'id v2
-      'id.xyx '0.1031 '0.1030 '0.0973 vec3 * fract 'h v3
-      'h 'h 'h.yzx '33.33 + dot + 'h assign
-      'h.xxy 'h.yxx + 'h.zyx * fract 'seed v3
+      'id.xyx seed3
       'cell fract '0.12 - 'seed.xy '0.76 * - abs 'size.y * 'density / 'p v2
       'seed.z '11. * 'time '1.6 * + cos '0.22 * '0.78 + 'pulse f
       'p 'p dot '-1.6 'weight / * exp2 'lum f
@@ -36,8 +34,8 @@
     'q '106. * triangle '0.002 * + )
   faces (
     main-ridge dFdx 'size.y * '0.35 + sat
-    'ridge 'uv.y - sat '-17. * exp * 'ridge 'uv.y - abs '-670. * exp '0.58 * + )
-  ridge-mask ( 'uv.y 'pixel - 'uv.y 'pixel + 'ridge smoothstep )
+    'ridge 'y - sat '-17. * exp * 'ridge 'y - abs '-670. * exp '0.58 * + )
+  ridge-mask ( 'y 'pixel - 'y 'pixel + 'ridge smoothstep )
 
   mountains (
     #c "Three overlapping ranges, backlit by the disk."
@@ -60,23 +58,60 @@
       '0.054 '0.024 '0.12 vec3 faces * + 'rock assign
     'sky 'rock ridge-mask mix 'sky assign )
 
-  horizon (
-    'size.x 'size.y / 'aspect f
-    '1. 'size.y / 'pixel f
-    'uv.x '0.5 - 'aspect * 'x f
+  #c "The lower edge of the aurora curls slowly. Closely spaced rays
+      travel with each fold, fading from mint into violet overhead."
+  aurora (
+    '0.012 '0.039 '0.11 vec3 '0.06 '0.44 '0.51 vec3 'y '-4. * exp * + 'sky assign
+    'x '4. * 'time '0.09 * + 't f
+    't 't '2.7 * 'time '0.13 * + sin '0.45 * + 'fold f
+    'y '0.52 - 'fold sin '0.13 * - 't '3.2 * cos '0.053 * + 'dy f
+    '0.88 'fold '60. * sin '0.11 * + 'fold '213. * sin '0.054 * + 'rays f
+    'sky '0.01 '0.86 '0.49 vec3 '0.44 '0.12 '0.95 vec3 'dy '4. * sat mix
+      'dy abs '-6. * exp * '-0.053 '0.043 'dy smoothstep * 'rays * + 'sky assign
+
+    #c "Two layers of ice, cut from the same ridges as Sunset."
+    'x '0.4 + 'q f
+    '0.23 peaks + 'ridge f
+    'sky '0.027 '0.095 '0.18 vec3 '0.11 '0.24 '0.32 vec3 faces * + ridge-mask mix 'sky assign
+    'x '0.74 * 'q assign
+    '0.18 peaks + 'ridge assign
+    'sky '0.009 '0.026 '0.07 vec3 ridge-mask mix 'sky assign )
+
+  #c "Hash each tower for its height, then each window for its light.
+      The two streets have different widths, heights and colors."
+  skyline (
+    "{" line
+      'block floor '1. + seed3
+      'block fract '0.5 - abs 'edge f
+      'seed.x sq 'height * '0.28 + '0.06 '0.36 'edge step * - 'roof f
+      "if (y < roof && edge < 0.48) {" line
+        'block '5. * 'y '76. * vec2 'windows v2
+        'windows floor ".xyx" %64 seed3
+        'windows fract '0.5 - abs 'p v2
+        'walls '0.98 '0.51 '0.14 vec3 'seed.x '6. pow * 'p.x 'p.y max '0.28 step * + 'sky assign
+      "}" line
+    "}" line )
+
+  city (
+    'uv.x '0.84 - 'aspect * 'y '0.58 - vec2 length '0.095 'aspect '0.14 * min / 'moon f
+    '0.09 '0.032 '0.18 vec3 '0.98 '0.28 '0.12 vec3 'y '0.32 - abs '-4.3 * exp * +
+      '0.89 '0.46 '0.09 vec3 'moon '-1.5 * exp * + 'sky assign
+    'sky '1. '0.9 '0.66 vec3 '1. '0.98 '1.01 'moon smoothstep - mix 'sky assign
+    'x '22. * 'block f
+    '0.32 'height f
+    '0.23 '0.07 '0.17 vec3 'walls v3 skyline
+    'x '13. * '10. + 'block assign
+    '0.21 'height assign
+    '0.04 '0.02 '0.095 vec3 'walls assign skyline )
+
+  sunset (
     'uv.x '0.135 - 'aspect * 'uv.y '0.345 - vec2 'sun v2
     '0.13 'aspect '0.175 * min 'radius f
     'sun length 'radius / 'r f
-    'uv.y '0.21 - 'alt f
 
     '0.026 '0.022 '0.095 vec3
-    '0.45 '0.07 '0.57 vec3 'alt abs '-5.2 * exp * + 'sky v3
+    '0.45 '0.07 '0.57 vec3 'alt abs '-5.2 * exp * + 'sky assign
     "if (uv.y > 0.21) {" line
-      "if (uv.y > 0.35) {" line
-        '38. 'density f '0.65 'weight f stars
-        '6.8 'density assign '1.74 'weight assign stars
-      "}" line
-
       #c "Thin streaks of haze at sunset."
       'alt '95. * 'x '4. * 'x '7. * sin + + 'time '0.11 * + 'phase f
       'phase cos '0.62 * 'phase '2.7 * 'x '13. * + cos '0.34 * +
@@ -111,8 +146,39 @@
         '1. 'depth '3. * - * + 'sky assign
     "}" line
 
-    #c "Dither before writing the night gradient to eight-bit color."
-    'frag '0.06711 '0.00584 vec2 dot fract '52.98 * fract '0.5 - '0.006 * 'grain f
-    'sky 'grain + '0.65 '0.37 '0.68 vec3 'alt abs '-197. * exp * +
+    'sky '0.65 '0.37 '0.68 vec3 'alt abs '-197. * exp * +
       '0.2 '0.05 '0.31 vec3 'alt abs '-32. * exp * + 'sky assign )
+
+  horizon (
+    'size.x 'size.y / 'aspect f
+    '1. 'size.y / 'pixel f
+    'uv.x '0.5 - 'aspect * 'x f
+    'uv.y '0.21 - 'alt f
+    'uv.y 'y f
+    'frame.screen.w 'scene f
+    "vec3(0.)" 'sky v3
+    "if (scene < 3.) {" line
+      "if (scene == 0.) {" line
+        sunset
+      "} else {" line
+        #c "Reflect the shore in the water. Displace successive ripples
+            by different amounts, tapering to zero at the horizon."
+        "if (alt < 0.) {" line
+          'y 'alt '1.87 * - 'alt 'alt '540. * 'x '7. * + 'time + sin '0.24 * * + 'y assign
+          'x 'alt 'y '271. * 'time + sin '0.12 * * + 'x assign
+        "}" line
+        "if (scene == 1.) {" line aurora "} else {" line city "}" line
+        "if (alt < 0.) {" line
+          'sky '0.54 'alt + * '0.013 '0.023 '0.065 vec3 + 'sky assign
+        "}" line
+      "}" line
+      "if (uv.y > 0.35 && scene != 2.) {" line
+        '38. 'density f '0.65 'weight f stars
+        '6.8 'density assign '1.74 'weight assign stars
+      "}" line
+
+      #c "Dither before writing the night gradient to eight-bit color."
+      'frag '0.06711 '0.00584 vec2 dot fract '52.98 * fract '0.5 - '0.006 * 'grain f
+      'sky 'grain + 'sky assign
+    "}" line )
 } enter

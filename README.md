@@ -37,15 +37,23 @@ Prism keeps the current game local too.
   **Space** to hard drop. Choose a start level
   from 1–15 before playing. On a gamepad, **A** and **B** rotate, **Up**
   drops and either trigger holds. Pause with **Enter** or **Start**.
+  In Solo, tap the board to rotate clockwise, drag sideways to move,
+  swipe down to hard drop or swipe up to hold. Lift your finger after a
+  drag before swiping to drop.
+
   Use the arrow keys or D-pad to select a setting with up and down,
   then adjust with left and right. You can also drag
   the volume sliders. **M** toggles music and **S** toggles effects.
   In the pause menu, gamepad **X** and **Y** do the same. Each channel
   remembers its last nonzero volume when muted.
   The original theme, *Five Colours*, loops every 40 bars at 150 BPM.
+  Levels 4, 8 and 12 add offbeat chords, an arpeggio and a shaker.
+  A pulsing bass warns when either stack reaches the top five rows.
   It fades out on pause and back in on resume. Pieces tap softly on contact.
   Hard drops make a stronger impact. Clearing more rows extends the
-  [chime](src/prism/effects.stor).
+  [chime](src/prism/effects.stor). Hard drops send out a shockwave and
+  cleared crystals shatter. With reduced motion enabled, both effects
+  disappear and the T-spin, combo and back-to-back captions stay in place.
 
   **Options** (**O** or press the left stick before play) and pause open
   the same menu. The ghost and hold
@@ -59,14 +67,34 @@ Prism keeps the current game local too.
   or tap. Set it to **Off** to keep it hidden. This preference stays on
   your device and leaves keyboard shortcuts enabled.
 
+  Hold a movement key, direction or on-screen button to repeat it.
+  **Move delay** (DAS) sets the wait before the first repeat (250 ms).
+  **Repeat** (ARR) sets the interval between horizontal moves and
+  **Soft drop** sets the interval between rows (both 80 ms by default).
+  Apply these settings to save them on this device. Both players use
+  the same timings and challenge links leave them unchanged.
+
+  Mix the **Pieces** styles (Gems, Arcade, Neon or Orbs) with any
+  **Scene** (Sunset, Aurora, City or Black). Both boards, the landing
+  ghost, Hold and Next use the selected style. Apply or resume to keep
+  the look on this device. Closing the menu cancels the preview.
+
   Select **Versus** to play side by side. Connect a gamepad and press a
   button. With one gamepad, Player 1 uses the keyboard and Player 2 uses
   the pad. With two, each player uses a pad. Changing controllers pauses
-  the match. Both players start at the same level with the same sequence.
+  the match. A shared three-second countdown starts or resumes play.
+  Both players start at the same level with the same sequence.
   Clear two, three or four rows at once to send one, two or four garbage
   rows. Attacks cancel incoming rows first. A clear delays any remaining
   garbage until you lock a piece without clearing a row. The last player
   standing wins. If both top out together, the round is a draw.
+
+  Versus defaults to best of three. Choose **Best of** 1, 3 or 5 before
+  playing, or restart to change the format. Each win fills a diamond
+  beside the player's name. Draws leave the score unchanged. Press
+  **Enter** or **Start** for the next round or a rematch after the series.
+  **R** or **Back** resets the series. A fixed seed repeats the same deal
+  every round. **Auto** gives both players a fresh deal each round.
 
   To compete on the same sequence, enter a seed from 0 to 4294967295
   before playing and choose **Apply**. **Auto** picks a fresh seed on
@@ -86,7 +114,8 @@ Prism keeps the current game local too.
   [WGSL and GLSL shaders](src/prism/shader.stor) in Wasm custom sections.
   At build time, [Five Colours](src/prism/music.stor) and the effects run
   through Beats. A [sequencer](src/prism/sequence.stor) in Wasm combines
-  reusable rhythm and pitch patterns for seven voices on a swung clock.
+  reusable rhythm and pitch patterns for seven voices and four
+  [adaptive parts](src/prism/accents.stor) on a swung clock.
   JavaScript connects the module to browser events, the DOM,
   Web Audio and the [renderer](src/prism/renderer.ts). WebGPU and WebGL read
   a 576-byte buffer containing the game state, clock and layout for each

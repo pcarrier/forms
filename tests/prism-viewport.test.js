@@ -17,7 +17,7 @@ test.each([
   [0, 1, 0],
 ])("Prism draws a %d-pixel canvas for %d players", async (width, players, split) => {
   const geometry = viewport({ width, players });
-  expect(geometry).toEqual([8 * 5 * 3, 2 + 10 * 20 + 4 * (2 + 5 + 1), split]);
+  expect(geometry).toEqual([8 * 5 * 3, 2 + 10 * 20 + 4 * (2 + 5 + 1) + 4, split]);
   const inputs = `{ width #u32 ${width} players #u32 ${players} } enter`;
   const { status, error, data } = await interpret(inputs + "\n" + source + " leave");
   expect(status, error).toBe("HALT");

@@ -61,8 +61,10 @@ function setup() {
     pitches.map(hz => ({ shape: [2, 0, 0, 0, 0, 0, 0.1, 5, 0, 250, 0, 0, 0], tone: [hz, 0] })),
     [], [], [], [], [], [],
   ];
+  // Give each optional part a distinct pitch to identify scheduled layers.
+  const songStep = (_, i) => [...hit(1 + i % 4), ...[12, 88, 8, 4].map(hz => hit(hz)[0])];
   const bytes = encode({
-    tick: 250, swing: 0, bars: [Array.from({ length: 16 }, (_, i) => hit(1 + i % 4))],
+    tick: 250, swing: 0, bars: [Array.from({ length: 16 }, songStep)],
     effects: [hit(1), hit(3), hit(4), hit(4, 2), hit(), hit()],
   });
   // The production linker gives these functions one shared memory.
@@ -113,7 +115,7 @@ test("the view packs impacts and chimes in score order, including delayed clears
   const { source, signature } = prismProgram("view");
   const view = compile.callable(source, signature);
   const state = new Uint32Array(112);
-  const ids = command => view(state, command).slice(-9, -7);
+  const ids = command => view(state, command).slice(14, 16);
   expect(ids(0)).toEqual([-1, -1]);
   state[99] = 1; // Contact before lock.
   expect(ids(0)).toEqual([0, -1]);
@@ -233,6 +235,29 @@ test("the transport skips missed attacks and schedules each upcoming step just o
   ctx.currentTime = 9.8;
   vi.advanceTimersByTime(100);
   expect(apply.mock.calls.at(-1)).toEqual([1, expect.closeTo(10.03)]);
+});
+
+test("gravity and stack height change the arrangement on the next step without restarting the song", () => {
+  const { ctx, apply, effects, player } = setup();
+  player.intensity(3, false);
+  player.play(0.5, 0.5);
+  expect(apply.mock.calls).toEqual([[1, 0.03], [2, 0.28]]);
+  function next(level, danger, ...pitches) {
+    apply.mockClear();
+    player.intensity(level, danger);
+    ctx.currentTime += 0.25;
+    vi.advanceTimersByTime(100);
+    expect(apply.mock.calls).toEqual(pitches.map(hz => [hz, expect.closeTo(ctx.currentTime + 0.28)]));
+  }
+  next(4, false, 3, 4);
+  next(8, false, 4, 8, 4);
+  next(12, false, 1, 12, 8, 4);
+  next(19, true, 2, 12, 88, 8, 4);
+  player.land(1, -1);
+  expect(effects.mock.calls).toEqual([[3, ctx.currentTime]]);
+  next(1, true, 3, 88);
+  next(1, false, 4);
+  expect(AudioContext).toHaveBeenCalledOnce();
 });
 
 test("a gesture retries blocked playback but never unmutes a suspended game", () => {

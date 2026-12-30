@@ -29,11 +29,15 @@ const signatures = {
   resolve: { state: "u32[]", other: "u32[]", first: "u32", second: "u32", duel: "bool", previous: "u32" },
   devices: { "old-one": "u32", "old-two": "u32", one: "u32", two: "u32", duel: "bool", mode: "u32", menu: "bool" },
   buttons: { one: "u32", two: "u32", previous: "u32", mode: "u32", opened: "bool", menu: "bool" },
-  gamepad: { history: "u32[]", mode: "u32", buttons: "u32", x: "f64", y: "f64", now: "u32" },
+  gamepad: { history: "u32[]", mode: "u32", buttons: "u32", x: "f64", y: "f64", now: "u32",
+    das: "u32", arr: "u32", soft: "u32", repeating: "bool" },
   layout: { rects: "f64[]", ratio: "f64" },
   frame: { mode: "u32", now: "u32", previous: "u32", rendered: "u32", dirty: "bool", reduced: "bool" },
   view: { state: "u32[]", command: "u32" },
-  sequence: { score: "u32[]", step: "u32", part: "u32" },
+  series: { format: "u32", first: "u32", second: "u32", winner: "u32", reset: "bool" },
+  gesture: { dx: "f64", dy: "f64", cell: "f64", dragged: "bool", release: "bool" },
+  intensity: { state: "u32[]", other: "u32[]", duel: "bool" },
+  sequence: { score: "u32[]", step: "u32", part: "u32", speed: "u32", danger: "bool" },
   transport: { score: "u32[]", now: "f64", start: "f64", index: "u32" },
 };
 

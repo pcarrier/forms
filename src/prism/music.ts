@@ -8,15 +8,15 @@ type AudioModule = {
   noise: (...args: number[]) => number;
 };
 
-// The score is a Form vector in shared memory. Its first five words
-// describe the clock and locate the instrument and pitch banks.
+// The score is a Form vector in shared memory. Its first six words
+// describe the clock, locate the banks and give the number of parts.
 const score = 8192;
 const waves: OscillatorType[] = ["sine", "triangle", "square", "sawtooth"];
 const filters: BiquadFilterType[] = ["allpass", "lowpass", "highpass", "bandpass"];
 
 export function instruments(context: BaseAudioContext, { room, noise, memory, sequence }: AudioModule) {
   const { buffer } = memory;
-  const [shapes, tones] = new Uint32Array(buffer, score + 20, 2);
+  const [shapes, tones, parts] = new Uint32Array(buffer, score + 20, 3);
   const data = new DataView(buffer);
   const curves = Array.from({ length: 129 }, (_, i) => room(0, 0, i));
   const curve = curves.map(point => point[1]);
@@ -62,9 +62,9 @@ export function instruments(context: BaseAudioContext, { room, noise, memory, se
       source.start(start, wave ? 0 : data.getFloat64(pos, true));
       source.stop(start + end / 1000);
     }
-    return (step: number, at: number) => {
-      for (let part = 0; part < 7; part++) {
-        let [layers, pitches] = sequence(0, 0, score, step, part);
+    return (step: number, at: number, level = 1, danger = false) => {
+      for (let part = 0; part < parts; part++) {
+        let [layers, pitches] = sequence(0, 0, score, step, part, level, +danger);
         while (layers) {
           play(layers & 255, pitches & 255, at);
           layers >>>= 8;
@@ -79,6 +79,7 @@ export function music(wasm: AudioModule, failed: (error: unknown) => void) {
   const { mixer, transport } = wasm;
   let device: AudioContext | undefined;
   let mix: ReturnType<typeof loop> | undefined;
+  let speed = 1, danger = false;
   let musicGain = 0, sfxGain = 0, timer = 0, pauseTimer = 0;
 
   function stop(error: unknown) {
@@ -125,7 +126,7 @@ export function music(wasm: AudioModule, failed: (error: unknown) => void) {
           let step: number, at: number;
           [start, index, step, at] = transport(0, 0, score, now, start, index);
           if (at < 0) break;
-          song.trigger(16 + step, at);
+          song.trigger(16 + step, at, speed, danger);
         }
         timer = window.setTimeout(schedule, 100);
       } catch (error) { stop(error); }
@@ -207,6 +208,10 @@ export function music(wasm: AudioModule, failed: (error: unknown) => void) {
 
   return {
     play,
+    intensity(level: number, high: boolean) {
+      speed = level;
+      danger = high;
+    },
     land(first: number, second: number) {
       try { mix?.land(first, second); } catch (error) { stop(error); }
     },

@@ -319,6 +319,7 @@ export default defineConfig(() => {
     test: { dir: "tests" },
     worker: { format: "es" },
     build: {
+      modulePreload: { polyfill: false },
       minify: "oxc",
       cssMinify: "lightningcss",
       rolldownOptions: { input: [...Object.keys(standalone), ...Object.keys(pages)].map(page => page.slice(1)) },

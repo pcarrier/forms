@@ -24,14 +24,18 @@
     dup down & #u32 0 > mode playing = & down was ! soft-drop bit was | &
     [ soft-drop bit | ] when )
 
-  #c "direction deadline -- next-deadline command. Compare times modulo
-      2^32 so passing the clock wrap cannot trigger an extra movement."
+  #c "direction deadline -- next-deadline command. Keep repeats aligned
+      with the initial deadline even when a frame is late. After a stall
+      take one step and skip missed beats. Only frames repeat a held
+      direction, never another key's press or release. Times wrap modulo 2^32."
   repeat (
     over #u32 0 = [ drop #u32 0 ] [
       over was [
-        now over - #u32 2147483648 <
-        [ drop now #u32 80 + swap ] [ nip #u32 0 ] if
-      ] [ drop now #u32 250 + swap ] if
+        now over - dup #u32 2147483648 < repeating & [
+          nip over soft-drop bit = [ soft ] [ arr ] if
+          dup now + [ % ] dip swap - swap
+        ] [ drop nip #u32 0 ] if
+      ] [ drop now das + swap ] if
     ] if )
 } enter
 

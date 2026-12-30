@@ -3,6 +3,8 @@
   paint ( pair 'vec4 call 'color assign )
   box ( dup .x swap .y max )
   beam ( 'beam call )
+  center ( '65535u & signed 'n int
+    'n '15 & float '4.5 - '29.5 'n '4 >> float - vec2 'center v2 )
   tray (
     #c "The front plane of the tray is also the coordinate system for
         the facets. Cut the corners, then layer two luminous rails around
@@ -31,8 +33,7 @@
 
     #c "The falling piece throws its own colored light onto the board."
     active >str ghost >str cells
-      'j word-at '65535u & signed 'n int
-      'n '15 & float '4.5 - '29.5 'n '4 >> float - vec2 'center v2
+      'j word-at center
       'world 'center - length 'r f
       'panel 'palette 'j word-at '16 >> '7u & at
         'r '-2.1 * exp '0.31 * * + 'panel assign
@@ -50,18 +51,27 @@
 } enter
 
 {
-  crystal (
-    'palette 'stone '7u & at 'tint v3
-    'local.xy abs 'a v2
-    'a box 'a.x 'a.y + '0.5 * '0.04 + max 'r f
-    "if (layer == 4) {" line
-      #c "Only the outline of the landing silhouette is solid."
-      "if (local.z < -0.02) { discard; }" line
-      'tint '0.45 '0.1 'time '3. * sin * + '0.35 '0.4 'r smoothstep '0.62 * + *
-      '0.43 '0.35 '0.4 'r smoothstep + paint
-      finish
-    "}" line
+  arcade (
+    #c "A square inset with a hard step between light and shadow."
+    'a box '0.27 < 'tint '0.12 'local.y 'local.x '-1. * min step '0.42 * +
+      'a box '0.34 < 'tint '0.35 *
+        'local.x 'local.y < 'tint '0.34 + 'tint '0.63 * choose choose choose '1. paint )
 
+  neon (
+    #c "A hot filament on a wider halo of colored light."
+    "if (local.z < -0.10) { discard; }" line
+    'r '0.375 - 'd f
+    'tint '0.14 'd '0.15 / beam + * 'd '0.043 / beam '0.68 * + '1. paint )
+
+  bubble (
+    #c "Light from above, two glints and a translucent outer rim."
+    'tint '1. 'local.y '0.55 * + 'r sq '2. * - *
+      'r '0.42 - '0.045 / beam '0.33 * +
+      'local.xy '-0.15 '0.20 vec2 - length '0.10 / beam +
+      'local.xy '0.04 '0.27 vec2 - length '0.05 / beam '0.6 * +
+      '1. '0.44 '0.49 'r smoothstep - paint )
+
+  crystal (
     #c "Compute a face normal from the unprojected surface. Cool sky
         light on upward facets, warm reflected light on the other side."
     'local dFdx 'local dFdy pair 'cross call normalize 'normal v3
@@ -123,21 +133,51 @@ frame-values
   horizon
   'sky '1. paint
 "} else {" line
+  #c "The tip of each splinter catches a glint of white light."
+  "if (layer == 7) {
+     if (abs(world.x) > 5.2 || abs(world.y) > 10.2) { discard; }" line
+    '0.22 '0.94 '1. vec3 '1. '0.46 '0.94 vec3 'local.y mix
+      'local.x '0.8 * + 'local.z paint
+    finish
+  "}" line
   "if (layer == 1) {" line
     tray
   "} else {" line
-    crystal
+    'palette 'stone '7u & at 'tint v3
+    'local.xy abs 'a v2
+    'frame.board.w '3. = 'a length 'a box 'a.x 'a.y + '0.5 * '0.04 + max choose 'r f
+    "if (layer == 4) {" line
+      #c "Only the outline of the landing silhouette is solid."
+      "if (local.z < -0.02) { discard; }" line
+      '0.35 '0.4 'r smoothstep 'outline f
+      'tint '0.45 '0.1 'time '3. * sin * + 'outline '0.62 * + *
+      '0.43 'outline + '1. '0.41 '0.45 'r smoothstep - * paint
+    "} else if (frame.board.w == 1.) {" line arcade
+    "} else if (frame.board.w == 2.) {" line neon
+    "} else if (frame.board.w == 3.) {" line bubble
+    "} else {" line crystal "}" line
   "}" line
 
-  #c "Trace the cleared rows in light as the board collapses."
-  cleared >str word-at 'burst uint
-  "if (burst != 0u && layer < 5) {" line
-    burst >str word-at float burst-ms >str "." %64 / 'pulse f
-    '9.5 'world.y - 'row f
-    'burst 'row signed '0 '19 clamp >> '1u & float 'mask f
-    'row fract '0.5 - '0.4 / beam 'mask * 'pulse *
-      '1. 'world.x abs '0.25 * 'pulse + - abs '0.28 / beam '0.55 + * 'flare f
-    'color.rgb 'flare '0.5 '1.2 '1.5 vec3 * + 'color.a paint
+  #c "Frame time is zero for reduced motion. Leave previews untouched."
+  "if (time > 0. && layer < 5) {" line
+    #c "A short, widening ring travels out from the dropped piece."
+    shock shock-ms remaining 'impact f
+    "if (impact > 0.) {" line
+      impact-cell >str word-at center
+      'world 'center - '1. '1.45 vec2 * length 'radius f
+      'radius '0.35 - '1. 'impact - '4. * - '0.18 / beam 'impact * 'ring f
+      'color.rgb '0.32 '0.68 '0.85 vec3 'ring * + 'color.a paint
+    "}" line
+
+    #c "Trace the cleared rows in light as the board collapses."
+    burst burst-ms remaining 'pulse f
+    "if (pulse > 0.) {" line
+      '10. 'world.y - 'row f
+      cleared >str word-at 'row signed '0 '19 clamp >> '1u & float 'mask f
+      'row fract '0.5 - '0.4 / beam 'mask * 'pulse *
+        '1. 'world.x abs '0.25 * 'pulse + - abs '0.28 / beam '0.55 + * 'flare f
+      'color.rgb 'flare '0.4 '0.88 '1.15 vec3 * + 'color.a paint
+    "}" line
   "}" line
 "}" line
 wgsl [ finish ] when

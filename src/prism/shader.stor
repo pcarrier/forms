@@ -94,4 +94,11 @@ uint wordAt(int n) { return frame.state[n / 4][n % 4]; }
     'frame.screen.xy 'size v2
     'frame.screen.z 'time f
     'frame.board.xyz 'board v3 )
+  #c "Timer slot, duration in milliseconds -- fraction remaining."
+  remaining ( >str "." %64 swap >str word-at float swap / )
+  #c "A stable seed for each star or flying shard."
+  seed3 (
+    '0.1031 '0.1030 '0.0973 vec3 * fract 'h v3
+    'h 'h 'h.yzx '33.33 + dot + 'h assign
+    'h.xxy 'h.yxx + 'h.zyx * fract 'seed v3 )
 } enter

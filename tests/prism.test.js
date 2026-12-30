@@ -249,7 +249,7 @@ async function audioGame() {
   function audio(command, elapsed = 16) {
     send(command, elapsed, 0); // Only a new deal can replace the seed.
     const result = view(state, command);
-    const [music, sfx, landing, cleared, dealSeed] = result.slice(-5);
+    const [music, sfx, landing, cleared, dealSeed] = result.slice(18, 23);
     if (landing >= 0 || cleared) expect(result[0]).toBe(1);
     expect(dealSeed >>> 0).toBe(seed);
     return [music, sfx, landing, cleared];
@@ -360,14 +360,14 @@ test.each([[1, 0], [2, 1], [3, 2], [4, 4]])("%i cleared rows counter up to %i be
     for (let i = 0; i < count; i++) occupy(39 - i, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
     place(1, 1, 608);
     send(21, incoming);
-    expect(view(state, 21).slice(-7, -5)).toEqual([incoming, 0]);
+    expect(view(state, 21).slice(16, 18)).toEqual([incoming, 0]);
     send(5);
     const pending = Math.max(0, incoming - damage);
-    expect(view(state, 5).slice(-7, -5)).toEqual([pending, Math.max(0, damage - incoming)]);
+    expect(view(state, 5).slice(16, 18)).toEqual([pending, Math.max(0, damage - incoming)]);
     expect(state[79]).toBe(count);
     expect(state.slice(0, 40).every(row => row < 8)).toBe(true); // Only the vertical I can remain.
     send(0);
-    expect(view(state, 0).slice(-7, -5)).toEqual([pending, 0]);
+    expect(view(state, 0).slice(16, 18)).toEqual([pending, 0]);
     send(5);
     expect(state[102]).toBe(0);
   }
@@ -427,7 +427,7 @@ test("finishing a match freezes the winner's board until replay", () => {
   expect(state[78]).toBe(0);
 });
 
-test("back-to-back clears multiply the base score before the combo bonus", () => {
+test("back-to-back clears multiply the base score before the combo bonus", async () => {
   const { state, send, place, occupy } = start();
   for (let i = 0; i < 2; i++) {
     for (let row = 36; row < 40; row++) occupy(row, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
@@ -435,6 +435,11 @@ test("back-to-back clears multiply the base score before the combo bonus", () =>
     place(1, 1, 608);
     send(5);
   }
+  expect(state[107]).toBe(4); // Back-to-back banner.
+  expect(state[94]).toBe(2);
+  const view = await viewReader();
+  expect(view(state, 5).slice(23)).toEqual([4, 2]);
+  expect(view(state, 23)[23]).toBe(-1); // No repeat on the opponent's turn.
   expect(state[78]).toBe(800 + 1200 + 50);
   expect(state[79]).toBe(8);
 });
@@ -446,6 +451,7 @@ test("a three-corner T-spin scores 400 without clearing a row", () => {
   state[96] = 1;
   send(5);
   expect(state[78]).toBe(400);
+  expect(state[107]).toBe(2); // Full spin without a clear.
   expect(state[79]).toBe(0);
 });
 
@@ -582,4 +588,36 @@ test.each([[14, 1], [16, 2], [15, 3]])("mute mask from command %i survives resta
   send(16);
   expect(state[77]).toBe(2);
   expect(state[111]).toBe(mask ^ 3);
+});
+
+test("hard drop records the impact even without a visible ghost and pause freezes the shockwave", () => {
+  const { state, send, place } = start(42, { showGhost: false });
+  place(1, 0, 325);
+  send(5);
+  expect(state[105]).toBe(260);
+  expect((state[106] & 65535) >> 4).toBe(39);
+  send(0, 60);
+  expect(state[105]).toBe(200);
+  send(6);
+  send(0, 200);
+  expect(state[105]).toBe(200);
+  send(6);
+  send(0, 201);
+  expect(state[105]).toBe(0);
+});
+
+test("board gestures distinguish taps, horizontal travel and committed swipes", () => {
+  const { source, signature } = prismProgram("gesture");
+  const gesture = compile.callable(source, signature);
+  const move = (dx, dy, dragged = false, release = true) => gesture(dx, dy, 30, dragged, release);
+  expect(move(0, 0, false, false)).toEqual([23, 0, 0]);
+  expect(move(4, -5)).toEqual([3, 1, 0]);
+  expect(move(64, 15, false, false)).toEqual([2, 2, 60]);
+  expect(move(-24, 0, true, false)).toEqual([1, 1, -30]);
+  expect(move(0, 0, true)).toEqual([23, 0, 0]);
+  expect(move(2, 90, true)).toEqual([23, 0, 0]);
+  expect(move(5, 65, false, false)).toEqual([23, 0, 0]);
+  expect(move(5, 65)).toEqual([5, 1, 0]);
+  expect(move(4, -70)).toEqual([10, 1, 0]);
+  expect(move(8, 24)).toEqual([23, 0, 0]);
 });

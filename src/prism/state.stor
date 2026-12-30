@@ -3,7 +3,7 @@
     are visible. Sprites hold four cells as (color << 16) | (16*y + x)."
 {
   state-size      #u32 112  max-start-level #u32  15  max-jump-level  #u32  19
-  burst-ms        #u32 430
+  burst-ms        #u32 430  shock-ms        #u32 260
 
   active          #u32  40  ghost           #u32  44  queue           #u32  48
   preview         #u32  53  held            #u32  73  status          #u32  77
@@ -16,6 +16,7 @@
   turned          #u32  96  last-kick       #u32  97  burst           #u32  98
   contact         #u32  99  removed         #u32 100  deal-seed       #u32 101
   pending         #u32 102  attack          #u32 103  hole-random     #u32 104
+  shock           #u32 105  impact-cell     #u32 106  bonus           #u32 107
 
   commit          #u32 108  start-level     #u32 109  resume-level    #u32 110
   muted           #u32 111  music-bit       #u32   1  sfx-bit         #u32   2
@@ -29,13 +30,13 @@
     hard-drop music sfx clockwise counterclockwise hold
     restart toggle left right soft-drop
   ]
-  #c "The first six fields are radio selections in controls.stor.
+  #c "The first seven fields are radio selections in controls.stor.
       A separate seed flag leaves the entire U32 range available."
   choices {
-    versus #u32 0   outline #u32 1    reserve #u32 2
-    count  #u32 3   repeats #u32 4    hide-bar #u32 5
-    pinned #u32 6   number  #u32 7    starting #u32 8
-    current ( rules swap get )        proposed ( draft swap get )
+    versus   #u32 0  outline #u32 1  reserve #u32 2
+    count    #u32 3  repeats #u32 4  best    #u32 5
+    hide-bar #u32 6  pinned  #u32 7  number  #u32 8  starting #u32 9
+    current ( rules swap get )       proposed ( draft swap get )
     duel?   ( versus current #u32 1 = )
     fixed?  ( pinned current #u32 1 = )
   }

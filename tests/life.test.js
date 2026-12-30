@@ -288,6 +288,24 @@ test("each demo's Brotli bars count its source files and compiled modules once",
   }
 });
 
+test("Prism stays under 32 KiB at Brotli 11, including the favicon and Wasm", () => {
+  const page = files.get("prism.html");
+  const assets = new Set(Array.from(page.source.matchAll(/(?:src|href)="\/(assets\/[^"]+)"/g), m => m[1]));
+  const bytes = data => brotliCompressSync(data, { params: { [z.BROTLI_PARAM_QUALITY]: 11 } }).byteLength;
+  let total = bytes(page.raw);
+  for (const path of assets) {
+    const file = files.get(path);
+    total += bytes(file.code ?? file.source);
+    for (const other of file.imports ?? []) assets.add(other);
+    for (const other of file.viteMetadata?.importedAssets ?? []) assets.add(other);
+  }
+  for (const ext of ["js", "css", "wasm", "svg"]) {
+    expect([...assets].some(path => path.endsWith("." + ext)), ext).toBe(true);
+  }
+  expect([...files.keys()].some(path => path.includes("modulepreload-polyfill"))).toBe(false);
+  expect(total).toBeLessThan(32 * 1024);
+});
+
 test("Prism boots without the source viewer or highlighter", () => {
   const page = files.get("prism.html").source;
   expect(page).not.toMatch(/class="sources"|id="sources"|\/sources\/|<!-- sources -->/);
@@ -328,7 +346,8 @@ test("Prism's standalone Wasm carries the Form programs, controls, shaders and s
   };
   const { exports } = new WebAssembly.Instance(module);
   for (const name of ["run", "dispatch", "turn", "resolve", "view", "events", "frame", "layout", "viewport",
-    "gamepad", "devices", "buttons", "menu", "panel", "settings", "link", "decimal", "volume", "room", "noise", "mixer", "transport", "sequence"]) {
+    "gamepad", "devices", "buttons", "menu", "panel", "settings", "link", "decimal", "volume", "room", "noise", "mixer", "transport", "sequence",
+    "series", "gesture", "intensity"]) {
     expect(exports[name], name).toBeTypeOf("function");
   }
   expect(WebAssembly.Module.customSections(module, "form.signature")).toHaveLength(1);
@@ -356,10 +375,11 @@ test("Prism's standalone Wasm carries the Form programs, controls, shaders and s
   expect(WebAssembly.Module.customSections(module, "prism.music")).toHaveLength(0);
   // Step through Five Colours as the scheduler does, including the loop boundary.
   const address = 8192;
-  const chord = step => {
+  const [parts] = new Uint32Array(exports.memory.buffer, address + 28, 1);
+  const chord = (step, level = 1, danger = false) => {
     const notes = [];
-    for (let part = 0; part < 7; part++) {
-      let [layers, pitches] = exports.sequence(0, 0, address, step, part);
+    for (let part = 0; part < parts; part++) {
+      let [layers, pitches] = exports.sequence(0, 0, address, step, part, level, +danger);
       while (layers) {
         notes.push([layers & 255, pitches & 255]);
         layers >>>= 8;
@@ -380,6 +400,11 @@ test("Prism's standalone Wasm carries the Form programs, controls, shaders and s
   expect(steps.filter(s => s.length)).toHaveLength(428);
   expect(steps.flat()).toHaveLength(2174);
   expect(steps.flat(2).every(id => id > 0)).toBe(true);
+  const added = (level, danger) => steps.reduce((sum, base, i) =>
+    sum + chord(16 + i, level, danger).length - base.length, 0);
+  expect([4, 8, 12].map(level => added(level, false))).toEqual([136, 351, 626]);
+  expect(added(1, true)).toBe(229);
+  expect(added(19, true)).toBe(626 + 229);
   const chunks = [...files.values()].filter(file => file.type === "chunk");
   expect(chunks.some(file => /wordAt\(|uniform Frame/.test(file.code))).toBe(false);
   expect([...files.keys()].some(path => path.startsWith("assets/prism-music-"))).toBe(false);
@@ -391,9 +416,9 @@ test("Prism dispatches both pads in one Wasm instance and preserves simultaneous
     new DataView(memory.buffer).setUint32(address, length, true);
     return new Uint32Array(memory.buffer, address + 8, length);
   }
-  const left = words(0, 112), right = words(1024, 112), rules = words(2560, 8);
+  const left = words(0, 112), right = words(1024, 112), rules = words(2560, 9);
   const send = (command, targets = 0, pads = 2) => dispatch(0, 1024, 2560, command, 0, targets, pads, 123);
-  rules.set([1, 1, 1, 5, 0, 0, 1, 42]);
+  rules.set([1, 1, 1, 5, 0, 1, 0, 1, 42]);
   send(7);
   expect(left[101]).toBe(42);
   expect(right).toEqual(left);
@@ -419,11 +444,11 @@ test("Prism dispatches both pads in one Wasm instance and preserves simultaneous
   expect(view(0, 0, 1024, skip).slice(14, 16)).toEqual([-1, -1]);
   expect(left[102]).toBe(2);
 
-  rules[7] = 0;
+  rules[8] = 0;
   send(7);
   expect(left[101]).toBe(0);
   expect(right).toEqual(left);
-  rules[6] = 0;
+  rules[7] = 0;
   send(7);
   expect(left[101]).toBe(123);
   expect(right).toEqual(left);

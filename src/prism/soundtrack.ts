@@ -13,6 +13,7 @@ type Note = {
 const waves = ["noise", "triangle", "square", "sawtooth"];
 const filters = ["none", "lowpass", "highpass", "bandpass"];
 const parts = ["kick", "snare", "hat", "bass", "pluck", "chord", "air"];
+const accents = ["hat", "bass", "pluck", "chord"];
 type Bar = Note[][][]; // sixteenth, voice, layer
 export type Soundtrack = { tick: number; swing: number; bars: Bar[]; effects: Bar };
 type Curves = { room: (...args: number[]) => number[]; noise: (...args: number[]) => number };
@@ -60,6 +61,7 @@ export async function soundtrack(wasm: BufferSource, read: (path: string) => str
     beats("sound"), beats("perform"), beats("plots"), beats("lyrics"));
   const notebook = (name: string) => [...setup, ...blocks(read("prism/" + name + ".stor"))];
   const music = notebook("music");
+  const overdub = [...music, ...blocks(read("prism/accents.stor"))];
   const { call } = createWorkspace(await createVM(wasm), beats("workspace"), setup, {});
   const frame = createReader(await createVM(wasm), stork, beats("score"));
   const vm = await createVM(wasm);
@@ -78,13 +80,13 @@ export async function soundtrack(wasm: BufferSource, read: (path: string) => str
   const bars: Bar[] = [];
 
   // Use Beats' own cue order so simultaneous attacks mix in the same order.
-  function bar({ steps, cues, master }: typeof score): Bar {
+  function bar({ steps, cues, master }: typeof score, order = parts): Bar {
     checkMaster(master, kernels);
     return steps.map((step, i) => {
-      const voices = Array.from({ length: parts.length }, (): Note[] => []);
+      const voices = Array.from({ length: order.length }, (): Note[] => []);
       let last = -1;
       step.forEach((patch, j) => {
-        const part = parts.indexOf(cues[i][j][0]);
+        const part = order.indexOf(cues[i][j][0]);
         if (part <= last) throw Error("Unexpected Prism voice or order");
         voices[part] = patch.map(layer => note(layer, master.noise.seconds));
         last = part;
@@ -98,7 +100,8 @@ export async function soundtrack(wasm: BufferSource, read: (path: string) => str
     if (score.steps.length !== 16 || score.clock.offsets.some((time, i) => ms(time) !== tick * i + swing * (i % 2))) {
       throw Error("Prism requires a regular swung sixteenth-note clock");
     }
-    bars.push(bar(score));
+    const extra = bar(compileBar(overdub, bars.length), accents);
+    bars.push(bar(score).map((step, i) => step.concat(extra[i])));
     if (!score.next) break;
     score = compileBar(music, score.next);
   }
@@ -136,9 +139,10 @@ export function encode({ tick, swing, bars, effects }: Soundtrack) {
   // Bar zero is addressed directly by the game. The transport loops over
   // bars 1..N. Each part selects its rhythm and melody independently.
   const arrangement = [effects, ...bars];
-  const words = [bars.length, tick, swing, 0, 0];
+  const voices = parts.length + accents.length;
+  const words = [bars.length, tick, swing, 0, 0, voices];
   const directory = words.length;
-  words.length += arrangement.length * parts.length;
+  words.length += arrangement.length * voices;
   const patterns = new Map<string, number>();
   function pattern(values: number[]) {
     const key = values.join();
@@ -149,12 +153,12 @@ export function encode({ tick, swing, bars, effects }: Soundtrack) {
     return patterns.get(key)!;
   }
 
-  for (const part of parts.keys()) {
+  for (let part = 0; part < voices; part++) {
     for (const [i, bar] of arrangement.entries()) {
       const rhythm = Array(16).fill(0), melody: number[] = [];
       bar.forEach((step, beat) => {
         const layers = step[part];
-        if (!layers.length) return;
+        if (!layers?.length) return;
         if (layers.length > 3) throw Error("Prism supports three layers per voice");
         let hit = melody.length << 24, pitches = 0;
         layers.forEach(({ shape, tone }, j) => {

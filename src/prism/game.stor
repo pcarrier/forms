@@ -165,11 +165,12 @@
     ] cond )
   difficult? ( removed fetch #u32 4 = swap spin get #u32 0 > | )
   award (
+    spin fetch bonus put
     points
     over removed get #u32 0 = [
       [ combo #u32 0 set ] dip
     ] [
-      over b2b get #u32 1 = over2 difficult? & [ #u32 3 * #u32 2 / ] when
+      over b2b get #u32 1 = over2 difficult? & [ [ bonus #u32 4 add ] dip #u32 3 * #u32 2 / ] when
       over combo get #u32 50 * +
       [ combo #u32 1 add dup difficult? >u32 b2b put ] dip
     ] if
@@ -239,6 +240,7 @@
   advance ( queue fetch piece put refill hold-used #u32 0 set )
   spawn-next ( advance reset-piece )
   settle (
+    command hard-drop = [ shock shock-ms set ghost fetch impact-cell put ] when
     stamp spinning mark collapse award
     [ [ removed fetch #u32 0 > ] [ counter ]
       [ pending fetch #u32 0 > ] [ raise-stack ]
@@ -266,9 +268,10 @@
       lock-clock #u32 0 set
       origin fetch over landing get = >u32 contact put
     ] dip ] when )
+  decay ( dup over2 swap get dup elapsed > [ elapsed - ] [ drop #u32 0 ] if set )
   gravity (
     clock elapsed add
-    burst fetch elapsed > [ burst fetch elapsed - burst put ] [ burst #u32 0 set ] if
+    burst decay shock decay
     clock fetch over period /% swap [ clock put ] dip descend drop
     origin fetch over landing get = [
       lock-clock elapsed add

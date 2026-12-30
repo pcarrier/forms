@@ -1,0 +1,21 @@
+#c "While dragging, advance the anchor by whole cells to keep sub-cell
+    movement. A vertical swipe fires once on release. A horizontal drag
+    never doubles as a tap or an accidental drop."
+{
+  magnitude ( dup #f64 0 < [ #f64 -1 * ] when )
+  across ( dx magnitude )
+  along ( dy magnitude )
+  distance ( cell #f64 1.25 * dup #f64 32 < [ drop #f64 32 ] when )
+  swipe ( along distance >= along across > & )
+  tap ( along #f64 10 < across #f64 10 < & )
+  cells ( across cell / #f64 0.3 + >u32 )
+  once ( #u32 1 #f64 0 )
+} enter
+[ [ release dragged ! & swipe & ] [ dy #f64 0 < [ hold ] [ hard-drop ] if once ]
+  [ cells #u32 0 > dragged across along > | & ] [
+    dx #f64 0 < [ left #f64 -1 ] [ right #f64 1 ] if
+    cells dup #u32 10 > [ drop #u32 10 ] when swap over >f64 * cell * ]
+  [ release dragged ! & tap & ] [ clockwise once ]
+  [ skip #u32 0 #f64 0 ]
+] cond
+leave

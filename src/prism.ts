@@ -1,10 +1,11 @@
 import url from "../wasm/prism.wasm?url";
+import { handling } from "./prism/handling";
 import { music } from "./prism/music";
 import { renderer } from "./prism/renderer";
 
 type Kernel = (...args: number[]) => number[];
 type Prism = Parameters<typeof music>[0] & Record<"gamepad" | "buttons" | "devices" | "dispatch" | "events" | "frame" |
-  "layout" | "viewport" | "view" | "menu" | "panel" | "settings" | "link" | "decimal" | "volume", Kernel>;
+  "series" | "gesture" | "intensity" | "layout" | "viewport" | "view" | "menu" | "panel" | "settings" | "link" | "decimal" | "volume", Kernel>;
 type Controls = {
   keys: Record<string, (number | null)[]>;
   commands: Record<string, number>;
@@ -20,6 +21,8 @@ const play = button("play"), deal = button("deal"), restart = button("restart"),
 const level = byId<HTMLSelectElement>("start-level"), seed = byId<HTMLInputElement>("seed");
 const message = byId("message"), jump = document.querySelector<HTMLElement>(".jump")!;
 const help = byId<HTMLDialogElement>("instructions"), dialog = byId<HTMLDialogElement>("challenge");
+const again = button("again"), countdown = byId("countdown"), series = byId("series");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const form = byId<HTMLFormElement>("pause-menu");
 
 function failed(error: unknown) {
@@ -50,7 +53,7 @@ async function start() {
   const rectangles = 2048, active = 2560, proposed = 2624, digits = 32768;
   const rects = new Float64Array(buffer, rectangles + 8, 32);
   new DataView(buffer).setUint32(rectangles, rects.length, true);
-  const rules = words(active, 8), draft = words(proposed, 9);
+  const rules = words(active, 9), draft = words(proposed, 10);
   const entropy = () => Math.random() * 2 ** 32;
   const unpad = (text: string) => text.replace(/^0+(?=\d)/, "");
   function decimal(text: string) {
@@ -70,6 +73,13 @@ async function start() {
   second.hidden = true;
   first.after(second);
 
+  const sliders = [...form.querySelectorAll<HTMLInputElement>(".timings input")];
+  const timings = sliders.map(slider => {
+    const saved = preference(slider.id);
+    if (saved && /^\d+$/.test(saved)) slider.value = saved;
+    return slider.valueAsNumber;
+  });
+  const heldKeys = handling(wasm.gamepad, cmd, words(2752, 4), () => timings, press);
   const boards = [first, second].map((root, index) => {
     const address = index * 1024, pad = address + 640;
     const state = words(address, 112), history = words(pad, 4);
@@ -101,7 +111,21 @@ async function start() {
       queue.style.setProperty("--next", String(rules[3]));
       preview.forEach((box, i) => box.hidden = i >= rules[3]);
     }
+    const bonus = root.querySelector<HTMLElement>(".bonus")!;
+    const wins = root.querySelector<HTMLElement>(".wins")!;
+    let float: Animation | undefined;
     function display(view: number[]) {
+      if (!view[3]) float?.cancel();
+      else if (view[23] >= 0) {
+        touch = undefined;
+        const flags = view[23], combo = view[24];
+        float?.cancel();
+        if (flags || combo > 1) {
+          bonus.textContent = [flags & 3 && "T-SPIN", flags & 4 && "BACK-TO-BACK",
+            combo > 1 && `COMBO ×${combo}`].filter(Boolean).join("\n");
+          float = bonus.animate({ opacity: [1, 1, 1, 0], translate: ["0", reduced.matches ? "0" : "0 -1.6em"] }, 950);
+        }
+      }
       stats.forEach((output, i) => {
         const text = String(view[6 + i] >>> 0).padStart(i ? 2 : 6, "0");
         if (output.value !== text) output.value = text;
@@ -112,19 +136,30 @@ async function start() {
     }
     function poll(device: Gamepad, mode: number, now: number) {
       const bits = device.buttons.reduce((n, b, i) => b.pressed ? n | 1 << i : n, 0);
-      const result = wasm.gamepad(0, 0, pad, mode, bits, device.axes[0], device.axes[1], now);
+      const result = wasm.gamepad(0, 0, pad, mode, bits, device.axes[0], device.axes[1], now, ...timings, 1);
       const mask = result.pop()!;
       history.set(result);
       return mask;
     }
-    return { address, history, frame, screen, resize, configure, display, poll };
+    return { address, wins, history, frame, screen, resize, configure, display, poll };
   });
   const [a, b] = boards;
   let mode = -1, pads = 0, players = 1, dirty = true, usingPad = false;
+  // Preview both themes using the spare components of the GPU rectangles.
+  // They live on this device, independent of the seed and match rules.
+  const themes = ["scene", "blocks"].map((name, i) => {
+    const group = form.elements.namedItem(name) as RadioNodeList;
+    group.value = preference(name) ?? "0";
+    return { name, group, slot: 3 + i * 4, saved: group.value };
+  });
+  function previewThemes() {
+    for (const { group, slot } of themes) a.screen[slot] = b.screen[slot] = +group.value;
+    dirty = true;
+  }
   function resize() {
     a.resize();
     if (!second.hidden) b.resize();
-    dirty = true;
+    previewThemes();
   }
   new ResizeObserver(resize).observe(main);
   resize();
@@ -164,19 +199,58 @@ async function start() {
     return { name, show };
   });
 
+  // A draw repeats the round. Restart abandons the series, while Start
+  // advances it or begins a rematch once either player has won.
+  let wins1 = 0, wins2 = 0, counting = 0;
+  let touch: { id: number; x: number; y: number; cell: number; dragged: boolean } | undefined;
+
+  function roundResult(winner: number, reset: boolean) {
+    let complete: number, goal: number;
+    [wins1, wins2, complete, goal] = wasm.series(0, 0, rules[5], wins1, wins2, winner, +reset);
+    [wins1, wins2].forEach((score, i) => {
+      boards[i].wins.textContent = "◆".repeat(score) + "◇".repeat(goal - score);
+      boards[i].wins.setAttribute("aria-label", `${score} of ${goal} wins`);
+    });
+    if (!winner) return;
+    again.querySelector("span")!.textContent = complete ? "Rematch" : "Next round";
+    again.querySelector("small")!.textContent = "Enter / Start";
+    message.querySelector("h2")!.textContent = labels.result[winner] +
+      (winner === 3 ? "" : complete ? " the series" : " the round");
+    message.querySelector(".result")!.textContent =
+      `Rounds ${wins1} – ${wins2} · Best of ${2 * goal - 1}\nP1 ${byId("score").textContent} · P2 ${byId("score-2").textContent}`;
+  }
+  function countIn(now: number) {
+    const digit = Math.min(3, Math.ceil((counting - now) / 1000));
+    if (digit <= 0) {
+      counting = 0;
+      countdown.hidden = true;
+      heldKeys.reset();
+    } else if (countdown.textContent !== String(digit)) countdown.textContent = String(digit);
+  }
+
   // One dispatch applies both inputs and resolves simultaneous locks in Wasm.
   let published = 1, cancelCommand = cmd.cancel;
   function send(command: number, value = 0, targets = 0, dealSeed = entropy()) {
+    if (counting && (command <= cmd["hard-drop"] || command === cmd.hold || command === cmd.counterclockwise)) return;
     const [left, right, winner] = wasm.dispatch(a.address, b.address, active, command, value, targets, pads, dealSeed);
     const view = wasm.view(0, 0, a.address, left);
     const other = players === 2 ? wasm.view(0, 0, b.address, right) : undefined;
     if (!view[0] && !other?.[0]) return;
+    if (command === cmd.restart) touch = undefined;
     a.display(view);
     if (other) b.display(other);
     dirty = true;
     const [open, close, publish, persist, cancel] = wasm.events(0, 0, active, a.address, command, mode, published, +dialog.open);
     const [, status, ready, playing, , ended, , , , initial, target, lower, higher] = view;
+    const previous = mode;
     if (mode !== status) {
+      if (!playing || players === 2) {
+        touch = undefined;
+        heldKeys.reset();
+      }
+      counting = players === 2 && playing ? Math.floor(performance.now()) + 3000 : 0;
+      countdown.hidden = !counting;
+      if (counting) countdown.textContent = "3";
       mode = status;
       level.disabled = !ready;
       play.querySelector("span")!.textContent = labels.play[mode];
@@ -185,7 +259,13 @@ async function start() {
       message.querySelector("h2")!.textContent = labels.result[winner];
       const result = message.querySelector<HTMLElement>(".result")!;
       result.hidden = !winner;
-      if (winner) result.textContent = `P1 ${byId("score").textContent} · P2 ${byId("score-2").textContent}`;
+      if (ended && !winner) {
+        again.querySelector("span")!.textContent = "Restart";
+        again.querySelector("small")!.textContent = "R / Back";
+      }
+    }
+    if (players === 2 && (winner || command === cmd.restart || playing && previous === 3)) {
+      roundResult(winner, command === cmd.restart);
     }
     published = initial;
     level.value = String(initial);
@@ -208,6 +288,10 @@ async function start() {
       if (persist) preference(name, on ? "on" : "off");
       return show(on);
     });
+    if (playing) {
+      const [speed, danger] = wasm.intensity(0, 0, a.address, b.address, players - 1);
+      sound.intensity(speed, !!danger);
+    }
     sound.play(playing * song, playing * sfx);
     for (const event of [view, other]) if (event && event[14] >= 0) sound.land(event[14], event[15]);
   }
@@ -245,8 +329,9 @@ async function start() {
     const hash = new URLSearchParams(location.hash.slice(1));
     read(rules, saved);
     read(draft, hash);
-    draft.set(decimal(hash.get("seed") ?? ""), 6);
-    draft[8] = decimal(hash.get("level") ?? "")[1];
+    if (!hash.has("best") && !hash.has("seed")) draft[5] = rules[5];
+    draft.set(decimal(hash.get("seed") ?? ""), 7);
+    draft[9] = decimal(hash.get("level") ?? "")[1];
     commit(cmd["load-match"]);
   }
   function commit(action: number) {
@@ -258,7 +343,12 @@ async function start() {
     send(command, 0, 0, selected);
     if (start) send(cmd["select-level"], start);
     if (action === cmd["load-match"]) return;
-    const bar = fields[5][2][rules[5]];
+    for (const theme of themes) preference(theme.name, theme.saved = theme.group.value);
+    sliders.forEach((slider, i) => {
+      if (timings[i] !== slider.valueAsNumber) preference(slider.id, slider.value);
+      timings[i] = slider.valueAsNumber;
+    });
+    const bar = fields[6][2][rules[6]];
     if (bar !== saved.get("keybar")) preference("keybar", bar);
     if (save) {
       saved = params(active, cmd["save-rules"]);
@@ -281,6 +371,7 @@ async function start() {
         else byId("pad-prompt").after(play);
       }
       play.hidden = !!waiting;
+      again.disabled = !!waiting;
       byId("pad-prompt").hidden = !waiting;
       a.configure(device1);
       b.configure(device2);
@@ -289,19 +380,27 @@ async function start() {
       keyBar.hidden = !!hideKeys;
       resize();
     }
+    series.hidden = !draft[0];
+    jump.hidden = !!hideLevel || !series.hidden;
     if (opening) {
+      heldKeys.reset();
+      sliders.forEach((slider, i) => slider.valueAsNumber = timings[i]);
       fields.forEach(([name, , items], i) => (form.elements.namedItem(name) as RadioNodeList).value = items[rules[i]]);
       seed.value = showSeed ? seed.defaultValue : "";
       seed.placeholder = seed.defaultValue;
       byId("options-title").textContent = labels.title[paused];
       button("apply").textContent = labels.apply[paused];
       restart.hidden = !paused;
-      jump.hidden = !!hideLevel;
       button("random").hidden = seed.readOnly = !!locked;
       dialog.showModal();
       (paused && !jump.hidden ? jump : form.querySelector<HTMLInputElement>(":checked")!).focus();
     }
     if (dialog.open) {
+      for (const slider of sliders) {
+        const label = slider.value + " ms";
+        slider.nextElementSibling!.textContent = label;
+        slider.setAttribute("aria-valuetext", label);
+      }
       button("apply").disabled = !!disabled;
       copy.disabled = !!invalid;
       copy.textContent = "Copy link";
@@ -311,21 +410,25 @@ async function start() {
       byId("seed-hint").textContent = labels.seed[hint];
       seed.setCustomValidity(labels.invalid[invalid]);
     }
-    deal.classList.toggle("fixed", !!rules[6]);
+    deal.classList.toggle("fixed", !!rules[7]);
   }
   let originalLevel = 1;
   function openMenu() {
+    touch = undefined;
     originalLevel = Number(level.value);
     draft.set(rules);
     project(false, true);
   }
   function closeMenu() {
     dialog.close();
+    for (const { group, saved } of themes) group.value = saved;
+    previewThemes();
     send(cancelCommand, originalLevel);
   }
   function edit() {
+    previewThemes();
     read(draft, new FormData(form));
-    draft.set(decimal(seed.value), 6);
+    draft.set(decimal(seed.value), 7);
     project();
   }
   form.oninput = edit;
@@ -348,7 +451,7 @@ async function start() {
   const available = () => visible && !document.hidden && !help.open;
   function press(key: number, targets = 0) {
     if (!dialog.open) return send(key, 0, targets);
-    const rows = [...form.querySelectorAll<HTMLElement>('input[type="range"], .jump:not([hidden]), :checked')];
+    const rows = [...form.querySelectorAll<HTMLElement>('input[type="range"], .jump:not([hidden]), :checked')].filter(row => !row.closest('[hidden]'));
     const row = rows.find(item => item === document.activeElement) ?? (jump.hidden ? rows[0] : jump);
     const choices = row instanceof HTMLInputElement && row.name
       ? [...form.querySelectorAll<HTMLInputElement>(`[name="${row.name}"]`)] : [];
@@ -371,14 +474,43 @@ async function start() {
   const caps = new Map<number, HTMLButtonElement>();
   for (const element of document.querySelectorAll<HTMLButtonElement>("[data-command]")) {
     const command = cmd[element.dataset.command!];
-    if (element.closest(".keys")) caps.set(command, element);
-    element.onclick = () => { element.blur(); send(command); };
+    if (element.closest(".keys")) {
+      caps.set(command, element);
+      if (heldKeys.bind(element, command)) continue;
+    }
+    element.onclick = () => { element.blur(); send(element === again && players === 2 ? cmd.toggle : command); };
   }
   function controller(active: boolean) {
     if (usingPad === active) return;
     usingPad = active;
     project();
   }
+  // Track one finger on the Solo board. Pointer capture keeps a drag
+  // continuous at the edges without intercepting the menu or key bar.
+  const well = byId("board");
+  well.onpointerdown = event => {
+    if (players !== 1 || mode > 1 || event.pointerType === "mouse" || !event.isPrimary || !available()) return;
+    controller(false);
+    const cell = a.screen[6] * main.clientWidth / a.screen[0];
+    if (!(cell > 0)) return;
+    well.setPointerCapture(event.pointerId);
+    touch = { id: event.pointerId, x: event.clientX, y: event.clientY, cell, dragged: false };
+  };
+  well.onpointermove = well.onpointerup = event => {
+    if (!touch || event.pointerId !== touch.id) return;
+    const release = event.type === "pointerup";
+    const [command, steps, offset] = wasm.gesture(0, 0, event.clientX - touch.x, event.clientY - touch.y,
+      touch.cell, +touch.dragged, +release);
+    if (offset) {
+      touch.x += offset;
+      touch.dragged = true;
+    }
+    if (release) touch = undefined;
+    for (let i = 0; i < steps; i++) send(command);
+  };
+  well.onpointercancel = well.onlostpointercapture = event => {
+    if (event.pointerId === touch?.id) touch = undefined;
+  };
   main.addEventListener("click", event => { if (event.isTrusted) controller(false); });
   window.onkeydown = event => {
     controller(false);
@@ -390,11 +522,18 @@ async function start() {
     if (command == null || (!shortcuts.includes(command) && focus?.closest("header, button"))) return;
     event.preventDefault();
     if (!command) return;
-    press(command);
+    if (dialog.open || !heldKeys.key(event, command)) press(command);
     if (!dialog.open) caps.get(command)?.classList.add("pressed");
   };
-  window.onkeyup = event => caps.get(keys[event.code]?.[0] ?? 0)?.classList.remove("pressed");
-  function reset() { for (const board of boards) board.history.fill(0); }
+  window.onkeyup = event => {
+    heldKeys.release(event.code);
+    caps.get(keys[event.code]?.[0] ?? 0)?.classList.remove("pressed");
+  };
+  function reset() {
+    touch = undefined;
+    heldKeys.reset();
+    for (const board of boards) board.history.fill(0);
+  }
   function pause() {
     send(cmd.suspend);
     reset();
@@ -411,7 +550,7 @@ async function start() {
   load();
   window.addEventListener("hashchange", () => {
     const hash = new URLSearchParams(location.hash.slice(1));
-    if (rules[6] || hash.has("seed") || !!rules[0] !== (hash.get("players") === "2")) load();
+    if (rules[7] || hash.has("seed") || rules[0] || hash.get("players") === "2") load();
   });
   // Read both before a toggle writes them back. Older saves have a single switch.
   const song = preference("music"), effects = preference("sfx") ?? song;
@@ -432,6 +571,7 @@ async function start() {
       project(true);
       if (suspend) send(cmd.suspend);
     }
+    if (!dialog.open && !counting) heldKeys.frame(time);
     if (!pads) return;
     const left = a.poll(devices[0], polling, time);
     const right = two ? b.poll(devices[1], polling, time) : 0;
@@ -446,10 +586,10 @@ async function start() {
     }
   }
 
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let previous = 0, rendered = 0;
   function animate(now: number) {
     const time = Math.round(now);
+    if (counting) countIn(time);
     poll(time);
     const [elapsed, paint, seconds] = wasm.frame(0, 0, mode, time, previous, rendered, +dirty, +reduced.matches);
     if (visible && paint) {

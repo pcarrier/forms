@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { createCompiler, instantiate } from "../compiler/index.mjs";
 import { prismProgram } from "../src/prism/build.mjs";
+import { handling } from "../src/prism/handling";
 
 const compile = createCompiler(readFileSync("wasm/compiler.wasm"));
 const { source, signature } = prismProgram("gamepad");
@@ -9,11 +10,11 @@ const { bytes, resultKind } = compile(source, signature);
 const gamepad = instantiate(bytes, signature, resultKind);
 const ready = 0, playing = 1, paused = 2, ended = 3;
 
-function poller() {
+function poller(das = 250, arr = 80, soft = 80) {
   const history = new Uint32Array(4);
   return ({ mode = playing, buttons = [], x = 0, y = 0, now = 0 } = {}) => {
     const mask = buttons.reduce((bits, i) => bits | 1 << i, 0);
-    const result = gamepad.prepare({ history, mode, buttons: mask, x, y, now }).run();
+    const result = gamepad.prepare({ history, mode, buttons: mask, x, y, now, das, arr, soft, repeating: true }).run();
     const commands = result.pop();
     history.set(result);
     return commands;
@@ -130,4 +131,93 @@ test("the repeat deadline can cross the U32 clock wrap", () => {
   expect(poll({ x: 1, now: 0xffffffff })).toBe(0);
   expect(poll({ x: 1, now: 149 })).toBe(0);
   expect(poll({ x: 1, now: 150 })).toBe(1 << 2);
+});
+
+test("custom repeats stay on time across late frames without a burst after a stall", () => {
+  const poll = poller(120, 50, 30);
+  const move = now => poll({ x: -1, buttons: [13], now });
+  const left = 1 << 1, soft = 1 << 4;
+  expect(move(0)).toBe(left | soft);
+  expect(move(119)).toBe(0);
+  expect(move(127)).toBe(left | soft);
+  expect(move(149)).toBe(0);
+  expect(move(150)).toBe(soft);
+  expect(move(170)).toBe(left);
+  expect(move(399)).toBe(left | soft);
+  expect(move(400)).toBe(0);
+  expect(move(420)).toBe(left | soft);
+});
+
+test("zero initial delay repeats on the next poll and a reversal starts fresh", () => {
+  const poll = poller(0, 10, 20);
+  expect(poll({ x: 1, now: 100 })).toBe(1 << 2);
+  expect(poll({ x: 1, now: 116 })).toBe(1 << 2);
+  expect(poll({ x: 1, now: 119 })).toBe(0);
+  expect(poll({ x: -1, now: 119 })).toBe(1 << 1);
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+function virtual(das = 100) {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  const { memory, run } = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
+  const address = 96;
+  const history = new Uint32Array(memory.buffer, address + 8, 4);
+  new Uint32Array(memory.buffer)[address / 4] = history.length;
+  const cmd = { left: 1, right: 2, "soft-drop": 4 };
+  const pressed = [];
+  const held = handling(run, cmd, history, () => [das, 50, 20], command => pressed.push(command));
+  return { held, pressed, clock };
+}
+
+test("zero delay waits for a frame before repeating, even across a second press and release", () => {
+  const { held, pressed } = virtual(0);
+  held.key({ code: "KeyJ" }, 1);
+  held.key({ code: "KeyL" }, 4);
+  held.release("KeyJ");
+  expect(pressed).toEqual([1, 4]);
+  held.frame(16);
+  expect(pressed).toEqual([1, 4, 4]);
+});
+
+test("keyboard and key bar share independent repeat clocks and ignore OS repeat", () => {
+  const { held, pressed, clock } = virtual();
+  const cap = { setPointerCapture: vi.fn() };
+  expect(held.bind(cap, 4)).toBe(true);
+  expect(held.bind({}, 5)).toBe(false);
+  expect(held.key({ code: "KeyJ" }, 1)).toBe(true);
+  expect(held.key({ code: "KeyF" }, 3)).toBe(false);
+  clock.mockReturnValue(30);
+  cap.onpointerdown({ button: 0, pointerId: 7, preventDefault() {} });
+  expect(cap.setPointerCapture).toHaveBeenCalledWith(7);
+  held.key({ code: "KeyJ", repeat: true }, 1);
+  held.frame(99);
+  expect(pressed).toEqual([1, 4]);
+  held.frame(100);
+  held.frame(130);
+  held.frame(150);
+  expect(pressed).toEqual([1, 4, 1, 4, 1, 4]);
+  clock.mockReturnValue(160);
+  cap.onpointercancel({ pointerId: 7 });
+  held.frame(200);
+  expect(pressed).toEqual([1, 4, 1, 4, 1, 4, 1]);
+  held.reset();
+  held.key({ code: "KeyJ", repeat: true }, 1);
+  held.frame(500);
+  expect(pressed).toHaveLength(7);
+});
+
+test("releasing one of two pointers keeps the other held and click never double-fires", () => {
+  const { held, pressed } = virtual();
+  const cap = { setPointerCapture() {} };
+  held.bind(cap, 2);
+  for (const pointerId of [1, 2]) cap.onpointerdown({ button: 0, pointerId, preventDefault() {} });
+  cap.onpointerup({ pointerId: 1 });
+  cap.onclick({ detail: 1 });
+  held.frame(150);
+  expect(pressed).toEqual([2, 2]);
+  cap.onlostpointercapture({ pointerId: 2 });
+  held.frame(500);
+  cap.onclick({ detail: 0 });
+  expect(pressed).toEqual([2, 2, 2]);
 });

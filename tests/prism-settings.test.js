@@ -43,9 +43,9 @@ function board(mode) {
   return state;
 }
 
-function rules({ duel = 0, ghost = 1, hold = 1, preview = 5, pieces = 0, keybar = 0, seed } = {}) {
+function rules({ duel = 0, ghost = 1, hold = 1, preview = 5, pieces = 0, best = 1, keybar = 0, seed } = {}) {
   const kind = seed === undefined ? 0 : seed === null ? 2 : 1;
-  return [duel, ghost, hold, preview, pieces, keybar, kind, seed ?? 0];
+  return [duel, ghost, hold, preview, pieces, best, keybar, kind, seed ?? 0];
 }
 function commit(action, current, draft, mode = ready, level = 0) {
   return settings(rules(current), [...rules(draft), level], board(mode), action, entropy);
@@ -127,13 +127,13 @@ test("addresses, shared deals and saved options have distinct scopes", () => {
   const match = board(ready);
   match[109] = 4;
   const draft = { duel: 1, ghost: 0, preview: 2, pieces: 1, keybar: 1 };
-  expect(link(rules(draft), match, address)).toEqual([false, dealSeed, 4, 1, -1, -1, -1, -1]);
-  expect(link(rules(draft), match, share)).toEqual([true, dealSeed, 4, 1, 0, 1, 2, 1]);
+  expect(link(rules(draft), match, address)).toEqual([false, dealSeed, 4, 1, -1, -1, -1, -1, 1]);
+  expect(link(rules(draft), match, share)).toEqual([true, dealSeed, 4, 1, 0, 1, 2, 1, 1]);
   for (const seed of [0, 0xffff_ffff]) {
     const fixed = rules({ ...draft, seed });
-    expect(link(fixed, match, address)).toEqual([true, seed, 4, 1, 0, 1, 2, 1]);
+    expect(link(fixed, match, address)).toEqual([true, seed, 4, 1, 0, 1, 2, 1, 1]);
     expect(link(fixed, match, share)).toEqual(link(fixed, match, address));
-    expect(link(fixed, match, save)).toEqual([false, seed, 4, -1, 0, 1, 2, 1]);
+    expect(link(fixed, match, save)).toEqual([false, seed, 4, -1, 0, 1, 2, 1, 1]);
   }
 });
 
@@ -154,4 +154,15 @@ test("opening, dismissing and resuming a game respect its mode and live audio se
   for (const command of [music, sfx]) {
     expect(update(paused, command, paused, true)).toEqual([false, false, false, true, cancel]);
   }
+});
+
+test("series length travels with Versus links and changes only between matches", () => {
+  const match = board(ready), duel = { duel: 1 }, five = { ...duel, best: 2 };
+  expect(link(rules(five), match, share).at(-1)).toBe(2);
+  expect(link(rules(five), match, address).at(-1)).toBe(2);
+  expect(link(rules({ best: 2 }), match, share).at(-1)).toBe(-1);
+  expect(commit(apply, duel, five)).toEqual([...rules(five), restart, dealSeed, 0, true]);
+  expect(commit(apply, duel, five, paused)).toEqual([...rules(duel), toggle, entropy, 0, false]);
+  expect(commit(restart, duel, five, paused)).toEqual([...rules(five), restart, dealSeed, 0, true]);
+  expect(project(duel, { draft: five, mode: paused, pads: 1 })[9]).toBe(true);
 });
