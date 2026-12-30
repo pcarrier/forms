@@ -50,21 +50,30 @@ export function prismProgram(name) {
   return { source, signature: signatures[name] };
 }
 
-// Allocate short names once across both languages and both GLSL stages.
-// Keep entry points, builtins, swizzles and already-used names intact.
+// Use the combined WGSL stages to name locals consistently in both languages.
+// Locals in disjoint scopes can share a letter. Reserve existing short names.
 function shaders(...stages) {
   const text = stages.join("\n");
-  const taken = new Set(text.match(/\w+/g));
+  const uses = new Map(), conflicts = new Map(), scopes = [[]];
+  for (const word of text.match(/\w+/g)) uses.set(word, (uses.get(word) ?? 0) + 1);
+  for (const [, name, brace] of stages[0].matchAll(/\b(?:var|let) (\w\w+)|([{}])/g)) {
+    if (brace === "{") scopes.push([]);
+    else if (brace === "}") scopes.pop();
+    else if (!text.includes("fn " + name + "(")) {
+      if (!conflicts.has(name)) conflicts.set(name, new Set());
+      for (const other of scopes.flat()) {
+        conflicts.get(name).add(other);
+        conflicts.get(other).add(name);
+      }
+      scopes.at(-1).push(name);
+    }
+  }
+  const letters = [..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"].filter(c => !uses.has(c));
   const names = new Map();
-  let next = 0;
-  for (const [, name] of text.matchAll(/\b(?:var|let|float|int|uint|vec[234])\s+(\w\w+)(?=\s*[=;:])/g)) {
-    if (names.has(name)) continue;
-    let alias;
-    do {
-      alias = String.fromCharCode(97 + next % 26) + (next < 26 ? "" : Math.floor(next / 26));
-      next++;
-    } while (taken.has(alias));
-    names.set(name, alias);
+  for (const name of [...conflicts.keys()].sort((a, b) => uses.get(b) - uses.get(a))) {
+    const busy = new Set([...conflicts.get(name)].map(other => names.get(other)));
+    const alias = letters.find(c => !busy.has(c));
+    if (alias) names.set(name, alias);
   }
 
   return stages.map(stage => Buffer.from(stage

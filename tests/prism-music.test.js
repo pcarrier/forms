@@ -19,6 +19,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const hit = (...pitches) => [
+  pitches.map(hz => ({ shape: [2, 0, 0, 0, 0, 0, 0.1, 5, 0, 250, 0, 0, 0], tone: [hz, 0] })),
+  [], [], [], [], [], [],
+];
+
+test("the packed score preserves silence, layer order and the full range of hit IDs", () => {
+  const { memory, run } = new WebAssembly.Instance(sequence).exports;
+  const chord = hit(1, 2, 3);
+  const bars = Array.from({ length: 16 }, (_, bar) => Array.from({ length: 16 }, (_, step) => {
+    const note = 16 * bar + step;
+    return note === 0 ? hit() : note === 255 ? chord : hit(note);
+  }));
+  const score = () => encode({ tick: 100, swing: 0, effects: Array.from({ length: 6 }, () => hit()), bars });
+  new Uint8Array(memory.buffer, 8192).set(score());
+  const at = step => run(0, 0, 8192, 16 + step, 0, 1, 0);
+  expect(at(0)).toEqual([0, 0]);
+  for (let i = 1; i < 255; i++) expect(at(i)).toEqual([1, i]);
+  expect(at(255)).toEqual([0x010101, 0x030201]);
+  bars[0][0] = hit(2, 1);
+  expect(score).toThrow("Prism score bank full");
+});
+
 function setup() {
   vi.useFakeTimers();
   const makeGain = () => ({
@@ -57,10 +79,6 @@ function setup() {
   vi.stubGlobal("GainNode", Gain);
   vi.stubGlobal("WaveShaperNode", Node);
   vi.stubGlobal("ConvolverNode", Node);
-  const hit = (...pitches) => [
-    pitches.map(hz => ({ shape: [2, 0, 0, 0, 0, 0, 0.1, 5, 0, 250, 0, 0, 0], tone: [hz, 0] })),
-    [], [], [], [], [], [],
-  ];
   // Give each optional part a distinct pitch to identify scheduled layers.
   const songStep = (_, i) => [...hit(1 + i % 4), ...[12, 88, 8, 4].map(hz => hit(hz)[0])];
   const bytes = encode({

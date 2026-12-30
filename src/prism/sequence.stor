@@ -1,10 +1,11 @@
-#c "A voice selects a rhythm (low half) and a melody (high half) for
-    each bar. The high byte of a hit counts earlier attacks in the bar.
-    Return the three layers and their pitches, low byte first."
+#c "Each voice picks a pattern per bar, then a hit per sixteenth.
+    Both IDs are packed four to a word, low byte first."
 {
   fetch ( score swap get )
+  byte ( dup #u32 4 / fetch swap #u32 4 % #u32 8 * >> #u32 255 & )
   bars ( #u32 0 fetch #u32 1 + )
-  phrase ( part bars * step #u32 16 / + #u32 6 + fetch )
+  phrase ( part bars * step #u32 16 / + #u32 6 fetch + byte )
+  hit ( phrase #u32 16 * step #u32 16 % + #u32 7 fetch + byte )
   #c "The seven original parts always play. The second pass is in
       Beats order: shaker, warning bass, arpeggio and offbeat chords."
   audible (
@@ -16,12 +17,7 @@
     ] cond )
 } enter
 audible [
-  phrase dup #u32 65535 & step #u32 16 % + fetch
-  dup #u32 0 = [
-    swap drop #u32 0
-  ] [
-    swap #u32 16 >> over #u32 24 >> + fetch
-    [ #u32 16777215 & ] dip
-  ] if
+  #c "Each hit holds up to three layers and their pitches. Hit zero is silent."
+  hit #u32 2 * #u32 8 + dup fetch swap #u32 1 + fetch
 ] [ #u32 0 #u32 0 ] if
 leave

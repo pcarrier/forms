@@ -288,10 +288,11 @@ test("each demo's Brotli bars count its source files and compiled modules once",
   }
 });
 
-test("Prism stays under 32 KiB at Brotli 11, including the favicon and Wasm", () => {
+test("Prism transfers under 32 KiB at Brotli 11, including the favicon and Wasm", () => {
   const page = files.get("prism.html");
   const assets = new Set(Array.from(page.source.matchAll(/(?:src|href)="\/(assets\/[^"]+)"/g), m => m[1]));
-  const bytes = data => brotliCompressSync(data, { params: { [z.BROTLI_PARAM_QUALITY]: 11 } }).byteLength;
+  // Match Chromium's cold-load transferSize, which adds 300 bytes per response.
+  const bytes = data => 300 + brotliCompressSync(data, { params: { [z.BROTLI_PARAM_QUALITY]: 11 } }).byteLength;
   let total = bytes(page.raw);
   for (const path of assets) {
     const file = files.get(path);

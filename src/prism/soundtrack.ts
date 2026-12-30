@@ -123,8 +123,8 @@ function bank() {
   function add(row: number[]) {
     const key = row.join();
     if (!ids.has(key)) {
-      if (rows.length === 255) throw Error("Prism instrument bank full");
-      ids.set(key, rows.push(row)); // 0 is silent
+      if (rows.length === 255) throw Error("Prism score bank full");
+      ids.set(key, rows.push(row)); // One-byte IDs, zero reserved for silence.
     }
     return ids.get(key)!;
   }
@@ -135,53 +135,46 @@ export function encode({ tick, swing, bars, effects }: Soundtrack) {
   if (effects.length !== 6 || !bars.length || !Number.isInteger(tick) || tick <= Math.abs(swing)) {
     throw Error("Invalid Prism clock or effects");
   }
-  const instruments = bank(), tunings = bank();
+  const instruments = bank(), tunings = bank(), hits = bank(), patterns = bank();
   // Bar zero is addressed directly by the game. The transport loops over
-  // bars 1..N. Each part selects its rhythm and melody independently.
+  // bars 1..N. Each part selects a pattern of sixteen one-byte hit IDs.
   const arrangement = [effects, ...bars];
   const voices = parts.length + accents.length;
-  const words = [bars.length, tick, swing, 0, 0, voices];
-  const directory = words.length;
-  words.length += arrangement.length * voices;
-  const patterns = new Map<string, number>();
-  function pattern(values: number[]) {
-    const key = values.join();
-    if (!patterns.has(key)) {
-      patterns.set(key, words.length);
-      words.push(...values);
-    }
-    return patterns.get(key)!;
-  }
-
+  const order: number[] = [];
   for (let part = 0; part < voices; part++) {
-    for (const [i, bar] of arrangement.entries()) {
-      const rhythm = Array(16).fill(0), melody: number[] = [];
+    for (const bar of arrangement) {
+      const pattern = Array(16).fill(0);
       bar.forEach((step, beat) => {
         const layers = step[part];
         if (!layers?.length) return;
         if (layers.length > 3) throw Error("Prism supports three layers per voice");
-        let hit = melody.length << 24, pitches = 0;
+        let hit = 0, pitches = 0;
         layers.forEach(({ shape, tone }, j) => {
           hit |= instruments.add(shape) << (8 * j);
           pitches |= tunings.add(tone) << (8 * j);
         });
-        rhythm[beat] = hit;
-        melody.push(pitches);
+        pattern[beat] = hits.add([hit, pitches]);
       });
-      words[directory + part * arrangement.length + i] = pattern(rhythm) | (pattern(melody) << 16);
+      order.push(patterns.add(pattern));
     }
   }
 
-  // A Form u32[] followed by the two Web Audio banks. Addresses are byte
-  // offsets within this segment, biased for the one-based layer indices.
-  const shapes = 8 + 4 * words.length, tones = shapes + instruments.rows.length * 52;
-  words[3] = shapes - 52;
-  words[4] = tones - 8;
+  // The Form vector starts with an eight-word header, then two words per
+  // hit (including silent hit zero). Its last two tables use byte offsets
+  // from the start of the vector's contents, after the length and padding.
+  const directory = 32 + 8 * (1 + hits.rows.length);
+  const phrases = directory + order.length;
+  const length = Math.ceil((phrases + patterns.rows.length * 16) / 4);
+  const shapes = 8 + 4 * length, tones = shapes + instruments.rows.length * 52;
+  const header = [bars.length, tick, swing, shapes - 52, tones - 8, voices, directory, phrases - 16];
   const data = new Uint8Array(tones + tunings.rows.length * 8);
   if (data.length > 24576) throw Error("Prism score exceeds the 24 KiB music region");
   const view = new DataView(data.buffer);
-  view.setUint32(0, words.length, true);
+  view.setUint32(0, length, true);
+  const words = [...header, 0, 0, ...hits.rows.flat()];
   words.forEach((word, i) => view.setUint32(8 + i * 4, word, true));
+  data.set(order, 8 + directory);
+  data.set(patterns.rows.flat(), 8 + phrases);
   instruments.rows.flat().forEach((value, i) => view.setFloat32(shapes + 4 * i, value, true));
   tunings.rows.forEach(([pitch, bend], i) => {
     const pos = tones + i * 8;

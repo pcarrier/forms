@@ -99,23 +99,37 @@ export function bundleFunctions(main, functions, sections, { bindings, data = []
     modules.set(name, shareMemory(bytes, name));
   }
   const linked = binaryen.readBinary(merge(modules));
+  // These are process-wide settings. Other pages use the same Binaryen instance.
+  const shrink = binaryen.getShrinkLevel();
+  const generateStack = binaryen.getGenerateStackIR();
+  const optimizeStack = binaryen.getOptimizeStackIR();
   try {
     linked.setFeatures(features);
+    if (data.length && linked.getNumDataSegments()) throw Error("The entry point has static data");
+    // Inline first, then shrink the linked code and its stack operations.
+    linked.optimize();
+    if (bindings) {
+      binaryen.setShrinkLevel(2);
+      linked.optimize();
+      linked.optimize();
+      binaryen.setGenerateStackIR(true);
+      binaryen.setOptimizeStackIR(true);
+    }
+    // Attach the tables after Binaryen's memory packing pass. Splitting
+    // zero-filled runs into many segments adds offsets that compress poorly.
     if (data.length) {
-      // Only typed functions with an empty initial memory take static data.
-      if (linked.getNumDataSegments()) throw Error("The entry point has static data");
       const { initial, max } = linked.getMemoryInfo();
       const name = binaryen.getExportInfo(linked.getExport("memory")).value;
       linked.setMemory(initial, max ?? -1, null, data.map(({ offset, bytes }) =>
         ({ offset: linked.i32.const(offset), data: bytes })), false, false, name);
     }
-    // Linking the native bindings exposes more dead code after inlining.
-    linked.optimize();
-    if (bindings) linked.optimize();
     for (const [name, data] of Object.entries(sections)) linked.addCustomSection(name, data);
     if (!linked.validate()) throw Error("Invalid linked functions");
     return linked.emitBinary();
   } finally {
+    binaryen.setShrinkLevel(shrink);
+    binaryen.setGenerateStackIR(generateStack);
+    binaryen.setOptimizeStackIR(optimizeStack);
     linked.dispose();
   }
 }
