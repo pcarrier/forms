@@ -7,7 +7,7 @@ const compile = createCompiler(readFileSync("wasm/compiler.wasm"));
 const { source, signature } = prismProgram("gamepad");
 const { bytes, resultKind } = compile(source, signature);
 const gamepad = instantiate(bytes, signature, resultKind);
-const ready = 0, playing = 1, paused = 2;
+const ready = 0, playing = 1, paused = 2, ended = 3;
 
 function poller() {
   const history = new Uint32Array(4);
@@ -34,6 +34,17 @@ test("face buttons, shoulders, triggers, Back and Start fire once per press", ()
   expect(poll({ buttons: [0, 5, 6, 7] })).toBe((1 << 3) | (1 << 10));
   expect(poll({ buttons: [6, 7, 12] })).toBe(1 << 5);
   expect(poll({ buttons: [6, 7] })).toBe(0);
+});
+
+test("L3 opens options once before play and leaves Start unchanged", () => {
+  const poll = poller();
+  expect(poll({ mode: ready, buttons: [10] })).toBe(1 << 19);
+  expect(poll({ mode: ready, buttons: [10] })).toBe(0);
+  expect(poll({ mode: ready, buttons: [9] })).toBe(1 << 6);
+  for (const mode of [playing, paused, ended]) {
+    poll({ mode });
+    expect(poll({ mode, buttons: [10] })).toBe(0);
+  }
 });
 
 test("A opens options once while paused and RB keeps its rotation binding", () => {

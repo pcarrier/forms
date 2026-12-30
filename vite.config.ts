@@ -36,6 +36,7 @@ type SourcePage = {
   main: SourceGroups;
   runtime: SourceGroups;
   wasm: string[];
+  storInWasm?: boolean;
   build: SourceGroups;
 };
 
@@ -70,8 +71,9 @@ function sourceChart(label: string, files: string[], modules: string[] = []) {
   return { total, html };
 }
 
-function sourceSizes({ main, runtime, wasm }: SourcePage) {
-  const charts = [sourceChart("Page", groupFiles(main)), sourceChart("Runtime", groupFiles(runtime), wasm)];
+function sourceSizes({ main, runtime, wasm, storInWasm }: SourcePage) {
+  const page = groupFiles(main).filter(file => !storInWasm || !file.endsWith(".stor"));
+  const charts = [sourceChart("Page", page), sourceChart("Runtime", groupFiles(runtime), wasm)];
   const total = charts.reduce((sum, chart) => sum + chart.total, 0);
   return `<div class="source-heading">
         <h2 id="sources">Sources</h2>
@@ -196,6 +198,7 @@ export default defineConfig(() => {
     },
     "/prism.html": {
       wasm: ["prism"],
+      storInWasm: true,
       main: {
         Form: ["src/prism/state.stor", "src/prism/game.stor", "src/prism/controls.stor", "src/prism/gamepad.stor",
           "src/prism/frame.stor", "src/prism/view.stor", "src/prism/layout.stor"],
@@ -220,6 +223,7 @@ export default defineConfig(() => {
     },
     "/life.html": {
       wasm: ["life"],
+      storInWasm: true,
       build: { ...compilerBuild, Application: ["compiler/compile.mjs", "compiler/application.mjs", "compiler/bundle.mjs"], Wasm: compilerSources },
       main: {
         Form: ["/stork.stor", "src/life-step.stor", "/life.stor"],

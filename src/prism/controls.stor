@@ -1,6 +1,6 @@
 #c "Each key has normal and paused bindings, with a second value in each
     mode for auto-repeat. Zero consumes a repeat. An unbound key stays with
-    the browser. Physical codes use the same positions on all keyboards."
+    the browser. Music uses the letter m."
 {
   once ( [ ] swap rpush #u32 0 rpush dup + )
   repeat ( [ ] over rpush swap rpush dup + )
@@ -14,7 +14,7 @@
   'KeyP toggle once set       'KeyR restart once set
   'Escape suspend once set    'KeyF counterclockwise once set
   'KeyC hold once set         'KeyO options once set
-  'KeyM music once set        'KeyS sfx once set
+  'm music once set           'KeyS sfx once set
   'ArrowUp previous-setting step set  'ArrowDown next-setting step set
   'ArrowLeft lower arrow set  'ArrowRight higher arrow set
 #c "Select a setting before changing it, apply changes before Start
@@ -22,5 +22,7 @@
 [ previous-setting next-setting lower higher options
   hard-drop music sfx clockwise counterclockwise hold
   restart toggle left right soft-drop ] [ eval ] map
+#c "Only these commands target one player's board."
+[ left right soft-drop hard-drop clockwise counterclockwise hold ] [ eval ] map
 { } commands [ [ >str ] dip set ] each-kv
 leave

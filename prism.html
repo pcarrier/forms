@@ -70,36 +70,48 @@
         </div>
       </header>
 
-      <div class="game">
-        <div class="meters pane" role="group" aria-label="Game statistics">
-          <div>Score<output id="score">000000</output></div>
-          <div>Rows<output id="rows">00</output></div>
-          <div>Level
-            <select id="start-level" aria-label="Start level">
-              <option value="1">01</option><option value="2">02</option><option value="3">03</option>
-              <option value="4">04</option><option value="5">05</option><option value="6">06</option>
-              <option value="7">07</option><option value="8">08</option><option value="9">09</option>
-              <option value="10">10</option><option value="11">11</option><option value="12">12</option>
-              <option value="13">13</option><option value="14">14</option><option value="15">15</option>
-            </select>
-            <output id="level">01</output>
+      <div class="arena">
+        <div class="game">
+          <div class="identity">
+            <strong>Player 1</strong>
+            <span>Keyboard</span>
+            <output class="incoming" aria-label="Incoming garbage" hidden></output>
           </div>
+          <div class="rail">
+            <div class="meters pane" role="group" aria-label="Game statistics">
+              <div>Score<output id="score" class="score">000000</output></div>
+              <div>Rows<output id="rows">00</output></div>
+              <div>Level
+                <select id="start-level" aria-label="Start level">
+                  <option value="1">01</option><option value="2">02</option><option value="3">03</option>
+                  <option value="4">04</option><option value="5">05</option><option value="6">06</option>
+                  <option value="7">07</option><option value="8">08</option><option value="9">09</option>
+                  <option value="10">10</option><option value="11">11</option><option value="12">12</option>
+                  <option value="13">13</option><option value="14">14</option><option value="15">15</option>
+                </select>
+                <output id="level">01</output>
+              </div>
+            </div>
+            <div class="previews">
+              <button class="hold pane" data-command="hold" aria-label="Hold piece, C"><span>Hold <kbd>C</kbd></span><span id="hold" class="held"></span></button>
+              <div class="queue pane">Next<div id="preview" class="preview">
+                <div></div><div></div><div></div>
+                <div></div><div></div>
+              </div></div>
+            </div>
+          </div>
+          <div id="board" class="well">
+            <section id="message" aria-live="polite" hidden>
+              <h2>Game over</h2>
+              <p class="result" hidden></p>
+              <button data-command="restart">Restart <small>R / Back</small></button>
+            </section>
+          </div>
+          <button id="play" data-command="toggle" disabled><i aria-hidden="true"></i><span>Play</span></button>
         </div>
-        <div id="board">
-          <section id="message" aria-live="polite" hidden>
-            <h2>Game over</h2>
-            <button data-command="restart">Restart <small>R / Back</small></button>
-          </section>
-        </div>
-        <div class="previews">
-          <button class="hold pane" data-command="hold" aria-label="Hold piece, C"><span>Hold <kbd>C</kbd></span><span id="hold"></span></button>
-          <div class="queue pane">Next<div id="preview">
-            <div></div><div></div><div></div>
-            <div></div><div></div>
-          </div></div>
-        </div>
-        <button id="play" data-command="toggle" disabled><i aria-hidden="true"></i><span>Play</span></button>
       </div>
+
+      <p id="pad-prompt" role="status" hidden>Connect a gamepad and press a button.</p>
 
       <div class="keys" role="group" aria-label="Game controls">
         <button aria-label="Move left, J" data-command="left"><kbd>J</kbd>Left</button>
@@ -114,6 +126,8 @@
           <h2 id="help">How to play</h2>
           <p>Choose a level and press Play. Fill a row to clear it. Pieces fall faster every ten rows.</p>
           <p>Open Options or pause to change the ghost, hold, piece order and preview count. Copy the link to share your sequence, starting level and options.</p>
+          <p>Choose Versus in Options to play side by side. Connect a gamepad and press a button. Player 1 uses the keyboard and Player 2 uses the pad. Connect two pads to use one each.</p>
+          <p>Doubles, triples and four-line clears send 1, 2 and 4 garbage rows. Attacks cancel incoming rows first. The rest rise after a turn without a clear. Last player standing wins.</p>
           <p>The key bar hides automatically when you use a gamepad. Set it to Off to keep it hidden. Keyboard shortcuts still work.</p>
           <p>The outline shows where the piece will land. Hold saves or swaps a piece once per turn. Clear four rows at once, chain clears or try a T-spin for bonus points.</p>
           <dl>
@@ -131,11 +145,11 @@
             <dt>Adjust setting</dt><dd>← / →</dd>
             <dt>Restart</dt><dd>R</dd>
           </dl>
-          <p>Keys use the same physical positions on QWERTY, QWERTZ and AZERTY keyboards.</p>
           <details>
             <summary>Gamepad controls</summary>
             <p>Use the D-pad or left stick to move and drop pieces.</p>
             <dl>
+              <dt>Options before play</dt><dd>Press left stick</dd>
               <dt>Choose start level</dt><dd>D-pad up / down</dd>
               <dt>Move</dt><dd>Left / right</dd>
               <dt>Rotate clockwise</dt><dd>A or RB</dd>
@@ -153,13 +167,21 @@
               <dt>Restart</dt><dd>Back</dd>
             </dl>
           </details>
-          <p>Pause to adjust music and effects separately. Muting saves the previous volume. Choose a higher level and resume to jump ahead with your board, rows and score intact.</p>
+          <p>Pause to adjust music and effects separately. Muting saves the previous volume. In Solo, choose a higher level and resume to jump ahead with your board, rows and score intact.</p>
           <button>Close</button>
         </form>
       </dialog>
       <dialog id="challenge" aria-labelledby="options-title">
         <form id="pause-menu" method="dialog">
-          <h2 id="options-title">Game options</h2>
+          <div class="match-mode">
+            <h2 id="options-title">Options</h2>
+            <div class="rule" role="group" aria-label="Players">
+              <div>
+                <label><input type="radio" name="players" value="1" checked />Solo</label>
+                <label><input type="radio" name="players" value="2" />Versus</label>
+              </div>
+            </div>
+          </div>
           <button id="cancel" type="button" aria-label="Close">×</button>
           <div class="settings">
             <div>

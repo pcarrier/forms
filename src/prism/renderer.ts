@@ -5,30 +5,42 @@ const instances = 2 + 200 + 8 + 24;
 type Frame = Float32Array<ArrayBuffer>;
 type Source = (name: string) => string;
 
-export async function renderer(frame: Frame, source: Source, failed: (error: unknown) => void) {
+// Both boards use full-canvas coordinates so the sky continues across the
+// split. Round the shared edge once and give any extra pixel to the right.
+function boards(width: number, players: number, draw: (index: number, x: number, width: number) => void) {
+  const split = players === 1 ? width : Math.floor(width / 2);
+  if (split) draw(0, 0, split);
+  if (split < width) draw(1, split, width - split);
+}
+
+export async function renderer(frames: Frame[], source: Source, failed: (error: unknown) => void) {
   let canvas = document.querySelector("canvas")!;
-  let draw: () => void;
+  let draw: (players: number) => void;
+  let players = 1;
 
   function fallback() {
     // A canvas cannot switch context types after WebGPU device loss.
     const next = canvas.cloneNode() as HTMLCanvasElement;
     canvas.replaceWith(next);
     canvas = next;
-    return webgl(canvas, frame, source("vert"), source("frag"));
+    return webgl(canvas, frames, source("vert"), source("frag"));
   }
 
   function lost() {
     try {
       draw = fallback();
-      draw();
+      draw(players);
     } catch (error) { failed(error); }
   }
 
   try {
     const adapter = await navigator.gpu?.requestAdapter();
     if (adapter) {
-      draw = await webgpu(adapter, canvas, frame, source("wgsl"), lost);
-      return () => draw();
+      draw = await webgpu(adapter, canvas, frames, source("wgsl"), lost);
+      return (count: number) => {
+        players = count;
+        draw(players);
+      };
     }
   } catch (error) {
     console.warn("Falling back to WebGL.", error);
@@ -36,7 +48,7 @@ export async function renderer(frame: Frame, source: Source, failed: (error: unk
   return fallback();
 }
 
-async function webgpu(adapter: GPUAdapter, canvas: HTMLCanvasElement, frame: Frame,
+async function webgpu(adapter: GPUAdapter, canvas: HTMLCanvasElement, frames: Frame[],
     code: string, lost: () => void) {
   const device = await adapter.requestDevice();
   const format = navigator.gpu.getPreferredCanvasFormat();
@@ -56,9 +68,12 @@ async function webgpu(adapter: GPUAdapter, canvas: HTMLCanvasElement, frame: Fra
       depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: "less" },
       multisample: { count },
     });
-    const buffer = device.createBuffer({ size: frame.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const group = device.createBindGroup({
-      layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer } }],
+    // Both writes precede submission, so each draw needs its own uniforms.
+    const layout = pipeline.getBindGroupLayout(0);
+    const uniforms = frames.map(frame => {
+      const buffer = device.createBuffer({ size: frame.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const group = device.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer } }] });
+      return { buffer, group };
     });
     const context = canvas.getContext("webgpu");
     if (!context) throw Error("Could not open a WebGPU canvas.");
@@ -73,14 +88,13 @@ async function webgpu(adapter: GPUAdapter, canvas: HTMLCanvasElement, frame: Fra
     }
     let color = target(format), depth = target(depthFormat);
     device.lost.then(lost);
-    return () => {
+    return (players: number) => {
       if (color.texture.width !== canvas.width || color.texture.height !== canvas.height) {
         color.texture.destroy();
         depth.texture.destroy();
         color = target(format);
         depth = target(depthFormat);
       }
-      device.queue.writeBuffer(buffer, 0, frame);
       const encoder = device.createCommandEncoder();
       const pass = encoder.beginRenderPass({
         colorAttachments: [{
@@ -89,8 +103,13 @@ async function webgpu(adapter: GPUAdapter, canvas: HTMLCanvasElement, frame: Fra
         depthStencilAttachment: { view: depth.view, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "discard" },
       });
       pass.setPipeline(pipeline);
-      pass.setBindGroup(0, group);
-      pass.draw(vertices, instances);
+      boards(canvas.width, players, (i, x, width) => {
+        const { buffer, group } = uniforms[i];
+        device.queue.writeBuffer(buffer, 0, frames[i]);
+        pass.setScissorRect(x, 0, width, canvas.height);
+        pass.setBindGroup(0, group);
+        pass.draw(vertices, instances);
+      });
       pass.end();
       device.queue.submit([encoder.finish()]);
     };
@@ -100,7 +119,7 @@ async function webgpu(adapter: GPUAdapter, canvas: HTMLCanvasElement, frame: Fra
   }
 }
 
-function webgl(canvas: HTMLCanvasElement, frame: Frame, vertex: string, fragment: string) {
+function webgl(canvas: HTMLCanvasElement, frames: Frame[], vertex: string, fragment: string) {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: true });
   if (!gl) throw Error("Prism needs WebGPU or WebGL 2.");
   const program = gl.createProgram()!;
@@ -121,13 +140,18 @@ function webgl(canvas: HTMLCanvasElement, frame: Frame, vertex: string, fragment
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
-  gl.bufferData(gl.UNIFORM_BUFFER, frame.byteLength, gl.DYNAMIC_DRAW);
+  gl.bufferData(gl.UNIFORM_BUFFER, frames[0].byteLength, gl.DYNAMIC_DRAW);
   gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buffer);
   gl.uniformBlockBinding(program, gl.getUniformBlockIndex(program, "Frame"), 0);
-  return () => {
+  return (players: number) => {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, frame);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, vertices, instances);
+    gl.enable(gl.SCISSOR_TEST);
+    boards(canvas.width, players, (i, x, width) => {
+      gl.scissor(x, 0, width, canvas.height);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, frames[i]);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, vertices, instances);
+    });
+    gl.disable(gl.SCISSOR_TEST);
   };
 }

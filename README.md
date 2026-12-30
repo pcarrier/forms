@@ -46,16 +46,26 @@ Prism keeps the current game local too.
   Hard drops make a stronger impact. Clearing more rows extends the
   [chime](src/prism/effects.stor).
 
-  **Options** (**O**) and pause open the same menu. The ghost and hold
+  **Options** (**O** or press the left stick before play) and pause open
+  the same menu. The ghost and hold
   are on by default, with a five-piece preview. You can turn either off
   and preview 0–5 pieces without losing progress. Turning hold back on
   restores any stored piece. Use **Enter**, **Start** or **A** to apply
   these settings and resume. **Shuffle** deals all seven shapes once
   per bag by default. **Random** draws each piece independently, so
   shapes can repeat. To switch during play, choose **Restart**.
-  The **Key bar** hides when you use a gamepad and returns on a keypress
+  In Solo, the **Key bar** hides when you use a gamepad and returns on a keypress
   or tap. Set it to **Off** to keep it hidden. This preference stays on
   your device and leaves keyboard shortcuts enabled.
+
+  Select **Versus** to play side by side. Connect a gamepad and press a
+  button. With one gamepad, Player 1 uses the keyboard and Player 2 uses
+  the pad. With two, each player uses a pad. Changing controllers pauses
+  the match. Both players start at the same level with the same sequence.
+  Clear two, three or four rows at once to send one, two or four garbage
+  rows. Attacks cancel incoming rows first. A clear delays any remaining
+  garbage until you lock a piece without clearing a row. The last player
+  standing wins. If both top out together, the round is a draw.
 
   To compete on the same sequence, enter a seed from 0 to 4294967295
   before playing and choose **Apply**. **Auto** picks a fresh seed on
@@ -67,7 +77,8 @@ Prism keeps the current game local too.
   into one standalone `prism.wasm`. The [rules](src/prism/game.stor),
   [gamepad](src/prism/gamepad.stor), [frame clock](src/prism/frame.stor),
   [layout](src/prism/layout.stor), [menu state](src/prism/view.stor) and
-  [music scheduler](src/prism/transport.stor) share one memory.
+  [music scheduler](src/prism/transport.stor) share one memory per instance.
+  Versus uses a second instance of the same module for the other board.
   [State and command definitions](src/prism/state.stor) keep the game,
   menu, buttons and input bindings in sync.
   STORM generates the [keyboard bindings](src/prism/controls.stor),
@@ -75,8 +86,8 @@ Prism keeps the current game local too.
   [Beats score](src/prism/music.stor) at build time. They travel in Wasm
   custom sections. JavaScript connects the module to browser events, the DOM,
   Web Audio and the [renderer](src/prism/renderer.ts). WebGPU and WebGL read
-  the same 576-byte buffer containing the game state, clock and layout, then
-  draw the entire scene in one call.
+  a 576-byte buffer containing the game state, clock and layout for each
+  board, drawing both halves of a Versus match on one canvas.
 - [`/concert`](https://formic.id/concert) pairs the Beats notebook with a
   live shader. Load [Jam](https://formic.id/concert#preset=jam) and press
   **play** to watch the kick drum open a spiral of petals.
@@ -168,8 +179,8 @@ STOR blocks. **Runtime** includes workers, the debugger where available
 and optional modules. It counts compiled Wasm in place of WAT source.
 **Build tools** lists the scripts and additional sources needed to generate
 the page and its modules. These files are excluded from both totals.
-Life counts its linked `life.wasm` once.
-Prism counts `prism.wasm` and the Form sources that generate its shaders.
+Life and Prism count their compiled Form programs once, in `life.wasm`
+and `prism.wasm`. The Form sources remain available for inspection.
 The bars on `/toy`, `/plot`, `/ants`,
 `/beats`, `/picture` and `/concert` include both `storm.wasm` and
 `compiler.wasm`. Only `/toy` also counts the `runtime.wasm` template for

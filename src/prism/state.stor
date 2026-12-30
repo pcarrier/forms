@@ -15,6 +15,7 @@
   hold-used       #u32  93  combo           #u32  94  b2b             #u32  95
   turned          #u32  96  last-kick       #u32  97  burst           #u32  98
   contact         #u32  99  removed         #u32 100  deal-seed       #u32 101
+  pending         #u32 102  attack          #u32 103  hole-random     #u32 104
 
   commit          #u32 108  start-level     #u32 109  resume-level    #u32 110
   muted           #u32 111  music-bit       #u32   1  sfx-bit         #u32   2
@@ -32,6 +33,6 @@
     select-level     #u32 11  lower            #u32 12  higher           #u32 13
     music            #u32 14  silence          #u32 15  sfx              #u32 16
     previous-setting #u32 17  next-setting     #u32 18  options          #u32 19
-    cancel           #u32 20
+    cancel           #u32 20  garbage          #u32 21  finish           #u32 22
   }
 }

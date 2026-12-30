@@ -39,8 +39,8 @@ test.each([
   expect(WebAssembly.Module.imports(game)).toEqual([]);
   const { showGhost, previewCount, randomPieces, allowHold } = options;
   const { state, send } = start(123, options);
-  for (const command of [7, 13, 5, 3, 0, 1, 4, 10, 5, 6, 11, 13, 12, 14, 16, 15, 6, 7]) {
-    const elapsed = command === 11 ? 12 : 996;
+  for (const command of [7, 13, 5, 3, 0, 1, 4, 10, 21, 5, 6, 11, 13, 12, 14, 16, 15, 6, 22, 7]) {
+    const elapsed = command === 11 ? 12 : command === 21 ? 3 : 996;
     const cells = Array.from(state, n => "#u32 " + n).join(" ");
     const inputs = `{ state [ ${cells} ] command #u32 ${command} elapsed #u32 ${elapsed} seed #u32 123
       show-ghost ${showGhost ? "#t" : "#f"} preview-count #u32 ${previewCount}
@@ -226,16 +226,23 @@ test("soft and hard drops score by distance and stamp the ghost", () => {
   expect(settled.sort((a, b) => a - b)).toEqual(final.slice().sort((a, b) => a - b));
 });
 
-async function audioGame() {
+async function viewReader() {
   const { source, signature } = prismProgram("view");
   const { instance } = await WebAssembly.instantiate(compile(source, signature).bytes);
   const { memory, run: view } = instance.exports;
+  return (state, command) => {
+    new Uint32Array(memory.buffer).set([state.length, 0, ...state]);
+    return view(0, 0, 0, command);
+  };
+}
+
+async function audioGame() {
+  const view = await viewReader();
   const seed = 0x89ab_cdef;
   const { state, send, occupy, place } = start(seed);
   function audio(command, elapsed = 16) {
     send(command, elapsed, 0); // Only a new deal can replace the seed.
-    new Uint32Array(memory.buffer).set([state.length, 0, ...state]);
-    const result = view(0, 0, 0, command);
+    const result = view(state, command);
     const [music, sfx, landing, cleared, dealSeed] = result.slice(-5);
     if (landing >= 0 || cleared) expect(result[0]).toBe(1);
     expect(dealSeed >>> 0).toBe(seed);
@@ -318,6 +325,100 @@ test("a vertical I clears four rows for 800 points", () => {
   expect(state[95]).toBe(1);
   expect(state[39]).toBe(5 << 27);
   expect(state[81]).toBe(0b1111 << 16);
+});
+
+test("garbage queues only during play and saturates at one visible board", () => {
+  const { state, send } = start();
+  send(21, 2);
+  expect(state[102]).toBe(0);
+  send(6);
+  const before = state.slice();
+  send(21, 2);
+  send(21, 3);
+  before[102] = 5;
+  expect(state).toEqual(before);
+  send(6);
+  send(21, 7);
+  expect(state[102]).toBe(5);
+  send(6);
+  send(21, 0xffff_ffff);
+  expect(state[102]).toBe(20);
+  send(7);
+  expect(state[102]).toBe(0);
+});
+
+test.each([[1, 0], [2, 1], [3, 2], [4, 4]])("%i cleared rows counter up to %i before attacking", async (count, damage) => {
+  const view = await viewReader();
+  for (const incoming of [0, 1, 4, 5]) {
+    const { state, send, occupy, place } = start();
+    for (let i = 0; i < count; i++) occupy(39 - i, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    place(1, 1, 608);
+    send(21, incoming);
+    expect(view(state, 21).slice(-7, -5)).toEqual([incoming, 0]);
+    send(5);
+    const pending = Math.max(0, incoming - damage);
+    expect(view(state, 5).slice(-7, -5)).toEqual([pending, Math.max(0, damage - incoming)]);
+    expect(state[79]).toBe(count);
+    expect(state.slice(0, 40).every(row => row < 8)).toBe(true); // Only the vertical I can remain.
+    send(0);
+    expect(view(state, 0).slice(-7, -5)).toEqual([pending, 0]);
+    send(5);
+    expect(state[102]).toBe(0);
+  }
+});
+
+test("a non-clearing lock raises the well with seeded holes independent of the piece stream", () => {
+  function raised(seed, randomPieces) {
+    const game = start(seed, { randomPieces }), solo = start(seed, { randomPieces });
+    for (const { send, occupy } of [game, solo]) {
+      send(10);
+      occupy(36, [0], 5);
+    }
+    game.send(21, 4);
+    game.send(5);
+    solo.send(5);
+    const { state } = game;
+    expect(state.slice(0, 36)).toEqual(solo.state.slice(4, 40));
+    expect(state.slice(40, 44)).toEqual(solo.state.slice(40, 44)); // New active piece.
+    expect(state.slice(48, 89)).toEqual(solo.state.slice(48, 89)); // Queue, hold, bag and RNG.
+    expect(state[102]).toBe(0);
+    const rows = state.slice(36, 40);
+    for (const row of rows) {
+      const cells = Array.from({ length: 10 }, (_, x) => row >> (3 * x) & 7);
+      expect(cells.filter(cell => !cell)).toHaveLength(1);
+    }
+    return rows;
+  }
+  const first = raised(123, false);
+  expect(raised(123, true)).toEqual(first);
+  expect(raised(124, false)).not.toEqual(first);
+});
+
+test("garbage overflow ends play even away from the spawn columns", () => {
+  const { state, send, occupy } = start();
+  send(6);
+  occupy(1, [9]);
+  send(21, 2);
+  expect(state[77]).toBe(1);
+  send(5);
+  expect(state[77]).toBe(3);
+});
+
+test("finishing a match freezes the winner's board until replay", () => {
+  const { state, send } = start();
+  send(5);
+  const board = state.slice(0, 40), score = state[78];
+  send(22);
+  send(0, 1000);
+  send(5);
+  send(21, 4);
+  expect(state[77]).toBe(3);
+  expect(state.slice(0, 40)).toEqual(board);
+  expect(state[78]).toBe(score);
+  expect(state[102]).toBe(0);
+  send(6);
+  expect(state[77]).toBe(1);
+  expect(state[78]).toBe(0);
 });
 
 test("back-to-back clears multiply the base score before the combo bonus", () => {

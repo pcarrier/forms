@@ -237,7 +237,7 @@ test("each demo has separate Brotli bars for page sources and runtime", { timeou
       const totals = { WASM: bytes, HTML: 0, CSS: 0, "TS/JS": 0, STOR: 0, CBOR: 0 };
       for (const path of paths) {
         const ext = path.split(".").at(-1);
-        if (ext === "wat") continue;
+        if (ext === "wat" || (["life", "prism"].includes(page) && ext === "stor")) continue;
         const group = ["ts", "tsx", "js", "mjs"].includes(ext) ? "TS/JS" : ext.toUpperCase();
         if (!sizes.has(path)) sizes.set(path, brotliBytes(files.get(path)?.source ?? readFileSync("public/" + path)));
         totals[group] += sizes.get(path);
@@ -248,12 +248,21 @@ test("each demo has separate Brotli bars for page sources and runtime", { timeou
       for (const [group, bytes] of Object.entries(totals)) {
         if (bytes) expect(chart, page).toContain(`>${group}</span> ${bytes.toLocaleString("en-US")}</li>`);
       }
-      const subtotal = segments.reduce((sum, bytes) => sum + bytes, 0);
+      const subtotal = Object.values(totals).reduce((sum, bytes) => sum + bytes, 0);
       expect(chart, page).toContain(`<strong>${label}</strong> <span>${subtotal.toLocaleString("en-US")} bytes</span>`);
       total += subtotal;
     }
-    expect(section, page).toContain(total.toLocaleString("en-US") + " bytes with Brotli");
+    expect(section, page).toContain(`>${total.toLocaleString("en-US")} bytes with Brotli</span>`);
   }
+});
+
+test("Prism keeps its Form sources visible and counts them only in prism.wasm", () => {
+  const section = sources(files.get("prism.html").source);
+  const main = section.split('<details class="runtime">')[0];
+  for (const file of readdirSync("src/prism").filter(name => name.endsWith(".stor"))) {
+    expect(main).toContain(`href="/sources/src/prism/${file}"`);
+  }
+  expect(main).not.toContain(">STOR</span>");
 });
 
 test.each(["toy", "life", "beats", "concert", "ants", "plot"])("%s has a shared Sources section with a folded runtime", page => {
@@ -297,7 +306,7 @@ test("Prism's standalone Wasm carries the Form programs, controls, shaders and s
     expect(section(stage)).toContain("layout(std140) uniform Frame");
     expect(section(stage)).toContain("uvec4 state[28]");
   }
-  const { keys, order, commands } = JSON.parse(section("controls"));
+  const { keys, order, personal, commands } = JSON.parse(section("controls"));
   const buttons = files.get("prism.html").source.matchAll(/data-command="([^"]+)"/g);
   for (const [, name] of buttons) expect(commands[name], name).toBeTypeOf("number");
   expect(keys.KeyJ).toEqual([1, 1, 1, 1]);
@@ -305,9 +314,15 @@ test("Prism's standalone Wasm carries the Form programs, controls, shaders and s
   expect(keys.ArrowRight).toEqual([null, null, 13, 13]);
   expect(keys.ArrowUp).toEqual([null, null, commands["previous-setting"], 0]);
   expect(keys.ArrowDown).toEqual([null, null, commands["next-setting"], 0]);
-  expect(keys.KeyM[0]).toBe(commands.music);
+  expect(keys.m[0]).toBe(commands.music);
+  expect(keys.KeyM).toBeUndefined();
   expect(keys.KeyS).toEqual([commands.sfx, 0, commands.sfx, 0]);
   expect(keys.KeyO).toEqual([commands.options, 0, commands.options, 0]);
+  expect(personal).toEqual([
+    commands.left, commands.right, commands["soft-drop"], commands["hard-drop"],
+    commands.clockwise, commands.counterclockwise, commands.hold,
+  ]);
+  expect(order).toEqual(expect.arrayContaining(personal));
   expect(order).toContain(commands.sfx);
   expect(order).toContain(commands.options);
   expect(order.indexOf(commands.options)).toBeLessThan(order.indexOf(commands.toggle));

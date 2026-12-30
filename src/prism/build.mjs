@@ -54,12 +54,12 @@ export async function buildPrism() {
     program("horizon"), program("fragment")].join("\n");
   const [vertex, fragment] = evaluate("{ wgsl #f } enter\n" + shaders);
   const wgsl = evaluate("{ wgsl #t } enter\n" + shaders).join("");
-  const [keys, order, commands] = evaluate(withState("controls"));
+  const [keys, order, personal, commands] = evaluate(withState("controls"));
   const sections = {
     "prism.wgsl": Buffer.from(wgsl),
     "prism.vert": Buffer.from(vertex),
     "prism.frag": Buffer.from(fragment),
-    "prism.controls": Buffer.from(JSON.stringify({ keys, order, commands })),
+    "prism.controls": Buffer.from(JSON.stringify({ keys, order, personal, commands })),
     "prism.music": Buffer.from(JSON.stringify(await soundtrack(storm, source))),
   };
   writeFileSync("wasm/prism.wasm", bundleFunctions(game, functions, sections));

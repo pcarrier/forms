@@ -18,6 +18,7 @@ mode ready = [
   target target current > target max-jump-level <
 ] if
 hold-piece read-slot #u32 0 =
+pending read-slot attack read-slot
 music-enabled sfx-enabled
 #c "Sound the landing on contact and the chime when rows actually clear."
 landed [ command hard-drop = >i32 ] [ #i32 -1 ] if

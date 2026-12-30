@@ -2659,7 +2659,7 @@ html.prism {
     position: relative;
     isolation: isolate;
     height: max(20rem, 100svh);
-    container-type: size;
+    container: solo / size;
     box-sizing: border-box;
     padding: env(safe-area-inset-top) env(safe-area-inset-right)
       env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -2725,6 +2725,8 @@ html.prism {
     -webkit-tap-highlight-color: transparent;
   }
 
+  .arena, .rail { display: contents; }
+  .identity, .game[hidden] { display: none; }
   .game {
     /* Match the renderer's board aspect, shrinking to fit between header and keys. */
     height: calc(var(--board) * 21.1 / 11.5 + var(--panel-height, 0px));
@@ -2735,7 +2737,7 @@ html.prism {
     justify-content: center;
     gap: min(2cqh, 2cqw) var(--gap);
   }
-  #board {
+  .well {
     grid-area: 1 / 2 / -1;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     min-height: 0;
@@ -2789,7 +2791,7 @@ html.prism {
     text-shadow: 0 0 .45em #a987ff88;
   }
   output { font-variant-numeric: tabular-nums; }
-  #score { font-size: clamp(1.3rem, min(3.6cqw, 4.65cqh), 2.6rem); text-shadow: 0 0 .5em #45dcff7a; }
+  .score { font-size: clamp(1.3rem, min(3.6cqw, 4.65cqh), 2.6rem); text-shadow: 0 0 .5em #45dcff7a; }
   #start-level {
     cursor: pointer;
     margin-inline: auto;
@@ -2808,8 +2810,8 @@ html.prism {
   }
   .pane[hidden] { display: none; }
   :where(.game:has(.hold[hidden])) .meters { grid-row: 2 / 5; align-self: center; height: 54%; box-sizing: border-box; }
-  #preview { display: flex; flex: 1; flex-direction: column; }
-  #preview > div { flex: 1; }
+  .preview { display: flex; flex: 1; flex-direction: column; }
+  .preview > div { flex: 1; }
   .hold {
     grid-area: 3 / 1 / 5;
     background: linear-gradient(#090824c9, #09082433 55%);
@@ -2822,13 +2824,13 @@ html.prism {
     margin-left: .25em;
   }
   .hold:hover { border-color: var(--cyan); }
-  #hold {
+  .held {
     flex: 1;
     align-self: stretch;
     display: grid;
     place-items: center;
   }
-  #hold.empty::before { content: "—"; color: #eee; text-shadow: 0 1px 3px #070519; }
+  .held.empty::before { content: "—"; color: #eee; text-shadow: 0 1px 3px #070519; }
   #play, #message button, dialog button {
     display: flex;
     justify-content: center;
@@ -2982,6 +2984,16 @@ html.prism {
     --row: 2.85em;
   }
   #challenge [hidden] { display: none; }
+  .match-mode {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 1em;
+    padding-right: 2em;
+    margin-bottom: var(--space);
+  }
+  #challenge .match-mode h2 { font-size: 1.3em; margin: 0; }
+  .match-mode .rule { display: block; width: min(13em, 60%); }
   .settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.35em; }
   .settings > div {
     display: grid;
@@ -2989,6 +3001,7 @@ html.prism {
     grid-template-rows: repeat(4, var(--row)) 1fr var(--row);
     gap: var(--space);
   }
+  .settings > div:has(.jump[hidden]) { grid-template-rows: repeat(3, var(--row)) 1fr var(--row); }
   #challenge p { color: #d3cefb; margin: 0; font-size: .9em; }
   .rule, .seed-row { color: #faf8ff; font-weight: 650; }
   .rule {
@@ -3044,7 +3057,7 @@ html.prism {
   .actions button { margin: 0; flex: 1; min-height: var(--row); }
   #random, #copy, #restart { background: #211d4b; border-color: #7366bb; color: white; box-shadow: none; }
   #copy { margin: 0; padding-block: 0; }
-  #copy:disabled { opacity: .5; cursor: default; }
+  #copy:disabled, #apply:disabled { opacity: .5; cursor: default; }
   #restart.changed { color: var(--pink); border-color: var(--pink); }
   .sources { padding-inline: 1rem; padding-bottom: 2rem; }
 
@@ -3098,7 +3111,7 @@ html.prism {
     .game { grid-template-rows: 1fr 43% 17% 16% 1fr; }
     .pane { font-size: .65rem; padding: .45em .35em; }
     #start-level, output { font-size: 1rem; }
-    #score { font-size: min(1.3rem, 5.2cqw); }
+    .score { font-size: min(1.3rem, 5.2cqw); }
     #play { font-size: .8rem; }
     #message { padding: .55em; font-size: clamp(.72rem, 3.5cqh, .9rem); }
     #message h2 { font-size: 1.2em; margin-bottom: .3em; }
@@ -3108,7 +3121,7 @@ html.prism {
 
   /* Narrow screens keep the header against the board, with two rows of
      statistics and controls between the board and the movement keys. */
-  @container (width < 32rem) and (aspect-ratio < 4/5) {
+  @container solo (width < 32rem) and (aspect-ratio < 4/5) {
     header { width: 94%; }
     h1 { width: min(46cqw, 37cqh); }
     #info { min-height: 44px; }
@@ -3136,7 +3149,7 @@ html.prism {
       background: #090824aa;
     }
     .meters div:first-child { grid-column: auto; padding: 0; border: 0; }
-    #start-level, output, #score { font-size: clamp(1rem, 5cqw, 1.45rem); }
+    #start-level, output, .score { font-size: clamp(1rem, 5cqw, 1.45rem); }
     .previews { grid-area: 2 / 1 / 3 / -1; display: flex; justify-content: center; gap: .6em; }
     .hold, .queue { gap: .1em; }
     .hold {
@@ -3153,10 +3166,159 @@ html.prism {
       row-gap: .175em;
     }
     .meters, #play { height: auto; align-self: stretch; }
-    #preview { flex-direction: row; }
+    .preview { flex-direction: row; }
     #play { grid-area: 3 / 3; font-size: clamp(.72rem, 3.2cqw, 1rem); gap: .4em; margin-block: .25em; }
-    #board { grid-area: 1 / 1 / 2 / -1; }
+    .well { grid-area: 1 / 1 / 2 / -1; }
     .keys { margin-block: .6em .8em; }
+  }
+
+  /* The GPU clips each scene at the canvas midpoint. Keep the two halves
+     equal even when only one side of the screen has a safe-area inset. */
+  main.duel {
+    container-name: duel;
+    padding-inline: max(env(safe-area-inset-left), env(safe-area-inset-right));
+    --side: clamp(5.5rem, min(15cqw, 20cqh), 12rem);
+    --gap: clamp(5px, min(1.35cqw, 2cqh), 24px);
+    --board: min(44cqh, 48cqw - var(--side) - 1.5 * var(--gap));
+    --label: clamp(1.5rem, 4cqh, 2.75rem);
+    --arena: calc(2 * (var(--side) + var(--board)) + 3 * var(--gap));
+
+    header { width: max(var(--arena), min(96cqw, 32rem)); }
+    .arena {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--gap);
+      width: var(--arena);
+      height: calc(var(--label) + var(--board) * 21.1 / 11.5);
+      min-height: 0;
+    }
+    .game {
+      --player: var(--cyan);
+      height: auto;
+      grid-template: ". id" var(--label) "rail well" minmax(0, 1fr) / var(--side) minmax(0, 1fr);
+      row-gap: 0;
+    }
+    .game + .game {
+      --player: var(--pink);
+      grid-template-areas: "id ." "well rail";
+      grid-template-columns: minmax(0, 1fr) var(--side);
+    }
+    .well { grid-area: well; }
+    .identity {
+      grid-area: id;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: .65em;
+      color: #dfdbff;
+      font-size: clamp(.7rem, min(1.45cqw, 1.8cqh), 1rem);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .identity strong {
+      font-size: 1.15em;
+      font-weight: 850;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--player);
+      text-shadow: 0 0 .85em color-mix(in srgb, currentColor 50%, transparent);
+    }
+    .identity span { overflow: hidden; text-overflow: ellipsis; }
+    .incoming { margin: 0; font-size: 1.1em; color: #ffd35c; }
+    .incoming[hidden] { display: none; }
+
+    .rail {
+      grid-area: rail;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 0;
+      gap: min(1.35cqh, var(--gap));
+      --icon: min(11%, var(--side) * .46);
+    }
+    .pane {
+      --accent: var(--player);
+      box-sizing: border-box;
+      letter-spacing: .12em;
+      padding: .7em .4em;
+      font-size: clamp(.6rem, min(1.4cqw, 1.55cqh), .9rem);
+    }
+    .meters { height: auto; align-self: stretch; row-gap: .6em; }
+    .meters div:first-child { padding-bottom: .6em; }
+    .meters div:last-child { color: inherit; }
+    #start-level, .meters output {
+      box-sizing: border-box;
+      height: 1.3em;
+      line-height: 1.2;
+      font-size: clamp(.95rem, min(2.5cqw, 3cqh), 1.75rem);
+    }
+    .meters .score { font-size: clamp(1.12rem, min(3cqw, 3.8cqh), 2.25rem); }
+    .hold, .queue { align-self: stretch; gap: .3em; height: calc(3em + var(--icon) * var(--next, 5)); }
+    .hold { --next: 1; }
+    .hold:hover { border-color: var(--player); }
+
+    #play, #pad-prompt {
+      margin-block: clamp(6px, 1.5cqh, 1.5rem) clamp(9px, 2cqh, 1.75rem);
+      min-height: clamp(2rem, 6cqh, 2.8rem);
+    }
+    #play { width: clamp(8rem, 14cqw, 12rem); }
+    #play[hidden] { display: none; }
+    #pad-prompt {
+      margin-inline: 1em;
+      align-content: center;
+      color: #fff;
+      font-weight: 650;
+      font-size: clamp(.85rem, 2cqh, 1.15rem);
+      text-shadow: 0 1px 5px #090824;
+    }
+    .hold:disabled { pointer-events: none; opacity: 1; }
+    #message {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: min(86cqw, 21rem);
+    }
+    #message h2 { color: var(--cyan); text-shadow: 0 0 .8em #45dcff7a; }
+    .result { margin: 0 0 1em; color: #e0ddff; font-weight: 650; }
+
+    @container duel (height < 31rem) {
+      .identity { grid-column: 1 / -1; }
+      .pane { padding: .3em; }
+      .meters { row-gap: .3em; }
+      .meters div:first-child { padding-bottom: .3em; }
+      .hold kbd { display: none; }
+    }
+    @container duel (width < 44rem) and (height < 31rem) {
+      #info span, #deal span { display: none; }
+    }
+
+    /* On narrow screens the two rails become strips below their wells. */
+    @container duel (aspect-ratio < 1) or (width < 28rem) {
+      header { width: 96cqw; }
+      .arena {
+        --board: min(46cqw, 39cqh);
+        --rail: clamp(5.6rem, 24cqw, 8rem);
+        width: calc(2 * var(--board) + var(--gap));
+        height: calc(var(--board) * 21.1 / 11.5 + var(--label) + var(--rail));
+      }
+      .arena:has(.hold[hidden]):has(.queue[hidden]) { --rail: 3.25rem; }
+      .game, .game + .game {
+        grid-template: "id" var(--label) "well" minmax(0, 1fr) "rail" var(--rail) / minmax(0, 1fr);
+      }
+      .rail { gap: .35rem; }
+      .pane { padding: .3em; font-size: clamp(.55rem, 2.45cqw, .78rem); letter-spacing: .06em; }
+      .meters { grid-template-columns: 1.55fr 1fr 1fr; align-items: center; }
+      .meters div:first-child { grid-column: auto; padding: 0; border: 0; }
+      #start-level, .meters output, .meters .score { font-size: clamp(.9rem, min(4.1cqw, 2.85cqh), 1.5rem); }
+      .previews { display: flex; flex: 1; justify-content: center; gap: .3rem; }
+      .previews:has(.hold[hidden]):has(.queue[hidden]), .hold kbd { display: none; }
+      .preview { flex-direction: row; }
+      .hold, .queue { flex: 0 1 max(28%, 14% * var(--next, 5)); height: auto; gap: 0; }
+    }
+    @container duel (width < 22rem) {
+      .identity:has(.incoming:not([hidden])) span { display: none; }
+    }
   }
 }
 

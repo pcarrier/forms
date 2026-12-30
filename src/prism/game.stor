@@ -1,9 +1,8 @@
 #c "Apply one command to the state described in state.stor."
 {
-  #c "Scratch keys only live for one command."
-  spin #u32 102
-  kicks #u32 103         corners #u32 104  rotated #u32 105
-  icon-slot #u32 106     tint #u32 107
+  #c "Scratch keys after the public state only live for one command."
+  spin #u32 112          kicks #u32 113      corners #u32 114
+  rotated #u32 115       icon-slot #u32 116  tint #u32 117
 
   fetch ( over swap get )
   put ( swap set )
@@ -181,10 +180,35 @@
   above (
     #t #u32 4 [ i ghost + over2 swap get #u32 65535 & #u32 16 / #u32 20 < & ] each-index )
 
-  #c "Both generators use the high 24 bits of the same seeded sequence."
+  #c "game key -- game high-24-bits. Garbage holes and pieces advance
+      separate streams so the same deal survives any number of attacks."
   next-random (
-    random fetch #u32 1664525 * #u32 1013904223 + random put
-    random fetch #u32 8 >> )
+    dup over2 swap get #u32 1664525 * #u32 1013904223 +
+    dup #u32 8 >> [ set ] dip )
+
+  #c "Only the next lock can change the well. Cap the queue at one
+      visible board, checking available space before adding the count."
+  receive (
+    #u32 20 over pending get - elapsed <
+    [ pending #u32 20 set ] [ pending elapsed add ] if )
+  counter (
+    removed fetch [ #u32 0 #u32 0 #u32 1 #u32 2 #u32 4 ] lookup
+    dup over2 pending get > [
+      over pending get - attack put pending #u32 0 set
+    ] [
+      over pending get swap - pending put
+    ] if )
+  garbage-row (
+    hole-random next-random #u32 10 % #u32 3 *
+    #u32 7 swap << #u32 1073741823 xor )
+  raise-stack (
+    #c "Any occupied row pushed out of the hidden buffer ends the game.
+        Copy toward the top before filling the vacated rows, oldest first."
+    pending fetch [ i fetch #u32 0 > [ status ended set ] when ] each-index
+    #u32 40 over pending get - [ i over pending get + fetch i put ] each-index
+    pending fetch [ garbage-row #u32 40 over2 pending get - i + put ] each-index
+    pending #u32 0 set )
+
   #c "Fisher–Yates shuffle of a fresh seven-piece bag. Exchange slot i
       with the given slot by flipping the bits that differ."
   exchange (
@@ -194,11 +218,11 @@
   shuffle (
     bag #u32 2054353 set
     #u32 7 [
-      i #u32 0 > [ next-random i #u32 1 + % exchange ] when
+      i #u32 0 > [ random next-random i #u32 1 + % exchange ] when
     ] each-index
     bag-left #u32 7 set )
   draw (
-    random-pieces [ next-random #u32 7 % #u32 1 + ] [
+    random-pieces [ random next-random #u32 7 % #u32 1 + ] [
       bag-left fetch #u32 0 = [ shuffle ] [ ] if
       bag-left fetch #u32 1 - bag-left put
       bag fetch #u32 7 &
@@ -215,7 +239,11 @@
   advance ( queue fetch piece put refill hold-used #u32 0 set )
   spawn-next ( advance reset-piece )
   settle (
-    stamp spinning mark collapse award spawn-next
+    stamp spinning mark collapse award
+    [ [ removed fetch #u32 0 > ] [ counter ]
+      [ pending fetch #u32 0 > ] [ raise-stack ]
+    ] cond
+    spawn-next
     above [ status ended set ] when )
   swap-hold (
     hold-piece fetch [ piece fetch hold-piece put ] dip
@@ -265,6 +293,7 @@
     start-level put start-level fetch level put
     state muted get muted put
     deal-seed seed set random seed set
+    hole-random seed #u32 2654435769 xor set
     #u32 5 [ refill ] each-index spawn-next
     command toggle = [ status playing set ] when )
 
@@ -299,10 +328,12 @@
       resume-level elapsed set jump
     ] [ ] if )
   control (
-    contact #u32 0 set commit #u32 0 set
+    contact #u32 0 set commit #u32 0 set attack #u32 0 set
     [ [ command music = ] [ muted fetch music-bit xor muted put ]
       [ command sfx = ] [ muted fetch sfx-bit xor muted put ]
       [ command silence = ] [ muted music-bit sfx-bit | set ]
+      [ command garbage = over status get playing = & ] [ receive ]
+      [ command finish = ] [ status ended set ]
       [ command lower = command higher = | ] [ choose ]
       [ command select-level = ] [ set-level ]
       [ command toggle = ] [ status fetch playing = [ pause ] [ resume ] if ]

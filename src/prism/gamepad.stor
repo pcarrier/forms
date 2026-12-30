@@ -42,6 +42,7 @@ over2 soft-drop bit & history #u32 3 get repeat
 rot |
 
 mode ready = [
+  #u32 10 pressed options flag
   #u32 12 pressed lower flag
   #u32 13 pressed higher flag
 ] when
