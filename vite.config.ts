@@ -5,7 +5,6 @@ import { brotliCompressSync, constants } from "node:zlib";
 import { defineConfig, type Connect } from "vite";
 import react from "@vitejs/plugin-react";
 import { minify as minifyHtml } from "html-minifier-terser";
-import { buildPrism } from "./src/prism/build.mjs";
 import { highlightReference } from "./src/home.ts";
 
 const sourcePath = (file: string) => `sources/${file}`;
@@ -134,7 +133,12 @@ const embeds = new Set([
 // Match xmit's source headers and extensionless HTML routes in development and preview.
 function routes(server: { middlewares: Connect.Server }) {
   server.middlewares.use((req, res, next) => {
-    const path = req.url?.split("?")[0] ?? "";
+    const url = req.url ?? "";
+    const path = url.split("?")[0];
+    if (/^\/prism(\/|\.html)?$/.test(path)) {
+      res.writeHead(307, { Location: "https://prism.xmit.dev/" + url.slice(path.length) });
+      return res.end();
+    }
     if (embeds.has(path.slice(1)) || path === "/stork.stor" || path === "/hello.stor") {
       res.setHeader("Access-Control-Allow-Origin", "*");
       if (path.endsWith(".js") || path.endsWith(".mjs")) res.setHeader("Content-Type", "text/javascript; charset=utf-8");
@@ -145,7 +149,7 @@ function routes(server: { middlewares: Connect.Server }) {
     } else if (path.endsWith(".cbor")) {
       res.setHeader("Content-Type", "application/cbor+form");
     }
-    req.url = req.url?.replace(/^\/(prism|life|toy|beats|concert|ants|plot|picture|text|yourself|factory)\/?(?=\?|$)/, "/$1.html");
+    req.url = req.url?.replace(/^\/(life|toy|beats|concert|ants|plot|picture|text|yourself|factory)\/?(?=\?|$)/, "/$1.html");
     next();
   });
 }
@@ -166,8 +170,6 @@ export default defineConfig(() => {
   };
   const presets = ["blank", "jam", "voices", "drone", "techno", "dub", "glass", "jungle", "bossa", "funk", "chiptune", "orbit"];
   const music = (name: string) => `src/beats/${name}.stor`;
-  const scoreFiles = ["src/plot/sliders.stor", ...["workspace", "score", "notebook", "library", "sound",
-    "perform", "plots", "lyrics"].map(music)];
   const shapes = ["series.stor", "pen.stor", "sliders.stor", "workspace.stor"];
   const studios = ["picture", "text", "yourself"];
   const studioRuntime = { Browser: ["src/evaluate.ts", "src/sap.ts", "wat/runtime.js"], VM: vm };
@@ -302,9 +304,6 @@ export default defineConfig(() => {
     "/index.html": ["index.html", "src/style.css", "vite.config.ts",
       "src/home.ts", "src/syntax.ts", "src/complete.ts", "/stork.stor", "form.js"],
     "/demo.html": ["demo.html", "/stork.stor", ...shared, "vite.config.ts"],
-    // Keep direct source URLs working without a viewer on the game page.
-    "/prism.html": ["prism.html", "src/prism.ts", "src/prism.css", ...readdirSync("src/prism")
-      .filter(name => /\.(stor|ts|mjs)$/.test(name)).map(name => "src/prism/" + name)],
   };
   // Absolute URLs already point at files served from public/.
   const files = Object.values(pages).flatMap(pageFiles);
@@ -328,16 +327,9 @@ export default defineConfig(() => {
       { name: "html-routes", configureServer: routes, configurePreviewServer: routes },
       {
         name: "form-compiler",
-        async buildStart() {
+        buildStart() {
           execFileSync(process.execPath, ["compiler/build.mjs"], { stdio: "inherit" });
           execFileSync(process.execPath, ["compiler/compile.mjs", "public/life.stor", "wasm/life.wasm"], { stdio: "inherit" });
-          await buildPrism();
-        },
-        async handleHotUpdate({ file }) {
-          if ((file.includes("/src/prism/") && file.endsWith(".stor")) ||
-              ["src/stork.stor", ...scoreFiles].some(path => file.endsWith("/" + path))) {
-            await buildPrism();
-          }
         },
       },
       {

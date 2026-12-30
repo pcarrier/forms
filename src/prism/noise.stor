@@ -1,5 +1,0 @@
-#c "One sample of the seeded noise tables in Beats. Each successive
-    xorshift64* word supplies four signed samples, least significant first."
-length >u64 #u8 32 << #u64 11400714819323198485 + xorshift64* nip #u8 32 >>
-index #u32 4 / [ xorshift64* drop ] each-index
-xorshift64* nip index #u32 4 % #u32 16 * >> >i16 >i32

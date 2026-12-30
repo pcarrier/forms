@@ -1,9 +1,0 @@
-#c "Either player reaching the top quarter brings in the danger part.
-    The fastest player's gravity sets the pace for both."
-{
-  danger ( #u32 0 #u32 5 [ over i #u32 20 + get | ] each-index nip #u32 0 > )
-} enter
-state level get
-other level get over over < duel & [ swap ] when drop
-state danger duel [ other danger | ] when
-leave

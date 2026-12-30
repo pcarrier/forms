@@ -18,110 +18,17 @@ it with Binaryen. Run `pnpm build` for the static site in `dist/` and
 The [experimental Form compiler](compiler/README.md) is a separate Wasm
 module. It compiles [programs in the interactive VM](#compiling-form-to-webassembly),
 the pen’s sine function in Shapes, distance calculations in the ant colony,
-[Life](#how-life-advances), the rules of [Prism](src/prism/game.stor), spectrograms in
+[Life](#how-life-advances), spectrograms in
 Beats and Concert, and WebAssembly shaders in Picture and Concert.
 
-Open **Demos** on the [homepage](https://formic.id/) to browse eleven
+Open **Demos** on the [homepage](https://formic.id/) to browse ten
 playgrounds grouped by topic. The language reference follows below.
 
 Copy the address bar to share a playground. The URL fragment updates as
 you change examples, code and settings. Edits replace the current history
 entry. Following a story choice in Text adds an entry so Back still
 retraces the story. The interactive VM keeps its input and stack local.
-Prism keeps the current game local too.
 
-- `/prism` is a falling-crystal puzzle with SRS rotations, hold,
-  a landing ghost, piece previews, T-spins, combos and back-to-back
-  scoring. Use **J** and **K** to move, **D** to rotate counterclockwise,
-  **F** to rotate clockwise, **L** to soft drop, **C** to hold and
-  **Space** to hard drop. Choose a start level
-  from 1–15 before playing. On a gamepad, **A** and **B** rotate, **Up**
-  drops and either trigger holds. Pause with **Enter** or **Start**.
-  In Solo, tap the left half of the board to rotate counterclockwise or
-  the right half to rotate clockwise. Press and hold for a quarter second
-  to soft drop until you lift your finger or the piece locks. Drag sideways
-  to move. Swipe down to hard drop or up to hold a piece. Start each
-  gesture with a fresh touch.
-
-  Use the arrow keys or D-pad to select a setting with up and down,
-  then adjust with left and right. You can also drag
-  the volume sliders. **M** toggles music and **S** toggles effects.
-  In the pause menu, gamepad **X** and **Y** do the same. Each channel
-  remembers its last nonzero volume when muted.
-  The original theme, *Five Colours*, loops every 40 bars at 150 BPM.
-  Levels 4, 8 and 12 add offbeat chords, an arpeggio and a shaker.
-  A pulsing bass warns when either stack reaches the top five rows.
-  It fades out on pause and back in on resume. Pieces tap softly on contact.
-  Hard drops make a stronger impact. Clearing more rows extends the
-  [chime](src/prism/effects.stor). Hard drops send out a shockwave and
-  cleared crystals shatter. With reduced motion enabled, both effects
-  disappear and the T-spin, combo and back-to-back captions stay in place.
-
-  **Options** (**O** or press the left stick before play) and pause open
-  the same menu. The ghost and hold
-  are on by default, with a five-piece preview. You can turn either off
-  and preview 0–5 pieces without losing progress. Turning hold back on
-  restores any stored piece. Use **Enter**, **Start** or **A** to apply
-  these settings and resume. **Shuffle** deals all seven shapes once
-  per bag by default. **Random** draws each piece independently, so
-  shapes can repeat. To switch during play, choose **Restart**.
-  In Solo, the **Key bar** hides when you use a gamepad and returns on a keypress
-  or tap. Set it to **Off** to keep it hidden. This preference stays on
-  your device and leaves keyboard shortcuts enabled.
-
-  Hold a movement key, direction or on-screen button to repeat it.
-  **Move delay** (DAS) sets the wait before the first repeat (250 ms).
-  **Repeat** (ARR) sets the interval between horizontal moves and
-  **Soft drop** sets the interval between rows (both 80 ms by default).
-  Apply these settings to save them on this device. Both players use
-  the same timings and challenge links leave them unchanged.
-
-  Mix the **Pieces** styles (Gems, Arcade, Neon or Orbs) with any
-  **Scene** (Sunset, Aurora, City or Black). Both boards, the landing
-  ghost, Hold and Next use the selected style. Apply or resume to keep
-  the look on this device. Closing the menu cancels the preview.
-
-  Select **Versus** to play side by side. Connect a gamepad and press a
-  button. With one gamepad, Player 1 uses the keyboard and Player 2 uses
-  the pad. With two, each player uses a pad. Changing controllers pauses
-  the match. A shared three-second countdown starts or resumes play.
-  Both players start at the same level with the same sequence.
-  Clear two, three or four rows at once to send one, two or four garbage
-  rows. Attacks cancel incoming rows first. A clear delays any remaining
-  garbage until you lock a piece without clearing a row. The last player
-  standing wins. If both top out together, the round is a draw.
-
-  Versus defaults to best of three. Choose **Best of** 1, 3 or 5 before
-  playing, or restart to change the format. Each win fills a diamond
-  beside the player's name. Draws leave the score unchanged. Press
-  **Enter** or **Start** for the next round or a rematch after the series.
-  **R** or **Back** resets the series. A fixed seed repeats the same deal
-  every round. **Auto** gives both players a fresh deal each round.
-
-  To compete on the same sequence, enter a seed from 0 to 4294967295
-  before playing and choose **Apply**. **Auto** picks a fresh seed on
-  each replay. **Copy link** shares the current seed, starting level and
-  options, even mid-game. For example, try [seed 42 at level 3 with
-  one preview](https://formic.id/prism#seed=42&level=3&next=1).
-
-  The [Prism build](src/prism/build.mjs) links typed Form functions
-  into one standalone `prism.wasm`. Both boards live in the same memory.
-  Each [turn](src/prism/turn.stor) routes the input to the players,
-  applies the [rules](src/prism/game.stor) and
-  [resolves](src/prism/resolve.stor) both attacks together.
-  Form also handles [controllers](src/prism/devices.stor),
-  [settings](src/prism/settings.stor), [challenge links](src/prism/link.stor),
-  [layout](src/prism/layout.stor) and [music timing](src/prism/transport.stor).
-  STORM generates the [keyboard bindings](src/prism/controls.stor) and
-  [WGSL and GLSL shaders](src/prism/shader.stor) in Wasm custom sections.
-  At build time, [Five Colours](src/prism/music.stor) and the effects run
-  through Beats. A [sequencer](src/prism/sequence.stor) in Wasm combines
-  reusable rhythm and pitch patterns for seven voices and four
-  [adaptive parts](src/prism/accents.stor) on a swung clock.
-  JavaScript connects the module to browser events, the DOM,
-  Web Audio and the [renderer](src/prism/renderer.ts). WebGPU and WebGL read
-  a 576-byte buffer containing the game state, clock and layout for each
-  board, drawing both halves of a Versus match on one canvas.
 - [`/concert`](https://formic.id/concert) pairs the Beats notebook with a
   live shader. Load [Jam](https://formic.id/concert#preset=jam) and press
   **play** to watch the kick drum open a spiral of petals.
@@ -216,8 +123,7 @@ minifies each page, including inline styles and scripts. Source previews
 and the public ES modules for embedding keep their original contents.
 
 Life shows a single bar for the whole application. It counts the compiled
-Form program once, in `life.wasm`. Prism uses its own [stylesheet](src/prism.css)
-and skips the source viewer. Its [source files](src/prism) are in this repository.
+Form program once, in `life.wasm`.
 
 Pages that load STORM separately show two bars. **Page** counts the page
 code, examples and editable STOR blocks. **Runtime** includes the VM,
