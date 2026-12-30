@@ -1,9 +1,22 @@
 import { createOutput } from "../beats/audio";
-import type { Soundtrack } from "./soundtrack";
+import type { Room, Soundtrack, pack } from "./soundtrack";
 
-type Transport = (...args: number[]) => number[];
+type Kernel = (...args: number[]) => number[];
 
-export function music(memory: WebAssembly.Memory, transport: Transport, score: () => string, failed: (error: unknown) => void) {
+export function unpack(track: ReturnType<typeof pack>, room: Room): Soundtrack {
+  const { templates, voices, samples, gaps, master, ...score } = track;
+  const notes = voices.map(([id, ...args]) => {
+    let i = 0;
+    return templates[id].map(command => command.map(value => value ?? args[i++]));
+  }) as Soundtrack["notes"];
+  const reflections = Array.from({ length: samples }, (_, i) => room(0, 0, i, samples - 1));
+  let elapsed = 0;
+  const offsets = gaps.map(gap => (elapsed += gap) / 1e6);
+  return { ...score, notes, offsets, master: { ...master, reflections, graph: [] } };
+}
+
+type AudioModule = { memory: WebAssembly.Memory; transport: Kernel; mixer: Kernel; room: Room };
+export function music({ memory, transport, mixer, room }: AudioModule, score: () => string, failed: (error: unknown) => void) {
   let device: AudioContext | undefined;
   let mix: ReturnType<typeof loop> | undefined;
   let musicGain = 0, sfxGain = 0, timer = 0, pauseTimer = 0;
@@ -23,7 +36,7 @@ export function music(memory: WebAssembly.Memory, transport: Transport, score: (
   }
 
   function loop(context: AudioContext) {
-    const { master, buses, duration, steps, notes, offsets, effects }: Soundtrack = JSON.parse(score());
+    const { master, buses, duration, steps, notes, offsets, effects } = unpack(JSON.parse(score()), room);
     // The second 16 KiB of the game module holds the read-only F64 offsets.
     const table = 16384;
     new Float64Array(memory.buffer, table + 8, offsets.length).set(offsets);
@@ -70,10 +83,10 @@ export function music(memory: WebAssembly.Memory, transport: Transport, score: (
     context.onstatechange = schedule;
     return {
       song, sfx, schedule,
-      land(landing: number, rows: number) {
+      land(first: number, second: number) {
         const now = context.currentTime;
-        if (landing >= 0) sfx.trigger(effects[landing], now);
-        if (rows) sfx.trigger(effects[1 + rows], now);
+        if (first >= 0) sfx.trigger(effects[first], now);
+        if (second >= 0) sfx.trigger(effects[second], now);
       },
     };
   }
@@ -114,39 +127,38 @@ export function music(memory: WebAssembly.Memory, transport: Transport, score: (
   }
 
   function play(song: number, sfx: number) {
-    const changeSong = song !== musicGain, changeSfx = sfx !== sfxGain;
+    const [changeSong, changeSfx, audible, fadeSong, fadeSfx, suspendDelay] = mixer(0, 0, musicGain, sfxGain, song, sfx);
     if (!changeSong && !changeSfx) return;
     musicGain = song;
     sfxGain = sfx;
     clearTimeout(pauseTimer);
     try {
-      if (song || sfx) session(true);
+      if (audible) session(true);
       if (!device || device.state === "closed") {
-        if (!song && !sfx) return;
+        if (!audible) return;
         // Request the smallest output buffer the device supports.
         device = new AudioContext({ latencyHint: 0 });
         wake(device);
         mix = loop(device);
       } else {
-        if (song || sfx) wake(device);
-        if (changeSong) mix?.song.fade(song, song ? 0.24 : 0.16);
-        if (changeSfx) mix?.sfx.fade(sfx, 0.015);
+        if (audible) wake(device);
+        if (changeSong) mix?.song.fade(song, fadeSong);
+        if (changeSfx) mix?.sfx.fade(sfx, fadeSfx);
       }
       if (changeSong) mix?.schedule();
-      if (!song && !sfx) {
-        // Freeze the clock only after both channels are quiet.
+      if (suspendDelay) {
         pauseTimer = window.setTimeout(() => {
           device?.suspend().catch(stop);
           session(false);
-        }, 180);
+        }, suspendDelay);
       }
     } catch (error) { stop(error); }
   }
 
   return {
     play,
-    land(landing: number, rows: number) {
-      try { mix?.land(landing, rows); } catch (error) { stop(error); }
+    land(first: number, second: number) {
+      try { mix?.land(first, second); } catch (error) { stop(error); }
     },
     // A gamepad may start play before the first sound gesture.
     unlock() {

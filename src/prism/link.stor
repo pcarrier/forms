@@ -1,0 +1,15 @@
+#c "Select the fields for a challenge, the address bar, or saved preferences.
+    An automatic match keeps only the player count in its URL. Sharing it
+    pins the current deal. Keyboard hints are always device-local."
+choices enter
+{
+  share ( action share-link = )
+  save ( action save-rules = )
+  seeded ( share fixed? | save ! & )
+  rule ( seeded save | [ current >i32 ] [ drop #i32 -1 ] if )
+} enter
+seeded fixed? [ number current ] [ state deal-seed get ] if
+state start-level get
+save [ #i32 -1 ] [ versus current >i32 ] if
+outline rule reserve rule count rule repeats rule
+leave leave

@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en" class="prism">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Prism · formic.id</title>
     <meta name="description" content="Fit falling crystals together and clear rows in Prism, a 3D puzzle game written in Form." />
     <link rel="icon" href="/favicon.svg" />
-    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/prism.css" />
   </head>
   <body>
     <main>
@@ -116,8 +116,8 @@
       <div class="keys" role="group" aria-label="Game controls">
         <button aria-label="Move left, J" data-command="left"><kbd>J</kbd>Left</button>
         <button aria-label="Move right, K" data-command="right"><kbd>K</kbd>Right</button>
-        <button aria-label="Rotate counterclockwise, F" data-command="counterclockwise"><kbd>F</kbd>CCW</button>
-        <button aria-label="Rotate clockwise, D" data-command="clockwise"><kbd>D</kbd>CW</button>
+        <button aria-label="Rotate counterclockwise, D" data-command="counterclockwise"><kbd>D</kbd>CCW</button>
+        <button aria-label="Rotate clockwise, F" data-command="clockwise"><kbd>F</kbd>CW</button>
         <button aria-label="Soft drop, L" data-command="soft-drop"><kbd>L</kbd>Soft drop</button>
         <button data-command="hard-drop"><kbd>Space</kbd>Hard drop</button>
       </div>
@@ -132,8 +132,8 @@
           <p>The outline shows where the piece will land. Hold saves or swaps a piece once per turn. Clear four rows at once, chain clears or try a T-spin for bonus points.</p>
           <dl>
             <dt>Move</dt><dd>J K</dd>
-            <dt>Rotate clockwise</dt><dd>D</dd>
-            <dt>Rotate counterclockwise</dt><dd>F</dd>
+            <dt>Rotate clockwise</dt><dd>F</dd>
+            <dt>Rotate counterclockwise</dt><dd>D</dd>
             <dt>Soft drop</dt><dd>L</dd>
             <dt>Hard drop</dt><dd>Space</dd>
             <dt>Hold</dt><dd>C</dd>
@@ -263,7 +263,6 @@
         </form>
       </dialog>
     </main>
-    <!-- sources -->
     <script type="module" src="/src/prism.ts"></script>
   </body>
 </html>

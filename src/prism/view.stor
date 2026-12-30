@@ -6,10 +6,14 @@
   target ( resume-level read-slot )
   music-enabled ( muted read-slot music-bit & #u32 0 = )
   sfx-enabled ( muted read-slot sfx-bit & #u32 0 = )
-  landed ( contact read-slot #u32 1 = sfx-enabled & )
-  locked ( commit read-slot #u32 1 = )
+  moved ( command skip = ! command mirror = ! & )
+  landed ( moved contact read-slot #u32 1 = sfx-enabled & & )
+  locked ( moved commit read-slot #u32 1 = & )
+  impact ( landed [ command hard-drop = >i32 ] [ #i32 -1 ] if )
+  rows ( locked sfx-enabled & [ removed read-slot ] [ #u32 0 ] if )
+  chime ( rows dup #u32 0 > [ >i32 #i32 1 + ] [ drop #i32 -1 ] if )
 } enter
-command pulse = ! landed | locked |
+command pulse = ! command skip = ! & landed | locked |
 mode mode ready = mode playing = mode paused = mode ended =
 score read-slot lines read-slot current start-level read-slot
 mode ready = [
@@ -18,10 +22,11 @@ mode ready = [
   target target current > target max-jump-level <
 ] if
 hold-piece read-slot #u32 0 =
+#c "Effects 0 and 1 are impacts, 2 through 5 are chimes. A delayed clear
+    plays its chime alone. Fill unused slots with -1."
+impact chime over #i32 0 < [ swap ] when
 pending read-slot attack read-slot
 music-enabled sfx-enabled
-#c "Sound the landing on contact and the chime when rows actually clear."
-landed [ command hard-drop = >i32 ] [ #i32 -1 ] if
-locked sfx-enabled & [ removed read-slot ] [ #u32 0 ] if
+impact rows
 deal-seed read-slot
 leave

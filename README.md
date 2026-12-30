@@ -32,8 +32,9 @@ Prism keeps the current game local too.
 
 - `/prism` is a falling-crystal puzzle with SRS rotations, hold,
   a landing ghost, piece previews, T-spins, combos and back-to-back
-  scoring. Use **J** and **K** to move, **F** and **D** to rotate, **L**
-  to soft drop, **C** to hold and **Space** to hard drop. Choose a start level
+  scoring. Use **J** and **K** to move, **D** to rotate counterclockwise,
+  **F** to rotate clockwise, **L** to soft drop, **C** to hold and
+  **Space** to hard drop. Choose a start level
   from 1–15 before playing. On a gamepad, **A** and **B** rotate, **Up**
   drops and either trigger holds. Pause with **Enter** or **Start**.
   Use the arrow keys or D-pad to select a setting with up and down,
@@ -73,14 +74,14 @@ Prism keeps the current game local too.
   options, even mid-game. For example, try [seed 42 at level 3 with
   one preview](https://formic.id/prism#seed=42&level=3&next=1).
 
-  The [Prism build](src/prism/build.mjs) links six typed Form functions
-  into one standalone `prism.wasm`. The [rules](src/prism/game.stor),
-  [gamepad](src/prism/gamepad.stor), [frame clock](src/prism/frame.stor),
-  [layout](src/prism/layout.stor), [menu state](src/prism/view.stor) and
-  [music scheduler](src/prism/transport.stor) share one memory per instance.
-  Versus uses a second instance of the same module for the other board.
-  [State and command definitions](src/prism/state.stor) keep the game,
-  menu, buttons and input bindings in sync.
+  The [Prism build](src/prism/build.mjs) links typed Form functions
+  into one standalone `prism.wasm`. Both boards live in the same memory.
+  Each [turn](src/prism/turn.stor) routes the input to the players,
+  applies the [rules](src/prism/game.stor) and
+  [resolves](src/prism/resolve.stor) both attacks together.
+  Form also handles [controllers](src/prism/devices.stor),
+  [settings](src/prism/settings.stor), [challenge links](src/prism/link.stor),
+  [layout](src/prism/layout.stor) and [music timing](src/prism/transport.stor).
   STORM generates the [keyboard bindings](src/prism/controls.stor),
   [WGSL and GLSL shaders](src/prism/shader.stor) and
   [Beats score](src/prism/music.stor) at build time. They travel in Wasm
@@ -176,9 +177,9 @@ Expand a file in **Sources** to see it with syntax highlighting. The arrow
 opens the original file. The VM playground previews `rule30.cbor` as a
 STOR byte literal.
 
-Life and Prism show a single bar for the whole application. Each counts
-its compiled Form program once, in `life.wasm` or `prism.wasm`. The Form
-sources remain available for inspection.
+Life shows a single bar for the whole application. It counts the compiled
+Form program once, in `life.wasm`. Prism uses its own [stylesheet](src/prism.css)
+and skips the source viewer. Its [source files](src/prism) are in this repository.
 
 Pages that load STORM separately show two bars. **Page** counts the page
 code, examples and editable STOR blocks. **Runtime** includes the VM,

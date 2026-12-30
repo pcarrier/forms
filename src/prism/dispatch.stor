@@ -1,0 +1,64 @@
+#c "Generate the Wasm calling convention at build time. Typed Form vectors
+    have eight-byte headers. A game call returns its words in slot order."
+choices enter
+{
+  offset ( #u32 4 * #u32 8 + >str )
+  rule ( "local.get $rules i32.load offset=" swap offset + )
+  skipped ( "i32.const " skip >str + )
+  words ( state-size [ " i32" ] each-index )
+  store ( "    local.get $board local.get " i #u32 2 + >str " i32.store offset=" i offset "\n" )
+} enter
+"(module
+  (import \"form\" \"memory\" (memory 1))
+  (import \"turn\" \"turn\" (func $turn (param i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32 i32 i32)))
+  (import \"resolve\" \"resolve\" (func $resolve (param i32 i32 i32 i32 i32 i32 i32 i32) (result i32 i32 i32 i32)))
+  (import \"form\" \"run\" (func $run (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32)
+    (result" words ")))
+
+  (func $write (param $board i32) (param $prior i32) (param" words ")
+"
+#c "The writer takes the board address and prior command before the game
+    results. Follow-up commands preserve the original sound events."
+state-size [
+  i contact = i commit = | [
+    "    local.get $prior " skipped " i32.eq if\n  " store "    end\n"
+  ] [ store ] if
+] each-index
+")
+
+  (func $step (param $board i32) (param $rules i32) (param $cmd i32)
+              (param $value i32) (param $seed i32) (param $prior i32) (result i32)
+    local.get $cmd " skipped " i32.eq if local.get $prior return end
+    local.get $board local.get $prior
+    i32.const 4096 i32.const 128 local.get $board local.get $cmd local.get $value local.get $seed
+    " outline rule " " count rule " " repeats rule " " reserve rule "
+    call $run call $write
+    local.get $cmd local.get $prior local.get $prior " skipped " i32.eq select)
+
+  (func (export \"dispatch\") (param $a i32) (param $b i32) (param $rules i32) (param $cmd i32)
+        (param $value i32) (param $targets i32) (param $pads i32) (param $entropy i32)
+        (result i32 i32 i32)
+    (local $previous i32) (local $seed i32) (local $left i32) (local $right i32)
+    (local $x i32) (local $y i32) (local $amount i32) (local $winner i32)
+
+    local.get $a i32.load offset=" status offset " local.set $previous
+    i32.const 0 i32.const 0 local.get $a local.get $cmd local.get $value local.get $targets local.get $pads
+    " versus rule " " reserve rule " call $turn
+    drop local.set $right local.set $left
+    " number rule " local.get $entropy " pinned rule " select local.set $seed
+
+    local.get $a local.get $rules local.get $left local.get $value local.get $seed " skipped " call $step drop
+    local.get $right i32.const " mirror >str " i32.eq if
+      local.get $b local.get $a i32.const " state-size offset " memory.copy
+    else
+      local.get $b local.get $rules local.get $right local.get $value local.get $seed " skipped " call $step drop
+    end
+
+    i32.const 0 i32.const 0 local.get $a local.get $b local.get $left local.get $right
+    " versus rule " local.get $previous call $resolve
+    local.set $winner local.set $amount local.set $y local.set $x
+    local.get $a local.get $rules local.get $x local.get $amount local.get $seed local.get $left call $step
+    local.get $b local.get $rules local.get $y local.get $amount local.get $seed local.get $right call $step
+    local.get $winner))
+"
+leave leave

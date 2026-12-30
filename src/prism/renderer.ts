@@ -1,22 +1,21 @@
-// Eight edges, five triangles per edge. Draw the sky and tray, the well,
-// the active and ghost pieces, and the six previews in one pass.
-const vertices = 8 * 5 * 3;
-const instances = 2 + 200 + 8 + 24;
 type Frame = Float32Array<ArrayBuffer>;
 type Source = (name: string) => string;
+type Viewport = (scratch: number, capacity: number, width: number, players: number) => number[];
 
-// Both boards use full-canvas coordinates so the sky continues across the
-// split. Round the shared edge once and give any extra pixel to the right.
-function boards(width: number, players: number, draw: (index: number, x: number, width: number) => void) {
-  const split = players === 1 ? width : Math.floor(width / 2);
+function boards(width: number, split: number, draw: (index: number, x: number, width: number) => void) {
   if (split) draw(0, 0, split);
   if (split < width) draw(1, split, width - split);
 }
 
-export async function renderer(frames: Frame[], source: Source, failed: (error: unknown) => void) {
+export async function renderer(frames: Frame[], source: Source, failed: (error: unknown) => void, viewport: Viewport) {
   let canvas = document.querySelector("canvas")!;
-  let draw: (players: number) => void;
+  let paint: (geometry: number[]) => void;
   let players = 1;
+
+  function draw(count: number) {
+    players = count;
+    paint(viewport(0, 0, canvas.width, players));
+  }
 
   function fallback() {
     // A canvas cannot switch context types after WebGPU device loss.
@@ -28,7 +27,7 @@ export async function renderer(frames: Frame[], source: Source, failed: (error: 
 
   function lost() {
     try {
-      draw = fallback();
+      paint = fallback();
       draw(players);
     } catch (error) { failed(error); }
   }
@@ -36,16 +35,14 @@ export async function renderer(frames: Frame[], source: Source, failed: (error: 
   try {
     const adapter = await navigator.gpu?.requestAdapter();
     if (adapter) {
-      draw = await webgpu(adapter, canvas, frames, source("wgsl"), lost);
-      return (count: number) => {
-        players = count;
-        draw(players);
-      };
+      paint = await webgpu(adapter, canvas, frames, source("wgsl"), lost);
+      return draw;
     }
   } catch (error) {
     console.warn("Falling back to WebGL.", error);
   }
-  return fallback();
+  paint = fallback();
+  return draw;
 }
 
 async function webgpu(adapter: GPUAdapter, canvas: HTMLCanvasElement, frames: Frame[],
@@ -88,7 +85,7 @@ async function webgpu(adapter: GPUAdapter, canvas: HTMLCanvasElement, frames: Fr
     }
     let color = target(format), depth = target(depthFormat);
     device.lost.then(lost);
-    return (players: number) => {
+    return ([vertices, instances, split]: number[]) => {
       if (color.texture.width !== canvas.width || color.texture.height !== canvas.height) {
         color.texture.destroy();
         depth.texture.destroy();
@@ -103,7 +100,7 @@ async function webgpu(adapter: GPUAdapter, canvas: HTMLCanvasElement, frames: Fr
         depthStencilAttachment: { view: depth.view, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "discard" },
       });
       pass.setPipeline(pipeline);
-      boards(canvas.width, players, (i, x, width) => {
+      boards(canvas.width, split, (i, x, width) => {
         const { buffer, group } = uniforms[i];
         device.queue.writeBuffer(buffer, 0, frames[i]);
         pass.setScissorRect(x, 0, width, canvas.height);
@@ -143,11 +140,11 @@ function webgl(canvas: HTMLCanvasElement, frames: Frame[], vertex: string, fragm
   gl.bufferData(gl.UNIFORM_BUFFER, frames[0].byteLength, gl.DYNAMIC_DRAW);
   gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buffer);
   gl.uniformBlockBinding(program, gl.getUniformBlockIndex(program, "Frame"), 0);
-  return (players: number) => {
+  return ([vertices, instances, split]: number[]) => {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.SCISSOR_TEST);
-    boards(canvas.width, players, (i, x, width) => {
+    boards(canvas.width, split, (i, x, width) => {
       gl.scissor(x, 0, width, canvas.height);
       gl.bufferSubData(gl.UNIFORM_BUFFER, 0, frames[i]);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, vertices, instances);

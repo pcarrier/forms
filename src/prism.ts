@@ -1,68 +1,26 @@
-import "./sources";
 import url from "../wasm/prism.wasm?url";
 import { music } from "./prism/music";
 import { renderer } from "./prism/renderer";
 
 type Kernel = (...args: number[]) => number[];
-type Prism = Record<"run" | "view" | "layout" | "gamepad" | "frame" | "transport", Kernel> & { memory: WebAssembly.Memory };
-type Bindings = {
+type Prism = Parameters<typeof music>[0] & Record<"gamepad" | "buttons" | "devices" | "dispatch" | "events" | "frame" |
+  "layout" | "viewport" | "view" | "menu" | "panel" | "settings" | "link" | "decimal" | "volume", Kernel>;
+type Controls = {
   keys: Record<string, (number | null)[]>;
-  order: number[];
-  personal: number[];
   commands: Record<string, number>;
+  shortcuts: number[];
+  fields: [string, number, string[]][];
+  labels: Record<string, string[]>;
 };
-type Send = (command: number, value?: number, targets?: number) => void;
-
-type Rules = { duel: boolean; ghost: boolean; hold: boolean; preview: number; pieces: "shuffle" | "random" };
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const button = (id: string) => byId<HTMLButtonElement>(id);
 const main = document.querySelector("main")!;
-const play = byId<HTMLButtonElement>("play");
-const startLevel = byId<HTMLSelectElement>("start-level");
-const message = byId("message");
-const jump = document.querySelector<HTMLElement>(".jump")!;
-const help = byId<HTMLDialogElement>("instructions");
-const challenge = byId<HTMLDialogElement>("challenge");
+const play = button("play"), deal = button("deal"), restart = button("restart"), copy = button("copy");
+const level = byId<HTMLSelectElement>("start-level"), seed = byId<HTMLInputElement>("seed");
+const message = byId("message"), jump = document.querySelector<HTMLElement>(".jump")!;
+const help = byId<HTMLDialogElement>("instructions"), dialog = byId<HTMLDialogElement>("challenge");
 const form = byId<HTMLFormElement>("pause-menu");
-const restart = byId<HTMLButtonElement>("restart");
-const deal = byId<HTMLButtonElement>("deal");
-const seed = byId<HTMLInputElement>("seed");
-const soundtrackVolume = volumeControl("music"), effectsVolume = volumeControl("sfx");
-const soundControls = [soundtrackVolume, effectsVolume];
-
-function volumeControl(name: "music" | "sfx") {
-  const slider = byId<HTMLInputElement>(name + "-volume");
-  const state = byId(name + "-state");
-  const buttons = document.querySelectorAll(`[data-command="${name}"]`);
-  const key = "prism." + name + ".volume";
-  // Keep the last nonzero level so mute is reversible, even after a reload.
-  let volume = slider.valueAsNumber, enabled = true;
-  try {
-    const saved = Number(localStorage.getItem(key));
-    if (saved > 0 && saved <= 100 && saved % Number(slider.step) === 0) volume = saved;
-  } catch { /* Storage is optional. */ }
-  function show(on: boolean) {
-    enabled = on;
-    const label = on ? volume + "%" : "Off";
-    if (state.textContent === label) return;
-    slider.valueAsNumber = on ? volume : 0;
-    state.textContent = label;
-    slider.setAttribute("aria-valuetext", label);
-    for (const button of buttons) button.setAttribute("aria-pressed", String(on));
-  }
-  function bind(toggle: () => void) {
-    slider.oninput = () => {
-      const value = slider.valueAsNumber;
-      if (value) {
-        volume = value;
-        try { localStorage.setItem(key, slider.value); } catch { /* Session only. */ }
-      }
-      if (!!value !== enabled) toggle();
-      else show(enabled);
-    };
-  }
-  return { name, slider, show, bind, gain: () => enabled ? volume / 100 : 0 };
-}
 
 function failed(error: unknown) {
   play.disabled = true;
@@ -70,7 +28,40 @@ function failed(error: unknown) {
   message.textContent = error instanceof Error ? error.message : String(error);
 }
 
-function makeOpponent() {
+function preference(name: string, value?: string) {
+  try {
+    if (value === undefined) return localStorage.getItem("prism." + name);
+    localStorage.setItem("prism." + name, value);
+  } catch { /* Storage is optional. */ }
+}
+
+async function start() {
+  const { module, instance } = await WebAssembly.instantiateStreaming(fetch(url));
+  const wasm = instance.exports as Prism;
+  const section = (name: string) => new TextDecoder().decode(WebAssembly.Module.customSections(module, "prism." + name)[0]);
+  const { commands: cmd, keys, fields, labels, shortcuts }: Controls = JSON.parse(section("controls"));
+  const { buffer } = wasm.memory;
+  // Typed vectors start with a length and four bytes of padding. Each board
+  // has a 1 KiB slot. Scratch maps, the song table and text live beyond them.
+  function words(address: number, length: number) {
+    new DataView(buffer).setUint32(address, length, true);
+    return new Uint32Array(buffer, address + 8, length);
+  }
+  const rectangles = 2048, active = 2560, proposed = 2624, digits = 32768;
+  const rects = new Float64Array(buffer, rectangles + 8, 32);
+  new DataView(buffer).setUint32(rectangles, rects.length, true);
+  const rules = words(active, 8), draft = words(proposed, 9);
+  const entropy = () => Math.random() * 2 ** 32;
+  const unpad = (text: string) => text.replace(/^0+(?=\d)/, "");
+  function decimal(text: string) {
+    // Keep pasted text inside the reserved half-page, even for long URLs.
+    const limit = (buffer.byteLength - digits - 8) / 4;
+    if (text.length > limit) text = unpad(text);
+    if (text.length > limit) text = "\0";
+    const units = words(digits, text.length);
+    for (let i = 0; i < units.length; i++) units[i] = text.charCodeAt(i);
+    return wasm.decimal(0, 0, digits);
+  }
   const first = document.querySelector<HTMLElement>(".game")!;
   const second = first.cloneNode(true) as HTMLElement;
   second.querySelectorAll("#start-level, #message, #play").forEach(element => element.remove());
@@ -78,329 +69,336 @@ function makeOpponent() {
   second.querySelector(".identity strong")!.textContent = "Player 2";
   second.hidden = true;
   first.after(second);
-  return [first, second];
-}
 
-function unpack(view: number[]) {
-  const [refresh, mode, ready, playing, paused, ended, score, rows, level, initial,
-    target, canLower, canRaise, empty, pending, attack, music, sfx, landing, cleared, roundSeed] = view;
-  return { refresh, mode, ready, playing, paused, ended, score: score >>> 0, rows, level, initial,
-    target, canLower, canRaise, empty, pending, attack, music, sfx, landing, cleared, roundSeed: roundSeed >>> 0 };
-}
-type View = ReturnType<typeof unpack>;
-
-// Keep the Wasm calling convention and byte offsets here. Each vector starts
-// with its length and four padding bytes. Only run needs scratch map entries.
-function bind(wasm: Prism, root: HTMLElement) {
-  const { buffer } = wasm.memory;
-  const stateAt = 0, padAt = 640, rectsAt = 1024, scratch = 2048;
-  const state = new Uint32Array(buffer, stateAt + 8, 112);
-  const history = new Uint32Array(buffer, padAt + 8, 4);
-  const rects = new Float64Array(buffer, rectsAt + 8, 32);
-  const lengths = new DataView(buffer);
-  for (const vector of [state, history, rects]) lengths.setUint32(vector.byteOffset - 8, vector.length, true);
-  // Both renderers read the game state followed by eight vec4s from layout.
-  const frame = new Float32Array(buffer, state.byteOffset, state.length + rects.length);
-  const screen = frame.subarray(state.length);
-  const stats = root.querySelectorAll<HTMLOutputElement>(".meters output");
-  const incoming = root.querySelector<HTMLOutputElement>(".incoming")!;
-  const device = root.querySelector<HTMLElement>(".identity span")!;
-  const hold = root.querySelector<HTMLElement>(".held")!;
-  const queue = root.querySelector<HTMLElement>(".queue")!;
-  const preview = [...root.querySelectorAll<HTMLElement>(".preview > div")];
-  const boxes = [root.querySelector(".well")!, ...preview, hold];
-  let view: View;
-
-  function configure(rules: Rules) {
-    hold.closest("button")!.hidden = !rules.hold;
-    queue.hidden = rules.preview === 0;
-    queue.style.setProperty("--next", String(rules.preview));
-    preview.forEach((box, i) => box.hidden = i >= rules.preview);
-  }
-  function display(next: View) {
-    view = next;
-    if (!view.refresh) return;
-    const values = [view.score, view.rows, view.level];
-    stats.forEach((output, i) => {
-      const text = String(values[i]).padStart(i ? 2 : 6, "0");
-      if (output.value !== text) output.value = text;
-    });
-    hold.classList.toggle("empty", !!view.empty);
-    incoming.hidden = !view.pending;
-    if (view.pending) incoming.value = "↑ " + view.pending;
-  }
-
+  const boards = [first, second].map((root, index) => {
+    const address = index * 1024, pad = address + 640;
+    const state = words(address, 112), history = words(pad, 4);
+    const frame = new Float32Array(buffer, state.byteOffset, state.length + rects.length);
+    const screen = frame.subarray(state.length);
+    const hold = root.querySelector<HTMLButtonElement>(".hold")!, held = root.querySelector<HTMLElement>(".held")!;
+    const queue = root.querySelector<HTMLElement>(".queue")!;
+    const preview = [...root.querySelectorAll<HTMLElement>(".preview > div")];
+    const stats = root.querySelectorAll<HTMLOutputElement>(".meters output");
+    const incoming = root.querySelector<HTMLOutputElement>(".incoming")!;
+    const boxes = [root.querySelector(".well")!, ...preview, held];
+    function resize() {
+      const canvas = document.querySelector("canvas")!;
+      [canvas, ...boxes].forEach((box, i) => {
+        const { left, top, width, height } = box.getBoundingClientRect();
+        rects.set([left, top, width, height], 4 * i);
+      });
+      screen.set(wasm.layout(0, 0, rectangles, devicePixelRatio));
+      if (canvas.width !== screen[0]) canvas.width = screen[0];
+      if (canvas.height !== screen[1]) canvas.height = screen[1];
+    }
+    function configure(device: number) {
+      root.querySelector(".identity span")!.textContent = labels.pad[device];
+      hold.disabled = !!device;
+      hold.querySelector("kbd")!.textContent = labels.hold[+!!device];
+      hold.setAttribute("aria-label", labels.holdLabel[+!!device]);
+      hold.hidden = !rules[2];
+      queue.hidden = !rules[3];
+      queue.style.setProperty("--next", String(rules[3]));
+      preview.forEach((box, i) => box.hidden = i >= rules[3]);
+    }
+    function display(view: number[]) {
+      stats.forEach((output, i) => {
+        const text = String(view[6 + i] >>> 0).padStart(i ? 2 : 6, "0");
+        if (output.value !== text) output.value = text;
+      });
+      held.classList.toggle("empty", !!view[13]);
+      incoming.hidden = !view[16];
+      if (view[16]) incoming.value = "↑ " + view[16];
+    }
+    function poll(device: Gamepad, mode: number, now: number) {
+      const bits = device.buttons.reduce((n, b, i) => b.pressed ? n | 1 << i : n, 0);
+      const result = wasm.gamepad(0, 0, pad, mode, bits, device.axes[0], device.axes[1], now);
+      const mask = result.pop()!;
+      history.set(result);
+      return mask;
+    }
+    return { address, history, frame, screen, resize, configure, display, poll };
+  });
+  const [a, b] = boards;
+  let mode = -1, pads = 0, players = 1, dirty = true, usingPad = false;
   function resize() {
-    const canvas = document.querySelector("canvas")!;
-    [canvas, ...boxes].forEach((element, i) => {
-      const { left, top, width, height } = element.getBoundingClientRect();
-      rects.set([left, top, width, height], 4 * i);
-    });
-    screen.set(wasm.layout(0, 0, rectsAt, devicePixelRatio));
-    if (canvas.width !== screen[0]) canvas.width = screen[0];
-    if (canvas.height !== screen[1]) canvas.height = screen[1];
+    a.resize();
+    if (!second.hidden) b.resize();
+    dirty = true;
   }
-  function step(command: number, value: number, rules: Rules, fixed?: number) {
-    state.set(wasm.run(scratch, 128, stateAt, command, value, fixed ?? 0,
-      Number(rules.ghost), rules.preview, Number(rules.pieces === "random"), Number(rules.hold)));
-    const next = unpack(wasm.view(0, 0, stateAt, command));
-    display(next);
-    return next;
-  }
-  function poll(pad: Gamepad, mode: number, now: number) {
-    const buttons = pad.buttons.reduce((bits, button, i) => button.pressed ? bits | 1 << i : bits, 0);
-    const result = wasm.gamepad(0, 0, padAt, mode, buttons, pad.axes[0], pad.axes[1], now);
-    const mask = result.pop()!;
-    history.set(result);
-    return mask;
-  }
-  return { frame, screen, root, device, state, resize, configure, display, step, poll,
-    get view() { return view; }, resetPad: () => history.fill(0) };
-}
+  new ResizeObserver(resize).observe(main);
+  resize();
+  const draw = await renderer(boards.map(board => board.frame), section, failed, wasm.viewport);
+  const sound = music(wasm, () => section("music"), error => {
+    console.warn("Prism audio unavailable", error);
+    send(cmd.silence);
+  });
+  window.addEventListener("keydown", sound.unlock);
+  window.addEventListener("pointerup", sound.unlock);
+  window.addEventListener("touchend", sound.unlock, { passive: true });
 
-function display(view: View, previous: number, duel: boolean) {
-  const { mode, ready, playing, paused, ended, initial, target, canLower, canRaise, roundSeed } = view;
-  if (mode !== previous) {
-    startLevel.disabled = !ready;
-    play.querySelector("span")!.textContent = ["Play", "Pause", "Resume", "Replay"][mode];
-    play.classList.toggle("playing", !!playing);
-    message.hidden = !ended;
-  }
-  jump.hidden = !!ended || (duel && !!paused);
-  startLevel.value = String(initial);
-  if (seed.defaultValue !== String(roundSeed)) {
-    seed.defaultValue = String(roundSeed);
-    deal.title = "Game options (O) · Seed " + seed.defaultValue;
-  }
-  if (paused || ready) {
+  const channels = ["music", "sfx"].map(name => {
+    const slider = byId<HTMLInputElement>(name + "-volume"), state = byId(name + "-state");
+    const buttons = document.querySelectorAll(`[data-command="${name}"]`);
+    const key = name + ".volume";
+    let [volume] = wasm.volume(0, 0, slider.valueAsNumber, decimal(preference(key) ?? "")[1], 1, 1);
+    let enabled = 1;
+    slider.oninput = () => {
+      const [remember, , toggle] = wasm.volume(0, 0, volume, slider.valueAsNumber, enabled, 0);
+      if (remember !== volume) preference(key, String(remember));
+      volume = remember;
+      if (toggle) send(cmd[name]);
+      else show(enabled);
+    };
+    function show(on: number) {
+      enabled = on;
+      const label = on ? volume + "%" : "Off";
+      if (state.textContent !== label) {
+        slider.valueAsNumber = on * volume;
+        state.textContent = label;
+        slider.setAttribute("aria-valuetext", label);
+        for (const button of buttons) button.setAttribute("aria-pressed", String(!!on));
+      }
+      return on * volume / 100;
+    }
+    return { name, show };
+  });
+
+  // One dispatch applies both inputs and resolves simultaneous locks in Wasm.
+  let published = 1, cancelCommand = cmd.cancel;
+  function send(command: number, value = 0, targets = 0, dealSeed = entropy()) {
+    const [left, right, winner] = wasm.dispatch(a.address, b.address, active, command, value, targets, pads, dealSeed);
+    const view = wasm.view(0, 0, a.address, left);
+    const other = players === 2 ? wasm.view(0, 0, b.address, right) : undefined;
+    if (!view[0] && !other?.[0]) return;
+    a.display(view);
+    if (other) b.display(other);
+    dirty = true;
+    const [open, close, publish, persist, cancel] = wasm.events(0, 0, active, a.address, command, mode, published, +dialog.open);
+    const [, status, ready, playing, , ended, , , , initial, target, lower, higher] = view;
+    if (mode !== status) {
+      mode = status;
+      level.disabled = !ready;
+      play.querySelector("span")!.textContent = labels.play[mode];
+      play.classList.toggle("playing", !!playing);
+      message.hidden = !ended;
+      message.querySelector("h2")!.textContent = labels.result[winner];
+      const result = message.querySelector<HTMLElement>(".result")!;
+      result.hidden = !winner;
+      if (winner) result.textContent = `P1 ${byId("score").textContent} · P2 ${byId("score-2").textContent}`;
+    }
+    published = initial;
+    level.value = String(initial);
+    if (publish) updateLink();
+    const round = String(view[22] >>> 0);
+    if (seed.defaultValue !== round) {
+      seed.defaultValue = round;
+      deal.title = "Game options (O) · Seed " + round;
+    }
     byId("resume-level").textContent = String(target).padStart(2, "0");
-    byId<HTMLButtonElement>("lower").disabled = !canLower;
-    byId<HTMLButtonElement>("higher").disabled = !canRaise;
+    button("lower").disabled = !lower;
+    button("higher").disabled = !higher;
+    if (close) dialog.close();
+    if (open) {
+      cancelCommand = cancel;
+      openMenu();
+    }
+    const [song, sfx] = channels.map(({ name, show }, i) => {
+      const on = view[18 + i];
+      if (persist) preference(name, on ? "on" : "off");
+      return show(on);
+    });
+    sound.play(playing * song, playing * sfx);
+    for (const event of [view, other]) if (event && event[14] >= 0) sound.land(event[14], event[15]);
   }
-  for (const control of soundControls) control.show(!!view[control.name]);
-}
 
-function parseU32(text: string) {
-  if (/^\d+$/.test(text) && Number(text) <= 0xffff_ffff) return Number(text);
-}
+  // The field vocabulary and defaults travel in the module. The browser
+  // translates strings at the form, URL and storage boundaries.
+  function read(into: Uint32Array, data: FormData | URLSearchParams) {
+    fields.forEach(([name, fallback, items], i) => {
+      const raw = String(data.get(name));
+      const value = items.indexOf(name === "next" ? unpad(raw) : raw);
+      into[i] = value < 0 ? fallback : value;
+    });
+  }
+  function params(address: number, action: number) {
+    const [pinned, seed, initial, ...values] = wasm.link(0, 0, address, a.address, action);
+    const result = new URLSearchParams();
+    if (pinned) {
+      result.set("seed", String(seed >>> 0));
+      result.set("level", String(initial));
+    }
+    values.forEach((value, i) => {
+      const [name, fallback, items] = fields[i];
+      if (value >= 0 && value !== fallback) result.set(name, items[value]);
+    });
+    return result;
+  }
+  function updateLink() {
+    const url = new URL(location.href);
+    url.hash = params(active, cmd.address).toString();
+    history.replaceState(history.state, "", url);
+  }
+  let saved = new URLSearchParams(preference("options") ?? "");
+  saved.set("keybar", preference("keybar") ?? "");
+  function load() {
+    const hash = new URLSearchParams(location.hash.slice(1));
+    read(rules, saved);
+    read(draft, hash);
+    draft.set(decimal(hash.get("seed") ?? ""), 6);
+    draft[8] = decimal(hash.get("level") ?? "")[1];
+    commit(cmd["load-match"]);
+  }
+  function commit(action: number) {
+    const result = wasm.settings(0, 0, active, proposed, a.address, action, entropy());
+    rules.set(result.slice(0, rules.length));
+    const [command, selected, start, save] = result.slice(rules.length);
+    dialog.close();
+    project(true);
+    send(command, 0, 0, selected);
+    if (start) send(cmd["select-level"], start);
+    if (action === cmd["load-match"]) return;
+    const bar = fields[5][2][rules[5]];
+    if (bar !== saved.get("keybar")) preference("keybar", bar);
+    if (save) {
+      saved = params(active, cmd["save-rules"]);
+      preference("options", saved.toString());
+    }
+    saved.set("keybar", bar);
+    if (save || command === cmd.restart) updateLink();
+  }
 
-function readRules(params: URLSearchParams | FormData): Rules {
-  const count = parseU32(String(params.get("next") ?? ""));
-  return {
-    duel: params.get("players") === "2",
-    ghost: params.get("ghost") !== "0",
-    hold: params.get("hold") !== "0",
-    preview: count != null && count <= 5 ? count : 5,
-    pieces: params.get("pieces") === "random" ? "random" : "shuffle",
+  const keyBar = document.querySelector<HTMLElement>(".keys")!;
+  function project(layout = false, opening = false) {
+    const [count, waiting, hideKeys, device1, device2, hideLevel, paused, locked, disabled,
+      changed, invalid, seeded, hint, pieces, showSeed] = wasm.panel(0, 0, active, proposed, a.address, pads, +usingPad);
+    if (layout) {
+      if (players !== count) {
+        players = count;
+        second.hidden = players === 1;
+        main.classList.toggle("duel", !second.hidden);
+        if (second.hidden) first.append(play);
+        else byId("pad-prompt").after(play);
+      }
+      play.hidden = !!waiting;
+      byId("pad-prompt").hidden = !waiting;
+      a.configure(device1);
+      b.configure(device2);
+    }
+    if (layout || keyBar.hidden !== !!hideKeys) {
+      keyBar.hidden = !!hideKeys;
+      resize();
+    }
+    if (opening) {
+      fields.forEach(([name, , items], i) => (form.elements.namedItem(name) as RadioNodeList).value = items[rules[i]]);
+      seed.value = showSeed ? seed.defaultValue : "";
+      seed.placeholder = seed.defaultValue;
+      byId("options-title").textContent = labels.title[paused];
+      button("apply").textContent = labels.apply[paused];
+      restart.hidden = !paused;
+      jump.hidden = !!hideLevel;
+      button("random").hidden = seed.readOnly = !!locked;
+      dialog.showModal();
+      (paused && !jump.hidden ? jump : form.querySelector<HTMLInputElement>(":checked")!).focus();
+    }
+    if (dialog.open) {
+      button("apply").disabled = !!disabled;
+      copy.disabled = !!invalid;
+      copy.textContent = "Copy link";
+      restart.classList.toggle("changed", !!changed);
+      byId("piece-hint").textContent = labels.pieces[pieces];
+      button("random").textContent = labels.random[seeded];
+      byId("seed-hint").textContent = labels.seed[hint];
+      seed.setCustomValidity(labels.invalid[invalid]);
+    }
+    deal.classList.toggle("fixed", !!rules[6]);
+  }
+  let originalLevel = 1;
+  function openMenu() {
+    originalLevel = Number(level.value);
+    draft.set(rules);
+    project(false, true);
+  }
+  function closeMenu() {
+    dialog.close();
+    send(cancelCommand, originalLevel);
+  }
+  function edit() {
+    read(draft, new FormData(form));
+    draft.set(decimal(seed.value), 6);
+    project();
+  }
+  form.oninput = edit;
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (!button("apply").disabled) commit(cmd.apply);
   };
-}
-
-function ruleParams(rules: Rules, seed?: number) {
-  const params = new URLSearchParams();
-  if (seed != null) {
-    params.set("seed", String(seed));
-    params.set("level", startLevel.value);
-    if (rules.duel) params.set("players", "2");
-  }
-  if (!rules.ghost) params.set("ghost", "0");
-  if (!rules.hold) params.set("hold", "0");
-  if (rules.preview !== 5) params.set("next", String(rules.preview));
-  if (rules.pieces === "random") params.set("pieces", rules.pieces);
-  return params.toString();
-}
-
-function matchLink(rules: Rules, value?: number) {
-  const url = new URL(location.href);
-  url.hash = value != null ? ruleParams(rules, value) : rules.duel ? "players=2" : "";
-  return url;
-}
-
-// Only the explicit preference survives a reload. An idle connected pad
-// shouldn't hide the touch controls or change the rules in a shared link.
-function keyBar(resize: () => void) {
-  const bar = document.querySelector<HTMLElement>(".keys")!;
-  const setting = form.elements.namedItem("keybar") as RadioNodeList;
-  let auto = true, usingPad = false;
-  try { auto = localStorage.getItem("prism.keybar") !== "off"; } catch { /* Session only. */ }
-  function update(pad = usingPad) {
-    usingPad = pad;
-    const hidden = usingPad || !auto || main.classList.contains('duel');
-    if (bar.hidden === hidden) return;
-    bar.hidden = hidden;
-    resize();
-  }
-  update(false);
-  window.addEventListener("keydown", () => update(false));
-  main.addEventListener("click", event => { if (event.isTrusted) update(false); });
-  return {
-    update,
-    open() { setting.value = auto ? "auto" : "off"; },
-    apply() {
-      if (auto === (setting.value === "auto")) return;
-      auto = setting.value === "auto";
-      try { localStorage.setItem("prism.keybar", setting.value); } catch { /* Session only. */ }
-      update(usingPad);
-    },
+  restart.onclick = () => commit(cmd.restart);
+  button("cancel").onclick = closeMenu;
+  dialog.oncancel = event => { event.preventDefault(); closeMenu(); };
+  button("random").onclick = () => { seed.value = seed.value ? "" : seed.defaultValue; edit(); };
+  copy.onclick = async () => {
+    const url = new URL(location.href);
+    url.hash = params(proposed, cmd["share-link"]).toString();
+    try { await navigator.clipboard.writeText(url.href); copy.textContent = "Copied!"; }
+    catch { window.prompt("Copy this match link", url.href); }
   };
-}
 
-function optionsControls(
-  send: Send, commands: Bindings["commands"],
-  bar: ReturnType<typeof keyBar>,
-  current: () => { rules: Rules; fixed?: number; hasPad: boolean },
-  change: (rules: Rules, value: number | undefined, restart: boolean) => void,
-) {
-  const copy = byId<HTMLButtonElement>("copy");
-  const random = byId<HTMLButtonElement>("random");
-  const apply = byId<HTMLButtonElement>("apply");
-  const group = (name: string) => form.elements.namedItem(name) as RadioNodeList;
-  const selection = () => readRules(new FormData(form));
-  let originalLevel: number;
-  function validate() {
-    const invalid = !!seed.value && parseU32(seed.value) == null;
-    const pieces = group("pieces").value;
-    const duel = group("players").value === "2";
-    const { rules, hasPad } = current();
-    const changed = !restart.hidden && (pieces !== rules.pieces || duel !== rules.duel);
-    copy.disabled = invalid;
-    copy.textContent = "Copy link";
-    restart.classList.toggle("changed", changed);
-    byId("piece-hint").textContent = changed
-      ? "Restart to switch modes. Resume keeps this game."
-      : duel && !hasPad ? "Connect a gamepad and press a button."
-      : duel ? "Clear 2, 3 or 4 rows to send 1, 2 or 4."
-      : pieces === "shuffle" ? "Each bag contains all seven shapes."
-      : "Independent draws allow repeats.";
-    apply.disabled = !restart.hidden && rules.duel && !hasPad;
-    random.textContent = seed.value ? "Auto" : "Fix seed";
-    byId("seed-hint").textContent = seed.readOnly ? "Restart to edit the seed."
-      : seed.value ? "Replay keeps this seed." : "Auto picks a fresh seed each game.";
-    seed.setCustomValidity(invalid ? "Enter a whole number from 0 to 4294967295." : "");
-  }
-  function open(paused: boolean) {
-    const { rules, fixed } = current();
-    originalLevel = Number(startLevel.value);
-    byId("options-title").textContent = paused ? "Paused" : "Options";
-    restart.hidden = !paused;
-    apply.textContent = paused ? "Resume" : "Apply";
-    group("players").value = rules.duel ? "2" : "1";
-    group("ghost").value = String(Number(rules.ghost));
-    group("hold").value = String(Number(rules.hold));
-    group("next").value = String(rules.preview);
-    group("pieces").value = rules.pieces;
-    bar.open();
-    random.hidden = seed.readOnly = startLevel.disabled;
-    seed.value = seed.readOnly || fixed != null ? seed.defaultValue : "";
-    seed.placeholder = seed.defaultValue;
-    validate();
-    challenge.showModal();
-    (paused && !jump.hidden ? jump : form.querySelector<HTMLInputElement>(":checked")!).focus();
+  let visible = true;
+  const available = () => visible && !document.hidden && !help.open;
+  function press(key: number, targets = 0) {
+    if (!dialog.open) return send(key, 0, targets);
+    const rows = [...form.querySelectorAll<HTMLElement>('input[type="range"], .jump:not([hidden]), :checked')];
+    const row = rows.find(item => item === document.activeElement) ?? (jump.hidden ? rows[0] : jump);
+    const choices = row instanceof HTMLInputElement && row.name
+      ? [...form.querySelectorAll<HTMLInputElement>(`[name="${row.name}"]`)] : [];
+    const [command, index, item, step] = wasm.menu(0, 0, key, mode, rows.indexOf(row), rows.length,
+      choices.indexOf(row as HTMLInputElement), row === jump ? 1 : choices.length);
+    if (command === cmd.apply) form.requestSubmit();
+    else if (command === cmd.cancel) closeMenu();
+    else if (command === cmd.restart) restart.click();
+    else if (command === cmd.navigate) {
+      if (!step) rows[index].focus();
+      else if (choices.length) { choices[item].click(); choices[item].focus(); }
+      else { (row as HTMLInputElement).stepUp(step); row.dispatchEvent(new Event("input", { bubbles: true })); }
+    } else if (command !== cmd.skip) send(command);
   }
   deal.onclick = () => {
     deal.blur();
-    send(commands.suspend);
-    if (!challenge.open) open(false);
+    send(cmd.options);
   };
-  form.oninput = validate;
-  random.onclick = () => { seed.value = seed.value ? "" : seed.defaultValue; validate(); };
-  function cancel() {
-    challenge.close();
-    if (!restart.hidden) send(commands.cancel);
-    else if (!startLevel.disabled) send(commands["select-level"], originalLevel);
+  level.onchange = () => send(cmd["select-level"], Number(level.value));
+  const caps = new Map<number, HTMLButtonElement>();
+  for (const element of document.querySelectorAll<HTMLButtonElement>("[data-command]")) {
+    const command = cmd[element.dataset.command!];
+    if (element.closest(".keys")) caps.set(command, element);
+    element.onclick = () => { element.blur(); send(command); };
   }
-  byId("cancel").onclick = cancel;
-  challenge.oncancel = event => { event.preventDefault(); cancel(); };
-  copy.onclick = async () => {
-    const url = matchLink(selection(), parseU32(seed.value) ?? Number(seed.defaultValue)).href;
-    try {
-      await navigator.clipboard.writeText(url);
-      copy.textContent = "Copied!";
-    } catch { window.prompt("Copy this match link", url); }
-  };
-  restart.onclick = () => {
-    bar.apply();
-    change(selection(), current().fixed, true);
-  };
-  form.onsubmit = event => {
-    if (apply.disabled) return event.preventDefault();
-    bar.apply();
-    const next = selection();
-    // Resume must never discard a running game or change its piece sequence.
-    if (!restart.hidden) {
-      next.duel = current().rules.duel;
-      next.pieces = current().rules.pieces;
-    }
-    change(next, seed.readOnly ? current().fixed : parseU32(seed.value), false);
-    if (!restart.hidden) send(commands.toggle);
-  };
-  return { open, cancel, validate };
-}
-
-function inputs({ keys, commands }: Bindings, send: Send, resetPad: () => void, cancel: () => void) {
-  let visible = true;
-  const available = () => visible && !document.hidden && !help.open;
-  const previous = commands["previous-setting"], next = commands["next-setting"];
-  const shortcuts = new Set([commands.lower, commands.higher, commands.music, commands.sfx, previous, next]);
-  for (const control of soundControls) control.bind(() => send(commands[control.name]));
-
-  function adjust(command: number) {
-    const rows = [...form.querySelectorAll<HTMLElement>('input[type="range"], .jump:not([hidden]), :checked')];
-    const selected = rows.find(row => row === document.activeElement) ?? (jump.hidden ? rows[0] : jump);
-    const offset = command === previous || command === commands.lower ? -1 : 1;
-    if (command === previous || command === next) {
-      rows[(rows.indexOf(selected) + offset + rows.length) % rows.length].focus();
-    } else if (selected instanceof HTMLInputElement && selected.type === "range") {
-      selected.stepUp(offset);
-      selected.dispatchEvent(new Event("input"));
-    } else if (selected instanceof HTMLInputElement) {
-      const items = [...form.querySelectorAll<HTMLInputElement>(`[name="${selected.name}"]`)];
-      const item = items[(items.indexOf(selected) + offset + items.length) % items.length];
-      item.click();
-      item.focus();
-    } else send(command);
+  function controller(active: boolean) {
+    if (usingPad === active) return;
+    usingPad = active;
+    project();
   }
-  function press(command: number, targets = 0) {
-    if (challenge.open) {
-      if (command === commands.toggle || command === commands.options) form.requestSubmit();
-      else if (command === commands.counterclockwise) cancel();
-      else if (command === commands.restart && !restart.hidden) restart.click();
-      else if (command === commands.music || command === commands.sfx) send(command);
-      else if (shortcuts.has(command)) adjust(command);
-    } else if (command === commands.options) deal.click();
-    else send(command, 0, targets);
-  }
-  const keycaps = new Map<number, HTMLButtonElement>();
-  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-command]")) {
-    const command = commands[button.dataset.command!];
-    if (button.closest(".keys")) keycaps.set(command, button);
-    button.onclick = () => {
-      button.blur();
-      send(command);
-    };
-  }
-  startLevel.onchange = () => send(commands["select-level"], Number(startLevel.value));
+  main.addEventListener("click", event => { if (event.isTrusted) controller(false); });
   window.onkeydown = event => {
+    controller(false);
     const focus = document.activeElement;
     if (!available() || focus === seed || event.altKey || event.metaKey || event.ctrlKey ||
-        focus?.closest(".sources, select")) return;
+        focus?.closest("select")) return;
     const code = event.key.toLowerCase() === "m" ? "m" : event.code;
-    const command = keys[code]?.[Number(event.repeat) + (challenge.open ? 2 : 0)];
-    if (challenge.open && (command === commands.suspend || command === commands.counterclockwise)) return;
-    if (command == null || (!shortcuts.has(command) && focus?.closest("header, button"))) return;
+    const command = keys[code]?.[+event.repeat + 2 * +dialog.open];
+    if (command == null || (!shortcuts.includes(command) && focus?.closest("header, button"))) return;
     event.preventDefault();
     if (!command) return;
     press(command);
-    if (!challenge.open) keycaps.get(command)?.classList.add("pressed");
+    if (!dialog.open) caps.get(command)?.classList.add("pressed");
   };
-  window.onkeyup = event => {
-    const command = keys[event.code]?.[0];
-    if (command) keycaps.get(command)?.classList.remove("pressed");
-  };
-
+  window.onkeyup = event => caps.get(keys[event.code]?.[0] ?? 0)?.classList.remove("pressed");
+  function reset() { for (const board of boards) board.history.fill(0); }
   function pause() {
-    send(commands.suspend);
-    resetPad();
-    for (const key of keycaps.values()) key.classList.remove("pressed");
+    send(cmd.suspend);
+    reset();
+    for (const cap of caps.values()) cap.classList.remove("pressed");
   }
   window.onblur = pause;
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
@@ -408,210 +406,43 @@ function inputs({ keys, commands }: Bindings, send: Send, resetPad: () => void, 
     visible = entry.intersectionRatio >= 0.5;
     if (!visible) pause();
   }, { threshold: 0.5 }).observe(main);
-  const info = byId("info");
-  info.onclick = () => {
-    pause();
-    info.blur();
-    help.showModal();
-  };
-  return { visible: () => visible, available, press };
-}
+  button("info").onclick = () => { pause(); button("info").blur(); help.showModal(); };
 
-async function start() {
-  const { module, instance } = await WebAssembly.instantiateStreaming(fetch(url));
-  const wasm = instance.exports as Prism;
-  const section = (name: string) => new TextDecoder().decode(WebAssembly.Module.customSections(module, "prism." + name)[0]);
-  const bindings: Bindings = JSON.parse(section("controls"));
-  const { order, commands } = bindings;
-  const games = makeOpponent().map((root, i) => bind(i ? new WebAssembly.Instance(module).exports as Prism : wasm, root));
-  const [first, second] = games;
-  function resetPads() { for (const game of games) game.resetPad(); }
-  let padIds: number[] = [];
-  let rules: Rules, fixed: number | undefined;
-  let preferences = "";
-  try { preferences = localStorage.getItem("prism.options") ?? ""; } catch { /* Session only. */ }
-  let mode = -1, dirty = true, initial = 1;
-
-  function resize() {
-    first.resize();
-    if (rules?.duel) second.resize();
-    dirty = true;
-  }
-  const bar = keyBar(resize);
-  new ResizeObserver(resize).observe(main);
-  resize();
-  const draw = await renderer(games.map(game => game.frame), section, failed);
-  const soundtrack = music(wasm.memory, wasm.transport, () => section("music"), error => {
-    console.warn("Prism audio unavailable", error);
-    send(commands.silence);
-  });
-  window.addEventListener("keydown", soundtrack.unlock);
-  window.addEventListener("pointerup", soundtrack.unlock);
-  window.addEventListener("touchend", soundtrack.unlock, { passive: true });
-
-  function result() {
-    const { ended: left, score: a } = first.view, { ended: right, score: b } = second.view;
-    message.querySelector("h2")!.textContent = left && right ? "Draw" : left ? "Player 2 wins" : "Player 1 wins";
-    const scores = message.querySelector<HTMLElement>(".result")!;
-    scores.textContent = `P1  ${a}   ·   P2  ${b}`;
-    scores.hidden = false;
-    for (const game of games) if (!game.view.ended) game.step(commands.finish, 0, rules);
-  }
-
-  // The target bits select boards for piece actions. Timing, menu and audio
-  // commands always apply to the whole match.
-  function send(command: number, value = 0, targets = 0, dealSeed = fixed) {
-    dirty = true;
-    const personal = bindings.personal.includes(command);
-    const fresh = command === commands.restart || (command === commands.toggle && mode === 3);
-    if (rules.duel && !padIds.length && (command === commands.toggle || command === commands.cancel)) return;
-    if (personal) {
-      if (command === commands.hold && !rules.hold) return;
-      // Only a single connected pad leaves a board for keyboard input.
-      if (rules.duel && !targets && padIds.length !== 1) return;
-      if (!targets) targets = 1;
-      if (rules.duel && mode === 0) send(commands.toggle);
-    }
-    if (fresh && dealSeed == null) dealSeed = Math.random() * 2 ** 32;
-    const a = !personal || targets & 1 ? first.step(command, value, rules, dealSeed) : undefined;
-    let b: View | undefined;
-    if (rules.duel) {
-      if (fresh) {
-        // Start from the same deal, including the chosen level and automatic seed.
-        second.state.set(first.state);
-        second.display(first.view);
-      } else if (!personal || targets & 2) {
-        b = second.step(command, value, rules);
-      }
-      if (mode === 1 && (first.view.ended || second.view.ended)) result();
-      else {
-        const net = (a?.attack ?? 0) - (b?.attack ?? 0);
-        if (net) (net > 0 ? second : first).step(commands.garbage, Math.abs(net), rules);
-      }
-    }
-    if (!a?.refresh && !b?.refresh) return;
-    const update = first.view;
-    display(update, mode, rules.duel);
-    if (update.paused && !challenge.open) menu.open(true);
-    else if (!update.paused && challenge.open && (mode !== update.mode || fresh)) challenge.close();
-    mode = update.mode;
-    if (fixed != null && initial !== update.initial) history.replaceState(history.state, "", matchLink(rules, fixed));
-    initial = update.initial;
-    if (command === commands.music || command === commands.sfx) {
-      try {
-        for (const { name } of soundControls) localStorage.setItem("prism." + name, update[name] ? "on" : "off");
-      } catch { /* Session only. */ }
-    }
-    soundtrack.play(update.playing * soundtrackVolume.gain(), update.playing * effectsVolume.gain());
-    for (const event of [a, b]) {
-      if (event && (event.landing >= 0 || event.cleared)) soundtrack.land(event.landing, event.cleared);
-    }
-  }
-  function configure(next: Rules, value?: number) {
-    const switchMode = rules?.duel !== next.duel;
-    const layout = switchMode || rules.preview !== next.preview || rules.hold !== next.hold;
-    rules = next;
-    fixed = value;
-    deal.classList.toggle("fixed", fixed != null);
-    if (switchMode) {
-      main.classList.toggle("duel", next.duel);
-      second.root.hidden = !next.duel;
-      if (next.duel) byId("pad-prompt").after(play);
-      else first.root.append(play);
-      message.querySelector("h2")!.textContent = "Game over";
-      message.querySelector<HTMLElement>(".result")!.hidden = true;
-      showDevices();
-      bar.update();
-    }
-    if (layout) {
-      for (const game of games) game.configure(rules);
-      resize();
-    }
-  }
-  function loadMatch() {
-    const params = new URLSearchParams(location.hash.slice(1));
-    const value = parseU32(params.get("seed") ?? "");
-    // A shared deal specifies all rules, including defaults omitted from its URL.
-    const next = readRules(value == null ? new URLSearchParams(preferences) : params);
-    next.duel = params.get("players") === "2";
-    configure(next, value);
-    send(commands.restart);
-    if (fixed == null) return;
-    const level = parseU32(params.get("level") ?? "");
-    send(commands["select-level"], level && level <= startLevel.length ? level : 1);
-  }
-  const menu = optionsControls(send, commands, bar, () => ({ rules, fixed, hasPad: !!padIds.length }), (next, value, fresh) => {
-    const redeal = value !== fixed || next.pieces !== rules.pieces || next.duel !== rules.duel;
-    const params = ruleParams(next);
-    if (params !== ruleParams(rules)) {
-      preferences = params;
-      try { localStorage.setItem("prism.options", preferences); } catch { /* Session only. */ }
-    } else if (!redeal && !fresh) return;
-    configure(next, value);
-    // Keep an automatic deal reproducible when copying a new set of rules.
-    if (redeal) send(commands.restart, 0, 0, value ?? Number(seed.defaultValue));
-    else send(fresh ? commands.restart : commands.options);
-    history.replaceState(history.state, "", matchLink(rules, fixed));
-  });
-  loadMatch();
+  load();
   window.addEventListener("hashchange", () => {
-    const params = new URLSearchParams(location.hash.slice(1));
-    if (fixed != null || params.has("seed") || rules.duel !== (params.get("players") === "2")) loadMatch();
+    const hash = new URLSearchParams(location.hash.slice(1));
+    if (rules[6] || hash.has("seed") || !!rules[0] !== (hash.get("players") === "2")) load();
   });
-  try {
-    // The original mute switch covered both channels.
-    const music = localStorage.getItem("prism.music");
-    const sfx = localStorage.getItem("prism.sfx") ?? music;
-    if (music === "off") send(sfx === "off" ? commands.silence : commands.music);
-    else if (sfx === "off") send(commands.sfx);
-  } catch { /* Storage is optional. */ }
-  const input = inputs(bindings, send, resetPads, menu.cancel);
+  // Read both before a toggle writes them back. Older saves have a single switch.
+  const song = preference("music"), effects = preference("sfx") ?? song;
+  if (song === "off") send(effects === "off" ? cmd.silence : cmd.music);
+  else if (effects === "off") send(cmd.sfx);
   play.disabled = false;
-
-  function showDevices() {
-    const waiting = rules.duel && !padIds.length;
-    play.hidden = waiting;
-    byId("pad-prompt").hidden = !waiting;
-    first.device.textContent = padIds.length === 2 ? "Pad 1" : "Keyboard";
-    second.device.textContent = waiting ? "Waiting…" : "Pad " + padIds.length;
-    games.forEach((game, i) => {
-      const button = game.root.querySelector<HTMLButtonElement>(".hold")!;
-      const pad = rules.duel && (i === 1 || padIds.length === 2);
-      button.disabled = pad;
-      button.querySelector("kbd")!.textContent = pad ? "LT/RT" : "C";
-      button.setAttribute("aria-label", pad ? "Hold piece, either trigger" : "Hold piece, C");
-    });
-    if (challenge.open) menu.validate();
-  }
+  let pad1 = 0, pad2 = 0;
   function poll(time: number) {
-    if (!input.available()) return;
-    const pads = Array.from(navigator.getGamepads()).filter((pad): pad is Gamepad => !!pad)
-      .slice(0, rules.duel ? 2 : 1);
-    // Keep button history with the physical pad when switching to Versus.
-    const single = rules.duel && pads.length === 1;
-    const changed = padIds.some((id, i) => pads[i]?.index !== id) || pads.length !== padIds.length;
-    const reassigned = changed && rules.duel && mode === 1 && padIds.length > 0;
+    if (!available()) return;
+    const devices = Array.from(navigator.getGamepads()).filter((pad): pad is Gamepad => !!pad);
+    const opened = +dialog.open;
+    const [one, two, count, changed, suspend, polling] = wasm.devices(0, 0, pad1, pad2,
+      (devices[0]?.index ?? -1) + 1, (devices[1]?.index ?? -1) + 1, rules[0], mode, opened);
     if (changed) {
-      padIds = pads.map(pad => pad.index);
-      showDevices();
-      resize();
-      resetPads();
-      if (reassigned) send(commands.suspend);
-      if (!pads.length) bar.update(false);
+      pad1 = one; pad2 = two; pads = count;
+      reset();
+      if (!pads) usingPad = false;
+      project(true);
+      if (suspend) send(cmd.suspend);
     }
-    if (!pads.length) return;
-    const inMenu = challenge.open;
-    const state = inMenu ? 2 : mode;
-    const one = first.poll(pads[0], state, time);
-    const two = pads[1] ? second.poll(pads[1], state, time) : 0;
-    if (reassigned || !(one | two)) return;
-    bar.update(true);
-    for (const command of order) {
-      const bit = 1 << command;
-      if (!((one | two) & bit)) continue;
-      const targets = (one & bit ? 1 : 0) | (two & bit ? 2 : 0);
-      input.press(command, single ? 2 : targets);
-      if (challenge.open !== inMenu || mode === 3) break;
+    if (!pads) return;
+    const left = a.poll(devices[0], polling, time);
+    const right = two ? b.poll(devices[1], polling, time) : 0;
+    if (suspend || !(left | right)) return;
+    controller(true);
+    let previous = 0;
+    for (;;) {
+      const [command, targets] = wasm.buttons(0, 0, left, right, previous, mode, opened, +dialog.open);
+      if (!command) break;
+      press(command, targets);
+      previous = command;
     }
   }
 
@@ -620,11 +451,11 @@ async function start() {
   function animate(now: number) {
     const time = Math.round(now);
     poll(time);
-    const [elapsed, paint, seconds] = wasm.frame(0, 0, mode, time, previous, rendered, Number(dirty), Number(reduced.matches));
-    if (input.visible() && paint) {
-      if (elapsed >= 0) send(commands.pulse, elapsed);
-      first.screen[2] = second.screen[2] = seconds;
-      draw(rules.duel ? 2 : 1);
+    const [elapsed, paint, seconds] = wasm.frame(0, 0, mode, time, previous, rendered, +dirty, +reduced.matches);
+    if (visible && paint) {
+      if (elapsed >= 0) send(cmd.pulse, elapsed);
+      a.screen[2] = b.screen[2] = seconds;
+      draw(players);
       rendered = time;
       dirty = false;
     }

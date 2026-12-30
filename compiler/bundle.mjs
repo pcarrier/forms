@@ -79,18 +79,31 @@ function merge(modules) {
   }
 }
 
+function compileBindings(bindings) {
+  const bridge = binaryen.parseText(bindings, features);
+  try {
+    if (!bridge.validate()) throw Error("Invalid application bindings");
+    return bridge.emitBinary();
+  } finally {
+    bridge.dispose();
+  }
+}
+
 // Keep the entry point's typed signature and add named Form functions
 // without linking the interpreter. Only the main module owns memory.
-export function bundleFunctions(main, functions, sections) {
+export function bundleFunctions(main, functions, sections, bindings) {
   const modules = new Map([["form", main]]);
+  if (bindings) modules.set("bindings", compileBindings(bindings));
   for (const [name, bytes] of Object.entries(functions)) {
-    if (["form", "memory", "run"].includes(name)) throw Error("Reserved export " + name);
+    if (modules.has(name) || name === "memory" || name === "run") throw Error("Reserved export " + name);
     modules.set(name, shareMemory(bytes, name));
   }
   const linked = binaryen.readBinary(merge(modules));
   try {
     linked.setFeatures(features);
+    // Linking the native bindings exposes more dead code after inlining.
     linked.optimize();
+    if (bindings) linked.optimize();
     for (const [name, data] of Object.entries(sections)) linked.addCustomSection(name, data);
     if (!linked.validate()) throw Error("Invalid linked functions");
     return linked.emitBinary();
@@ -107,13 +120,7 @@ const workerExports = new Set(["memory", "init", "run", "advance", "status", "er
 export function compileApplication(compiler, runtime, { source, bindings, kernels, words, stork = true }) {
   const compile = createCompiler(compiler);
   const modules = new Map([["form", compile.dynamic(source, runtime, { suspend: true, stork })]]);
-  const bridge = binaryen.parseText(bindings, features);
-  try {
-    if (!bridge.validate()) throw Error("Invalid application bindings");
-    modules.set("bindings", bridge.emitBinary());
-  } finally {
-    bridge.dispose();
-  }
+  modules.set("bindings", compileBindings(bindings));
   for (const [name, kernel] of Object.entries(kernels)) {
     if (modules.has(name)) throw Error("Reserved module name " + name);
     modules.set(name, shareMemory(compile(kernel.source, kernel.signature, { stork }).bytes));

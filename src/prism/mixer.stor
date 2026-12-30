@@ -1,0 +1,8 @@
+#c "Fade the song smoothly and keep effects responsive. Suspend the clock
+    in milliseconds only after both channels have faded to silence."
+{ audible ( song #f64 0 > sfx #f64 0 > | ) } enter
+old-song song = ! old-sfx sfx = ! audible
+song #f64 0 > [ #f64 0.24 ] [ #f64 0.16 ] if
+#f64 0.015
+audible [ #u32 0 ] [ #u32 180 ] if
+leave

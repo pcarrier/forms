@@ -76,3 +76,33 @@ export async function soundtrack(wasm: BufferSource, read: (path: string) => str
   const effects = cues.steps.map(step => voices(step, cues.master));
   return { master, buses, notes, steps, offsets, duration: timestamp(elapsed), effects };
 }
+
+// Compile each distinct Web Audio graph once. In the template, null slots
+// take successive numbers from the note. All opcodes and strings stay literal.
+export type Room = (...args: number[]) => number;
+export function pack({ notes, offsets, master, ...score }: Soundtrack, room: Room) {
+  const ids = new Map<string, number>();
+  const templates: unknown[][][] = [];
+  const voices = notes.map(commands => {
+    const values: number[] = [];
+    const template = commands.map(command => command.map((value, i) => {
+      if (!i || typeof value !== "number") return value;
+      values.push(value);
+      return null;
+    }));
+    const key = JSON.stringify(template);
+    if (!ids.has(key)) {
+      ids.set(key, templates.length);
+      templates.push(template);
+    }
+    return [ids.get(key)!, ...values];
+  });
+  const samples = master.reflections.length;
+  if (master.reflections.some((value, i) => room(0, 0, i, samples - 1) !== value)) {
+    throw Error("Prism room.stor differs from the Beats reverb envelope");
+  }
+  // Delta coding keeps repeated rhythms identical down to the microsecond.
+  const gaps = offsets.map((t, i) => Math.round((t - (offsets[i - 1] ?? 0)) * 1e6));
+  const { transfer, seconds, noise } = master;
+  return { ...score, master: { transfer, seconds, noise }, samples, templates, voices, gaps };
+}

@@ -338,7 +338,7 @@
       [ command select-level = ] [ set-level ]
       [ command toggle = ] [ status fetch playing = [ pause ] [ resume ] if ]
       [ command cancel = ] [ status fetch paused = [ status playing set ] when ]
-      [ command suspend = ] [ status fetch playing = [ pause ] when ]
+      [ command suspend = command options = | ] [ status fetch playing = [ pause ] when ]
       [ command hard-drop <= command counterclockwise = | command hold = allow-hold & | ] [
         status fetch ready = command pulse = ! & [ status playing set ] when
         status fetch playing = [ play ] [ ] if

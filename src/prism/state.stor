@@ -24,6 +24,21 @@
   paused          #u32   2  ended           #u32   3
 
   #c "The same command names bind buttons, keyboard keys and gamepad bits."
+  button-order [
+    previous-setting next-setting lower higher options
+    hard-drop music sfx clockwise counterclockwise hold
+    restart toggle left right soft-drop
+  ]
+  #c "The first six fields are radio selections in controls.stor.
+      A separate seed flag leaves the entire U32 range available."
+  choices {
+    versus #u32 0   outline #u32 1    reserve #u32 2
+    count  #u32 3   repeats #u32 4    hide-bar #u32 5
+    pinned #u32 6   number  #u32 7    starting #u32 8
+    current ( rules swap get )        proposed ( draft swap get )
+    duel?   ( versus current #u32 1 = )
+    fixed?  ( pinned current #u32 1 = )
+  }
   commands {
     pulse            #u32  0  left             #u32  1  right            #u32  2
     clockwise        #u32  3  soft-drop        #u32  4  hard-drop        #u32  5
@@ -34,5 +49,8 @@
     music            #u32 14  silence          #u32 15  sfx              #u32 16
     previous-setting #u32 17  next-setting     #u32 18  options          #u32 19
     cancel           #u32 20  garbage          #u32 21  finish           #u32 22
+    skip             #u32 23  mirror           #u32 24
+    load-match       #u32 25  apply            #u32 26  navigate         #u32 27
+    share-link       #u32 28  save-rules       #u32 29  address          #u32 30
   }
 }

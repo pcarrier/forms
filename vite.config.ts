@@ -51,12 +51,12 @@ function sourceChart(files: string[], modules: string[], label?: string) {
     .reduce((total, file) => total + brotliSize(file), 0);
   const wasm = modules.reduce((bytes, name) => bytes + brotliSize(`wasm/${name}.wasm`), 0);
   const parts = ([
-    ["WASM", "#be9aff", wasm],
     ["HTML", "#ff9478", sum(/\.html$/)],
     ["CSS", "#76bbff", sum(/\.css$/)],
     ["TS/JS", "#65e9c5", sum(/\.(tsx?|m?js)$/)],
     ["STOR", "#ffed50", sum(/\.stor$/)],
     ["CBOR", "#f0a3dc", sum(/\.cbor$/)],
+    ["WASM", "#be9aff", wasm],
   ] as const).filter(([, , bytes]) => bytes > 0);
   const total = parts.reduce((sum, [, , bytes]) => sum + bytes, 0);
   const bar = parts.map(([name, color, bytes]) => {
@@ -204,22 +204,6 @@ export default defineConfig(() => {
         Compiler: [...compiler, dynamicRuntime],
       },
     },
-    "/prism.html": {
-      wasm: ["prism"],
-      storInWasm: true,
-      main: {
-        Form: ["src/prism/state.stor", "src/prism/game.stor", "src/prism/controls.stor", "src/prism/gamepad.stor",
-          "src/prism/frame.stor", "src/prism/view.stor", "src/prism/layout.stor"],
-        Shaders: ["src/prism/shader.stor", "src/prism/vertex.stor", "src/prism/horizon.stor", "src/prism/fragment.stor"],
-        Music: ["src/prism/music.stor", "src/prism/effects.stor", "src/prism/transport.stor", "src/prism/music.ts", "src/beats/audio.ts"],
-        Page: ["prism.html", "src/prism.ts", "src/prism/renderer.ts", ...shared],
-      },
-      build: {
-        Beats: ["src/prism/soundtrack.ts", "src/beats/workspace.ts", "src/beats/score.ts", "src/evaluate.ts", "src/sap.ts", ...scoreFiles],
-        Game: ["src/prism/build.mjs", "compiler/bundle.mjs", "/stork.stor", "wat/runtime.js"],
-        ...typedBuild, VM: vm, Wasm: compilerSources,
-      },
-    },
     "/factory.html": {
       ...interpreted,
       main: {
@@ -317,6 +301,9 @@ export default defineConfig(() => {
     "/index.html": ["index.html", "src/style.css", "vite.config.ts",
       "src/home.ts", "src/syntax.ts", "src/complete.ts", "/stork.stor", "form.js"],
     "/demo.html": ["demo.html", "/stork.stor", ...shared, "vite.config.ts"],
+    // Keep direct source URLs working without a viewer on the game page.
+    "/prism.html": ["prism.html", "src/prism.ts", "src/prism.css", ...readdirSync("src/prism")
+      .filter(name => /\.(stor|ts|mjs)$/.test(name)).map(name => "src/prism/" + name)],
   };
   // Absolute URLs already point at files served from public/.
   const files = Object.values(pages).flatMap(pageFiles);
@@ -371,6 +358,7 @@ export default defineConfig(() => {
               .replace("<!-- compiler brotli -->", format(brotliSize("wasm/compiler.wasm")))
               .replace("<!-- runtime brotli -->", format(brotliSize("wasm/runtime.wasm")));
           }
+          if (!html.includes("<!-- sources -->")) return html;
           if (standalone[path]) {
             const links = standalone[path].map(file => `<a href="${href(file)}"><code>${basename(file)}</code></a>`);
             return html.replace("<!-- sources -->", links.join(" · "));

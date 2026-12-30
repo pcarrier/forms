@@ -1,0 +1,4 @@
+#c "Recreate the cubic room envelope in Beats sound.stor, including
+    the delay before the first reflection. The build compares every sample."
+index >f64 last >f64 /
+dup #f64 0.0075 < [ drop #f64 0 ] [ #f64 1 swap - dup dup * * ] if

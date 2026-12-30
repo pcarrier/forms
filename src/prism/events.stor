@@ -1,0 +1,14 @@
+#c "Effects of a completed turn on the browser. Level edits may come from
+    the select, the pause menu or a controller. Compare against the last
+    published value, even if the select already shows the new level."
+choices enter
+{
+  mode ( state status get )
+  freeze ( mode paused = )
+} enter
+command options = freeze previous paused = ! & | opened ! &
+opened freeze ! & command restart = mode previous = ! | &
+fixed? state start-level get published = ! &
+command music = command sfx = |
+freeze [ cancel ] [ select-level ] if
+leave leave

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { brotliCompressSync, constants as z } from "node:zlib";
 import { build, parseSync } from "vite";
+import { unpack } from "../src/prism/music";
 import { beforeAll, expect, test, vi } from "vitest";
 
 // Both the build and the independent size check compress every source six ways at quality 11.
@@ -62,13 +63,17 @@ test("Demos groups all eleven playgrounds under one folded disclosure", () => {
   expect(demos).not.toContain('id="interop"');
 });
 
-test("all site pages share one fingerprinted stylesheet", () => {
+test("Prism has a dedicated stylesheet and all other pages share one", () => {
   const styles = [...files.keys()].filter(path => /^assets\/.*\.css$/.test(path));
-  expect(styles).toEqual([expect.stringMatching(/^assets\/[^/]+-[\w-]{8,}\.css$/)]);
+  expect(styles).toHaveLength(2);
+  const prism = styles.find(path => path.startsWith("assets/prism-"));
+  const shared = styles.find(path => path.startsWith("assets/style-"));
+  expect(prism).toBeDefined();
+  expect(shared).toBeDefined();
   for (const [page, file] of files) {
     if (!/^[^/]+\.html$/.test(page)) continue;
     const links = file.source.matchAll(/<link\b(?=[^>]*\brel="stylesheet")[^>]*\bhref="([^"]+)"/g);
-    expect(Array.from(links, ([, href]) => href), page).toEqual(["/" + styles[0]]);
+    expect(Array.from(links, ([, href]) => href), page).toEqual(["/" + (page === "prism.html" ? prism : shared)]);
   }
 });
 
@@ -218,7 +223,8 @@ test("each demo's Brotli bars count its source files and compiled modules once",
   const sizes = new Map();
   const nav = files.get("index.html").source.match(/<nav>(.*?)<\/nav>/s)[1];
   for (const [, page] of nav.matchAll(/href="\/(\w+)"/g)) {
-    const standalone = page === "life" || page === "prism";
+    if (page === "prism") continue;
+    const standalone = page === "life";
     const labels = standalone ? [null] : ["Page", "Runtime"];
     const section = sources(files.get(page + ".html").source);
     const [listed, build] = section.split('<details class="build">');
@@ -242,7 +248,7 @@ test("each demo's Brotli bars count its source files and compiled modules once",
       expect(paths.has("sources/compiler/dynamic-runtime.wat"), page).toBe(template || page === "life");
       const bytes = standalone ? brotliBytes(wasmAsset(page))
         : (separateRuntime ? storm : 0) + (compiles ? compiler : 0) + (template ? runtime : 0);
-      const totals = { WASM: bytes, HTML: 0, CSS: 0, "TS/JS": 0, STOR: 0, CBOR: 0 };
+      const totals = { HTML: 0, CSS: 0, "TS/JS": 0, STOR: 0, CBOR: 0, WASM: bytes };
       for (const path of paths) {
         const ext = path.split(".").at(-1);
         if (ext === "wat" || (standalone && ext === "stor")) continue;
@@ -253,10 +259,11 @@ test("each demo's Brotli bars count its source files and compiled modules once",
       const chart = charts[i];
       expect(chart, page).toContain('class="source-bar"');
       const segments = [...chart.matchAll(/style="flex:(\d+);/g)].map(match => Number(match[1]));
-      expect(segments, page).toEqual(Object.values(totals).filter(Boolean));
-      for (const [group, bytes] of Object.entries(totals)) {
-        if (bytes) expect(chart, page).toContain(`>${group}</span> ${bytes.toLocaleString("en-US")}</li>`);
-      }
+      const legend = [...chart.matchAll(/<li><span [^>]+>([^<]+)<\/span> ([\d,]+)<\/li>/g)];
+      const parts = Object.entries(totals).filter(([, bytes]) => bytes);
+      expect(segments, page).toEqual(parts.map(([, bytes]) => bytes));
+      expect(legend.map(([, name, size]) => [name, size]), page).toEqual(
+        parts.map(([name, bytes]) => [name, bytes.toLocaleString("en-US")]));
       const subtotal = Object.values(totals).reduce((sum, bytes) => sum + bytes, 0);
       if (label) {
         expect(chart, page).toContain("<figcaption");
@@ -268,12 +275,12 @@ test("each demo's Brotli bars count its source files and compiled modules once",
   }
 });
 
-test("Prism keeps its compiled Form sources visible", () => {
-  const section = sources(files.get("prism.html").source);
-  const main = section.split('<details class="build">')[0];
-  for (const file of readdirSync("src/prism").filter(name => name.endsWith(".stor"))) {
-    expect(main).toContain(`href="/sources/src/prism/${file}"`);
-  }
+test("Prism boots without the source viewer or highlighter", () => {
+  const page = files.get("prism.html").source;
+  expect(page).not.toMatch(/class="sources"|id="sources"|\/sources\/|<!-- sources -->/);
+  const imports = browserFiles("prism");
+  for (const file of ["src/sources.ts", "src/syntax.ts", "src/style.css"]) expect(imports.has(file)).toBe(false);
+  expect(imports.has("src/prism.css")).toBe(true);
 });
 
 test.each([
@@ -298,8 +305,6 @@ test("the interactive VM lists its examples and inspector", () => {
 
 test("Prism's standalone Wasm carries the Form programs, controls, shaders and score", () => {
   expect(files.get("index.html").source).toContain('<a href="/prism">Play Prism →</a>');
-  const links = checkLinks(sources(files.get("prism.html").source));
-  for (const file of readdirSync("src/prism")) expect(links).toContain("sources/src/prism/" + file);
   const module = new WebAssembly.Module(wasmAsset("prism"));
   expect(WebAssembly.Module.imports(module)).toEqual([]);
   const section = name => {
@@ -308,7 +313,8 @@ test("Prism's standalone Wasm carries the Form programs, controls, shaders and s
     return new TextDecoder().decode(data[0]);
   };
   const { exports } = new WebAssembly.Instance(module);
-  for (const name of ["run", "gamepad", "layout", "transport", "frame", "view"]) {
+  for (const name of ["run", "dispatch", "turn", "resolve", "view", "events", "frame", "layout", "viewport",
+    "gamepad", "devices", "buttons", "menu", "panel", "settings", "link", "decimal", "volume", "room", "mixer", "transport"]) {
     expect(exports[name], name).toBeTypeOf("function");
   }
   expect(WebAssembly.Module.customSections(module, "form.signature")).toHaveLength(1);
@@ -319,10 +325,12 @@ test("Prism's standalone Wasm carries the Form programs, controls, shaders and s
     expect(section(stage)).toContain("layout(std140) uniform Frame");
     expect(section(stage)).toContain("uvec4 state[28]");
   }
-  const { keys, order, personal, commands } = JSON.parse(section("controls"));
+  const { keys, commands } = JSON.parse(section("controls"));
   const buttons = files.get("prism.html").source.matchAll(/data-command="([^"]+)"/g);
   for (const [, name] of buttons) expect(commands[name], name).toBeTypeOf("number");
   expect(keys.KeyJ).toEqual([1, 1, 1, 1]);
+  expect(keys.KeyD[0]).toBe(commands.counterclockwise);
+  expect(keys.KeyF[0]).toBe(commands.clockwise);
   expect(keys.Space).toEqual([5, 0, 5, 0]);
   expect(keys.ArrowRight).toEqual([null, null, 13, 13]);
   expect(keys.ArrowUp).toEqual([null, null, commands["previous-setting"], 0]);
@@ -331,16 +339,8 @@ test("Prism's standalone Wasm carries the Form programs, controls, shaders and s
   expect(keys.KeyM).toBeUndefined();
   expect(keys.KeyS).toEqual([commands.sfx, 0, commands.sfx, 0]);
   expect(keys.KeyO).toEqual([commands.options, 0, commands.options, 0]);
-  expect(personal).toEqual([
-    commands.left, commands.right, commands["soft-drop"], commands["hard-drop"],
-    commands.clockwise, commands.counterclockwise, commands.hold,
-  ]);
-  expect(order).toEqual(expect.arrayContaining(personal));
-  expect(order).toContain(commands.sfx);
-  expect(order).toContain(commands.options);
-  expect(order.indexOf(commands.options)).toBeLessThan(order.indexOf(commands.toggle));
-  expect(order.indexOf(commands.higher)).toBeLessThan(order.indexOf(commands.toggle));
-  const track = JSON.parse(section("music"));
+  const track = unpack(JSON.parse(section("music")), exports.room);
+  expect(track.master.reflections).toHaveLength(129);
   expect(track.duration).toBe(64);
   expect(track.notes.flat()).toContainEqual([0, "source", "oscillator", "square"]);
   expect(track.steps).toHaveLength(track.offsets.length);
@@ -352,6 +352,50 @@ test("Prism's standalone Wasm carries the Form programs, controls, shaders and s
   const chunks = [...files.values()].filter(file => file.type === "chunk");
   expect(chunks.some(file => /wordAt\(|uniform Frame/.test(file.code))).toBe(false);
   expect([...files.keys()].some(path => path.startsWith("assets/prism-music-"))).toBe(false);
+});
+
+test("Prism dispatches both pads in one Wasm instance and preserves simultaneous clear sounds", () => {
+  const { dispatch, view, memory } = new WebAssembly.Instance(new WebAssembly.Module(wasmAsset("prism"))).exports;
+  function words(address, length) {
+    new DataView(memory.buffer).setUint32(address, length, true);
+    return new Uint32Array(memory.buffer, address + 8, length);
+  }
+  const left = words(0, 112), right = words(1024, 112), rules = words(2560, 8);
+  const send = (command, targets = 0, pads = 2) => dispatch(0, 1024, 2560, command, 0, targets, pads, 123);
+  rules.set([1, 1, 1, 5, 0, 0, 1, 42]);
+  send(7);
+  expect(left[101]).toBe(42);
+  expect(right).toEqual(left);
+  send(6, 0, 0);
+  expect(left[77]).toBe(0);
+  send(6);
+  expect([left[77], right[77]]).toEqual([1, 1]);
+
+  // A vertical I completes each row at the left wall.
+  function prepare(state, lines) {
+    state.fill(0x3ffffff8, 40 - lines, 40);
+    state[82] = state[89] = 608;
+    state[83] = state[84] = 1;
+  }
+  prepare(left, 3);
+  prepare(right, 4);
+  const [a, b, winner] = send(5, 3);
+  expect([left[79], right[79], winner]).toEqual([3, 4, 0]);
+  expect([left[102], right[102]]).toEqual([2, 0]);
+  expect(view(0, 0, 0, a).slice(14, 16)).toEqual([1, 4]);
+  expect(view(0, 0, 1024, b).slice(14, 16)).toEqual([1, 5]);
+  const [, skip] = send(1, 1);
+  expect(view(0, 0, 1024, skip).slice(14, 16)).toEqual([-1, -1]);
+  expect(left[102]).toBe(2);
+
+  rules[7] = 0;
+  send(7);
+  expect(left[101]).toBe(0);
+  expect(right).toEqual(left);
+  rules[6] = 0;
+  send(7);
+  expect(left[101]).toBe(123);
+  expect(right).toEqual(left);
 });
 
 test("Prism throttles the idle sky and advances gravity only while playing", () => {
@@ -602,9 +646,10 @@ function browserFiles(page) {
   return visited;
 }
 
-test("all playgrounds list the browser modules and styles they use", () => {
+test("source viewers list the browser modules and styles their playgrounds use", () => {
   const home = files.get("index.html").source;
   for (const [, page] of home.match(/<nav>(.*?)<\/nav>/s)[1].matchAll(/href="\/(\w+)"/g)) {
+    if (page === "prism") continue;
     const [browser, build] = sources(files.get(page + ".html").source).split('<details class="build">');
     const links = [...browser.matchAll(/href="\/sources\/([^"]+)"/g)].map(m => m[1]);
     const expected = browserFiles(page);
@@ -612,7 +657,7 @@ test("all playgrounds list the browser modules and styles they use", () => {
     const script = path => /\.(?:tsx?|m?js|css|html)$/.test(path);
     expect(links.filter(script).sort(), page).toEqual([...expected].filter(script).sort());
     expect(build).toContain('href="/sources/wat/assemble.mjs"');
-    const usesCompiler = expected.has("src/compiler.ts") || ["life", "prism"].includes(page);
+    const usesCompiler = expected.has("src/compiler.ts") || page === "life";
     expect(build.includes('href="/sources/compiler/build.mjs"'), page).toBe(usesCompiler);
     expect(build.includes('href="/sources/compiler/dynamic-runtime.wat"'), page)
       .toBe(usesCompiler && !["toy", "life"].includes(page));
