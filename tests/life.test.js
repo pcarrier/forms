@@ -74,7 +74,7 @@ test("legacy Prism URLs redirect to the standalone game without bundling it", ()
   const [, from, to] = config.match(/\[\[redirects\]\]\s+from = '([^']+)'\s+to = "([^"]+)"/);
   const pattern = new RegExp(from);
   for (const path of ["/prism", "/prism/", "/prism.html"]) {
-    expect(path.replace(pattern, to)).toBe("https://prism.xmit.dev/");
+    expect(path.replace(pattern, to)).toBe("https://prism.cc.me/");
   }
   for (const path of ["/", "/prisms", "/prism/other", "/sources/prism.html"]) expect(path).not.toMatch(pattern);
   expect(files.has("prism.html")).toBe(false);

@@ -136,7 +136,7 @@ function routes(server: { middlewares: Connect.Server }) {
     const url = req.url ?? "";
     const path = url.split("?")[0];
     if (/^\/prism(\/|\.html)?$/.test(path)) {
-      res.writeHead(307, { Location: "https://prism.xmit.dev/" + url.slice(path.length) });
+      res.writeHead(307, { Location: "https://prism.cc.me/" + url.slice(path.length) });
       return res.end();
     }
     if (embeds.has(path.slice(1)) || path === "/stork.stor" || path === "/hello.stor") {

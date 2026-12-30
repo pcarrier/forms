@@ -1,6 +1,6 @@
 [[redirects]]
 from = '^/prism(/|\.html)?$'
-to = "https://prism.xmit.dev/"
+to = "https://prism.cc.me/"
 
 [[headers]]
 name = "x-frame-options"
