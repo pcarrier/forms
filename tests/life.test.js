@@ -211,61 +211,74 @@ function checkLinks(html) {
   return links;
 }
 
-test("each demo has separate Brotli bars for page sources and runtime", { timeout: brotliTimeout }, () => {
-  const wasm = brotliBytes(wasmAsset("storm"));
+test("each demo's Brotli bars count its source files and compiled modules once", { timeout: brotliTimeout }, () => {
+  const storm = brotliBytes(wasmAsset("storm"));
   const compiler = brotliBytes(wasmAsset("compiler"));
   const runtime = brotliBytes(wasmAsset("runtime"));
   const sizes = new Map();
   const nav = files.get("index.html").source.match(/<nav>(.*?)<\/nav>/s)[1];
   for (const [, page] of nav.matchAll(/href="\/(\w+)"/g)) {
+    const standalone = page === "life" || page === "prism";
+    const labels = standalone ? [null] : ["Page", "Runtime"];
     const section = sources(files.get(page + ".html").source);
     const [listed, build] = section.split('<details class="build">');
     const groups = listed.split('<details class="runtime">');
+    expect(groups, page).toHaveLength(labels.length);
     expect(build).toContain('href="/sources/vite.config.ts"');
     checkLinks(section);
-    const charts = [...section.matchAll(/<figure>(.*?)<\/figure>/gs)].map(match => match[1]);
-    expect(charts, page).toHaveLength(2);
+    const charts = [...section.matchAll(/<figure\b[^>]*>(.*?)<\/figure>/gs)].map(match => match[1]);
+    expect(charts, page).toHaveLength(labels.length);
+    if (standalone) {
+      expect(section, page).not.toContain("<figcaption");
+      expect(section, page).not.toContain(">STOR</span>");
+    }
     let total = 0;
-    for (const [i, label] of ["Page", "Runtime"].entries()) {
+    for (const [i, label] of labels.entries()) {
       const paths = new Set([...groups[i].matchAll(/href="\/([^"]+)"/g)].map(match => match[1]));
-      const compiles = i === 1 && ["picture", "concert", "toy", "plot", "beats", "ants"].includes(page);
-      const linksRuntime = i === 1 && ["toy", "life"].includes(page);
+      const separateRuntime = label === "Runtime";
+      const compiles = separateRuntime && ["picture", "concert", "toy", "plot", "beats", "ants"].includes(page);
+      const template = separateRuntime && page === "toy";
       expect(paths.has("sources/compiler/compile.wat"), page).toBe(compiles);
-      expect(paths.has("sources/compiler/dynamic-runtime.wat"), page).toBe(linksRuntime);
-      const bytes = i && ["life", "prism"].includes(page) ? brotliBytes(wasmAsset(page))
-        : (i ? wasm : 0) + (compiles ? compiler : 0) + (linksRuntime ? runtime : 0);
+      expect(paths.has("sources/compiler/dynamic-runtime.wat"), page).toBe(template || page === "life");
+      const bytes = standalone ? brotliBytes(wasmAsset(page))
+        : (separateRuntime ? storm : 0) + (compiles ? compiler : 0) + (template ? runtime : 0);
       const totals = { WASM: bytes, HTML: 0, CSS: 0, "TS/JS": 0, STOR: 0, CBOR: 0 };
       for (const path of paths) {
         const ext = path.split(".").at(-1);
-        if (ext === "wat" || (["life", "prism"].includes(page) && ext === "stor")) continue;
+        if (ext === "wat" || (standalone && ext === "stor")) continue;
         const group = ["ts", "tsx", "js", "mjs"].includes(ext) ? "TS/JS" : ext.toUpperCase();
         if (!sizes.has(path)) sizes.set(path, brotliBytes(files.get(path)?.source ?? readFileSync("public/" + path)));
         totals[group] += sizes.get(path);
       }
       const chart = charts[i];
+      expect(chart, page).toContain('class="source-bar"');
       const segments = [...chart.matchAll(/style="flex:(\d+);/g)].map(match => Number(match[1]));
-      expect(segments, page + " " + label).toEqual(Object.values(totals).filter(Boolean));
+      expect(segments, page).toEqual(Object.values(totals).filter(Boolean));
       for (const [group, bytes] of Object.entries(totals)) {
         if (bytes) expect(chart, page).toContain(`>${group}</span> ${bytes.toLocaleString("en-US")}</li>`);
       }
       const subtotal = Object.values(totals).reduce((sum, bytes) => sum + bytes, 0);
-      expect(chart, page).toContain(`<strong>${label}</strong> <span>${subtotal.toLocaleString("en-US")} bytes</span>`);
+      if (label) {
+        expect(chart, page).toContain("<figcaption");
+        expect(chart, page).toContain(`<strong>${label}</strong> <span>${subtotal.toLocaleString("en-US")} bytes</span>`);
+      }
       total += subtotal;
     }
     expect(section, page).toContain(`>${total.toLocaleString("en-US")} bytes with Brotli</span>`);
   }
 });
 
-test("Prism keeps its Form sources visible and counts them only in prism.wasm", () => {
+test("Prism keeps its compiled Form sources visible", () => {
   const section = sources(files.get("prism.html").source);
-  const main = section.split('<details class="runtime">')[0];
+  const main = section.split('<details class="build">')[0];
   for (const file of readdirSync("src/prism").filter(name => name.endsWith(".stor"))) {
     expect(main).toContain(`href="/sources/src/prism/${file}"`);
   }
-  expect(main).not.toContain(">STOR</span>");
 });
 
-test.each(["toy", "life", "beats", "concert", "ants", "plot"])("%s has a shared Sources section with a folded runtime", page => {
+test.each([
+  "toy", "beats", "concert", "ants", "plot", "picture", "text", "yourself", "factory",
+])("%s folds the STORM runtime", page => {
   const section = sources(files.get(page + ".html").source);
   expect(section).toContain('<h2 id="sources">Sources</h2>');
   expect(section).toContain('href="/sources/src/sources.ts"');
@@ -355,17 +368,20 @@ test("Prism throttles the idle sky and advances gravity only while playing", () 
   expect(tick(2, 1000, true)).toEqual([-1, 1, 1]);
 });
 
-test("Life links only to original sources", () => {
+test("Life keeps its Form, browser and VM sources visible above the build tools", () => {
   const html = files.get("life.html").source;
-  const links = checkLinks(sources(html));
-  expect(links).toEqual(expect.arrayContaining([
-    "stork.stor", "life.stor", "sources/life.html", "sources/src/canvas-worker.ts", "sources/src/script.ts",
-    "sources/src/life-step.stor", "sources/src/life.wat", "sources/wat/frames.js",
+  const [main, build] = sources(html).split('<details class="build">');
+  expect(checkLinks(main)).toEqual(expect.arrayContaining([
+    "stork.stor", "life.stor", "sources/life.html", "sources/src/life.ts", "sources/src/life-step.stor", "sources/src/life.wat",
+    "sources/src/stor.ts", "sources/src/canvas-worker.ts", "sources/src/script.ts", "sources/wat/frames.js", "sources/wat/runtime.js",
+    "sources/wat/storm.wat", "sources/wat/form.wat", "sources/wat/heap.wat", "sources/wat/numeric.wat",
+    "sources/wat/stor.wat", "sources/wat/snapshot.wat", "sources/compiler/dynamic-runtime.wat",
+  ]));
+  expect(checkLinks(build)).toEqual(expect.arrayContaining([
     "sources/compiler/compile.mjs", "sources/compiler/application.mjs",
     "sources/compiler/bundle.mjs", "sources/compiler/compile.wat",
-    "sources/wat/storm.wat", "sources/src/life.ts", "sources/wat/runtime.js",
   ]));
-  expect(links.some((path) => path.includes("beats"))).toBe(false);
+  expect(sources(html)).not.toContain("beats");
   expect(html).not.toContain("application/x-stor");
   expect(html).not.toContain("debugger");
 });

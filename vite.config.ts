@@ -34,19 +34,19 @@ function brotliSize(file: string) {
 type SourceGroups = Record<string, string[]>;
 type SourcePage = {
   main: SourceGroups;
-  runtime: SourceGroups;
+  runtime?: SourceGroups;
   wasm: string[];
   storInWasm?: boolean;
   build: SourceGroups;
 };
 
 const groupFiles = (groups: SourceGroups) => Object.values(groups).flat();
-const pageFiles = ({ main, runtime, build }: SourcePage) =>
+const pageFiles = ({ main, runtime = {}, build }: SourcePage) =>
   [main, runtime, build].flatMap(groupFiles);
 
 const format = (bytes: number) => bytes.toLocaleString("en-US");
 
-function sourceChart(label: string, files: string[], modules: string[] = []) {
+function sourceChart(files: string[], modules: string[], label?: string) {
   const sum = (pattern: RegExp) => files.filter(file => pattern.test(file))
     .reduce((total, file) => total + brotliSize(file), 0);
   const wasm = modules.reduce((bytes, name) => bytes + brotliSize(`wasm/${name}.wasm`), 0);
@@ -59,12 +59,17 @@ function sourceChart(label: string, files: string[], modules: string[] = []) {
     ["CBOR", "#f0a3dc", sum(/\.cbor$/)],
   ] as const).filter(([, , bytes]) => bytes > 0);
   const total = parts.reduce((sum, [, , bytes]) => sum + bytes, 0);
-  const bar = parts.map(([name, color, bytes]) =>
-    `<span style="flex:${bytes};background:${color}" title="${name} ${(100 * bytes / total).toFixed(1)}%"></span>`);
+  const bar = parts.map(([name, color, bytes]) => {
+    const title = name === "WASM" ? modules.map(module => module + ".wasm").join(" + ") : name;
+    return `<span style="flex:${bytes};background:${color}" title="${title} ${(100 * bytes / total).toFixed(1)}%"></span>`;
+  });
   const legend = parts.map(([name, color, bytes]) =>
     `<li><span style="color:${color}">${name}</span> ${format(bytes)}</li>`);
+  const caption = label
+    ? `<figcaption class="source-heading"><strong>${label}</strong> <span>${format(total)} bytes</span></figcaption>`
+    : "";
   const html = `<figure>
-        <figcaption class="source-heading"><strong>${label}</strong> <span>${format(total)} bytes</span></figcaption>
+        ${caption}
         <div class="source-bar" aria-hidden="true">${bar.join("")}</div>
         <ul class="source-legend" aria-label="Brotli-compressed bytes by language">${legend.join("")}</ul>
       </figure>`;
@@ -73,7 +78,9 @@ function sourceChart(label: string, files: string[], modules: string[] = []) {
 
 function sourceSizes({ main, runtime, wasm, storInWasm }: SourcePage) {
   const page = groupFiles(main).filter(file => !storInWasm || !file.endsWith(".stor"));
-  const charts = [sourceChart("Page", page), sourceChart("Runtime", groupFiles(runtime), wasm)];
+  const charts = runtime
+    ? [sourceChart(page, [], "Page"), sourceChart(groupFiles(runtime), wasm, "Runtime")]
+    : [sourceChart(page, wasm)];
   const total = charts.reduce((sum, chart) => sum + chart.total, 0);
   return `<div class="source-heading">
         <h2 id="sources">Sources</h2>
@@ -98,15 +105,16 @@ function sourceSection(page: SourcePage) {
   for (const file of pageFiles(page)) {
     names.set(basename(file), (names.get(basename(file)) ?? 0) + 1);
   }
+  const runtime = page.runtime ? `<details class="runtime">
+        <summary>Runtime</summary>
+        <p>${page.wasm.map(name => `<code>${name}.wasm</code>`).join(" + ")}</p>
+        ${sourceRows(page.runtime, names)}
+      </details>` : "";
   return `<section class="sources" aria-labelledby="sources">
       ${sourceSizes(page)}
       <p>Expand a file to preview it. Use ↗ to open it.</p>
       ${sourceRows(page.main, names)}
-      <details class="runtime">
-        <summary>Runtime</summary>
-        <p>${page.wasm.map(name => `<code>${name}.wasm</code>`).join(" + ")}</p>
-        ${sourceRows(page.runtime, names)}
-      </details>
+      ${runtime}
       <details class="build">
         <summary>Build tools</summary>
         <p>These files generate the page and its modules. They’re excluded from the byte counts.</p>
@@ -206,7 +214,6 @@ export default defineConfig(() => {
         Music: ["src/prism/music.stor", "src/prism/effects.stor", "src/prism/transport.stor", "src/prism/music.ts", "src/beats/audio.ts"],
         Page: ["prism.html", "src/prism.ts", "src/prism/renderer.ts", ...shared],
       },
-      runtime: {},
       build: {
         Beats: ["src/prism/soundtrack.ts", "src/beats/workspace.ts", "src/beats/score.ts", "src/evaluate.ts", "src/sap.ts", ...scoreFiles],
         Game: ["src/prism/build.mjs", "compiler/bundle.mjs", "/stork.stor", "wat/runtime.js"],
@@ -228,8 +235,6 @@ export default defineConfig(() => {
       main: {
         Form: ["/stork.stor", "src/life-step.stor", "/life.stor"],
         Page: ["life.html", "src/life.ts", "src/life.wat", "src/fullscreen.ts", ...workspace],
-      },
-      runtime: {
         Browser: ["src/stor.ts", "src/canvas-worker.ts", "src/script.ts", "wat/frames.js", "wat/runtime.js"],
         VM: [...vm, dynamicRuntime],
       },

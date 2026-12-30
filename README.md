@@ -174,19 +174,23 @@ Use **×** to clear it.
 
 Expand a file in **Sources** to see it with syntax highlighting. The arrow
 opens the original file. The VM playground previews `rule30.cbor` as a
-STOR byte literal. **Page** counts the page code, examples and editable
-STOR blocks. **Runtime** includes workers, the debugger where available
-and optional modules. It counts compiled Wasm in place of WAT source.
-**Build tools** lists the scripts and additional sources needed to generate
-the page and its modules. These files are excluded from both totals.
-Life and Prism count their compiled Form programs once, in `life.wasm`
-and `prism.wasm`. The Form sources remain available for inspection.
-The bars on `/toy`, `/plot`, `/ants`,
-`/beats`, `/picture` and `/concert` include both `storm.wasm` and
+STOR byte literal.
+
+Life and Prism show a single bar for the whole application. Each counts
+its compiled Form program once, in `life.wasm` or `prism.wasm`. The Form
+sources remain available for inspection.
+
+Pages that load STORM separately show two bars. **Page** counts the page
+code, examples and editable STOR blocks. **Runtime** includes the VM,
+workers, the debugger where available and optional modules. On `/toy`,
+`/plot`, `/ants`, `/beats`, `/picture` and `/concert` it includes `storm.wasm` and
 `compiler.wasm`. Only `/toy` also counts the `runtime.wasm` template for
-programs that include STORM. Each bar shows the language mix within that
-group. TS/JS includes TSX. The build compresses each original file separately
-with Brotli at quality 11 and excludes third-party dependencies.
+programs that include STORM.
+
+Each bar shows the language mix. TS/JS includes TSX. The build counts
+compiled Wasm in place of WAT source and compresses each file separately
+with Brotli at quality 11. The totals exclude third-party dependencies
+and files listed under **Build tools**.
 
 Open **Interactive VM debugger** at the bottom of `/beats`, `/concert` or `/plot` to
 inspect the running page’s VM. Expand entries in **Contexts**, **Data**
