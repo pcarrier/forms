@@ -606,18 +606,43 @@ test("hard drop records the impact even without a visible ghost and pause freeze
   expect(state[105]).toBe(0);
 });
 
-test("board gestures distinguish taps, horizontal travel and committed swipes", () => {
+function gestures() {
   const { source, signature } = prismProgram("gesture");
   const gesture = compile.callable(source, signature);
-  const move = (dx, dy, dragged = false, release = true) => gesture(dx, dy, 30, dragged, release);
-  expect(move(0, 0, false, false)).toEqual([23, 0, 0]);
-  expect(move(4, -5)).toEqual([3, 1, 0]);
-  expect(move(64, 15, false, false)).toEqual([2, 2, 60]);
-  expect(move(-24, 0, true, false)).toEqual([1, 1, -30]);
-  expect(move(0, 0, true)).toEqual([23, 0, 0]);
-  expect(move(2, 90, true)).toEqual([23, 0, 0]);
-  expect(move(5, 65, false, false)).toEqual([23, 0, 0]);
-  expect(move(5, 65)).toEqual([5, 1, 0]);
-  expect(move(4, -70)).toEqual([10, 1, 0]);
-  expect(move(8, 24)).toEqual([23, 0, 0]);
+  return (dx, dy, { committed = false, release = false, left = false, elapsed = 50, next = 250, soft = 80 } = {}) =>
+    gesture(dx, dy, 30, committed, release, left, elapsed, next, soft);
+}
+
+test("a Solo tap turns toward the starting half and a swipe only fires on release", () => {
+  const move = gestures();
+  expect(move(0, 0)).toEqual([23, 0, 0, 250]);
+  expect(move(4, -5, { release: true })).toEqual([3, 1, 0, 0]);
+  expect(move(-3, 5, { release: true, left: true })).toEqual([9, 1, 0, 0]);
+  expect(move(5, 65)).toEqual([23, 0, 0, 0]);
+  expect(move(5, 65, { release: true, next: 0 })).toEqual([5, 1, 0, 0]);
+  expect(move(4, -70, { release: true, left: true })).toEqual([10, 1, 0, 0]);
+  expect(move(8, 24, { release: true })).toEqual([23, 0, 0, 0]);
+});
+
+test("dragging disarms the hold timer and cannot end in a tap or drop", () => {
+  const move = gestures();
+  expect(move(64, 15)).toEqual([2, 2, 60, 0]);
+  const drag = { committed: true, next: 0, elapsed: 450 };
+  expect(move(-24, 0, drag)).toEqual([1, 1, -30, 0]);
+  expect(move(0, 0, drag)).toEqual([23, 0, 0, 0]);
+  expect(move(0, 0, { ...drag, release: true })).toEqual([23, 0, 0, 0]);
+  expect(move(2, 90, { ...drag, release: true })).toEqual([23, 0, 0, 0]);
+});
+
+test("a long press soft drops on the configured beat and stops on release", () => {
+  const move = gestures();
+  expect(move(1, -2, { elapsed: 249 })).toEqual([23, 0, 0, 250]);
+  expect(move(0, 0, { elapsed: 250 })).toEqual([4, 1, 0, 330]);
+  expect(move(0, 0, { elapsed: 251, release: true })).toEqual([4, 1, 0, 0]);
+  const held = { committed: true, next: 330, soft: 30 };
+  expect(move(0, 0, { ...held, elapsed: 329 })).toEqual([23, 0, 0, 330]);
+  expect(move(0, 0, { ...held, elapsed: 330 })).toEqual([4, 1, 0, 360]);
+  expect(move(3, 12, { ...held, elapsed: 444 })).toEqual([4, 1, 0, 450]);
+  expect(move(0, 0, { ...held, elapsed: 450, release: true })).toEqual([23, 0, 0, 0]);
+  expect(move(0, 90, { ...held, elapsed: 500, release: true })).toEqual([23, 0, 0, 0]);
 });

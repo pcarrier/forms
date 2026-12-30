@@ -202,7 +202,10 @@ async function start() {
   // A draw repeats the round. Restart abandons the series, while Start
   // advances it or begins a rematch once either player has won.
   let wins1 = 0, wins2 = 0, counting = 0;
-  let touch: { id: number; x: number; y: number; cell: number; dragged: boolean } | undefined;
+  let touch: {
+    id: number; x: number; y: number; cell: number; left: boolean;
+    start: number; next: number; committed: boolean;
+  } | undefined;
 
   function roundResult(winner: number, reset: boolean) {
     let complete: number, goal: number;
@@ -488,25 +491,34 @@ async function start() {
   // Track one finger on the Solo board. Pointer capture keeps a drag
   // continuous at the edges without intercepting the menu or key bar.
   const well = byId("board");
+  // iOS can show its selection loupe on tap-then-hold despite user-select.
+  // Leave native taps on the game-over button inside the well intact.
+  well.addEventListener("touchstart", event => {
+    if (players === 1 && event.target === well) event.preventDefault();
+  }, { passive: false });
   well.onpointerdown = event => {
     if (players !== 1 || mode > 1 || event.pointerType === "mouse" || !event.isPrimary || !available()) return;
     controller(false);
     const cell = a.screen[6] * main.clientWidth / a.screen[0];
     if (!(cell > 0)) return;
+    const { left, width } = well.getBoundingClientRect();
     well.setPointerCapture(event.pointerId);
-    touch = { id: event.pointerId, x: event.clientX, y: event.clientY, cell, dragged: false };
+    touch = { id: event.pointerId, x: event.clientX, y: event.clientY, cell,
+      left: event.clientX < left + width / 2, start: performance.now(), next: 250, committed: false };
   };
-  well.onpointermove = well.onpointerup = event => {
-    if (!touch || event.pointerId !== touch.id) return;
-    const release = event.type === "pointerup";
-    const [command, steps, offset] = wasm.gesture(0, 0, event.clientX - touch.x, event.clientY - touch.y,
-      touch.cell, +touch.dragged, +release);
-    if (offset) {
-      touch.x += offset;
-      touch.dragged = true;
-    }
+  function gesture(dx: number, dy: number, release: boolean, now: number) {
+    if (!touch) return;
+    const [command, steps, offset, next] = wasm.gesture(0, 0, dx, dy, touch.cell,
+      +touch.committed, +release, +touch.left, now - touch.start, touch.next, timings[2]);
+    touch.next = next;
+    touch.x += offset;
+    if (steps) touch.committed = true;
     if (release) touch = undefined;
     for (let i = 0; i < steps; i++) send(command);
+  }
+  well.onpointermove = well.onpointerup = event => {
+    if (!touch || event.pointerId !== touch.id) return;
+    gesture(event.clientX - touch.x, event.clientY - touch.y, event.type === "pointerup", performance.now());
   };
   well.onpointercancel = well.onlostpointercapture = event => {
     if (event.pointerId === touch?.id) touch = undefined;
@@ -571,7 +583,10 @@ async function start() {
       project(true);
       if (suspend) send(cmd.suspend);
     }
-    if (!dialog.open && !counting) heldKeys.frame(time);
+    if (!dialog.open && !counting) {
+      if (touch?.next && time >= touch.start + touch.next) gesture(0, 0, false, time);
+      heldKeys.frame(time);
+    }
     if (!pads) return;
     const left = a.poll(devices[0], polling, time);
     const right = two ? b.poll(devices[1], polling, time) : 0;

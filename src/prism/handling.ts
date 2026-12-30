@@ -52,6 +52,8 @@ export function handling(
     };
     element.onpointerup = element.onpointercancel = element.onlostpointercapture =
       event => release(event.pointerId);
+    // Cancel Safari's tap-and-hold loupe only on pointer-driven buttons.
+    element.addEventListener("touchstart", event => event.preventDefault(), { passive: false });
     element.oncontextmenu = event => event.preventDefault();
     // Keyboard and assistive activation can produce a click without a press.
     element.onclick = event => { if (!event.detail) press(command); };

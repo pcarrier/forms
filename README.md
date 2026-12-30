@@ -37,9 +37,11 @@ Prism keeps the current game local too.
   **Space** to hard drop. Choose a start level
   from 1–15 before playing. On a gamepad, **A** and **B** rotate, **Up**
   drops and either trigger holds. Pause with **Enter** or **Start**.
-  In Solo, tap the board to rotate clockwise, drag sideways to move,
-  swipe down to hard drop or swipe up to hold. Lift your finger after a
-  drag before swiping to drop.
+  In Solo, tap the left half of the board to rotate counterclockwise or
+  the right half to rotate clockwise. Press and hold for a quarter second
+  to soft drop until you lift your finger or the piece locks. Drag sideways
+  to move. Swipe down to hard drop or up to hold a piece. Start each
+  gesture with a fresh touch.
 
   Use the arrow keys or D-pad to select a setting with up and down,
   then adjust with left and right. You can also drag

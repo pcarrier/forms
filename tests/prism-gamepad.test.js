@@ -182,7 +182,7 @@ test("zero delay waits for a frame before repeating, even across a second press 
 
 test("keyboard and key bar share independent repeat clocks and ignore OS repeat", () => {
   const { held, pressed, clock } = virtual();
-  const cap = { setPointerCapture: vi.fn() };
+  const cap = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() });
   expect(held.bind(cap, 4)).toBe(true);
   expect(held.bind({}, 5)).toBe(false);
   expect(held.key({ code: "KeyJ" }, 1)).toBe(true);
@@ -209,7 +209,7 @@ test("keyboard and key bar share independent repeat clocks and ignore OS repeat"
 
 test("releasing one of two pointers keeps the other held and click never double-fires", () => {
   const { held, pressed } = virtual();
-  const cap = { setPointerCapture() {} };
+  const cap = Object.assign(new EventTarget(), { setPointerCapture() {} });
   held.bind(cap, 2);
   for (const pointerId of [1, 2]) cap.onpointerdown({ button: 0, pointerId, preventDefault() {} });
   cap.onpointerup({ pointerId: 1 });
@@ -220,4 +220,16 @@ test("releasing one of two pointers keeps the other held and click never double-
   held.frame(500);
   cap.onclick({ detail: 0 });
   expect(pressed).toEqual([2, 2, 2]);
+});
+
+test("repeating controls cancel native touch gestures without suppressing click-only buttons", () => {
+  const { held, pressed } = virtual();
+  for (const command of [1, 2, 3, 4, 5, 9]) {
+    const cap = new EventTarget();
+    held.bind(cap, command);
+    const touch = new Event("touchstart", { cancelable: true });
+    cap.dispatchEvent(touch);
+    expect(touch.defaultPrevented).toBe([1, 2, 4].includes(command));
+  }
+  expect(pressed).toEqual([]);
 });
